@@ -53,6 +53,13 @@ python tools/gongo_search.py detail <공고URL> --download-dir attachments/   # 
 
 > 서드파티 고지 → [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)
 
+## 2.6 이미지 자동 생산 (선택)
+
+이미지는 **연결 없이도** 만들 수 있습니다 — 프롬프트를 복사해 아무 이미지 도구에 붙이면 됩니다(길 B).
+**자동으로 보내고 싶을 때만** Codex CLI를 연결하세요 → [`docs/codex_연결.md`](docs/codex_연결.md)
+
+> 연결이 없으면 `imagedeck --produce`는 **실패가 아니라 경로 전환**입니다. 수동 생산 가이드를 여정 폴더에 만들어 줍니다.
+
 ## 3. 60초 실행 — 동사 3개
 
 ```powershell

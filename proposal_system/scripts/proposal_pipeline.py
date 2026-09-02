@@ -3852,6 +3852,7 @@ def imagedeck_cmd(args: argparse.Namespace) -> int:
         else:
             guide = imagedeck.write_manual_guide(run)
             print(f"  [수동 생산 루트] codex CLI 미감지 - 가이드를 여정 폴더에 생성했다: {display_path(guide)}")
+            print("     연결하려면(선택): docs/codex_연결.md — 연결 없이도 이 가이드로 끝까지 간다")
             print("  프롬프트 복붙 생성 -> 다운로드(파일명=장 번호 시작) -> "
                   f"`imagedeck --adopt <폴더> --run {run.name}` -> `imagedeck --collect --run {run.name}`.")
         return 0
@@ -3873,6 +3874,8 @@ def imagedeck_cmd(args: argparse.Namespace) -> int:
             print(f"  가이드(여정 폴더): {display_path(guide)}")
             print("  절차: 프롬프트 복붙 생성 -> 이미지를 한 폴더에 다운로드(파일명=장 번호 시작) ->")
             print(f"        `imagedeck --adopt <폴더> --run {run.name}` -> `imagedeck --collect --run {run.name}`")
+            print("  나중에 자동(길 A)으로 바꾸려면: docs/codex_연결.md — 연결한 뒤 "
+                  "`imagedeck --produce --only <남은 장>` 으로 이어가면 된다(이미 있는 장은 건너뛴다).")
             _record_state(run, "imagedeck_manual_guide", artifacts={"guide": str(guide)},
                           agy_detected=bool(det.get("agy")))
             return 0

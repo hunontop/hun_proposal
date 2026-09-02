@@ -268,6 +268,9 @@ python dashboard/server.py            # 대시보드 :8754 (secure 모드 표면
 
 ### 9.8.3 수동 이미지 생산 루트 (W32 — codex/agy CLI 없는 사용자, 부록)
 
+> **연결하는 법은 [`docs/codex_연결.md`](docs/codex_연결.md)에 있다**(2026-09-02 신설). 종전에는 「codex 미감지」라고만 말하고 어디를 봐야 하는지 가리키지 않았다 — 그 지식이 사람 머릿속에만 있었다. `--produce`의 전환 안내도 이제 그 경로를 찍는다.
+
+
 **파이프라인의 이미지 계약은 "누가 그렸는가"가 아니라 "정확한 px의 PNG가 매니페스트 `out_name`으로 `imagedeck/slides/`에 존재"뿐이다** — codex는 그 파일을 만드는 드라이버 하나일 뿐이므로, CLI가 없는 환경에서는 사람이 같은 계약을 손으로 이행한다. 이후 공정(`--collect` 검증 → `--compose` 조합)은 경로 무분기로 동일하다.
 
 - **자동 감지·전환**: `imagedeck --bundle` 말미와 `--produce` 진입 시 `codex`/`agy` CLI를 감지(`imagedeck.detect_producers`, `shutil.which` 실측)한다. codex 미감지면 `--produce`는 **실패가 아니라 경로 전환**이다 — 수동 생산 가이드를 여정 폴더에 만들고(아래) 절차를 안내한 뒤 종료 0(+state에 `imagedeck_manual_guide` 기록). agy는 참고 감지만 한다(이미지 생산 러너는 codex 전용 — agy 이미지 생성은 미실증이라 배선하지 않음, speculative 금지).
