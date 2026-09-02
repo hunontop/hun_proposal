@@ -3093,6 +3093,8 @@ def _go_design_contract(run: Path, args: argparse.Namespace) -> None:
                   source=(contract.get("meta") or {}).get("source"), created=created)
     print(f"[DESIGN_CONTRACT] {design_contract.path(run)} {'(생성)' if created else '(기존 보존 - 사람 편집본)'}")
     print(f"  {design_contract.summary(contract)}")
+    for _line in design_contract.surface_lines(contract):   # 마찰38: 미소비 선언 표면화
+        print(f"  {_line}")
 
 
 def _refreeze_downstream_notice(run: Path) -> None:
@@ -3144,6 +3146,8 @@ def _refreeze_contract(run: Path) -> None:
     print(f"[REFREEZE] 재동결 완료: {design_contract.path(run)} "
           "(theme_confirm 관문이 다음 판정에서 재무장된다)")
     print(f"  {design_contract.summary(contract)}")
+    for _line in design_contract.surface_lines(contract):   # 마찰38: 미소비 선언 표면화
+        print(f"  {_line}")
     _refreeze_downstream_notice(run)
 
 
@@ -3714,6 +3718,8 @@ def _master_apply_cmd(run: Path, args: argparse.Namespace) -> int:
                   registered_refs=len(registered), background=bool(bg_rel), decor_slots=len(decor_resolved))
     print(f"[MASTER APPLY] {design_contract.path(run)} density={contract['density']} "
           f"chosen_axis={doc.get('chosen_axis') or '(없음)'} 등록 레퍼런스={len(registered)}장")
+    for _line in design_contract.surface_lines(contract):   # 마찰38: 미소비 선언 표면화
+        print(f"  {_line}")
     kc = knowledge_ledger.stage_counts(run, "master_design")
     print(f"  지식: 카드 {kc['cards']} · 웹 {kc['web']}건")
     if prev_note:

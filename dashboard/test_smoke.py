@@ -57,11 +57,19 @@ import knowledge_ledger  # noqa: E402  (ε패킷 — 지식 소비 체계: confi
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-# 공개 배포판: CLAUDE.md 등 개발 원본 전용 파일은 재배포에서 제외됐다.
-# 이를 읽는 검증(Claude 대리 금지 문구 등)은 원본 파일이 있을 때만 돈다.
+# 공개 배포판: 개발 원본 전용 파일은 재배포에서 제외됐다.
+# 그것을 읽는 검증은 원본이 있을 때만 돈다(배포판에서는 생략).
 _HAS_CLAUDE_MD = (REPO_ROOT / "CLAUDE.md").exists()
+_HAS_BUILD_DIST = (REPO_ROOT / "build_dist.py").exists()
+_HAS_DECKIFY = (REPO_ROOT / "tools" / "deckify.py").exists()
 _requires_claude_md = unittest.skipUnless(
     _HAS_CLAUDE_MD, "CLAUDE.md는 개발 원본 전용 — 배포판에서는 검증 생략"
+)
+_requires_build_dist = unittest.skipUnless(
+    _HAS_BUILD_DIST, "build_dist.py는 생성기 — 배포판에는 없다(검증 생략)"
+)
+_requires_deckify = unittest.skipUnless(
+    _HAS_DECKIFY, "tools/deckify.py는 원본 전용 — 배포판에는 없다(검증 생략)"
 )
 
 # W31 E3: 하우스 팩(house_a/house_b)은 <개발 원본 전용 경로> 격리됐다.
@@ -5335,6 +5343,69 @@ class DesignContractSmoke(unittest.TestCase):
             contract = design_contract.build(run, brief=brief, skins_dir=self.SKINS_DIR)
         self.assertEqual("neutral", contract["meta"]["source"])
 
+    # ---- ⑥ 미소비 선언 표면화(W33 마찰38) -------------------------------------------
+
+    def test_unconsumed_keys_lists_declarations_engine_never_reads(self):
+        """엔진 어휘와 로컬 조판 빌더 어휘가 다르다 — 선언했는데 안 그려지는 키를 세운다."""
+        skin = {
+            "_meta": {"self_contained": True},
+            "canvas": {"width": 1920, "height": 1080},
+            "export": {"width": 1920, "height": 1080, "note": "기록용"},
+            "chrome": {"header_h": 96, "footer_h": 64, "frame": {"color": "tab"},
+                       "nav": {"sessions": 8}, "header_style": {"cut": "diagonal"}},
+            "colors": {"ink": "#1A1A1A", "accent": "#B4531F", "tab": "#7A3E12",
+                       "sand": "#EEE7DA"},
+            "typography": {"family": "Pretendard", "sizes": {"body": 28}},
+        }
+        keys = design_contract.unconsumed_keys(skin)
+        # 안 읽는 것 — 로컬 빌더 어휘
+        for expected in ("chrome.nav", "chrome.header_style", "colors.sand", "typography.sizes"):
+            self.assertIn(expected, keys)
+        # 읽는 것 — 표면화하면 거짓 경보가 된다
+        for consumed in ("chrome.header_h", "chrome.frame", "colors.ink", "colors.accent",
+                         "typography.family", "canvas", "export"):
+            self.assertNotIn(consumed, keys)
+        # frame.color가 이름으로 가리키는 색은 소비된다(미소비로 세지 않는다)
+        self.assertNotIn("colors.tab", keys)
+        # 기록용 주석 키는 잡음이라 세지 않는다
+        self.assertNotIn("export.note", keys)
+
+    def test_build_records_unconsumed_keys_and_surface_lines(self):
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            skins = Path(td) / "skins"
+            skins.mkdir()
+            (skins / "_neutral.json").write_text(
+                (self.SKINS_DIR / "_neutral.json").read_text(encoding="utf-8"), encoding="utf-8")
+            (skins / "localvocab.json").write_text(json.dumps({
+                "_meta": {"self_contained": True},
+                "canvas": {"width": 1920, "height": 1080},
+                "export": {"width": 1920, "height": 1080},
+                "chrome": {"header_h": 96, "footer_h": 64, "nav": {"sessions": 8}},
+                "colors": {"ink": "#111111", "accent": "#B4531F", "sand": "#EEE7DA"},
+            }, ensure_ascii=False), encoding="utf-8")
+            contract = design_contract.build(run, brief={"skin": {"value": "localvocab"}},
+                                             skins_dir=skins)
+        meta = contract["meta"]
+        self.assertTrue(meta["full_skin"])
+        self.assertIn("chrome.nav", meta["unconsumed_keys"])
+        self.assertIn("colors.sand", meta["unconsumed_keys"])
+        lines = design_contract.surface_lines(contract)
+        self.assertTrue(lines and lines[0].startswith("[SURFACE]"))
+        # full_skin 라벨 오해("엔진이 다 그린다")를 그 자리에서 바로잡는다
+        self.assertTrue(any("스키마가 완전하다" in ln for ln in lines))
+        # 가독 뷰(07_테마확정)도 같은 사실을 보여준다
+        view = journey_folders.render_design_contract_view(contract)
+        self.assertIn("엔진이 읽지 않는 선언", view)
+        self.assertIn("`chrome.nav`", view)
+
+    def test_neutral_only_contract_surfaces_nothing(self):
+        """중립 초안만 쓴 run은 표면화가 없다(잡음 0 — 바이트 불변 계열 회귀)."""
+        with tempfile.TemporaryDirectory() as td:
+            contract = design_contract.build(Path(td), brief={}, skins_dir=self.SKINS_DIR)
+        self.assertEqual([], contract["meta"]["unconsumed_keys"])
+        self.assertEqual([], design_contract.surface_lines(contract))
+
     def test_all_warehouse_skins_are_borrowable(self):
         """안건 5 확정(2026-07-21, FEATURE_MAP_W31.md) — 창고(skins/*.json)의 모든 스킨은 입고 경로
         무관(졸업=curate 등록 · 외부 이식=add-skin)하게 차용 가능해야 한다: build가 예외 없이
@@ -6678,6 +6749,60 @@ class JourneyCheckSmoke(unittest.TestCase):
             )
             self.assertIsNone(journey_check.collect_ack(run, "wireframe_review"))
             self.assertEqual("dashboard", pipeline_state.read_ack(run, "wireframe_review")["via"])
+
+    # ⑤-b 재무장 라운드 — 낡은 ack는 선점하지 못한다(W33 마찰37) ---------------------
+    def test_stale_ack_does_not_preempt_fresh_round_check(self):
+        """재무장(감시 산출물이 ack보다 최신) 후 사람이 새 토큰 양식에 체크하면 수거된다.
+
+        수리 전에는 낡은 ack가 선점으로 인정돼 새 체크가 영원히 수거되지 않았고, go는 같은
+        재무장 메시지를 반복했다(탈출로가 대시보드뿐 — 마찰4 채널의 설계 의도와 정면 충돌).
+        """
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            folder = journey_folders.folder_path(run, "06")
+            folder.mkdir(parents=True)
+            wf = run / "wireframe.json"
+            wf.write_text("{}", encoding="utf-8")
+            # 1라운드: 체크 → 수거.
+            journey_check.issue(run, "wireframe_review")
+            path = folder / journey_check.CHECK_NAME
+            path.write_text(path.read_text(encoding="utf-8").replace(
+                "- [ ] 검토 완료", "- [x] 검토 완료"), encoding="utf-8")
+            self.assertIsNotNone(journey_check.collect_ack(run, "wireframe_review"))
+            first_at = pipeline_state.read_ack(run, "wireframe_review")["at"]
+            # 재무장: 감시 산출물이 ack보다 최신이 된다.
+            future = wf.stat().st_mtime + 100
+            wf.write_text('{"changed": true}', encoding="utf-8")
+            os.utime(wf, (future, future))
+            self.assertIsNotNone(pipeline_state.is_stale(run, "wireframe_review", first_at))
+            # 2라운드: 새 양식 발급 → 사람이 다시 체크 → **수거돼야 한다**.
+            self.assertIsNotNone(journey_check.issue(run, "wireframe_review"))
+            path.write_text(path.read_text(encoding="utf-8").replace(
+                "- [ ] 검토 완료", "- [x] 검토 완료"), encoding="utf-8")
+            self.assertIsNotNone(journey_check.collect_ack(run, "wireframe_review"))
+            ack = pipeline_state.read_ack(run, "wireframe_review")
+            self.assertEqual("journey_check", ack["via"])
+            self.assertNotEqual(first_at, ack["at"])          # 새 라운드 기록으로 갱신
+
+    def test_stale_dashboard_ack_does_not_block_journey_check_channel(self):
+        """낡은 ack가 대시보드 것이어도 마찬가지 — 채널이 아니라 라운드가 기준이다."""
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            folder = journey_folders.folder_path(run, "06")
+            folder.mkdir(parents=True)
+            ack_path = pipeline_state.ack_path(run, "wireframe_review")
+            ack_path.parent.mkdir(parents=True, exist_ok=True)
+            ack_path.write_text(json.dumps({
+                "gate": "wireframe_review", "decision": "confirm",
+                "at": "2000-01-01T00:00:00", "via": "dashboard",
+            }), encoding="utf-8")
+            (run / "wireframe.json").write_text("{}", encoding="utf-8")  # ack보다 최신 = 재무장
+            journey_check.issue(run, "wireframe_review")
+            path = folder / journey_check.CHECK_NAME
+            path.write_text(path.read_text(encoding="utf-8").replace(
+                "- [ ] 검토 완료", "- [x] 검토 완료"), encoding="utf-8")
+            self.assertIsNotNone(journey_check.collect_ack(run, "wireframe_review"))
+            self.assertEqual("journey_check", pipeline_state.read_ack(run, "wireframe_review")["via"])
 
     def test_pipeline_state_read_ack_accepts_journey_check_via(self):
         with tempfile.TemporaryDirectory() as td:
@@ -8996,14 +9121,86 @@ class W32FormIntentSmoke(unittest.TestCase):
         self.assertNotIn("art_note", s)
 
     def test_material_file_exists_with_split_fields(self):
-        """실물 스펙 재료(강의 덱 60장 form/art 분리본) — 없으면 skip(외부 경로)."""
+        """실물 스펙 재료(강의 덱 form/art 분리본) — 없으면 skip(외부 경로).
+
+        ⚠️ 장 수를 못 박지 않는다 — 이 파일은 **강의 트랙이 계속 고치는 외부 산출물**이라
+        60→61이 되는 순간 엔진 스모크가 빨개진다(2026-08-31 실제로 밟았다). 여기서 지킬
+        계약은 '분리본이 있고 **모든 장**이 form_intent를 갖는다'이지 장 수가 아니다.
+        """
         p = Path(r"<개발 원본 전용 경로>")
         if not p.is_file():
             self.skipTest("재료 파일 부재(외부 경로)")
         d = json.loads(p.read_text(encoding="utf-8"))
         slides = d.get("slides") or []
-        self.assertEqual(60, len(slides))
-        self.assertEqual(60, sum(1 for s in slides if s.get("form_intent")))
+        self.assertGreaterEqual(len(slides), 60)
+        self.assertEqual(len(slides), sum(1 for s in slides if s.get("form_intent")))
+
+
+@_requires_build_dist
+class W33DistVersionSmoke(unittest.TestCase):
+    """W33 마찰42 — 배포판이 자기 시점을 스스로 말한다(VERSION + 엔진 커밋 SHA).
+
+    버전이 없으면 '이 사본이 낡았는가'는 물어볼 수조차 없는 질문이 된다(실측: 배포판 viewer.py가
+    엔진보다 3커밋 뒤였는데 파일 해시로만 역추적 가능했다).
+    """
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    def _build_dist(self):
+        import importlib.util
+        import sys
+        spec = importlib.util.spec_from_file_location("build_dist_mod", self.ROOT / "build_dist.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod       # dataclass가 모듈을 되찾을 수 있어야 한다
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_engine_version_file_declares_a_version(self):
+        p = self.ROOT / "VERSION"
+        self.assertTrue(p.is_file(), "엔진 정본 VERSION이 없다(마찰42)")
+        head = [ln.strip() for ln in p.read_text(encoding="utf-8").splitlines()
+                if ln.strip() and not ln.strip().startswith("#")][0]
+        self.assertRegex(head, r"^\d+\.\d+")
+
+    def test_write_version_stamps_product_version_sha_and_date(self):
+        mod = self._build_dist()
+        with tempfile.TemporaryDirectory() as td:
+            dst = Path(td)
+            mod.write_version(dst)
+            text = (dst / mod.VERSION_NAME).read_text(encoding="utf-8")
+        self.assertTrue(text.startswith(f"{mod.PRODUCT} {mod.engine_version()}"))
+        self.assertIn("엔진 커밋:", text)
+        self.assertIn("빌드 날짜:", text)
+
+    def test_version_text_carries_no_pre_sweep_names(self):
+        """버전 파일은 스윕 **뒤에** 쓰인다 — 익명화 이전 이름을 적으면 검증기가 걸린다."""
+        mod = self._build_dist()
+        with tempfile.TemporaryDirectory() as td:
+            dst = Path(td)
+            mod.write_version(dst)
+            text = (dst / mod.VERSION_NAME).read_text(encoding="utf-8")
+        for old, _new in mod.ANONYMIZE:
+            if old.startswith("http") or old == mod.ABS_PATH_PATTERN:
+                continue
+            self.assertNotIn(old, text)
+
+    def test_verifier_fails_when_version_missing(self):
+        import importlib.util
+        import sys
+        spec = importlib.util.spec_from_file_location("verify_dist_mod",
+                                                      self.ROOT / "tools" / "verify_dist.py")
+        vd = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = vd
+        spec.loader.exec_module(vd)
+        with tempfile.TemporaryDirectory() as td:
+            r = vd.Report()
+            vd.check_version(Path(td), r)          # VERSION 없음
+            self.assertTrue(r.violations)
+            mod = self._build_dist()
+            mod.write_version(Path(td))
+            r2 = vd.Report()
+            vd.check_version(Path(td), r2)
+            self.assertEqual([], r2.violations)
 
 
 class W32BakedKnowledgeSmoke(unittest.TestCase):
@@ -9137,6 +9334,329 @@ class W32ViewerSharedSmoke(unittest.TestCase):
         활성 장만 보이고 화면에 맞춰 축소돼 실물 px가 어긋난다."""
         import imagedeck
         self.assertEqual(("", "", ""), imagedeck._stage_wrap(1920, 1080, enabled=False))
+
+
+class SpeakerNotesSmoke(unittest.TestCase):
+    """발표자 노트 — 벤더는 `#speaker-notes`를 담기만 하고 그리지 않는다(호스트 앱 전제).
+    호스트가 없는 단독 파일에서 그 반쪽을 viewer가 채운다."""
+
+    def test_notes_block_normalizes_shapes(self):
+        import viewer
+        block = viewer.speaker_notes_block(
+            ["첫 장 노트", {"text": "둘째"}, {"note": "셋째"}, None, {"body": "다섯"}])
+        self.assertIn('type="application/json"', block)
+        self.assertIn('id="speaker-notes"', block)
+        payload = block.split(">", 1)[1].rsplit("<", 1)[0]
+        self.assertEqual(["첫 장 노트", "둘째", "셋째", "", "다섯"], json.loads(payload))
+
+    def test_notes_block_empty_makes_no_tag(self):
+        """내용이 하나도 없으면 태그를 만들지 않는다 — 빈 패널이 뜨는 게 더 나쁘다."""
+        import viewer
+        self.assertEqual("", viewer.speaker_notes_block([]))
+        self.assertEqual("", viewer.speaker_notes_block(["", None, {"text": "  "}]))
+
+    def test_notes_block_escapes_close_token(self):
+        """벤더 인라인에서 밟은 함정의 사촌 — 노트 본문에 닫는 script 토큰이 있으면
+        HTML 파서가 데이터 태그를 거기서 끊는다. `<`를 전부 유니코드 이스케이프한다."""
+        import viewer
+        block = viewer.speaker_notes_block(["여기서 </" + "script> 끊기면 안 된다 <!-- 도"])
+        self.assertNotIn("</" + "script>", block[:-len("</script>")])
+        self.assertNotIn("<!--", block)
+        payload = block.split(">", 1)[1].rsplit("<", 1)[0]
+        self.assertIn("</" + "script>", json.loads(payload)[0])   # 파싱하면 원문 그대로
+
+    def test_notes_render_inline_markdown_only(self):
+        """강사노트의 `**`는 장식이 아니라 '강조해 말하라'는 지시라 원문에서 뺄 수 없다 -
+        표시 계층에서 해석한다. 실측 범위는 인라인 3종(굵게 219·코드 4·기울임 1)뿐이라
+        **마크다운 파서를 끌어오지 않는다**."""
+        import viewer
+        js = viewer._NOTES_JS
+        self.assertIn("function md(t)", js)
+        self.assertIn("<b>$1</b>", js)          # 굵게
+        self.assertIn("<i>$2</i>", js)          # 기울임
+        self.assertIn("'<code>' + kept[i]", js)  # 코드
+        for block_level in ("<ul>", "<li>", "<h1>", "<blockquote>", "<a href"):
+            self.assertNotIn(block_level, js, "블록 레벨은 범위 밖(실측 0건)")
+
+    def test_notes_escape_runs_before_markdown(self):
+        """순서가 뒤집히면 노트 안의 `<`·`&`가 태그로 샌다."""
+        import viewer
+        js = viewer._NOTES_JS
+        self.assertIn("function esc(t)", js)
+        self.assertIn("&amp;", js)
+        self.assertIn("&lt;", js)
+        self.assertIn("var out = esc(t).replace(", js)   # 이스케이프한 결과에 치환을 건다
+
+    def test_code_span_is_protected_from_bold(self):
+        """코드 스팬 안의 별표를 굵게로 먹으면 안 된다 - 자리표로 빼 두었다가 되돌린다."""
+        import viewer
+        self.assertIn("'@@CODE' + (kept.push(c) - 1) + '@@'", viewer._NOTES_JS)
+
+    def test_note_body_uses_innerhtml_and_keeps_linebreaks(self):
+        import viewer
+        js = viewer._NOTES_JS
+        self.assertIn("elNow.innerHTML = now ? md(now)", js)
+        self.assertIn("elNext.innerHTML", js)
+        self.assertIn("white-space:pre-wrap", js)        # 줄바꿈 보존은 종전 동작 그대로
+
+    def test_notes_panel_wired_into_stage_close(self):
+        import viewer
+        close = viewer.stage_close()
+        self.assertIn("speaker-notes", close)
+        self.assertIn("발표자 노트", close)
+        self.assertIn("slidechange", close)          # 패널은 이 이벤트로 산다
+
+    def test_notes_panel_never_shows_in_audience_window(self):
+        """?clean/?front(청중 전면 창)에서 노트가 새면 사고다 — 조기 return을 고정한다."""
+        import viewer
+        self.assertIn("if (P.has('clean') || P.has('front')) return;", viewer._NOTES_JS)
+        self.assertIn("@media print{.spn,.spn-pill{display:none !important}}", viewer._NOTES_JS)
+
+    def test_notes_toggle_key_does_not_collide_with_vendor(self):
+        """토글 키 N은 벤더 `_onKey`가 쓰지 않는 키여야 한다(←/→·PgUp/PgDn·Space·Home/End·R·0~9)."""
+        import viewer
+        vendor = viewer.deck_stage_script()
+        self.assertIn("e.key === 'n' || e.key === 'N'", viewer._NOTES_JS)
+        self.assertNotIn("key === 'n'", vendor)
+        self.assertNotIn("key === 'N'", vendor)
+
+
+class DeckLauncherSmoke(unittest.TestCase):
+    """시작 런처(강사/전면 선택) + 역할 런타임.
+
+    종전 운영의 런처는 **별도 페이지 + 서버**였다(`데모데이_정본/index.html` 옆에 `서버시작.bat`).
+    우리 계약은 무서버 단독 파일이라 그 방식을 그대로 옮기면 안 된다 - 여기서 고정하는 것은
+    "서버 전제가 다시 새어들어오지 않는다"이다."""
+
+    def test_launcher_is_opt_in_not_in_stage_close(self):
+        """검토물(deck.html·deck.images.html)은 열자마자 시작 화면이 뜨면 그게 회귀다."""
+        import viewer
+        self.assertNotIn("dl-wrap", viewer.stage_close())
+        self.assertIn("dl-wrap", viewer.launcher_block())
+
+    def test_launcher_never_navigates(self):
+        """⛔ 서버 전제 재유입 방지: file://에서 location.search/href 대입은 통하지 않는다
+        (실측 - 주소가 그대로였다). 역할 전환은 주소 이동이 아니라 런타임 API로 한다."""
+        js = self._launcher()
+        self.assertNotIn("location.search =", js)
+        self.assertNotIn("location.href =", js)
+        self.assertNotIn("location.replace", js)
+        self.assertNotIn("location.assign", js)
+        self.assertIn("__deck.setRole", js)
+
+    def test_role_runtime_api_exists(self):
+        import viewer
+        for fn in ("api.setRole", "api.assign", "api.ask", "api.on", "api.role"):
+            self.assertIn(fn, viewer._SYNC_JS, fn + " 가 있어야 한다")
+
+    def test_role_switch_needs_no_query(self):
+        """쿼리는 입구 힌트일 뿐 - 파라미터 없이 열려도 setRole로 역할이 잡혀야 한다."""
+        import viewer
+        self.assertIn("if (q) api.setRole(q);", viewer._SYNC_JS)      # 쿼리는 있으면 쓴다
+        self.assertIn("role = (r === 'present' || r === 'clean')", viewer._SYNC_JS)
+
+    def test_new_window_gets_role_without_url(self):
+        """새 창에는 방송으로 역할을 건넨다(쿼리가 지워져도 도착). 큰 덱은 로딩이 길어
+        반대 방향(ask -> 강사가 답)도 있어야 한다."""
+        import viewer
+        self.assertIn("bc.postMessage({ assign: r", viewer._SYNC_JS)
+        self.assertIn("d.ask", viewer._SYNC_JS)
+        self.assertIn("__deck.ask()", self._launcher())
+
+    def test_late_window_is_not_hijacked(self):
+        """발표 도중 검토하려고 파일을 또 연 창까지 조용히 전면이 되면 안 된다."""
+        self.assertIn("Date.now() - BORN > 15000", self._launcher())
+
+    def test_notes_are_removed_when_window_becomes_audience(self):
+        """숨기기만 하면 N 키 한 번에 청중 화면으로 노트가 튀어나온다 - 걷어내야 한다."""
+        import viewer
+        self.assertIn("function unmount()", viewer._NOTES_JS)
+        self.assertIn("removeEventListener('keydown', onKey)", viewer._NOTES_JS)
+        self.assertIn("if (val === 'clean') unmount();", viewer._NOTES_JS)
+
+    def test_notes_come_back_when_role_returns_to_presenter(self):
+        """편도로 걷어내면 안 된다: 새로 연 창이 자동으로 전면이 됐다가 사람이 강사로
+        바꾸는 흐름이 실제로 있다(실측) - 그때 노트가 영영 안 돌아오면 그게 결함이다."""
+        import viewer
+        self.assertIn("function mount()", viewer._NOTES_JS)
+        self.assertIn("else { mount(); if (val === 'present') show(true); }", viewer._NOTES_JS)
+
+    def test_sync_channel_is_per_deck(self):
+        """채널이 하나면 브라우저에 열린 **다른 덱**의 강사 창이 새로 연 창을 전면으로
+        가로채고 장 넘김까지 남의 덱을 따라간다(실측). 파일 경로로 채널을 가른다."""
+        import viewer
+        self.assertIn("var KEY = 'deck-sync-' + ", viewer._SYNC_JS)
+        self.assertIn("location.pathname", viewer._SYNC_JS)
+        self.assertNotIn("'deck-sync-hun_proposal'", viewer._SYNC_JS)
+
+    def test_popup_blocked_fallback_is_serverless(self):
+        """팝업이 막혔을 때의 안내가 서버를 요구하면 안 된다."""
+        js = self._launcher()
+        self.assertIn("이 파일을 한 번 더 열어", js)   # 더블클릭 두 번 = 서버 없이 되는 길
+        for banned in ("localhost", "http://", "https://", "서버시작", "http.server"):
+            self.assertNotIn(banned, js, banned + " 를 안내하면 무서버 계약이 깨진다")
+
+    def _launcher(self):
+        import viewer
+        return viewer.launcher_block()
+
+
+@_requires_deckify
+class DeckifySmoke(unittest.TestCase):
+    """tools/deckify.py - 외부 HTML을 자기완결 발표용 덱으로 감싼다(파이프라인 우회).
+    발주 = lecture\\예시강의_자료\\발주_deckify_발표용덱래퍼.md."""
+
+    PAGE = (
+        "<!DOCTYPE html><html lang='ko'><head><title>조판</title>"
+        "<style>body{font-family:Pretendard,'Malgun Gothic',sans-serif}"
+        ".slide{width:1920px;height:1080px}"
+        ".bg{background:url(assets/bg.png)}</style></head><body>"
+        "<div class='slide cover'><h1>1</h1><img src='assets/a.png' alt='a'></div>"
+        "<div class='slide'><h2>2</h2><img src='assets/none.png' alt='x'></div>"
+        "<script>var ignored=1;</script>"
+        "</body></html>"
+    )
+    PNG = bytes.fromhex("89504e470d0a1a0a") + b"fixture"
+
+    def _mod(self):
+        import sys as s
+        p = str(Path(__file__).resolve().parents[1] / "tools")
+        if p not in s.path:
+            s.path.insert(0, p)
+        import deckify
+        return deckify
+
+    def _fixture(self, td, html=None):
+        root = Path(td)
+        (root / "assets").mkdir()
+        (root / "assets" / "a.png").write_bytes(self.PNG)
+        (root / "assets" / "bg.png").write_bytes(self.PNG)
+        src = root / "page.html"
+        src.write_text(html if html is not None else self.PAGE, encoding="utf-8")
+        return src
+
+    def test_harvest_body_children_is_the_default_rule(self):
+        """발주 §2: 빌더가 body 직계에 장을 평평하게 붙인다 - deck-stage 계약과 이미 1:1.
+        script/style 같은 비-장 태그는 걸러야 한다."""
+        d = self._mod()
+        els = d._parse(self.PAGE)
+        slides, rule = d.harvest_slides(self.PAGE, els, "children")
+        self.assertEqual(("children", 2), (rule, len(slides)))
+        self.assertTrue(slides[0].startswith("<div class='slide cover'>"))
+        self.assertTrue(slides[0].endswith("</div>"))
+        self.assertNotIn("ignored", "".join(slides))
+
+    def test_harvest_class_takes_outermost_only(self):
+        """.page 안에 section.slide를 두는 두 번째 관용구 - 중첩 이중 수확 금지."""
+        d = self._mod()
+        src = ("<body><div class='page'><section class='slide'>A</section></div>"
+               "<div class='page'><section class='slide'>B</section></div></body>")
+        slides, _ = d.harvest_slides(src, d._parse(src), ".slide")
+        self.assertEqual(2, len(slides))
+        self.assertTrue(all(s.startswith("<section") for s in slides))
+        outer, _ = d.harvest_slides(src, d._parse(src), ".page")
+        self.assertEqual(2, len(outer))
+        self.assertTrue(all("<section" in s for s in outer))
+
+    def test_harvest_h2_splits_flow_document(self):
+        d = self._mod()
+        src = "<body><p>머리</p><h2>1장</h2><p>가</p><h2>2장</h2><p>나</p></body>"
+        slides, _ = d.harvest_slides(src, d._parse(src), "h2")
+        self.assertEqual(3, len(slides))          # 머리말 + 2장
+        self.assertIn("머리", slides[0])
+        self.assertIn("1장", slides[1])
+
+    def test_assets_inlined_and_missing_surfaced(self):
+        """자기완결이 목적이라 로컬 참조는 전부 data URI가 되어야 하고,
+        못 찾은 참조는 조용히 넘기지 않고 보고해야 한다."""
+        d = self._mod()
+        with tempfile.TemporaryDirectory() as td:
+            src = self._fixture(td)
+            html, rep = d.build(src)
+            self.assertEqual(2, rep["slides"])
+            self.assertNotIn("assets/a.png", html)
+            self.assertNotIn("url(assets/bg.png)", html)
+            self.assertIn("data:image/png;base64,", html)
+            self.assertEqual(2, len(rep["inlined"]))          # a.png + bg.png(css)
+            self.assertTrue(any("none.png" in m for m in rep["missing"]))
+
+    def test_no_inline_keeps_relative_refs(self):
+        d = self._mod()
+        with tempfile.TemporaryDirectory() as td:
+            html, rep = d.build(self._fixture(td), inline=False)
+            self.assertIn("assets/a.png", html)
+            self.assertEqual([], rep["inlined"])
+
+    def test_body_inheritance_is_carried_to_slide_roots(self):
+        """실측 결함: 장이 <deck-stage> 슬롯으로 들어가면 body 상속이 끊긴다
+        (상속은 평탄화 트리를 따르고 벤더 :host가 font-family/color를 명시한다).
+        서체가 조용히 대체되는 실패라 눈에 안 띈다 - 규칙으로 고정한다."""
+        d = self._mod()
+        with tempfile.TemporaryDirectory() as td:
+            html, _ = d.build(self._fixture(td))
+            m = re.search(r"deck-stage > \*\{([^}]*)\}", html)
+            self.assertIsNotNone(m, "장 뿌리에 상속 복원 규칙이 있어야 한다")
+            self.assertIn("font-family:Pretendard", m.group(1))
+            self.assertIn("color:", m.group(1))
+
+    def test_color_defaults_to_black_when_page_never_sets_it(self):
+        """벤더 :host{color:#fff}가 남으면 흰 바탕에 흰 글씨가 된다 - 기본값을 박는다."""
+        d = self._mod()
+        self.assertIn("color:#000", d.carry_root_inheritance("body{background:#fff}"))
+
+    def test_notes_parsed_by_slide_number_and_markers_kept(self):
+        """발주 §5: '### N. 제목' 블록만 수확. H1 구획·시간배분표는 버린다.
+        제목 줄은 남긴다 - 배분 시간 마커가 거기에만 있어 버리면 마커 하나가 통째로 사라진다."""
+        d = self._mod()
+        md = ("# 발표 노트\n\n| 구간 | 장 |\n|---|---|\n| 오프닝 | 1-13 |\n\n---\n\n"
+              "# 오프닝 (1-13)\n\n"
+              "### 1. 표지 ⏱3분\n\U0001f5e3 \"첫 마디\"\n⚠ 개별 인사.\n\n"
+              "### 3. 훅 ⏱2분\n➡ \"넘기는 말\"\n")
+        n = d.parse_notes(md)
+        self.assertEqual([1, 3], sorted(n))
+        self.assertTrue(n[1].startswith("표지 ⏱3분"))
+        self.assertIn("\U0001f5e3", n[1])
+        self.assertIn("⚠", n[1])
+        self.assertNotIn("구간", "".join(n.values()))      # 시간배분 표는 노트가 아니다
+        self.assertNotIn("오프닝 (1-13)", "".join(n.values()))
+
+    def test_notes_tolerate_partial_authoring(self):
+        """강사노트는 아직 미작성이고 앞으로 조금씩 찬다 - 몇 장만 쓰인 상태에서도 돌아야 한다."""
+        d = self._mod()
+        with tempfile.TemporaryDirectory() as td:
+            src = self._fixture(td)
+            notes = Path(td) / "_발표노트.md"
+            notes.write_text("### 2. 둘째 장 ⏱1분\n\U0001f5e3 \"둘째만 씀\"\n",
+                             encoding="utf-8")
+            html, rep = d.build(src, notes_path=notes)
+            self.assertEqual((1, 2), (rep["notes_matched"], rep["slides"]))
+            tag = '<script type="application/json" id="speaker-notes">'
+            self.assertIn(tag, html)
+            payload = json.loads(html.split(tag)[1].split("</script>")[0]
+                                 .replace("\\u003c", "<"))
+            self.assertEqual("", payload[0])                # 1장은 빈 채로 둔다(합성 금지)
+            self.assertIn("둘째만 씀", payload[1])
+
+    def test_no_notes_file_still_builds(self):
+        """--notes는 선택이다 - 강사노트가 없어도 덱이 나와야 한다."""
+        d = self._mod()
+        with tempfile.TemporaryDirectory() as td:
+            html, rep = d.build(self._fixture(td))
+            # 벤더 원본 주석에 이 태그 예시가 문자 그대로 들어 있다(인라인되는 docstring).
+            # 그래서 문서 전체 검색은 못 쓴다 - 데이터 태그가 놓이는 자리(<deck-stage> 앞)만 본다.
+            self.assertNotIn("speaker-notes", html.split("<deck-stage")[0])
+            self.assertIn("<deck-stage", html)
+
+    def test_output_carries_stage_and_no_dangling_local_refs(self):
+        d = self._mod()
+        with tempfile.TemporaryDirectory() as td:
+            html, _ = d.build(self._fixture(td))
+            self.assertIn('<deck-stage width="1920" height="1080">', html)
+            self.assertIn("customElements.define('deck-stage'", html)
+            self.assertIn("deck-stage:not(:defined)", html)     # FOUC 차단
+            srcs = re.findall(r"<img[^>]*src=['\"]([^'\"]+)", html)
+            self.assertTrue(srcs and all(s.startswith("data:") or "none.png" in s
+                                         for s in srcs))
 
 
 class W32PartialProduceStatusSmoke(unittest.TestCase):

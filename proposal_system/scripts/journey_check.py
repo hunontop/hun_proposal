@@ -214,6 +214,12 @@ def collect_ack(run: Path, gate: str) -> Path | None:
     이미 유효한 사람 ack(대시보드든 이 채널이든)가 있으면 손대지 않는다 — "먼저 온 쪽이 이긴다"의
     구현: 이 함수는 read_any_ack로 선점 여부부터 확인한다. 토큰 불일치(구 라운드 체크)는 조용히
     무시한다(다음 go의 issue()가 새 양식을 재발급한다).
+
+    **W33 마찰37 수리**: 그 선점은 **같은 라운드 안에서만** 성립한다. 관문이 재무장되면
+    (감시 산출물이 그 ack보다 최신 — `pipeline_state.is_stale`) 낡은 ack는 선점으로 치지 않고
+    이번 라운드 체크로 덮어쓴다. 이전에는 낡은 ack가 새 체크를 영구히 막아, 사람이 새 토큰
+    양식에 `[x]`를 정확히 넣어도 수거되지 않고 go가 같은 재무장 메시지를 무한 반복했다
+    (탈출로가 대시보드뿐 — 이 채널이 애초에 없애려던 의존이다. 마찰4 참고).
     """
     import datetime as dt
     import json as _json
@@ -224,7 +230,13 @@ def collect_ack(run: Path, gate: str) -> Path | None:
     existing = pipeline_state.read_any_ack(run, gate)
     if (existing and existing.get("via") in pipeline_state.HUMAN_ACK_VIA
             and existing.get("decision") in ("confirm", "skip")):
-        return None  # 이미 사람 ack가 있다(어느 채널이든) — 재작성하지 않는다.
+        at = existing.get("at")
+        stale_by = (pipeline_state.is_stale(Path(run), gate, at)
+                    if isinstance(at, str) and at.strip() else None)
+        if stale_by is None:
+            return None  # 같은 라운드의 사람 ack가 이미 있다(어느 채널이든) — 재작성하지 않는다.
+        # 재무장된 라운드의 낡은 ack — 선점으로 치지 않는다(마찰37). 아래에서 이번 라운드
+        # 결정으로 덮어쓴다(사람이 새 토큰 양식에 실제로 체크했을 때만 여기까지 온다).
 
     view = read(run, gate)
     if view is None or view["token"] != view["token_current"]:

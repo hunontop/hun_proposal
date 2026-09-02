@@ -58,6 +58,85 @@ IMAGE_KEYS = ("colors", "color_roles", "typography", "layout", "components",
 # 없으면 조용히 건너뛴다. 설계 결정 "run 조정(기존 override 채널 있으면 활용)"의 자리만 잡아둔다).
 RUN_OVERRIDES_NAME = "design_contract_overrides.json"
 
+# ---------------------------------------------------------------------------
+# W33 마찰38 — 엔진이 **실제로 읽는** 키 목록(계약이 거짓말하지 않게)
+# ---------------------------------------------------------------------------
+# 차용 스킨은 로컬 조판 빌더(lecture `_build_html_slides.py` 등) 어휘로 쓰인 것이 많다.
+# 스키마가 완전해도(`_meta.self_contained=true` → full_skin) 엔진(imagedeck.compose)이 읽는
+# 것은 아래 목록뿐이라, 나머지 선언은 **조용히 아무 일도 안 한다**(마찰38 실물 증거:
+# lecture-brown의 chrome.nav·header_style·footer_style·색 8개가 무시됐고 아무도 몰랐다).
+# 그래서 동결 시점에 미소비 키를 `[SURFACE]`로 표면화한다 — 마찰32·37과 같은 '조용한 무시 제거'.
+#
+# 값의 뜻: None = 그 키 아래를 통째로 소비 / 튜플 = 그 하위 키만 소비(나머지는 미소비).
+# ⚠️ 이 표는 **손으로 유지하는 거울**이다. imagedeck 쪽 소비를 넓히면 여기도 넓혀야 한다
+# (거울이 낡으면 표면화가 거짓 경보가 된다 — 그때는 이 표를 고치는 것이 수리다).
+ENGINE_CHROME_READS: dict[str, tuple[str, ...] | None] = {
+    "canvas": None,          # imagedeck.canvas_dims — 캔버스 역산
+    "export": ("width", "height", "w", "h"),
+    "chrome": ("header_h", "footer_h", "frame", "body_margin"),
+    # ↑ nav·header_style·footer_style은 안 읽는다(body_margin은 resolve_slide_layout이 읽는다)
+    "slide_classes": None,   # 장 클래스 기하(header/footer/image/frame/decor)
+    "variants": None,        # style_variant 색 오버라이드
+    "decor_slots": None,     # DF2 장식 자산 슬롯
+    "colors": ("ink", "ink_deep", "accent", "bg", "gray_text", "line", "line_strong"),
+    "typography": ("family", "minimum_body_size"),
+}
+# 이미지 프롬프트로 실제 넘어가는 것(DF1 이후) — colors/color_roles/layout/components 등
+# 테마 정의는 더 이상 주입되지 않는다(imagedeck.py:1473 주석 참고).
+ENGINE_IMAGE_READS: dict[str, tuple[str, ...] | None] = {
+    "content_limits": None,
+    "overflow_policy": None,
+}
+# 기록 전용이라 애초에 소비 대상이 아닌 최상위 키(표면화에서 제외 — 잡음 방지).
+RECORD_ONLY_KEYS = ("_meta", "contract", "note", "notes")
+
+
+def unconsumed_keys(skin: dict[str, Any]) -> list[str]:
+    """차용 스킨 선언 중 엔진이 읽지 않는 키의 점 경로 목록(마찰38).
+
+    `skins/<차용>.json` 원본을 넘긴다(계약 결과가 아니라 **사람이 쓴 선언**이 대상이다 —
+    중립에서 상속된 키까지 세면 잡음이 된다). `chrome.frame.color`가 이름으로 가리키는
+    색 키는 실제로 소비되므로 미소비로 세지 않는다.
+    """
+    if not isinstance(skin, dict):
+        return []
+    reads: dict[str, tuple[str, ...] | None] = {**ENGINE_CHROME_READS, **ENGINE_IMAGE_READS}
+    frame_color = ((skin.get("chrome") or {}).get("frame") or {}).get("color")
+    out: list[str] = []
+    for key, value in skin.items():
+        if key in RECORD_ONLY_KEYS:
+            continue
+        if key not in reads:
+            out.append(key)
+            continue
+        allowed = reads[key]
+        if allowed is None or not isinstance(value, dict):
+            continue
+        for sub in value:
+            if sub in allowed:
+                continue
+            if str(sub).startswith("_") or sub in ("note", "notes"):
+                continue  # 하위 기록용 주석 키 — 소비 대상이 아니다(잡음 방지)
+            if key == "colors" and sub == frame_color:
+                continue  # chrome.frame.color가 이름으로 참조하는 색 = 소비됨
+            out.append(f"{key}.{sub}")
+    return out
+
+
+def surface_lines(contract: dict[str, Any]) -> list[str]:
+    """동결 직후 콘솔에 찍을 `[SURFACE]` 줄(없으면 빈 목록). cp949-안전 문자만."""
+    meta = contract.get("meta") or {}
+    keys = meta.get("unconsumed_keys") or []
+    if not keys:
+        return []
+    shown = ", ".join(keys[:12]) + (f" 외 {len(keys) - 12}개" if len(keys) > 12 else "")
+    lines = [f"[SURFACE] 이 스킨의 다음 선언은 엔진이 읽지 않는다(조판에 반영 안 됨): {shown}"]
+    if meta.get("full_skin"):
+        lines.append("[SURFACE] full_skin=True는 '스키마가 완전하다'는 뜻이지 "
+                     "'엔진이 다 그린다'는 뜻이 아니다 - 위 키는 로컬 조판 빌더 어휘이거나 기록용이다.")
+    return lines
+
+
 # 마찰15 ⓒ: 계약 동결 시 검증할 필수 구조 키 — imagedeck.canvas_dims(D12)가 요구하는 것과 동일.
 # 중립 템플릿(_neutral.json)은 항상 이 키들을 갖추고 있으므로, 딱히 이 검증에 걸리는 경우는
 # "중립 병합이 누락된 구 계약"(마찰15 이전에 만들어진 대체-방식 계약)뿐이어야 한다.
@@ -233,6 +312,9 @@ def build(run: Path, *, brief: dict[str, Any] | None, skins_dir: Path) -> dict[s
             "merged_with_neutral": borrowed_path is not None,
             "run_overrides_applied": bool(overrides),
             "full_skin": full_skin,
+            # 마찰38: 차용 스킨 선언 중 엔진이 읽지 않는 키(계약이 거짓말하지 않게 — 표면화는
+            # surface_lines()가, 기록은 여기가 담당한다). 중립 초안만 쓴 run은 항상 빈 목록.
+            "unconsumed_keys": unconsumed_keys(borrowed) if borrowed_path is not None else [],
         },
         "chrome_contract": chrome_contract,
         "image_contract": image_contract,
@@ -260,7 +342,12 @@ def summary(contract: dict[str, Any]) -> str:
     image = contract.get("image_contract") or {}
     colors = chrome.get("colors") or {}
     typo = (chrome.get("typography") or {}).get("family")
-    spec_mode = "완전 스킨(세부 스펙 유지)" if meta.get("full_skin") else "중립/부분(프롬프트 축소판)"
+    # 마찰38: '완전'은 **스키마가 자기완결**이라는 뜻이지 엔진이 그 선언을 다 그린다는 뜻이 아니다.
+    spec_mode = ("완전 스킨(스키마 자기완결)" if meta.get("full_skin")
+                 else "중립/부분(프롬프트 축소판)")
+    unconsumed = meta.get("unconsumed_keys") or []
+    if unconsumed:
+        spec_mode += f" 미소비 선언 {len(unconsumed)}개"
     line = (f"출처={meta.get('source')} 폰트={typo or '(없음)'} "
             f"accent={colors.get('accent') or '(없음)'} "
             f"chrome_contract 키={list(chrome.keys())} image_contract 키={list(image.keys())} "
@@ -291,6 +378,8 @@ def describe_for_view(contract: dict[str, Any]) -> dict[str, Any]:
         "chrome_contract_keys": list(chrome.keys()),
         "image_contract_keys": list(image.keys()),
         "full_skin": bool(meta.get("full_skin")),
+        # 마찰38: 07_테마확정 뷰에서도 "선언했는데 안 그려지는 것"이 보이게 한다.
+        "unconsumed_keys": list(meta.get("unconsumed_keys") or []),
         # W31 R10(β2): 마스터 시안 확정본 — art_direction.look/density(imagedeck --master-apply).
         "art_direction_look": art.get("look"),
         "density": contract.get("density"),

@@ -384,7 +384,7 @@ def render_design_contract_view(doc: dict[str, Any]) -> str:
     source = meta.get("source") or "(미기록)"
     origin = "차용" if source not in (None, "neutral") else "중립 템플릿"
     lines.append(f"- 출처: **{source}** ({origin})")
-    spec_mode = "완전 스킨 — 세부 스펙 그대로 이미지 프롬프트에 주입" if meta.get("full_skin") \
+    spec_mode = "완전 스킨(스키마 자기완결) — 세부 스펙 그대로 이미지 프롬프트에 주입" if meta.get("full_skin") \
         else "중립/부분 — 이미지 프롬프트는 축소판(크롬 이웃 브리핑 + 자유, R9 마찰19)"
     lines.append(f"- 이미지 프롬프트 스펙 수준: {spec_mode}")
     lines.append(f"- 동결 시각: {meta.get('frozen_at') or '(없음)'}")
@@ -416,6 +416,17 @@ def render_design_contract_view(doc: dict[str, Any]) -> str:
         f"{', '.join(image.keys()) or '(없음)'}"
     )
     lines.append("> canvas/chrome은 image_contract에 없다 — 이미지 프롬프트에 크롬(헤더/푸터) 구조가 더 이상 섞이지 않는다.")
+    # W33 마찰38: 차용 스킨이 선언했지만 엔진이 읽지 않는 키 — '설정한 것처럼 보이는데
+    # 조용히 아무 일도 안 하는' 상태를 관문 검토물에서 눈으로 확인할 수 있게 한다.
+    # ('완전 스킨'은 스키마가 자기완결이라는 뜻이지 엔진이 다 그린다는 뜻이 아니다.)
+    unconsumed = meta.get("unconsumed_keys") or []
+    if unconsumed:
+        lines.append("")
+        lines.append("## ⚠️ 엔진이 읽지 않는 선언 (마찰38)")
+        lines.append("차용 스킨에 있으나 조판(compose)·이미지 프롬프트 어느 쪽도 소비하지 "
+                     "않는 키다 — 로컬 조판 빌더 어휘이거나 기록용. **선언대로 그려지지 않는다.**")
+        for key in unconsumed:
+            lines.append(f"- `{key}`")
     return "\n".join(lines)
 
 

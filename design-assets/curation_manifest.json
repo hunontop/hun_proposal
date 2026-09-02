@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-07-14T19:57:53",
+  "updated_at": "2026-08-25T21:35:05",
   "counts": {
-    "skins": 3,
+    "skins": 10,
     "guides": 3,
     "registered": 0
   },
@@ -39,6 +39,36 @@
     },
     {
       "kind": "skin",
+      "id": "_neutral",
+      "source_path": "skins/_neutral.json",
+      "exists": true,
+      "registered": false,
+      "self_contained": true,
+      "provenance": "W31 R5 — design_contract의 기본 초안(차용 없음일 때). skins/*.json 창고 스킨과 달리 등록/졸업 대상이 아니다.",
+      "note": ""
+    },
+    {
+      "kind": "skin",
+      "id": "inkline",
+      "source_path": "skins/inkline.json",
+      "exists": true,
+      "registered": false,
+      "self_contained": true,
+      "provenance": "W29 하이브리드 크롬 디자인 규칙 - 세션 시안 승인(2026-07-20)",
+      "note": ""
+    },
+    {
+      "kind": "skin",
+      "id": "lecture-brown",
+      "source_path": "skins/lecture-brown.json",
+      "exists": true,
+      "registered": false,
+      "self_contained": true,
+      "provenance": "lecture `projects/제안자동화/decks/venue-예시강의/skin.json`(2026-08-09판, _meta.name=paper-brown) 토큰화. 그 덱은 정식 공정을 거치지 않고 로컬 조판으로 만들어졌으나 스킨 파일 자체는 이미 계약 형태(_neutral 스키마)였다 — 창고에 없었을 뿐이다. 이 파일이 그 졸업본이다.",
+      "note": "색 근거는 원본을 그대로 승계한다: vault 카드 '슬라이드-주제에-색을-맞춘다' 브라운 3단 실값(#ECE9E2/#D3B184/#5B4A42) + 대비 실측 확장(2026-08-02) + palette_v2 A안(2026-08-03). 덱 전용 값(네비 세션·푸터 문구·총장수)만 교체했다."
+    },
+    {
+      "kind": "skin",
       "id": "lecture-dark",
       "source_path": "skins/lecture-dark.json",
       "exists": true,
@@ -59,12 +89,52 @@
     },
     {
       "kind": "skin",
+      "id": "quartz_infographic",
+      "source_path": "skins/quartz_infographic.json",
+      "exists": true,
+      "registered": false,
+      "self_contained": true,
+      "provenance": "generated_quartz 15-page infographic set",
+      "note": ""
+    },
+    {
+      "kind": "skin",
       "id": "univ_sample",
       "source_path": "skins/univ_sample.json",
       "exists": true,
       "registered": false,
       "self_contained": false,
       "provenance": "https://www.univ_sample.ac.kr/univ_sample/intro/vision02.do",
+      "note": "institution_research --apply (W26) — brand_tokens.colors.primary/accent → colors.navy/orange(htmlgen._base_css 네이비/오렌지 승격 규약)"
+    },
+    {
+      "kind": "skin",
+      "id": "today-ai",
+      "source_path": "skins/today-ai.json",
+      "exists": true,
+      "registered": false,
+      "self_contained": true,
+      "provenance": "<개발 원본 전용 경로> 덱 룩(blue #1F5CFF 액센트, 크림/화이트 라이트 본문 + 니어블랙 섹션, Pretendard) 토큰화",
+      "note": "손저작 deck-stage.js 덱의 색·타이포를 렌더러 어휘로 옮김. core 팩용 강의 기본 스킨(강의 팩 대체)."
+    },
+    {
+      "kind": "skin",
+      "id": "예시_제조사",
+      "source_path": "skins/예시_제조사.json",
+      "exists": true,
+      "registered": false,
+      "self_contained": false,
+      "provenance": "https://example.com/",
+      "note": "institution_research --apply (W26) — brand_tokens.colors.primary/accent → colors.navy/orange(htmlgen._base_css 네이비/오렌지 승격 규약)"
+    },
+    {
+      "kind": "skin",
+      "id": "예시공공기관",
+      "source_path": "skins/예시공공기관.json",
+      "exists": true,
+      "registered": false,
+      "self_contained": false,
+      "provenance": "https://example.org/",
       "note": "institution_research --apply (W26) — brand_tokens.colors.primary/accent → colors.navy/orange(htmlgen._base_css 네이비/오렌지 승격 규약)"
     }
   ]

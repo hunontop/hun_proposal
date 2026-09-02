@@ -1,0 +1,366 @@
+{
+  "_meta": {
+    "name": "lecture-brown",
+    "label": "강의 브라운 (종이·크라프트 계열 · 하이브리드 크롬)",
+    "provenance": "lecture `projects/제안자동화/decks/venue-예시강의/skin.json`(2026-08-09판, _meta.name=paper-brown) 토큰화. 그 덱은 정식 공정을 거치지 않고 로컬 조판으로 만들어졌으나 스킨 파일 자체는 이미 계약 형태(_neutral 스키마)였다 — 창고에 없었을 뿐이다. 이 파일이 그 졸업본이다.",
+    "derivation": "색 근거는 원본을 그대로 승계한다: vault 카드 '슬라이드-주제에-색을-맞춘다' 브라운 3단 실값(#ECE9E2/#D3B184/#5B4A42) + 대비 실측 확장(2026-08-02) + palette_v2 A안(2026-08-03). 덱 전용 값(네비 세션·푸터 문구·총장수)만 교체했다.",
+    "self_contained": true,
+    "layer": "theme(색·타이포·크롬). 형태는 wireframe이 소유 — 층 격리",
+    "graduated_at": "2026-08-25",
+    "graduated_by": "run lecture-노하우시드화 (W33 강의덱 정주행)",
+    "note": "⚠️ `curate`에 졸업 플래그가 없어 손으로 담았다. JOURNEY B1의 창고 입고 2경로(①졸업 ②add-skin) 중 ①에 해당하나 명령이 없다 — 선례 `lecture-dark`·`today-ai`도 같은 방식으로 들어왔다(둘 다 provenance에 '토큰화'로 기록). 런북 §5 '팩·스킨 신규는 hun_proposal git에서'가 이 레인을 연다. ▸ 2026-08-25 A+B 확정: 색·서체·골격만 넘어오는 것을 알고 그대로 간다. 미소비 키는 위 _engine_reads에 명시했다 — 다음 사람이 '왜 안 나오지'로 헤매지 않게.",
+    "knowledge_cards": [
+      "슬라이드-주제에-색을-맞춘다 — 브라운 3단 예시값을 뼈대로 그대로 사용, 소재 연상(종이·문서)으로 채택",
+      "강조색-하나-나머지-무채색 — 강조는 브라운 한 계열, 명도 단계(tab/accent/deep)로만 변주. 제2 강조색 금지",
+      "배경엔-미색을-깐다 — 순백 대신 #ECE9E2 그레이지 + 순백 카드로 층",
+      "명도대비-3대1-이상-확보 — 전 토큰 실측: ink 12.6:1 · accent_deep 6.9:1 · tab 위 흰글씨 7.4:1 · accent 3.2:1(그래픽 하한). #D3B184는 1.7:1 → 장식 전용 강등",
+      "배경-명도는-발표장-조도에-맞춘다 — 온라인(조도 미상) = 밝은 배경 원칙",
+      "기획서-아이콘은-3D스타일 中 방법론 — 같은 장(17장)을 후보별로 뽑아 비교 후 확정"
+    ],
+    "color_rationale": "브라운 채택 근거 = 소재 연상(이 과정의 소재는 공고문·제안서·문서 = 종이·크라프트 → 브라운). 취향 아님 — 카드 '주제에서 끌어온다' 독법. 말벗ON 삽입물(미색+웜코랄)과는 구분 대신 온도 동화를 선택(사용자 결정).",
+    "palette_v2": "2026-08-03 사용자 확정(A안). 기존 실패 원인: **바탕도 브라운·강조도 브라운**이라 한 색상환의 명도 차이뿐이어서 대비가 안 생겼다(강조텍스트 vs 잉크 1.98:1, 강조면 vs 배경 1.01:1, 전 토큰 채도 0.27). vault `강조색-하나-나머지-무채색`의 구조는 '바탕은 무채·강조는 유채'이고, `슬라이드-주제에-색을-맞춘다`는 '소재 연상을 뼈대로, 정서색을 포인트에'라고 명시했는데 뼈대만 취했다. → 브라운은 바탕·구조·본문으로 내리고 포인트를 고채도 테라코타 #C4472C로 분리(채도 0.53→0.78, 잉크 대비 1.98→3.12). `검정옆-강조색은-고채도로` 준수.",
+    "emphasis_policy": "강조 블록 규칙(2026-08-03 확정): **그 장의 message가 특정 항목을 지목할 때만** 강조 블록(hi)을 쓴다. 지목하지 않으면 대등 — 번호도 강조도 없다(6번 장 '없는 순서를 만들지 않는다' 판정의 일반화). 강조는 리본만이 아니라 **카드 전체 채움**이 바뀐다(사용자 확정). 적용례: 17장 message='계산은 코드·판단은 AI·책임은 사람'(지목 없음)→대등·무번호 / 5장 message가 '둘이 사람 자리'를 지목→판단·검토 hi. 강조의 강한 형태 = 스포트라이트(크기+배경색), 약한 형태 = hi 카드.",
+    "header_rationale": "header_h 184(말벗ON 제안서 계승) → 130으로 축소(2026-08-03). 근거: C 레퍼런스 내지는 헤더가 얇고 본문이 세로 80%+를 쓴다. 강의교안은 정보 밀도가 필요하다. 본문 784 → 838px(+54).",
+    "illustration_color_rationale": "2026-08-03 사용자 지적('일러스트가 심심하다') 대응. 진단: 주범은 **조각 배경을 슬라이드와 동일색으로 맞춘 것** — figure-ground가 없어 그림이 떠 있었다. 처방 ⒜바탕은 그대로 두되 그림 안에 흰 면(surface)으로 층을 만든다 ⒝색 규율을 크롬/일러스트 두 층으로 분리하고 일러스트는 위 색 테이블에 고정한다.",
+    "_engine_reads": {
+      "note": "엔진(imagedeck·compose)이 이 스킨에서 **실제로 읽는** 키. 나머지는 로컬 조판 빌더 어휘이거나 기록용이다. full_skin=True는 '스키마가 완전하다'는 뜻이지 '엔진이 다 그린다'는 뜻이 아니다(마찰38).",
+      "읽음": [
+        "colors.ink",
+        "colors.ink_deep",
+        "colors.accent",
+        "colors.bg",
+        "colors.gray_text",
+        "colors.line",
+        "colors.line_strong",
+        "typography.family",
+        "chrome.frame",
+        "canvas",
+        "export",
+        "slide_classes(기하)"
+      ],
+      "안 읽음": [
+        "chrome.nav(사선 진행 네비)",
+        "chrome.header_style(사선 컷 탭·divider accent)",
+        "chrome.footer_style(좌우 문구)",
+        "colors.tab",
+        "colors.accent_deep",
+        "colors.accent_soft",
+        "colors.paper",
+        "colors.accent_wash",
+        "colors.warm_line",
+        "colors.sand",
+        "illustration_palette"
+      ],
+      "실물 증거": "imagedeck_refs/deck_preview/content.png (2026-08-25) — 네비 자리 빔·탭이 사각형·푸터 문구 미반영"
+    }
+  },
+  "contract": {
+    "version": "1.0",
+    "strict": true,
+    "immutable": [
+      "canvas.width",
+      "canvas.height",
+      "chrome.header_h",
+      "chrome.footer_h",
+      "typography.family",
+      "slide_classes",
+      "colors.accent",
+      "colors.accent_deep"
+    ],
+    "allowed_variation": [
+      "variants",
+      "card_count",
+      "content_template",
+      "slide_split_suffix"
+    ]
+  },
+  "canvas": {
+    "width": 1920,
+    "height": 1080,
+    "unit": "px",
+    "aspect_ratio": "16:9",
+    "orientation": "landscape",
+    "background": "ECE9E2",
+    "resize_policy": "contain_then_center_crop_disabled",
+    "upscale_policy": "disabled",
+    "downscale_policy": "disabled",
+    "output_format": "png"
+  },
+  "chrome": {
+    "header_h": 130,
+    "footer_h": 64,
+    "body_margin": {
+      "x": 64,
+      "top": 24,
+      "bottom": 24,
+      "note": "이미지 슬롯 여백(HTML 예약). 생성 캔버스 = 1792x784 — 말벗ON 시연 run과 동일 지오메트리(50장 프롬프트 해설의 px 역산 설명이 이 덱 자신과도 일치). 조판 장은 시각 패딩 자유(기준 시안 36/32)."
+    },
+    "header_style": {
+      "variant": "title_nav_inline",
+      "fill": "bg",
+      "tag": "좌: 사선 컷 섹션 탭(#6E4F3A 면 + 흰 글씨 21px, clip-path 우하단 14px 컷) — 절 이름 표기(훅·해부·분해 등)",
+      "title": "섹션 탭 + 제목 52px/800을 한 줄로, 네비는 같은 줄 우측(2행 스태거). ⚠ 네비를 제목 위 별도 층에 놓지 않는다 — 헤더가 부풀어 본문을 잡아먹는다(2026-08-03 교정).",
+      "right": "진행 네비게이션(chrome.nav) — 파트 칩 6칸, 현재 칩만 tab 면 + 흰 글씨",
+      "divider": "헤더 하단 전폭 1px line — 좌측 220px만 accent 3px 덮어 시작점 표시",
+      "deco": "우상단 사선 헤어라인 2~3개(accent, opacity .14) — 도트 그리드는 네비와 겹치므로 금지"
+    },
+    "footer_style": {
+      "fill": "bg",
+      "text": "gray_text",
+      "left": "노하우 시드화 — 다시 꺼내 쓸 단위로 잘라 둔다",
+      "right": "페이지 번호(현재만 accent_deep 볼드) / 38",
+      "note": "상단 1px line. 면 반전 없음 — 간지(divider)만 다크 브라운 면을 쓴다"
+    },
+    "note": "content 장 생성 캔버스 = (1920-64x2) x (1080-130-64-24-24) = 1792x838",
+    "nav": {
+      "enabled": false,
+      "position": "header_right",
+      "chip_style": {
+        "layout": "2행 × 4칸 · 칸 너비 156px · 제목과 같은 줄 우측 정렬",
+        "stagger": "윗줄 왼쪽 22px · 아랫줄 오른쪽 22px — C 문법의 사선 모티프와 같은 리듬",
+        "current": "tab(#6E4F3A) 면 + 흰 글씨 · 번호는 mid",
+        "other": "surface 면 + line 테두리 + gray_text",
+        "note": "운영이 2시간×8강 겸용이라 네비의 단위를 **세션**으로 잡는다(B안, 2026-08-02). 2일 연속으로 운영해도 S1~S4=1일차·S5~S8=2일차로 그대로 읽힌다."
+      },
+      "note": "⛔ 엔진 하이브리드 크롬에 nav 구현이 없다(imagedeck·compose 통틀어 sessions 0건, 마찰38). 예시강의 덱의 진행 네비는 로컬 조판 빌더가 그린 것이다. 켜 두면 '선언했는데 조용히 안 그려지는' 상태가 되므로 끈다. sessions 목록은 나중에 엔진에 구현되면 쓸 수 있게 남겨 둔다(강의안 §2 운행표 8절).",
+      "variant": "sessions_2row_stagger",
+      "sessions": [
+        {
+          "no": 1,
+          "label": "훅",
+          "slides": "2-7"
+        },
+        {
+          "no": 2,
+          "label": "왜 시드인가",
+          "slides": "8-13"
+        },
+        {
+          "no": 3,
+          "label": "해부",
+          "slides": "14-16"
+        },
+        {
+          "no": 4,
+          "label": "분해",
+          "slides": "17-24"
+        },
+        {
+          "no": 5,
+          "label": "두 질문",
+          "slides": "25-29"
+        },
+        {
+          "no": 6,
+          "label": "실습",
+          "slides": "30-33"
+        },
+        {
+          "no": 7,
+          "label": "갱신",
+          "slides": "34-35"
+        },
+        {
+          "no": 8,
+          "label": "닫기",
+          "slides": "36-38"
+        }
+      ]
+    }
+  },
+  "colors": {
+    "ink": "2B241F",
+    "tab": "6E4F3A",
+    "accent": "C4472C",
+    "accent_deep": "A63A22",
+    "accent_soft": "F4D9CF",
+    "bg": "ECE9E2",
+    "paper": "FFFFFF",
+    "gray_text": "7A6F63",
+    "line": "DBD4C8",
+    "line_strong": "C9BCA9",
+    "white": "FFFFFF",
+    "accent_wash": "FBEEE9",
+    "warm_line": "E3B7A8",
+    "sand": "D3B184"
+  },
+  "color_roles": {
+    "canvas": "bg",
+    "card_fill": "paper",
+    "primary_text": "ink",
+    "secondary_text": "gray_text",
+    "title": "ink",
+    "section_tag_fill": "tab",
+    "number_tab_fill": "tab",
+    "emphasis_text": "accent_deep — 잉크 대비 3.1:1로 본문과 갈린다(기존 1.98은 안 갈렸다)",
+    "graphic_accent": "accent — 리본·키라인·번호 배지. 고채도라 얇게 써도 보인다",
+    "decorative_only": "sand #D3B184 — 대비 1.7:1, 장식선 전용",
+    "tint_fill": "accent_soft",
+    "primary_line": "line",
+    "secondary_line": "line",
+    "forbidden_colors": [
+      "second_emphasis_color — 브라운 한 계열 외 새 강조색 금지(말벗ON 코랄 포함 — 삽입 스크린샷 안에만 존재)",
+      "pure_black_canvas — 간지도 순검 대신 딥브라운(#2B241F 계열)",
+      "colored_emoji — 모노 배지·글리프만"
+    ],
+    "highlight_card": "accent_soft 채움 + accent 2px 테두리 + accent 리본 — **카드 전체가 바뀐다**"
+  },
+  "typography": {
+    "family": "Pretendard",
+    "fallback": [
+      "Noto Sans KR",
+      "Malgun Gothic",
+      "sans-serif"
+    ],
+    "sizes": {
+      "cover_title": 86,
+      "cover_label": 24,
+      "title": 52,
+      "section_tag": 21,
+      "nav_chip": 17,
+      "lead_caption": 22,
+      "lead_text": 30,
+      "col_title": 33,
+      "num_tab": 24,
+      "body": 26,
+      "probe": 21,
+      "tag": 20,
+      "close_caption": 24,
+      "close_text": 25,
+      "page_number": 19,
+      "footer": 19,
+      "divider_label": 26,
+      "divider_title": 72
+    },
+    "weights": {
+      "cover_title": 800,
+      "title": 800,
+      "section_tag": 700,
+      "nav_chip": 600,
+      "lead_caption": 800,
+      "lead_text": 700,
+      "col_title": 800,
+      "body": 500,
+      "tag": 700,
+      "close_caption": 800
+    },
+    "shrink_to_fit": false,
+    "auto_font_scaling": false,
+    "minimum_body_size": 21
+  },
+  "slide_classes": {
+    "content": {
+      "image": "body",
+      "header": true,
+      "footer": true,
+      "note": "생성 13장(storyline render='생성': 4·5·6·8·15·17·22·26·28·39·47·52·56). 이미지 = 본문만 1792x784 edge-to-edge. C 문법·브라운 토큰은 프롬프트 계약으로 주입."
+    },
+    "evidence": {
+      "image": "none",
+      "header": true,
+      "footer": true,
+      "note": "실물 25장(render='실물') — 시연1차/강의자산 스크린샷을 HTML이 삽입한다. **image:none — 프롬프트를 만들지 않는다**(스크린샷 자리에 생성 이미지는 거짓). 흰 배경 스샷은 1px line 테두리 + paper 매트로 감싼다."
+    },
+    "html": {
+      "image": "none",
+      "header": true,
+      "footer": true,
+      "note": "조판 22장(render='조판') — 기준 시안 문법(lead 밴드·헤어라인 표·번호 탭·close 스트립)으로 HTML 직조판."
+    },
+    "cover": {
+      "image": "none",
+      "html": "cover",
+      "note": "표지(1) = 풀 HTML. C 표지 문법 차용 — 좌측 정렬 타이틀 + 사선 컷 리본 + 코너 사선 헤어라인. 브라운 토큰."
+    },
+    "divider": {
+      "image": "none",
+      "html": "divider",
+      "header": false,
+      "footer": true,
+      "note": "간지(14·27 — 32·38은 form_intent가 대비 구조라 F_표로 배정, 2026-08-02 정정) = 딥브라운(#2B241F~#3A2F27) 면 + 흰 글씨 + accent_mid 사선 — 유일한 다크 면. 강조는-소수에만 원리."
+    },
+    "ending": {
+      "image": "none",
+      "html": "ending",
+      "header": false,
+      "footer": true,
+      "note": "엔딩(60) — 라이트 복귀 + 3단계 안내 + QR. 조판이라 생성 없음."
+    }
+  },
+  "content_limits": {
+    "note": "80점 원칙(강의안 §2-9) — 장당 고도화 금지. 조판 장 본문 26px 하한 21px, 넘치면 장 분할(A/B), 폰트 축소 금지."
+  },
+  "overflow_policy": {
+    "strategy": "split_slide",
+    "never": [
+      "resize_canvas",
+      "change_aspect_ratio",
+      "shrink_font",
+      "reduce_safe_area",
+      "overlap_content",
+      "crop_text"
+    ]
+  },
+  "export": {
+    "reference_sample": "_refs/기준시안_17장.html",
+    "rejected_variant": "_refs/기준시안_17장_바이올렛안.html (A색 그대로 — 2026-08-02 브라운 확정으로 폐기)",
+    "note": "기준 시안이 곧 조판 문법의 실물 계약이다. 조판 22장은 이 HTML의 CSS 토큰·컴포넌트를 복제해 만든다.",
+    "layout_grammars": {
+      "source": "_refs/조판문법.html (1파일 3장 · 캡처본 조판문법_A/B/C_*.png)",
+      "A_hook": "훅(3·9·10) — 크롬 최소(섹션탭·네비 없음). 좌측 14px tab 레일 + 커커 룰선 → 104px 헤드라인 → 34px 서브 → 하단 앵커 beats(헤어라인 구분). 여백이 화면 하단 1/3을 차지하는 것이 정상(전환 신호).",
+      "B_grid": "산출물 그리드(37·58·11·30) — 카드 아님. 헤어라인 격자 한 판(4열×n행, 셀은 선으로만 분리). 셀 = 라벨(19)/값(34,800)/각주(20, margin-top:auto). 강조 셀만 accent_soft 면. 하단 gnote 스트립으로 다음 행동 한 줄.",
+      "C_divider": "간지(14·27·32·38) — 덱에서 **유일한 다크 면**(#2B241F). 우하단 대형 숫자 워터마크(400px, opacity .05) + 우상단 격자(.07) + 좌하단 정렬 블록(part 리본 → 86px 제목 → 서브 → items 행). 상단 2/3 비움.",
+      "note": "17장 기준 시안(3열 표)까지 합쳐 조판 문법 4종. 조판 22장은 이 4종의 조합으로 만든다 — 새 문법이 필요하면 여기 추가하고 근거를 남긴다.",
+      "D_cover": "표지(1) — 간지와 같은 다크 면이되 '열림'의 자리. 좌측 96px 정렬, 112px 타이틀 + mid 룰선 + 40px 부제. 우상단 사선 레이 4가닥(mid, .09~.20) + 우하단 격자(마스크 페이드). 하단 메타 = 대상·약속 / 강사(우측 정렬).",
+      "E_ending": "엔딩(60) — 라이트로 되돌아온다(시작 다크 ↔ 끝 밝음). 좌: 커커 + 98px 인사 + 3행 정보표(핸드아웃·강사·후속). 우: 460px 흰 판에 QR. ⚠ QR은 점선 자리표시자로 둔다 — 가짜 QR 패턴 금지(진짜로 오인).",
+      "F_spotlight": "스포트라이트(F 변형, 2026-08-03 사용자 시안): 강조 스텝은 **크기·배경색부터 다른 대형 무대**(포인트색 면 + 흰 글씨), 비강조 스텝은 소형(아이브로 Step n. + 리본 없음). 순서 유지, 원형 화살표 연결. 적용 조건 = emphasis_policy(message가 특정 항목 지목). 상황에 따라 장 분할(A/B)도 허용. 적용례: 41장(02 정리시킨다).",
+      "H_rich_flat_rule": "다이어그램 본문 혼용 규칙(2026-08-03 사용자 확정): **간판 장(기억에 남아야 하는 마스터 도식 — 5·56 등 반복 회수 지도) = 3D 리치** / 일반 다이어그램 = 플랫. 둘 다 H_그림본문(HTML lead·close 유지, 본문 이미지는 1px line 테두리). 장식 사선은 콘텐츠 아래 층(z-index).",
+      "F_bar_style": "블록 바(2026-08-03 확정): 사선 컷 + 사각 배지 2톤(브라운 바+테라코타 배지, hi는 반전 — 역할교체 데모의 '스타일'만 채택, 역할 교체는 안 함). 라운드 필 기각. 바는 **내용 박스(얇은 1px 선 카드) 상단에 절반 걸친다** — ly5Px 레퍼런스의 칩-박스 패턴. 무번호 장은 다이아 마커."
+    }
+  },
+  "illustration_palette": {
+    "_rule": "일러스트 **내부**에만 쓴다. 크롬·조판 UI는 브라운 1색 규율을 그대로 지킨다. vault 카드 `강조색으로-아이콘까지-통일`이 금지하는 것은 '제각각 컬러'지 '의미 있는 색'이 아니다 — 그래서 색을 자유롭게 푸는 대신 **의미에 고정**한다(`배경색은-채도를-낮춘다`: 청중이 '왜 이 색인지' 즉시 납득할 수 있어야 한다).",
+    "_semantics": "이 덱의 주장이 곧 색 규칙이다 — **계산은 코드(차갑다) · 판단은 AI(중간) · 책임은 사람(따뜻하다)**. 사람 자리는 따뜻한 색, 기계 자리는 차가운 색. 색이 장식이 아니라 설명이 된다.",
+    "line": {
+      "hex": "#2B241F",
+      "use": "모든 외곽선 — 두께 균일"
+    },
+    "machine": {
+      "hex": "#5A7378",
+      "use": "코드·기계·자동 구간 (차가운 청록회색)"
+    },
+    "ai": {
+      "hex": "#8A7BA8",
+      "use": "AI 생성 구간 (뮤트 플럼) — 기계와 사람 사이"
+    },
+    "human": {
+      "hex": "#C4674A",
+      "use": "사람 자리 — 판단·검토·승인 (테라코타, 브라운과 이웃이라 튀지 않음)"
+    },
+    "warn": {
+      "hex": "#C0553B",
+      "use": "경고·담장·검토요망"
+    },
+    "ok": {
+      "hex": "#4F7A5B",
+      "use": "통과·승인 완료 (뮤트 그린)"
+    },
+    "surface": {
+      "hex": "#FFFFFF",
+      "use": "카드·문서 면 — **figure-ground를 만드는 핵심**"
+    },
+    "tint": {
+      "hex": "#F3E9DB",
+      "use": "보조 면"
+    },
+    "canvas": {
+      "hex": "#ECE9E2",
+      "use": "이미지 바탕 = 슬라이드 바탕(경계 없이 이어짐)"
+    },
+    "_limits": [
+      "한 장에 의미색은 **최대 2개**까지 — 그 이상이면 무엇이 중요한지 사라진다",
+      "면 채움은 surface·tint 위주. 의미색은 작은 요소에만",
+      "형태(선 굵기·스타일)는 전 세트 통일 — 색만 맞추고 형태가 제각각이면 여전히 산만하다"
+    ]
+  }
+}
