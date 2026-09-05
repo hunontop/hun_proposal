@@ -3055,10 +3055,20 @@ def render_deck_preview(run: Path) -> dict:
         )
     rz = _rasterize()
     if not rz.available():
+        # 1.1.1: 원인을 probe에서 그대로 가져온다. 종전에는 무조건 "playwright 미설치"라고만 해서,
+        # 패키지는 있고 **브라우저 바이너리(chromium)만** 없는 경우에 사람이 `pip install playwright`를
+        # 다시 돌리고 또 실패했다 - 배포판 requirements가 playwright를 이미 깔아 주므로 그쪽이 기본형이다.
+        # rasterize.probe()는 패키지 유무와 chromium 실재를 따로 보고 사람 말 이유를 준다.
+        try:
+            reason = rz.unavailable_reason()
+        except AttributeError:      # 구버전 rasterize 하위호환
+            reason = ""
         raise ImagedeckError(
-            "playwright 미설치 - 덱 프리뷰 렌더에는 HTML->PNG 수단(playwright)이 필요하다. "
-            "설치: pip install playwright && playwright install chromium "
-            "(2026-07-24 정식 채택 결정, CONTEXT/DECK_FIRST_DESIGN.md §4-1)."
+            (reason or "playwright 미설치 - 덱 프리뷰 렌더에는 HTML->PNG 수단이 필요하다.")
+            + " | 덱 프리뷰(--preview)는 이 수단이 없으면 건너뛰지 않고 멈춘다(우아 강등 아님 - "
+              "레퍼런스가 조용히 시드로 내려가면 결과가 왜 달라졌는지 안 보인다). "
+              "설치: pip install playwright && python -m playwright install chromium "
+              "(2026-07-24 정식 채택 결정, CONTEXT/DECK_FIRST_DESIGN.md §4-1)."
         )
 
     out_dir = run / "imagedeck_refs" / DECK_PREVIEW_DIRNAME
