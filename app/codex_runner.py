@@ -17,12 +17,69 @@ divergence\\`로 격리됐다(경위는 그쪽 README.md 참고). 이 모듈은 
 
 from __future__ import annotations
 
+import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
 from typing import Callable
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def resolve_codex_exe(codex_exe: str = "codex") -> str | None:
+    """codex 실행 파일 찾기 — PATH 먼저, 없으면 데스크톱 앱이 깐 자리(마찰 60).
+
+    VS Code 등에서 이어 열면 PATH에 codex가 없을 수 있다. 실물은
+    `%LOCALAPPDATA%\\OpenAI\\Codex\\bin\\<해시>\\codex.exe`에 있으므로 그중 가장 새 것을 쓴다.
+    못 찾으면 None.
+    """
+    import os
+    hit = shutil.which(codex_exe)
+    if hit:
+        return hit
+    if codex_exe != "codex":
+        return None
+    base = os.environ.get("LOCALAPPDATA")
+    if not base:
+        return None
+    cands = [p for p in Path(base, "OpenAI", "Codex", "bin").glob("*/codex.exe") if p.is_file()]
+    if not cands:
+        return None
+    return str(max(cands, key=lambda p: p.stat().st_mtime))
+
+# 그림 생산 기본 모델(1.4.1, 2026-12-20 사용자 결정: gpt-5.5 → sol 계열 최신). 장 11·47·72 실측으로 골랐다.
+# **새 버전이 나와도 저절로 바꾸지 않는다** — image_model_notice()가 알리고, `imagedeck --produce --trial`로
+# 같은 장을 뽑아 비교한 뒤 사람이 정하면 이 한 줄을 고친다.
+IMAGE_MODEL = "gpt-6.2-sol"
+MODELS_CACHE = Path.home() / ".codex" / "models_cache.json"   # codex CLI가 받아 두는 사용 가능 모델 목록
+_SOL = re.compile(r"gpt-(\d+)(?:\.(\d+))?-sol")
+
+
+def is_luna(model: str) -> bool:
+    """마찰 53⑵: luna 계열은 기본 후보에서 뺐다(2026-09-30 비교에서 실패 3회 누적). 고르면 경고한다."""
+    return "luna" in str(model or "").lower()
+
+
+def image_model_notice(current: str = IMAGE_MODEL) -> dict:
+    """{"newer": 더 새 sol 모델 | None, "missing": 지금 모델이 목록에 없음}. 목록을 못 읽으면 둘 다 거짓.
+
+    목록은 설치된 codex 버전 기준이라, CLI가 낡으면 더 새 모델이 안 보일 수 있다.
+    """
+    try:
+        data = json.loads(MODELS_CACHE.read_text(encoding="utf-8"))
+        models = {m["slug"]: m.get("visibility") for m in data["models"]}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {"newer": None, "missing": False}
+
+    def version(slug: str) -> "tuple[int, int] | None":
+        m = _SOL.fullmatch(slug)
+        return (int(m[1]), int(m[2] or 0)) if m else None
+
+    mine = version(current)
+    newer = [s for s, v in models.items() if v == "list" and mine and (version(s) or (0, 0)) > mine]
+    return {"newer": max(newer, key=version) if newer else None, "missing": bool(models) and current not in models}
+
 
 # runner(prompt, meta) -> 에이전트 원문 텍스트(fenced json 계약을 담은).
 Runner = Callable[[str, dict], str]
@@ -31,7 +88,7 @@ Runner = Callable[[str, dict], str]
 # ── codex-deep 러너(테스트 경로, 실 subprocess) ──────────────────────────────
 def make_codex_runner(
     *,
-    model: str = "gpt-5.5",
+    model: str = IMAGE_MODEL,
     effort: str = "high",
     cwd: str | Path | None = None,
     timeout: int = 600,
@@ -53,12 +110,19 @@ def make_codex_runner(
     후 1회 디코딩이라 멀티바이트 안전).
     """
     root = str(cwd or REPO_ROOT)
-    exe = shutil.which(codex_exe) or codex_exe
+    exe = resolve_codex_exe(codex_exe) or codex_exe
 
     def _run(prompt: str, meta: dict) -> str:
+        # 마찰 52 후속(2026-12-16): meta["images"]가 있으면 `-i`로 **직접 첨부**한다. 종전엔 프롬프트에
+        # 경로만 적고 "먼저 열어 보라"고만 해, 모델이 레퍼런스를 실제로 봤는지 보장이 없었다.
+        # `-i <FILE>...`는 값을 여러 개 받는 옵션이라 stdin 표식 `-`를 삼키지 않게 플래그 앞쪽에 둔다.
+        images = [str(p) for p in (meta or {}).get("images") or [] if Path(p).is_file()]
+        attach: list[str] = []
+        for p in images:
+            attach += ["-i", p]
         cmd = [
-            exe, "exec", "--ignore-user-config",
-            "-c", f'model="{model}"', "-c", f'model_reasoning_effort="{effort}"',
+            exe, "exec", "--ignore-user-config", *attach,
+            "-c", f'model="{(meta or {}).get("model") or model}"', "-c", f'model_reasoning_effort="{effort}"',
             "--skip-git-repo-check", "--ephemeral",
             "--sandbox", "danger-full-access", "--cd", root, "-",
         ]

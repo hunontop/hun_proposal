@@ -455,7 +455,8 @@ def _resolve_card_origin(name: str, stage: str) -> dict[str, Any]:
     """
     ref_dir = _vault_ref_dir()
     if ref_dir is None:
-        return {"folder": None, "in_scope": None}
+        # 마찰 57: 볼트 경로를 모르면 「없다」가 아니라 「확인 못 함」이다 — 강등하지 않는다.
+        return {"folder": None, "in_scope": None, "unchecked": True}
     safe = name.strip()
     if not safe or any(ch in safe for ch in ("/", "\\", "..")):
         return {"folder": None, "in_scope": None}
@@ -551,6 +552,7 @@ def render_ledger_view(run: Path, ledger: dict[str, Any]) -> str:
               " ⚠️ 표시는 그 단계에 지정된 폴더 밖에서 가져왔다는 뜻인데 **열람은 자유이므로 잘못이 아니다**"
               "(감사 표시일 뿐 — 범위는 config에서 조정한다). ⛔ 표시는 vault에서 실물을 못 찾았다는 뜻이고"
               " **지식으로 인정하지 않는다**(파일이 없는 유령노트 의심 — vault를 고쳐야 한다)."
+              " ❔ 표시는 이 기기에 공유뇌 폴더 경로가 없어 **확인하지 못했다**는 뜻이다(강등 아님)."
               " 맨 아래 '구운 지식' 절이 있으면 그건 신고물이 아니라 **조각에 이미 구워진 원칙**을 자동으로"
               " 도출한 것이다. 상세 = `MANUAL.md` §9.9.1."]
     stages = ledger.get("stages") or {}
@@ -573,6 +575,10 @@ def render_ledger_view(run: Path, ledger: dict[str, Any]) -> str:
                 mark = f" ⚠️ 1차 범위 밖(출처: {o.get('folder')})"
             elif o.get("folder"):
                 mark = f" ({o.get('folder')})"
+            elif _origin_unchecked(o):
+                # 마찰 57: 이 기기에 볼트 경로가 없어 디스크로 확인하지 못했다 — 강등이 아니다.
+                mark = (" ❔ 확인 못 함: 이 기기에 공유뇌 폴더 경로가 설정돼 있지 않다"
+                        "(pipeline.config.json design_knowledge.vault_dir · 강등 아님)")
             else:
                 # W32 마찰30: 강등 — vault에 실물이 없으면 지식으로 인정하지 않는다(유령노트 등).
                 mark = " ⛔ 강등: vault 실물 미확인(파일 없음 — 인덱스에만 있는 유령노트 의심)"
@@ -658,14 +664,37 @@ def surface_lines(run: "str | Path") -> list[str]:
         unverified = _unverified_cards(entry)
         if unverified:
             line += f" · ⛔강등 {len(unverified)}건(vault 실물 미확인: {', '.join(unverified)})"
+        unchecked = _unchecked_cards(entry)
+        if unchecked:
+            line += (f" · ❔확인 못 함 {len(unchecked)}건(이 기기에 공유뇌 경로 미설정 — 강등 아님:"
+                     f" {', '.join(unchecked)})")
         lines.append(line)
     return lines
 
 
+def _origin_unchecked(origin: dict[str, Any]) -> bool:
+    """디스크로 확인할 길이 없었던 카드인가(마찰 57).
+
+    기록할 때 볼트 경로가 없었거나(`unchecked`), 지금도 이 기기에 볼트 경로가 없으면 「확인 못 함」이다.
+    예전 기록(표시 없음)도 지금 볼트를 모르면 강등하지 않는다.
+    """
+    if origin.get("folder"):
+        return False
+    return bool(origin.get("unchecked")) or _vault_ref_dir() is None
+
+
 def _unverified_cards(entry: dict[str, Any]) -> list[str]:
-    """원장 단계 항목에서 출처를 디스크로 확인하지 못한 카드 목록(마찰30 강등 대상)."""
+    """원장 단계 항목에서 볼트를 뒤졌는데도 실물을 못 찾은 카드 목록(마찰30 강등 대상)."""
     origins = entry.get("card_origins") or {}
-    return [c for c in (entry.get("cards") or []) if not (origins.get(c) or {}).get("folder")]
+    return [c for c in (entry.get("cards") or [])
+            if not (origins.get(c) or {}).get("folder")
+            and not _origin_unchecked(origins.get(c) or {})]
+
+
+def _unchecked_cards(entry: dict[str, Any]) -> list[str]:
+    """볼트 경로를 몰라 확인하지 못한 카드 목록(마찰 57 — 강등하지 않는다)."""
+    origins = entry.get("card_origins") or {}
+    return [c for c in (entry.get("cards") or []) if _origin_unchecked(origins.get(c) or {})]
 
 
 def summary_line(run: "str | Path") -> "str | None":

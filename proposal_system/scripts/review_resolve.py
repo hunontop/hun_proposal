@@ -191,11 +191,27 @@ def _stamp_decisions(doc: dict[str, Any]) -> int:
     return n
 
 
+def _same_content(a: dict[str, Any] | None, b: dict[str, Any]) -> bool:
+    """`updated_at`(쓸 때마다 바뀌는 시각)만 빼고 같은 문서인가."""
+    if not isinstance(a, dict):
+        return False
+    strip = lambda d: {k: v for k, v in d.items() if k != "updated_at"}  # noqa: E731
+    return strip(a) == strip(b)
+
+
 def sync(run: Path, deck: dict) -> tuple[Path, dict[str, Any], int, int]:
-    """해소지 골격 생성/갱신 + 결정 시각 각인. 반환 = (경로, 문서, 신규 항목 수, 각인 수)."""
+    """해소지 골격 생성/갱신 + 결정 시각 각인. 반환 = (경로, 문서, 신규 항목 수, 각인 수).
+
+    W33 마찰51⑷: **내용이 그대로면 파일을 다시 쓰지 않는다.** 이 함수는 go가 decision 관문에서
+    멈출 때마다 불리는데, 매번 `updated_at`만 바꿔 다시 쓰면 파일 mtime이 오른다 → 관문 통과 뒤
+    상태머신이 "해소지가 마지막 적용보다 최신"으로 읽고 review_resolve(=재렌더)를 돌린다 →
+    재렌더가 [3]뼈대·[4]디자인 적용을 벗겨 낸다. 사람의 결정이 없었는데 확정 디자인이 사라졌다.
+    """
     existing = load(run)
     doc, added = build_skeleton(run, deck, existing)
     stamped = _stamp_decisions(doc)
+    if _same_content(existing, doc):
+        return resolutions_path(Path(run)), existing, added, stamped
     return save(run, doc), doc, added, stamped
 
 

@@ -260,6 +260,15 @@ def _base_css(tokens: dict) -> str:
     .target-lab {{ color: var(--muted); font-size: var(--type-label); font-weight: 700; margin-bottom: .35em; }}
     .target-val {{ color: var(--primary); font-weight: 800; font-size: calc(var(--type-body) * 1.12); line-height: 1.4; }}
     /* 구 하우스 팩 전용 콘텐츠 위계 CSS는 별도 렌더러 플러그인 모듈로 이관(2026-07-12, W21-0 §7.5 — 하우스 스타일은 플러그인 소유) */
+    /* 근거 이미지 보드(마찰 59) */
+    .ib-grid {{ display: grid; gap: 1em; flex: 1; min-height: 0; margin-top: .5em; }}
+    .ib-grid.ib-n1 {{ grid-template-columns: 1fr; }}
+    .ib-grid.ib-n2, .ib-grid.ib-n4 {{ grid-template-columns: 1fr 1fr; }}
+    .ib-grid.ib-n3 {{ grid-template-columns: 1fr 1fr 1fr; }}
+    .ib-cell {{ margin: 0; display: flex; flex-direction: column; min-height: 0; }}
+    .ib-cell img {{ width: 100%; flex: 1; min-height: 0; object-fit: contain; border: 1px solid var(--line); border-radius: 6px; background: #fff; }}
+    .ib-cell figcaption {{ color: var(--muted); font-size: var(--type-small); margin-top: .35em; }}
+    .ib-take {{ margin-top: .6em; font-weight: 700; color: var(--primary); }}
     .dump {{ white-space: pre-wrap; font-size: var(--type-small); color: var(--muted); }}
     .navhint {{ position: fixed; left: 1vw; bottom: 1vh; color: #8aa; font-size: 10px; z-index: 9; }}
 
@@ -410,8 +419,13 @@ def r_contrast(slide, f):
     if not (f.get("as_is") or f.get("to_be")):
         # 대비 데이터 없음 — body가 정량 목표('라벨: 값') 목록이면 지표 그리드로, 아니면 generic
         return _head(slide) + (_targets_grid(_body(slide)) or _body_fallback(slide))
-    return _head(slide) + (f'<div class="twocol"><div class="col"><b>AS-IS</b><div>{_esc(f.get("as_is",""))}</div></div>'
-            f'<div class="arrow">→</div><div class="col"><b>TO-BE</b><div>{_esc(f.get("to_be",""))}</div></div></div>'
+    def side(v):   # 마찰 59⑴: 문자열 배열도 정식 모양 — 목록으로 그린다(접지 않는다)
+        if isinstance(v, (list, tuple)):
+            items = "".join(f"<li>{_esc(x)}</li>" for x in v if str(x).strip())
+            return f"<ul>{items}</ul>"
+        return f"<div>{_esc(v or '')}</div>"
+    return _head(slide) + (f'<div class="twocol"><div class="col"><b>AS-IS</b>{side(f.get("as_is"))}</div>'
+            f'<div class="arrow">→</div><div class="col"><b>TO-BE</b>{side(f.get("to_be"))}</div></div>'
             f'<p class="slide__msg">{_esc(f.get("transition_message",""))}</p>')
 
 
@@ -537,11 +551,82 @@ def r_closing(slide, f):
     return _head(slide) + f'<div class="cards">{cards}</div>'
 
 
+# 마찰 59: 장 표의 이미지 경로를 deck.html 기준으로 푼다(render()가 run 폴더를 알려 준다).
+_RENDER_RUN_DIR: "Path | None" = None
+_IMG_EXT = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg")
+
+
+def _looks_like_path(v: Any) -> bool:
+    t = str(v or "").strip()
+    low = t.lower()
+    return bool(t) and (low.endswith(_IMG_EXT) or (len(t) > 2 and t[1] == ":" and t[2] in "\\/")
+                        or t.startswith(("/", "./", "../", "file:")))
+
+
+def _img_src(path: str) -> str:
+    """이미지 경로 → <img src>. run 폴더 안이면 상대 경로(폴더째 옮겨도 열린다), 밖이면 file URI."""
+    import os
+    raw = str(path).strip()
+    if raw.startswith(("http://", "https://", "data:", "file:")):
+        return raw
+    p = Path(raw)
+    if not p.is_absolute() and _RENDER_RUN_DIR is not None:
+        p = _RENDER_RUN_DIR / p
+    try:
+        if _RENDER_RUN_DIR is not None:
+            rel = os.path.relpath(p.resolve(), _RENDER_RUN_DIR.resolve())
+            if not rel.startswith(".."):
+                return Path(rel).as_posix()
+        return p.resolve().as_uri()
+    except (ValueError, OSError):
+        return raw
+
+
+def r_image_board(slide, f):
+    """마찰 59: 근거 이미지 보드 — 그림 1~4장 + 캡션 + 정리 한 줄. 경로 글자는 화면에 내지 않는다."""
+    imgs = f.get("images") or ([f["image"]] if f.get("image") else [])
+    if isinstance(imgs, str):
+        imgs = [imgs]
+    caps = f.get("captions") or []
+    if isinstance(caps, str):
+        caps = [caps]
+    cells = []
+    for i, src in enumerate(imgs[:4]):
+        cap = caps[i] if i < len(caps) else ""
+        cells.append(f'<figure class="ib-cell"><img src="{_esc(_img_src(src))}" alt="{_esc(cap or slide.get("title") or "")}">'
+                     + (f"<figcaption>{_esc(cap)}</figcaption>" if cap else "") + "</figure>")
+    if not cells:
+        return r_content(slide, f)
+    take = f.get("takeaway") or ""
+    take_html = f'<div class="ib-take">{_esc(take)}</div>' if take else ""
+    return (_head(slide) + f'<div class="slide__body ib-grid ib-n{len(cells)}">{"".join(cells)}</div>'
+            + take_html)
+
+
+def _fallback_text_items(f: dict) -> list[str]:
+    """미지원 장의 fields를 사람이 읽을 글로 — JSON 원문·파일 경로는 내지 않는다(마찰 59)."""
+    out: list[str] = []
+
+    def walk(v, label=""):
+        if isinstance(v, dict):
+            for k, x in v.items():
+                walk(x, str(k))
+        elif isinstance(v, (list, tuple)):
+            for x in v:
+                walk(x, label)
+        elif v not in (None, "") and not _looks_like_path(v):
+            out.append(str(v))
+
+    walk(f)
+    return out
+
+
 def r_fallback(slide, f):
-    body = "\n".join(_esc(b) for b in (slide.get("body") or []))
+    items = [str(b) for b in (slide.get("body") or [])] + _fallback_text_items(f)
+    lis = "".join(f"<li>{_esc(x)}</li>" for x in dict.fromkeys(items))
     return (_head(slide) +
             f'<div class="review">🔴 <b>미지원 템플릿:</b> {_esc(slide.get("template_id"))} (fallback)</div>'
-            f'<div class="slide__body dump">{body}\n\n{_esc(json.dumps(f, ensure_ascii=False, indent=2))}</div>')
+            + (f'<div class="slide__body"><ul>{lis}</ul></div>' if lis else ""))
 
 
 REGISTRY: dict[str, Callable] = {
@@ -551,6 +636,7 @@ REGISTRY: dict[str, Callable] = {
     "org_roles": r_org, "org_chart": r_org,
     "portfolio_cases": r_portfolio, "portfolio_case": r_portfolio,
     "content": r_content,
+    "image_board": r_image_board, "evidence_visual": r_image_board,   # 마찰 59
     # matrix_priority: 팩에선 renderer=null이지만 엔진이 generic 매트릭스 제공
     "matrix_priority": r_matrix, "decision": r_matrix,
     # role 별칭(정본 role로도 디스패치 가능)
@@ -755,6 +841,8 @@ def render(deck: dict, catalog: "str | list[str] | None" = None,
         ov_css_parts.append(str(ov_all["global_css"]))
     # 이미지 슬롯(B-9): run_dir = 출력 위치(자산 stage9_design/slots/ 탐색용). 슬롯 있으면 스킨 css 1회 주입.
     _run_dir = Path(out_path).parent if out_path else None
+    global _RENDER_RUN_DIR
+    _RENDER_RUN_DIR = _run_dir   # 마찰 59: 장 표 이미지 경로 기준
     _img_mod = _image_slots_mod()
     if _img_mod.has_any_slots(ov_all):
         ov_css_parts.append(_img_mod.SLOT_CSS)

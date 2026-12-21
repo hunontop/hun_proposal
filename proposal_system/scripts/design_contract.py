@@ -130,7 +130,8 @@ def surface_lines(contract: dict[str, Any]) -> list[str]:
     if not keys:
         return []
     shown = ", ".join(keys[:12]) + (f" 외 {len(keys) - 12}개" if len(keys) > 12 else "")
-    lines = [f"[SURFACE] 이 스킨의 다음 선언은 엔진이 읽지 않는다(조판에 반영 안 됨): {shown}"]
+    lines = [f"[SURFACE] 차용 스킨·run 조정의 다음 선언은 엔진이 읽지 않는다"
+             f"(조판·이미지 프롬프트 어디에도 안 실림): {shown}"]
     if meta.get("full_skin"):
         lines.append("[SURFACE] full_skin=True는 '스키마가 완전하다'는 뜻이지 "
                      "'엔진이 다 그린다'는 뜻이 아니다 - 위 키는 로컬 조판 빌더 어휘이거나 기록용이다.")
@@ -314,7 +315,17 @@ def build(run: Path, *, brief: dict[str, Any] | None, skins_dir: Path) -> dict[s
             "full_skin": full_skin,
             # 마찰38: 차용 스킨 선언 중 엔진이 읽지 않는 키(계약이 거짓말하지 않게 — 표면화는
             # surface_lines()가, 기록은 여기가 담당한다). 중립 초안만 쓴 run은 항상 빈 목록.
-            "unconsumed_keys": unconsumed_keys(borrowed) if borrowed_path is not None else [],
+            # W33 마찰49⑴: run 조정(design_contract_overrides.json)도 사람이 쓴 선언이다 — 종전엔
+            # 차용 스킨만 대조해 overrides로 넣은 generation_rules가 조용히 버려졌다.
+            # 마찰 49⑴(2026-12-21): run 조정의 generation_rules는 이 run에서 사람이 쓴 생성 규칙이라
+            # 그림 지시문에 그대로 싣는다(imagedeck._run_rules_line). 스킨 창고의 generation_rules
+            # (중립·차용)는 옛 불리언 기본값이라 싣지 않는다 — 그래서 출처를 따로 남긴다.
+            "run_generation_rules": overrides.get("generation_rules") or None,
+            "unconsumed_keys": (
+                (unconsumed_keys(borrowed) if borrowed_path is not None else [])
+                + [f"{u} (run 조정)" for u in unconsumed_keys(overrides)
+                   if u != "generation_rules" and not u.startswith("generation_rules.")]
+            ),
         },
         "chrome_contract": chrome_contract,
         "image_contract": image_contract,

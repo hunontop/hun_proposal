@@ -28,16 +28,22 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 LAST_SEARCH = HERE / "last_search.json"
 
-from build_data import load_bids, items_to_bids, CORE  # noqa: E402  (path 보강 후 import)
+from build_data import load_bids, items_to_bids, refresh_dday, CORE  # noqa: E402  (path 보강 후 import)
 
 # app/ 엔진 모듈(전부 stdlib만 사용 — 대시보드 무의존 원칙 유지).
 sys.path.insert(0, str(HERE.parent / "app"))
 
 sys.path.insert(0, str(HERE.parent / "proposal_system" / "scripts"))
 import pipeline_state  # noqa: E402  (현황 표시 — 상태머신 resolve로 다음 단계/이어가기 CLI 노출)
+import deck_form  # noqa: E402  (마찰 74 덱 형태 — run 화면에서 고른다)
+import ref_board  # noqa: E402  (마찰 73 레퍼런스 장 표 — run 화면에서 후보를 고른다)
+import style_review  # noqa: E402  (마찰 61 문체 교정안 — run 화면에서 한 번에 답한다)
+import journey_folders  # noqa: E402  (여정 폴더 — run 화면의 여정 목록)
+import journey_check  # noqa: E402  (관문별 검토_체크.md — 폴더 체크와 웹 버튼은 같은 급 통로)
 import imagedeck  # noqa: E402  (W28 이미지 라우트 — imagedeck_ack 카드의 검수 scaffold 생성)
 
 INDEX = HERE / "index.html"
+RUN_PAGE = HERE / "run.html"   # 1.14: run 하나의 여정·체크·선택을 웹에서(md 체크와 병행)
 FEEDBACK = HERE / "feedback.json"
 VALID_DECISIONS = {"go", "hold", "skip", ""}
 VALID_ACK_DECISIONS = {"confirm", "skip"}
@@ -49,6 +55,51 @@ RUNS = ROOT / "proposal_system" / "workspace" / "runs"
 ANALYSIS = ROOT / "proposal_system" / "workspace" / "analysis"
 ANALYSIS_LEGACY = CORE / "analysis"
 SAFE_BID = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
+# 마찰 58: 브리프로 시작한 run은 이름에 한글이 들어간다(예: lecture-예시강의-시험1220). run 이름은
+# 글자·숫자(유니코드)·점·밑줄·하이픈만 — 경로 구분자는 여전히 막는다(아래 부모 폴더 검사도 그대로).
+SAFE_RUN = re.compile(r"^[\w.-]{1,120}$")
+
+
+# 마찰 55: 서버는 엔진 모듈을 시작할 때 한 번만 읽는다. 켜 둔 채 엔진을 올리면 옛 코드로 돈다.
+# 시작 시각의 엔진 버전과 파일 시각을 적어 두고, 화면이 물을 때마다 비교해 「다시 켜 주세요」를 띄운다.
+_ENGINE_GLOBS = ("dashboard/*.py", "dashboard/index.html", "proposal_system/scripts/*.py",
+                 "app/*.py", "app/render/*.py")
+
+
+def _engine_version() -> str:
+    try:
+        return (HERE.parent / "VERSION").read_text(encoding="utf-8").splitlines()[0].strip()
+    except (OSError, IndexError):
+        return "?"
+
+
+def _engine_mtime() -> float:
+    latest = 0.0
+    for pattern in _ENGINE_GLOBS:
+        for f in HERE.parent.glob(pattern):
+            try:
+                latest = max(latest, f.stat().st_mtime)
+            except OSError:
+                pass
+    return latest
+
+
+STARTED_VERSION = _engine_version()
+STARTED_MTIME = _engine_mtime()
+
+
+def engine_status() -> dict:
+    """지금 디스크의 엔진이 서버를 켠 뒤에 바뀌었는지(마찰 55)."""
+    now_version = _engine_version()
+    changed = now_version != STARTED_VERSION or _engine_mtime() > STARTED_MTIME + 1
+    return {
+        "version": STARTED_VERSION, "disk_version": now_version, "stale": changed,
+        "message": ((f"엔진이 바뀌었습니다(켤 때 {STARTED_VERSION} → 지금 {now_version}). "
+                     if now_version != STARTED_VERSION else
+                     f"대시보드를 켠 뒤에 엔진 파일이 바뀌었습니다(엔진 {now_version}). ")
+                    + "이 화면은 옛 코드로 돌고 있으니 대시보드를 껐다가 다시 켜 주세요.")
+        if changed else "",
+    }
 
 
 def _now() -> str:
@@ -79,12 +130,17 @@ def current_bids() -> tuple[list, dict]:
     if LAST_SEARCH.exists():
         try:
             d = json.loads(LAST_SEARCH.read_text(encoding="utf-8"))
-            return _attach_pipeline_status(d.get("bids", [])), {
-                "query": d.get("query"), "days": d.get("days"), "ts": d.get("ts")
+            bids = refresh_dday(d.get("bids", []))
+            return _attach_pipeline_status(bids), {
+                "query": d.get("query"), "days": d.get("days"), "ts": d.get("ts"),
+                "expired": sum(1 for b in bids if b.get("expired")),
             }
         except (json.JSONDecodeError, OSError):
             pass
-    return _attach_pipeline_status(load_bids()), {"query": None}
+    bids = refresh_dday(load_bids())
+    return _attach_pipeline_status(bids), {
+        "query": None, "expired": sum(1 for b in bids if b.get("expired")),
+    }
 
 
 def run_search(query: str) -> dict:
@@ -189,8 +245,8 @@ def _validated_bid_no(value) -> str:
 
 def _validated_run_dir(value) -> Path:
     run_id = str(value or "").strip()
-    if not run_id or not SAFE_BID.fullmatch(run_id) or ".." in run_id:
-        raise RequestError("run_id는 영문, 숫자, 점, 밑줄, 하이픈만 사용할 수 있습니다")
+    if not run_id or not SAFE_RUN.fullmatch(run_id) or ".." in run_id:
+        raise RequestError("run_id는 글자, 숫자, 점, 밑줄, 하이픈만 사용할 수 있습니다")
     run = (RUNS / run_id).resolve()
     if run.parent != RUNS.resolve():
         raise RequestError("안전하지 않은 run 경로입니다")
@@ -371,6 +427,7 @@ def _attach_pipeline_status(bids: list) -> list:
                     bid["human_gate"] = summ["human_gate"]
                     bid["human_label"] = summ["human_label"]
                     bid["human_acked"] = summ["human_acked"]
+                    bid["human_skippable"] = summ.get("human_skippable", False)
                     bid["image_workorder"] = summ.get("image_workorder")
         else:
             bid["has_card"] = False
@@ -384,6 +441,317 @@ def _attach_pipeline_status(bids: list) -> list:
             bid["human_acked"] = False
         enriched.append(bid)
     return enriched
+
+
+def brief_runs() -> list:
+    """마찰 58⑵: 브리프로 시작한 run(공고 목록에 없다)을 카드 모양으로 — 현황·사람 관문 버튼을 보이게.
+
+    `_tmp_`로 시작하는 시험 사본은 뺀다. 실패한 run은 조용히 건너뛴다(목록은 부가 정보).
+    """
+    out = []
+    if not RUNS.is_dir():
+        return out
+    for run in sorted(RUNS.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+        if not run.is_dir() or run.name.startswith(("_tmp", ".")) or not SAFE_RUN.fullmatch(run.name):
+            continue
+        try:
+            state = pipeline_state.load(run)
+        except Exception:
+            continue
+        inp = state.get("input") or {}
+        if inp.get("kind") != "brief":
+            continue
+        summ = _run_status_summary(run) or {}
+        out.append({
+            "id": f"run:{run.name}", "kind": "brief", "bid_no": run.name,
+            "bid_name": f"[브리프] {Path(str(inp.get('ref') or run.name)).name}",
+            "inst_name": "브리프로 시작한 run", "budget_label": "-", "dday": "진행", "close_dt": "",
+            "detail_url": "", "has_card": False, "has_deck": False, "deck_url": None,
+            "run_name": run.name, "stage_label": summ.get("label"), "next_cli": summ.get("cli"),
+            "human_gate": summ.get("human_gate"), "human_label": summ.get("human_label"),
+            "human_acked": summ.get("human_acked", False), "human_skippable": summ.get("human_skippable", False),
+            "check_path": pipeline_state.human_check_path(
+                run, {"kind": "checkpoint", "checkpoint": summ.get("human_gate")}) if summ.get("human_gate") else None,
+        })
+    return out
+
+
+# ---------------------------------------------------------------------------
+# 1.14 run 화면 — 여정을 웹에서 보고 체크·선택한다(md 파일 체크와 같은 급 통로, 둘 중 먼저 온 쪽).
+# ---------------------------------------------------------------------------
+
+_SERVE_TYPES = {".html": "text/html; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg",
+                ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml",
+                ".md": "text/plain; charset=utf-8", ".json": "application/json; charset=utf-8",
+                ".css": "text/css; charset=utf-8"}
+
+
+def run_file(run_id: str, rel: str) -> "tuple[bytes, str]":
+    """run 폴더 안의 파일만 내준다(경로 탈출 차단). 반환 (내용, Content-Type)."""
+    run = _validated_run_dir(run_id)
+    target = (run / rel).resolve()
+    if run.resolve() not in target.parents or not target.is_file():
+        raise FileNotFoundError(rel)
+    ctype = _SERVE_TYPES.get(target.suffix.lower())
+    if ctype is None:
+        raise RequestError("내줄 수 없는 파일 종류입니다")
+    return target.read_bytes(), ctype
+
+
+def _rel_url(run: Path, path: "Path | None") -> "str | None":
+    if not path or not Path(path).is_file():
+        return None
+    from urllib.parse import quote
+    rel = Path(path).resolve().relative_to(run.resolve()).as_posix()
+    return f"/runs/{quote(run.name)}/{quote(rel)}"
+
+
+def run_summary(run_id: str) -> dict:
+    """run 화면 한 장에 필요한 것 전부 — 현황·덱 형태·여정·레퍼런스 장 표·문체 교정안."""
+    run = _validated_run_dir(run_id)
+    summ = _run_status_summary(run) or {}
+    gate = summ.get("human_gate")
+    try:
+        nxt = pipeline_state.resolve(run).get("next") or {}
+    except Exception:
+        nxt = {}
+    current_key = journey_check.GATE_FOLDER_KEY.get(nxt.get("checkpoint") or "")
+    journey = []
+    for key, name in journey_folders.FOLDERS.items():
+        folder = journey_folders.folder_path(run, key)
+        gate_here = next((g for g, k in journey_check.GATE_FOLDER_KEY.items() if k == key), None)
+        chk = journey_check.read(run, gate_here) if gate_here else None
+        journey.append({
+            "key": key, "name": name.split("_", 1)[-1], "exists": folder.is_dir(),
+            "current": key == current_key,
+            "view_url": _rel_url(run, folder / journey_folders.OUTPUT_VIEW_NAME),
+            "guide_url": _rel_url(run, folder / journey_folders.MANUAL_NAME),
+            "check_url": _rel_url(run, folder / journey_check.CHECK_NAME),
+            "check_done": bool(chk and (chk.get("review_done") or chk.get("skip_done"))),
+            "gate": gate_here,
+        })
+    board = None
+    try:
+        doc = ref_board.load(run)
+    except ref_board.RefBoardError:
+        doc = None
+    if doc:
+        titles = {str(s.get("n")): s.get("title") for s in ref_board._slides(run)}
+        chosen = {str(k): v for k, v in (doc.get("chosen") or {}).items()}
+        view = journey_folders.folder_path(run, "06") / ref_board.VIEW_NAME
+        board = {"view_url": _rel_url(run, view) or _rel_url(run, run / ref_board.DIRNAME / ref_board.VIEW_NAME),
+                 "slides": [{"n": str(e.get("n")), "title": titles.get(str(e.get("n")), ""),
+                             "recommended": e.get("recommended"), "chosen": chosen.get(str(e.get("n"))),
+                             "candidates": [{"key": str(c.get("key")),
+                                             "approach": ref_board.APPROACHES.get(c.get("approach"), c.get("approach")),
+                                             "why": c.get("why") or ""} for c in e.get("candidates") or []]}
+                            for e in doc.get("slides") or [] if isinstance(e, dict)]}
+    style = None
+    story = run / "storyline.json"
+    if story.is_file():
+        try:
+            items = style_review.awaiting_answer(run, story)
+        except Exception:
+            items = None
+        if items:
+            style = {"items": [{"no": i, "id": it["id"], "before": it["before"], "after": it["after"],
+                                "reason": it.get("reason") or ""} for i, it in enumerate(items, 1)]}
+    df = deck_form.load(run)
+    return {
+        "run": run.name, "engine": engine_status(),
+        "status": {"label": summ.get("label"), "next_cli": summ.get("cli"), "human_gate": gate,
+                   "human_label": summ.get("human_label"), "human_skippable": summ.get("human_skippable", False),
+                   "human_acked": summ.get("human_acked", False),
+                   "check_path": pipeline_state.human_check_path(run, {"kind": "checkpoint", "checkpoint": gate})
+                   if gate else None},
+        "deck_form": {"value": df, "text": deck_form.describe(df),
+                      "draw_options": deck_form.DRAW, "ask": deck_form.ASK},
+        "journey": journey, "overview_url": _rel_url(run, journey_folders.journey_root(run) / journey_folders.OVERVIEW_NAME),
+        "deck_url": _rel_url(run, run / "deck.html"), "images_url": _rel_url(run, run / "deck.images.html"),
+        "final_url": _rel_url(run, run / "deck.final.html"),
+        "ref_board": board, "style": style, "skeleton": _skeleton_view(run),
+    }
+
+
+def set_deck_form(run_id, draw, motion) -> dict:
+    run = _validated_run_dir(run_id)
+    try:
+        doc = deck_form.record(run, str(draw or ""), motion, by="dashboard")
+    except deck_form.DeckFormError as exc:
+        raise RequestError(str(exc)) from exc
+    return {"ok": True, "deck_form": doc, "text": deck_form.describe(doc)}
+
+
+PIPELINE = ROOT / "proposal_system" / "scripts" / "proposal_pipeline.py"
+
+
+def _pipeline(*argv: str, timeout: int = 180) -> "subprocess.CompletedProcess":
+    """엔진 CLI를 따로 띄워 돌린다(서버가 켜 둔 옛 모듈이 아니라 디스크의 엔진으로 — 마찰 55와 같은 이유)."""
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    return subprocess.run([sys.executable, str(PIPELINE), *argv], cwd=str(ROOT), capture_output=True,
+                          text=True, encoding="utf-8", errors="replace", timeout=timeout, env=env)
+
+
+def pick_ref_board(run_id, spec) -> dict:
+    run = _validated_run_dir(run_id)
+    try:
+        chosen = ref_board.pick(run, str(spec or ""))
+        folder = journey_folders.folder_path(run, "06")
+        ref_board.apply(run, folder if folder.is_dir() else None)
+    except ref_board.RefBoardError as exc:
+        raise RequestError(str(exc)) from exc
+    # 1.15: 뼈대가 아직 없으면 고른 방식·스케치가 실린 뼈대 지시문을 바로 다시 만든다(세션이 그것으로 뼈대를 정한다).
+    if (run / "deck.json").is_file() and not (run / "wireframe.json").is_file():
+        proc = _pipeline("wireframe", "--bundle", "--run", run.name)
+        if proc.returncode != 0:
+            return {"ok": True, "chosen": chosen,
+                    "next": "골랐습니다. 뼈대 지시문은 다시 만들지 못했습니다: " + (proc.stderr or proc.stdout)[-300:]}
+        return {"ok": True, "chosen": chosen, "rebundled": True,
+                "next": "골랐습니다. 뼈대 지시문에 반영했습니다 — 세션에게 「go」라고 하면 이 선택으로 뼈대를 정합니다."}
+    if (run / "wireframe.json").is_file():
+        return {"ok": True, "chosen": chosen,
+                "next": "골랐습니다. 뼈대가 이미 있어 그대로입니다 — 바꾼 장을 다시 정하려면 세션에게 알려 주세요."}
+    return {"ok": True, "chosen": chosen, "next": "골랐습니다. 뼈대 단계에서 쓰입니다."}
+
+
+def start_bid_run(bid_no) -> dict:
+    """1.16(사용자 정책 변경 2026-12-21): 웹에서는 공고 카드의 「착수」 클릭으로도 run을 시작한다.
+
+    채팅에 번호를 붙여 넣는 길도 그대로다. 이미 시작한 공고면 그 run 화면을 돌려준다.
+    """
+    safe = _validated_bid_no(bid_no)
+    name = f"gen_{safe}"
+    from urllib.parse import quote
+    url = f"/run/{quote(name)}"
+    if (RUNS / name).is_dir():
+        return {"ok": True, "run": name, "url": url, "existed": True, "next": "이미 시작한 공고입니다 - run 화면으로 갑니다."}
+    proc = _pipeline("start", "--bid", safe, "--mode", "direct", "--selected-by", "dashboard")
+    if proc.returncode != 0 or not (RUNS / name).is_dir():
+        raise RequestError("착수하지 못했습니다: " + (proc.stderr or proc.stdout)[-400:])
+    return {"ok": True, "run": name, "url": url,
+            "next": f"착수했습니다. 세션(Claude)에게 「{name} run go」라고 하면 이어 갑니다."}
+
+
+def list_runs() -> list:
+    """run 화면의 run 고르기 목록 — 최근 것부터(시험 사본 _tmp 제외)."""
+    out = []
+    if not RUNS.is_dir():
+        return out
+    for run in sorted(RUNS.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+        if not run.is_dir() or run.name.startswith(("_", ".")) or not (run / "pipeline_state.json").is_file():
+            continue
+        try:
+            inp = pipeline_state.load(run).get("input") or {}
+        except Exception:
+            inp = {}
+        out.append({"run": run.name, "kind": inp.get("kind") or "?"})
+    return out
+
+
+def _skeleton_view(run: Path) -> "dict | None":
+    p = run / "skeleton.json"
+    if not p.is_file():
+        # 골격 전(메시지맵 단계 등)이라도 브리프에 장 목록이 있으면 그것이 골격이 된다 — 미리 보여 준다(1.11·1.16).
+        brief = run / "brief.md"
+        if brief.is_file():
+            import skeleton as _sk
+            outline = _sk.outline_from_brief(brief.read_text(encoding="utf-8"))
+            if outline:
+                return {"scenario": _sk.OUTLINE_SCENARIO, "editable": False, "planned": True,
+                        "slides": [{"src": i, "section": "", "title": o["title"], "message": o.get("message", ""),
+                                    "template_id": "image_board" if o.get("capture") else "", "example": False,
+                                    "bullets": len(o.get("bullets") or [])} for i, o in enumerate(outline, 1)]}
+        return None
+    try:
+        doc = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    slides = [s for s in doc.get("slides") or [] if isinstance(s, dict)]
+    return {"scenario": (doc.get("meta") or {}).get("scenario"),
+            "editable": not (run / "storyline.json").is_file(),
+            "slides": [{"src": s.get("n"), "section": s.get("section") or "", "title": s.get("title") or "",
+                        "message": s.get("message") or "", "template_id": s.get("template_id") or "",
+                        "example": bool(s.get("example")), "bullets": len(s.get("bullets") or [])} for s in slides]}
+
+
+def save_skeleton(run_id, rows) -> dict:
+    """1.16: run 화면에서 고친 골격(빼기·순서·제목·핵심·추가)을 skeleton.json에 쓴다 — 사람의 편집.
+
+    내용(storyline)이 생기기 전에만 받는다. 고친 장은 원래 장의 나머지(예시 칸·메모)를 지닌다. 새 장은 빈 예시 장.
+    저장 뒤 go를 한 번 돌려 미리보기(deck.html)를 고친 구성으로 다시 그린다(골격은 다시 만들지 않는다, 1.9.1).
+    """
+    run = _validated_run_dir(run_id)
+    p = run / "skeleton.json"
+    if not p.is_file():
+        raise RequestError("아직 골격(skeleton.json)이 없습니다")
+    if (run / "storyline.json").is_file():
+        raise RequestError("이미 내용(storyline)이 만들어졌습니다 - 골격 대신 내용을 고쳐야 합니다")
+    if not isinstance(rows, list) or not rows:
+        raise RequestError("장이 하나도 없습니다")
+    doc = json.loads(p.read_text(encoding="utf-8"))
+    by_src = {s.get("n"): s for s in doc.get("slides") or [] if isinstance(s, dict)}
+    out = []
+    for i, r in enumerate(rows, 1):
+        if not isinstance(r, dict):
+            raise RequestError("장 형식이 잘못됐습니다")
+        title = str(r.get("title") or "").strip()
+        if not title:
+            raise RequestError(f"{i}번째 장에 제목이 없습니다")
+        base = dict(by_src.get(r.get("src")) or {"bullets": [], "example": True, "flag": ["실데이터로 교체 필요"]})
+        base.update({"n": i, "title": title, "message": str(r.get("message") or "").strip(),
+                     "section": str(r.get("section") or "").strip()})
+        out.append(base)
+    (run / "skeleton.web_bak.json").write_text(p.read_text(encoding="utf-8"), encoding="utf-8")
+    doc["slides"] = out
+    doc.setdefault("meta", {})["edited_on_web"] = _now()
+    p.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    proc = _pipeline("render", "--run", run.name, "--storyline", str(p), "--skeleton")
+    redrawn = proc.returncode == 0
+    return {"ok": True, "slides": len(out), "redrawn": redrawn,
+            "next": ("저장하고 미리보기를 다시 그렸습니다." if redrawn else
+                     "저장했습니다. 미리보기는 다음 go에서 다시 그립니다.")}
+
+
+BRIEFS = ROOT / "proposal_system" / "workspace" / "briefs"   # 1.15 웹에서 붙여 넣은 브리프
+
+
+def start_brief_run(name, text, mode="direct") -> dict:
+    """1.15: 웹에서 브리프를 붙여 넣어 run을 시작한다(공고 착수는 종전대로 채팅 — R8).
+
+    브리프는 workspace/briefs/<이름>.md에 저장하고 `start --brief`를 돌린다. 이후 공정(go)은 세션이 잇는다.
+    """
+    name = str(name or "").strip()
+    text = str(text or "")
+    if not name or not SAFE_RUN.fullmatch(name) or ".." in name or name.startswith(("_", ".")):
+        raise RequestError("run 이름은 글자·숫자·점·밑줄·하이픈으로(맨 앞에 _ · . 금지)")
+    if len(text.strip()) < 20:
+        raise RequestError("브리프가 너무 짧습니다 - 무엇을 만들지 몇 줄이라도 적어 주세요")
+    if mode not in pipeline_state.MODES:
+        raise RequestError(f"모드는 {', '.join(pipeline_state.MODES)} 중 하나")
+    if (RUNS / name).exists():
+        raise RequestError(f"이미 있는 run 이름입니다: {name}")
+    BRIEFS.mkdir(parents=True, exist_ok=True)
+    brief = BRIEFS / f"{name}.md"
+    brief.write_text(text if text.endswith("\n") else text + "\n", encoding="utf-8")
+    proc = _pipeline("start", "--brief", str(brief), "--mode", mode, "--run-name", name, "--selected-by", "dashboard")
+    if proc.returncode != 0 or not (RUNS / name).is_dir():
+        raise RequestError("시작하지 못했습니다: " + (proc.stderr or proc.stdout)[-400:])
+    from urllib.parse import quote
+    return {"ok": True, "run": name, "url": f"/run/{quote(name)}",
+            "next": f"시작했습니다. 이제 세션(Claude)에게 「{name} run go」라고 하면 이어 갑니다."}
+
+
+def pick_style(run_id, pick) -> dict:
+    run = _validated_run_dir(run_id)
+    story = run / "storyline.json"
+    if not story.is_file():
+        raise RequestError("storyline.json이 없습니다")
+    try:
+        rep = style_review.apply_pick(run, story, str(pick or ""))
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    return {"ok": True, "applied": [i["id"] for i in rep["applied"]], "skipped": rep["skipped"],
+            "total": rep["total"]}
 
 
 def open_output_folder(bid_no) -> dict:
@@ -460,9 +828,35 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, INDEX.read_bytes(), "text/html; charset=utf-8")
         elif path == "/api/bids":
             bids, meta = current_bids()
-            self._json(200, {"bids": bids, "feedback": load_feedback(), "meta": meta})
+            meta["engine"] = engine_status()
+            self._json(200, {"bids": bids, "feedback": load_feedback(), "meta": meta,
+                             "brief_runs": brief_runs()})
         elif path == "/api/feedback":
             self._json(200, load_feedback())
+        elif path.startswith("/run/"):
+            self._send(200, RUN_PAGE.read_bytes(), "text/html; charset=utf-8")
+        elif path == "/api/runs":
+            self._json(200, {"runs": list_runs()})
+        elif path == "/api/run":
+            from urllib.parse import parse_qs
+            q = parse_qs(urlparse(self.path).query)
+            try:
+                self._json(200, run_summary((q.get("id") or [""])[0]))
+            except RequestError as e:
+                self._json(400, {"error": str(e)})
+            except FileNotFoundError as e:
+                self._json(404, {"error": str(e)})
+        elif path.startswith("/runs/"):
+            parts = path.split("/", 3)
+            try:
+                if len(parts) < 4:
+                    raise FileNotFoundError(path)
+                body, ctype = run_file(parts[2], parts[3])
+                self._send(200, body, ctype)
+            except RequestError as e:
+                self._json(403, {"error": str(e)})
+            except FileNotFoundError:
+                self._json(404, {"error": "not found"})
         elif re.fullmatch(
             r"/generated/gen_[A-Za-z0-9._-]{1,100}/deck\.(?:html|pptx)", path
         ):
@@ -490,6 +884,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path not in (
             "/api/feedback", "/api/search", "/api/analyze", "/api/card",
             "/api/open-folder", "/api/ack", "/api/imagedeck-review",
+            "/api/deck-form", "/api/ref-board-pick", "/api/style-pick", "/api/start-brief",
+            "/api/start-bid", "/api/skeleton",
         ):
             self._json(404, {"error": "not found"})
             return
@@ -510,6 +906,25 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(404, {"error": str(e)})
             except Exception as e:
                 self._json(500, {"error": f"ack 기록 실패: {type(e).__name__}: {e}"})
+            return
+        run_actions = {
+            "/api/deck-form": lambda: set_deck_form(payload.get("run_id"), payload.get("draw"), payload.get("motion")),
+            "/api/ref-board-pick": lambda: pick_ref_board(payload.get("run_id"), payload.get("spec")),
+            "/api/style-pick": lambda: pick_style(payload.get("run_id"), payload.get("pick")),
+            "/api/start-brief": lambda: start_brief_run(payload.get("name"), payload.get("text"),
+                                                        payload.get("mode") or "direct"),
+            "/api/start-bid": lambda: start_bid_run(payload.get("bid_no")),
+            "/api/skeleton": lambda: save_skeleton(payload.get("run_id"), payload.get("slides")),
+        }
+        if self.path in run_actions:   # 1.14 run 화면의 선택(사람이 웹에서 누른 것)
+            try:
+                self._json(200, run_actions[self.path]())
+            except RequestError as e:
+                self._json(400, {"error": str(e)})
+            except FileNotFoundError as e:
+                self._json(404, {"error": str(e)})
+            except Exception as e:
+                self._json(500, {"error": f"{type(e).__name__}: {e}"})
             return
         if self.path == "/api/imagedeck-review":
             try:

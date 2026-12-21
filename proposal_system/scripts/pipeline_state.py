@@ -88,7 +88,7 @@ CHECKPOINT_LABEL = {
     # W28(D10): 이미지 라우트 전속 — 사람이 이미지 장표를 정독·국소 교정 후 채택.
     "imagedeck_ack": "이미지 장표 승인 (사람 정독 후 채택 - image 라우트)",
     # W31 R3: 테마 확정 게이트 — 선택(회의 없이 기본값 진행 허용), 대시보드에서 ack 가능.
-    "theme_confirm": "테마 확정 (디자인 계약 동결 확인 - 선택, 07_테마확정/design_contract_읽기.md 참고)",
+    "theme_confirm": "테마 확정 (디자인 계약 동결 확인 - 선택, 07_테마확정/산출물.html에서 그림으로 확인)",
 }
 
 # 내부 단계 → 사람이 읽는 라벨 (개명이 아니라 표시용 별칭)
@@ -96,6 +96,7 @@ STAGE_LABEL = {
     "start": "시작 (입력·모드 확정)",
     # W10: 탐색 루프의 시작 = 백지가 아니라 역제안 — 표준 시나리오 전 장표 더미 렌더(0토큰).
     "skeleton": "스켈레톤 역제안 (표준 시나리오 더미 덱 · W10)",
+    "skeleton_refresh": "스켈레톤 미리보기 다시 그리기 (고친 구성 반영 · 마찰 56)",
     # W26(목표조정 8·9): 분석([1])의 선택 서브스텝 — RFP 밖 문서 밖 근거 + 브랜드 토큰→스킨.
     # go 의무화 아님(CHECKPOINT_IMPLIED_BY 변경 없음) — [1] 안의 선택지.
     "research_bundle": "기관 조사 - 조사 프롬프트 (문서 밖 근거 · P1.3)",
@@ -1077,6 +1078,18 @@ def _next_step(
                     "command": f"{_py()} go --run {rid}",
                     "stage": "skeleton",
                 }
+            # 마찰 56⑵: 사람이 skeleton.json을 고쳤는데 미리보기(deck.html)는 처음 예시 그대로면, 옛 구성을
+            # 보고 승인하게 된다 — 검토 관문 앞에서 고친 구성으로 다시 그린다(골격은 다시 만들지 않는다).
+            skel_file = run / "skeleton.json"
+            t_skel = _parse((stages.get("skeleton") or {}).get("at"))
+            if (not cleared("skeleton_review") and t_skel and skel_file.is_file()
+                    and _parse(_mtime(skel_file)) > t_skel + dt.timedelta(seconds=2)):
+                return {
+                    "kind": "command",
+                    "why": "skeleton.json이 미리보기보다 최신이다 — 고친 구성으로 미리보기(deck.html)를 다시 그린다.",
+                    "command": f"{_py()} go --run {rid}",
+                    "stage": "skeleton_refresh",
+                }
             # 스켈레톤을 봤다(역제안) → 이제 LLM은 백지 창작이 아니라 **확정된 구조를 채운다**.
             if not cleared("skeleton_review"):
                 return {
@@ -1138,6 +1151,22 @@ def _next_step(
         }
 
     # --- 체크포인트 2: 의사결정 게이트 (탐색 → 디벨롭 경계) ---
+    # 마찰 59⑵: storyline.json을 고쳤는데 검토할 deck.html은 고치기 전 글이면 옛 글을 보고 확정하게 된다 —
+    # 관문 앞에서 다시 그린다(확정 전에만. 확정 뒤 변경은 해소·재렌더 공정이 맡는다).
+    # 처음 확정 전에만이다: 한 번 확정한 뒤 재무장된 run은 뼈대·디자인이 덱에 입혀져 있어, 여기서 다시 그리면
+    # 그 적용이 벗겨진다(마찰 51⑷와 같은 사고) — 그쪽은 종전대로 재무장 관문이 사람에게 묻는다.
+    first_pass = (not (checkpoints.get("decision") or {}).get("cleared_at")
+                  and not any(k in stages for k in ("wireframe_apply", "stage9_apply", "review_resolve")))
+    if not cleared("decision") and first_pass:
+        story = run / "storyline.json"
+        t_render = _parse((stages.get("render") or {}).get("at"))
+        if t_render and story.is_file() and _parse(_mtime(story)) > t_render + dt.timedelta(seconds=2):
+            return {
+                "kind": "command",
+                "why": "storyline.json이 마지막 렌더보다 최신이다 — 고친 글로 검토 덱(deck.html)을 다시 그린다.",
+                "command": f"{_py()} go --run {rid}",
+                "stage": "render",
+            }
     if not cleared("decision"):
         return {
             "kind": "checkpoint",
@@ -1274,7 +1303,8 @@ def _next_step(
                 "human": True,
                 "why": checkpoint_why(
                     "theme_confirm",
-                    "테마(디자인 계약)를 확정하라 — 차용/중립 출처·색·폰트·chrome/image 분리 내역은 "
+                    "테마(디자인 계약)를 확정하라 — 대표 장 그림과 색 견본은 07_테마확정/산출물.html 에서 "
+                    "보고, 차용/중립 출처·색·폰트·chrome/image 분리 내역은 "
                     "07_테마확정/design_contract_읽기.md 에서 확인. 기본값(중립 또는 브리프 승계) 그대로 "
                     "진행해도 된다. 검토 완료 또는 건너뛰기는 대시보드의 사람 결정만 허용한다.",
                 ),
@@ -1304,7 +1334,8 @@ def _next_step(
                 "why": checkpoint_why(
                     "imagedeck_prompt_ack",
                     "생산에 들어가기 전에 장별 프롬프트(imagedeck_prompts/)와 레퍼런스 이미지를 "
-                    "확인하라. 프롬프트·스킨·레퍼런스를 고쳤으면 재번들(--bundle) 후 다시 확인. "
+                    "확인하라(장마다 붙은 그림과 종류는 08 폴더의 산출물.html). "
+                    "프롬프트·스킨·레퍼런스를 고쳤으면 재번들(--bundle) 후 다시 확인. "
                     "레퍼런스는 run/imagedeck_refs/global(전체) 또는 slides/<NN>(장별)에 넣거나 "
                     "--ref로 지정 - 비어 있으면 design-assets/references/seed 시드가 기본 적용된다."),
                 "command": "대시보드에서 프롬프트·레퍼런스 확인 후 승인 (실행 명령 아님)",
@@ -1698,4 +1729,20 @@ def format_status(view: dict[str, Any]) -> str:
     lines.append(f"- 다음 커맨드: {step['command']}")
     for path in step.get("review", []):  # 체크포인트에서 사람이 읽을 자료(디자인 게이트 = 덱 + 평가)
         lines.append(f"- 검토: {path}")
+    check = human_check_path(run_dir, step)
+    if check:
+        # 마찰 58⑴: 대시보드에 카드가 없는 run(브리프로 시작 등)도 있다 — 폴더 체크 통로를 늘 함께 알린다.
+        lines.append(f"- 확인 표시(대시보드 대신): {check} 의 [ ]를 [x]로 바꾸고 go")
     return "\n".join(lines)
+
+
+def human_check_path(run_dir, step: dict) -> "str | None":
+    """사람 관문이면 그 관문의 journey 폴더 `검토_체크.md` 경로(마찰 58). 아니면 None."""
+    if not run_dir or step.get("kind") != "checkpoint" or not is_human(step.get("checkpoint", "")):
+        return None
+    try:
+        import journey_check  # sibling, 지연 임포트(순환 방지)
+        folder = journey_check._folder(Path(run_dir), step["checkpoint"])
+    except Exception:
+        return None
+    return str(Path(folder) / journey_check.CHECK_NAME) if folder else None

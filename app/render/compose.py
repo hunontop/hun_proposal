@@ -135,7 +135,13 @@ def p_contrast_pair(d: dict) -> str:
 
 
 def p_compare_table(d: dict) -> str:
-    axes = _items(d.get("axes"))[:3]  # 축 최대 3행(2-3)
+    # 강의덱 마찰 L11(2026-11-16): 「축은 셋까지」(표현원칙 2-3)는 설계 지식의 **권고**다. 종전엔 `[:3]`로
+    # 넷째 줄부터 오류·경고 없이 잘라 내용이 빠진 장표가 PASS로 나갔다(목차·일정표처럼 4줄 이상이 정당한
+    # 표가 있다). 받은 줄은 전부 그리고, 원칙 초과는 검수 채널(_notes → gating_report.render.html.review_notes)로만 알린다.
+    axes = _items(d.get("axes"))
+    if len(axes) > 3:
+        _notes.append(f"compare_table 축 {len(axes)}개 — 원칙 2-3은 셋까지 권고"
+                      "(줄이 많으면 줄·열 바꾸기나 장 나누기 검토). 절단 없이 전부 그렸다")
     columns = _items(d.get("columns"))
     cells = d.get("cells") or []
     crits = _items(d.get("selection_criteria"))
@@ -222,7 +228,13 @@ def p_match_pairs(d: dict) -> str:
 
 
 def p_matrix_2x2(d: dict) -> str:
-    quads = (_items(d.get("quadrants")) + ["", "", "", ""])[:4]
+    raw_quads = _items(d.get("quadrants"))
+    # 2×2는 구조상 네 칸이 정당하므로 `[:4]`는 유지하되, 넘친 항목을 조용히 버리지 않는다(L11 점검).
+    if len(raw_quads) > 4:
+        dropped = " · ".join(_as_text(q) for q in raw_quads[4:])
+        _notes.append(f"matrix_2x2 사분면 {len(raw_quads)}개 — 2×2는 네 칸이라 다섯째부터 그리지 못했다: "
+                      f"{dropped} (다른 조각이나 장 나누기 검토)")
+    quads = (raw_quads + ["", "", "", ""])[:4]
     current = d.get("current")
     target = d.get("target")
     cells = ""
@@ -634,6 +646,10 @@ def _slot_data(slot: dict, slide: dict) -> "dict | None":
         # wireframe._slot_resolves와 동일 규칙(결정기 검증·런타임 렌더 정합).
         fields = slide.get("fields") or {}
         return fields if fields else None
+    if binds in ("body", "bullets") and not (slide.get("fields") or {}).get(binds):
+        # 마찰 62⑶: 본문 글(bullets → deck body)에만 있는 줄도 칸에 담을 수 있다.
+        body = slide.get("body") or slide.get("bullets")
+        return {"body": body} if body else None
     if binds:
         fields = slide.get("fields") or {}
         val = fields.get(binds)
@@ -695,7 +711,11 @@ def render_slide(slide: dict, warnings: list) -> str:
             continue  # R2: 빈 슬롯은 배치하지 않는다
         size = slot.get("size") or "auto"
         inner = _render_slot(slot, data, warnings, sid)
-        cell = f'<div class="cslot cslot--{_esc(size)}">{inner}</div>'
+        # 마찰 48·62⑴: 칸 제목(선택)은 데이터로 받아 **실제 글자**로 그린다(CSS 가짜 글자 금지 — 편집 가능 PPTX
+        # 출구가 글자를 텍스트 상자로 옮길 수 있게). 없으면 이름표를 붙이지 않는다(종전 「산출물」 고정 폐지).
+        title = str(slot.get("title") or "").strip()
+        tab = f'<div class="cslot__tab">{_esc(title)}</div>' if title else ""
+        cell = f'<div class="cslot cslot--{_esc(size)}{" has-tab" if tab else ""}">{tab}{inner}</div>'
         # flow_seq의 footer(=산출물)는 단계로 오인되지 않게 열 흐름에서 빼 별도 밴드로 낸다
         # (deck_review 착시: 산출물이 화살표 뒤 4번째 단계처럼 보임).
         if size == "footer" and frame_id == "flow_seq":
@@ -771,8 +791,13 @@ CSS = """
 .compose--flow_seq.has-outputs { grid-auto-flow: row; grid-auto-columns: auto; grid-template-rows: 1fr auto; }
 .compose--flow_seq .flow-steps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 16px; position: relative; align-items: stretch; }
 .compose--flow_seq .cslot--footer { border: none; border-top: 2px solid var(--muted, #999); background: transparent; padding: 8px 4px 0; margin-top: 2px; }
-.compose--flow_seq .cslot--footer::before { content: "산출물"; display: block; font-size: .72em; font-weight: 700; letter-spacing: .04em; color: var(--muted, #6b6b6b); margin-bottom: 3px; }
+.compose--flow_seq .cslot--footer::before { content: none; }
 .compose--flow_seq .cslot--footer::after { content: none; }
+.compose--flow_seq .cslot--footer .cslot__tab { background: transparent; color: var(--muted, #6b6b6b); padding: 0; font-size: .72em; letter-spacing: .04em; margin: 0 0 3px; }
+/* 마찰 62⑵: 셋째 칸(footer)은 여러 열 골격(split_v·grid·row)에서도 아래 전폭으로 */
+.compose > .cslot--footer { grid-column: 1 / -1; }
+/* 마찰 48: 칸 제목 탭 — 실제 글자 노드. 색은 테마 토큰을 따른다 */
+.cslot__tab { align-self: flex-start; margin: -14px -16px 10px; padding: 6px 14px; font-weight: 800; font-size: .86em; color: var(--paper, #fff); background: var(--ink, #1a1a1a); border-radius: 0 0 6px 0; }
 /* spine: 화살표 등뼈 하나 위에 아이템들 — 같은 순서 논리의 다른 은유([4] T2 선택지) */
 .compose--flow_seq.rend-spine { padding-bottom: 34px; }
 .compose--flow_seq.rend-spine .cslot { border: none; background: transparent; padding: 8px 12px; }

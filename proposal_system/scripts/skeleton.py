@@ -326,7 +326,9 @@ def build_skeleton(
       알려진 키만 읽으므로 렌더 덱에는 안 들어가고(스키마 안전), 채움 핸드오프 프롬프트가
       소비한다(구조 주입).
     """
-    if message_map_doc is not None and message_map.axes(message_map_doc):
+    # 강의 시나리오처럼 공공 제안 대목차(Level 1)를 쓰지 않는 시나리오는 축 조립을 하지 않는다(마찰 56⑴).
+    if (message_map_doc is not None and message_map.axes(message_map_doc)
+            and scenario.get("axis_assembly", True)):
         return _build_axis_skeleton(
             scenario, message_map_doc, project=project, house_knowledge=house_knowledge
         )
@@ -365,6 +367,89 @@ def build_skeleton(
         },
         "slides": slides,
     }
+
+
+# ---------------------------------------------------------------------------
+# 마찰 56⑴(1.11): 브리프에 장 목록이 이미 있으면 그것이 골격이다 — 시나리오로 다시 짜지 않는다.
+# ---------------------------------------------------------------------------
+
+OUTLINE_SCENARIO = "brief_outline"
+LECTURE_SCENARIO = "lecture"
+_OUTLINE_HEAD = None  # 지연 컴파일(아래 함수에서)
+
+
+def outline_from_brief(text: str) -> "list[dict[str, Any]] | None":
+    """브리프의 「### 1. 제목 (메모)」 꼴 번호 제목이 1부터 3개 이상 이어지면 장 목록으로 읽는다.
+
+    각 장 아래 줄: `- 핵심: …` → message · `- 내용:` 아래 들여쓴 `- …` → bullets ·
+    `- 화면 캡처: <경로>` → image_board(그 그림) · `- 원본 형태: …` → form_intent.
+    「제작 메모(화면 금지)」 같은 나머지 줄은 화면 글이 아니라 싣지 않는다. 못 읽으면 None.
+    """
+    import re
+    head = re.compile(r"^#{2,4}\s*(\d+)[.)]\s*(.+?)\s*(?:\(([^()]*)\))?\s*$")
+    slides: list[dict[str, Any]] = []
+    cur: dict[str, Any] | None = None
+    in_body = False
+    for raw in str(text or "").splitlines():
+        m = head.match(raw)
+        if m:
+            if int(m.group(1)) != len(slides) + 1:
+                if slides:
+                    break   # 번호가 끊기면 목록은 거기까지
+                continue
+            cur = {"title": m.group(2).strip(), "message": "", "bullets": [], "origin": (m.group(3) or "").strip()}
+            slides.append(cur)
+            in_body = False
+            continue
+        if cur is None:
+            continue
+        if raw.startswith("#"):
+            cur = None   # 다른 제목이 나오면 그 장은 끝
+            continue
+        line = raw.rstrip()
+        top = re.match(r"^- ([^:：]+)[:：]\s*(.*)$", line)
+        if top:
+            key, val = top.group(1).strip(), top.group(2).strip()
+            in_body = key == "내용"
+            if key == "핵심":
+                cur["message"] = val
+            elif key == "화면 캡처" and val:
+                cur["capture"] = val
+            elif key == "원본 형태" and val:
+                cur["form_intent"] = val
+            continue
+        sub = re.match(r"^\s{2,}- (.+)$", line)
+        if sub and in_body:
+            cur["bullets"].append(sub.group(1).strip())
+        elif line.startswith("- "):
+            in_body = False
+    return slides if len(slides) >= 3 else None
+
+
+def build_outline_skeleton(outline: "list[dict[str, Any]]", *, project: str | None = None) -> dict[str, Any]:
+    """브리프 장 목록 → storyline 스키마 골격. 글은 브리프의 것이라 예시 딱지를 붙이지 않는다."""
+    slides = []
+    for i, o in enumerate(outline, 1):
+        slide: dict[str, Any] = {"n": i, "section": "", "title": o["title"], "message": o.get("message", ""),
+                                 "bullets": list(o.get("bullets") or [])}
+        if o.get("capture"):
+            slide["template_id"] = "image_board"
+            slide["fields"] = {"images": [o["capture"]], "captions": [o["title"]],
+                               "takeaway": o.get("message", "")}
+        if o.get("form_intent"):
+            slide["form_intent"] = o["form_intent"]
+        if o.get("origin"):
+            slide["note"] = f"브리프: {o['origin']}"
+        slides.append(slide)
+    return {"meta": {"project": str(project or "브리프 장 목록"), "scenario": OUTLINE_SCENARIO,
+                     "skeleton": True, "from_brief_outline": True},
+            "slides": slides}
+
+
+def looks_like_lecture(text: str) -> bool:
+    """브리프가 강의 덱을 말하는가(시나리오를 정하지 않았을 때만 쓰는 자동 선택 근거)."""
+    t = str(text or "")
+    return any(k in t for k in ("강의 교안", "강의안", "교안", "강의 덱", "강의 화면", "강의용"))
 
 
 def message_map_fingerprint(message_map_doc: dict[str, Any] | None) -> str | None:

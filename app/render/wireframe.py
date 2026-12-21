@@ -70,6 +70,31 @@ _COMPARE_KIND = {
 }
 
 
+# 전개 꼴(1.4, 2026-12-20) — 장이 **어떤 순서로 읽히는가**. 강의 덱의 움직임 네 꼴(`_덱-표준.md` §2-8)에서
+# 움직임을 떼고 구성만 가져왔다. 선택 필드라 없으면 종전과 같다. 움직임 자체는 여기서 정하지 않는다.
+FLOW_KINDS = {
+    "build": "손장 — 바뀌어 가는 것·수치·원리가 주인공인 장. 도표 하나의 **끝 모습**으로 보여 준다",
+    "walk": "칸 걷기 — 칸을 차례로 읽는 장(왼쪽→오른쪽·위→아래). 칸 경계가 또렷하고 결론은 따로 둔다",
+    "reveal": "한 덩어리 — 표지·간지·선언 장. 글 한 덩어리만 남긴다",
+    "still": "없음 — 사진 한 장·읽기만 하면 되는 장. 순서를 만들지 않는다",
+}
+
+
+def _check_flow(sid: str, flow: object, n_slots: int) -> "tuple[list[str], list[str]]":
+    """flow = {"kind": FLOW_KINDS, "order": [슬롯 번호(1부터)…](walk만), "why": 한 줄}."""
+    if not isinstance(flow, dict) or flow.get("kind") not in FLOW_KINDS:
+        return [f"slide {sid}: flow.kind는 {'/'.join(FLOW_KINDS)} 중 하나여야 함"], []
+    order = flow.get("order")
+    if order is None:
+        return [], []
+    if (not isinstance(order, list) or not all(type(i) is int and 1 <= i <= n_slots for i in order)
+            or len(set(order)) != len(order)):
+        return [f"slide {sid}: flow.order는 겹치지 않는 슬롯 번호(1~{n_slots}) 배열이어야 함"], []
+    if len(order) < n_slots:
+        return [], [f"slide {sid}: flow.order에 빠진 슬롯이 있음({len(order)}/{n_slots}) — 읽는 순서가 끊긴다"]
+    return [], []
+
+
 def load(path: "str | Path") -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
@@ -83,6 +108,9 @@ def _slot_resolves(slot: dict, slide: dict) -> "dict | None":
     fields = slide.get("fields") or {}
     if binds == "*":
         return fields if fields else None
+    if binds in ("body", "bullets") and not fields.get(binds):   # 마찰 62⑶: 본문 글에만 있는 줄
+        body = slide.get("body") or slide.get("bullets")
+        return {"body": body} if body else None
     if binds:
         val = fields.get(binds)
         if isinstance(val, dict) and val:
@@ -112,6 +140,7 @@ def validate(wf: dict, deck: dict) -> dict:
     pieces_used: set = set()
     presets_used: set = set()
     combos: set = set()
+    flows: dict[str, list[str]] = {}
 
     for ent in wf["slides"]:
         sid = str(ent.get("slide_id"))
@@ -149,6 +178,14 @@ def validate(wf: dict, deck: dict) -> dict:
         if not slots:
             errors.append(f"slide {sid}: slots 없음")
             continue
+        if ent.get("motion") is not None and not isinstance(ent.get("motion"), bool):
+            warnings.append(f"slide {sid}: motion은 true/false여야 함 — 무시한다")
+        if ent.get("flow") is not None:
+            flow_errors, flow_warnings = _check_flow(sid, ent["flow"], len(slots))
+            errors += flow_errors
+            warnings += flow_warnings
+            if not flow_errors:
+                flows.setdefault(ent["flow"]["kind"], []).append(sid)
         kinds: set = set()
         filled = 0
         for slot in slots:
@@ -185,6 +222,10 @@ def validate(wf: dict, deck: dict) -> dict:
         for g in ent.get("catalog_gap") or []:
             gaps.append({"slide_id": sid, "wanted": g})
 
+    limit = max(2, len(wf["slides"]) // 10)
+    if len(flows.get("build", [])) > limit:
+        warnings.append(f"flow=build {len(flows['build'])}장 — {limit}장까지 권고(강의 덱 기준 한 교시 한두 장). "
+                        "움직임이 곧 메시지인 장만 남기고 나머지는 walk로")
     stats = {
         "slides_in_wireframe": len(wf["slides"]),
         "slides_in_deck": len(deck_by_id),
@@ -194,10 +235,13 @@ def validate(wf: dict, deck: dict) -> dict:
         "unique_combos": len(combos),
         "layout_groups": {g: sorted(f) for g, f in group_frames.items()},
     }
+    if flows:   # 정한 장이 있을 때만(기존 wireframe의 리포트 불변)
+        stats["flows"] = flows
     return {"errors": errors, "warnings": warnings, "stats": stats, "catalog_gap": gaps}
 
 
-_MERGE_KEYS = ("frame", "preset", "rendition", "layout_group", "variation_reason", "slots", "message_type", "principles")
+_MERGE_KEYS = ("frame", "preset", "rendition", "layout_group", "variation_reason", "slots", "message_type", "principles", "flow",
+               "motion")   # 마찰 74: 움직이는 덱 표시
 
 
 def merge_into_deck(deck: dict, wf: dict) -> int:
@@ -245,7 +289,8 @@ def gating_block(wf: dict, validation: dict) -> dict:
              "frame": e.get("frame"), "rendition": e.get("rendition") or "boxed",
              "layout_group": e.get("layout_group"), "variation_reason": e.get("variation_reason"),
              "pieces": [s.get("piece") for s in (e.get("slots") or []) if isinstance(s, dict)],
-             "principles": e.get("principles") or []}
+             "principles": e.get("principles") or [],
+             **({"flow": e["flow"]} if e.get("flow") else {})}
             for e in wf.get("slides", [])
         ],
     }
@@ -292,16 +337,27 @@ _SCHEMA_EXAMPLE = """{
      "slots": [
        {"piece": "before_after", "size": "half",
         "data": {"metrics": ["지표"], "before": ["45"], "after": ["80"]}},
-       {"piece": "text_block", "size": "half", "binds": "interpretation"}
+       {"piece": "text_block", "size": "half", "binds": "interpretation", "title": "해석"}
      ],
+     "flow": {"kind": "walk", "order": [1, 2], "why": "전 → 후 → 해석 순으로 읽는다"},
      "principles": ["2-5"], "knowledge_cards": ["<카드 name>"],
      "notes": null, "catalog_gap": []}
   ]
 }"""
 
 
+def _body_only_lines(slide: dict) -> list[str]:
+    """deck 장의 본문 줄(body/bullets) 가운데 fields 글에 들어 있지 않은 줄(마찰 62⑶)."""
+    body = slide.get("body") or slide.get("bullets") or []
+    if isinstance(body, str):
+        body = [body]
+    blob = json.dumps(slide.get("fields") or {}, ensure_ascii=False)
+    return [str(b) for b in body if str(b).strip() and str(b).strip() not in blob]
+
+
 def build_prompt(deck: dict, message_map: "dict | None" = None, *,
-                  run: "str | None" = None, profile: "str | None" = None) -> str:
+                  run: "str | None" = None, profile: "str | None" = None,
+                  layout_notes: "dict[str, str] | None" = None) -> str:
     """결정기(LLM)에게 줄 자기완결 프롬프트 — 동결 내용 + 어휘 + 규칙 + 스키마.
 
     `run`(ε패킷, 2026-07-23): 넘기면 knowledge_ledger의 pull 지시+보고 의무(안전장치①)를
@@ -309,6 +365,7 @@ def build_prompt(deck: dict, message_map: "dict | None" = None, *,
     별개 층이다 — δ는 "카드 색인을 항상 보여준다", ε는 "vault를 능동 조회하라는 지시 + 무엇을
     썼는지 보고하라는 의무"다. `run`을 안 넘기면(기존 단위 테스트 호출부) 기존 프롬프트와
     바이트 동일(하위호환).
+    `layout_notes`(1.6): {slide_id: 사용자가 준 구성 레퍼런스 안내} — 그 장 아래에만 싣는다.
     """
     parts = [
         "# 와이어프레임 결정 — [3] 장 수준 형태 결정 (무채·내용 불변)",
@@ -327,6 +384,18 @@ def build_prompt(deck: dict, message_map: "dict | None" = None, *,
         "- AI티(장식·정렬)는 네 소관이 아니다 — [4] 테마 공정 몫. 너는 형태 선택만 한다.",
         "- 장별 frame×piece 결정에 적용한 카드를 `knowledge_cards`로 인용하라(적용 없으면 생략).",
         "  원칙과 어긋난 결정은 그 이유를 notes에 남겨라.",
+        "",
+        "## 전개 꼴 `flow` — 장마다 하나",
+        "형태보다 **이 장이 어떤 순서로 읽히는가**를 먼저 정하라. 고르는 순서 = build 후보 → walk → 나머지.",
+        *[f"- `{k}`: {v}" for k, v in FLOW_KINDS.items()],
+        "- build는 움직임이 곧 메시지인 장에만 쓴다(10장에 한 장꼴). 수치가 있다는 이유만으로 고르지 않는다.",
+        "- walk는 `order`에 읽는 순서를 slots 번호(1부터)로 적는다. 결론 조각은 맨 뒤다(움직이는 덱이 쓴다).",
+        "- 순서·번호·화살표 글자를 새로 만들지 않는다(내용 불변).",
+        "",
+        "## 칸 제목 `title`(선택) — 칸 위에 얹는 짧은 이름표",
+        "- 상자 위 제목 탭이 필요할 때만 slot에 `title`을 적는다. **그 장의 글에 이미 있는 말**만 쓴다(새 내용 금지).",
+        "- 적지 않으면 이름표가 없다(엔진이 「산출물」 같은 말을 대신 붙이지 않는다).",
+        "- size가 `footer`인 셋째 칸은 어느 골격에서나 아래 전폭으로 놓인다.",
         "",
         "## 조합 규칙 (검증기가 표면화한다)",
         _rules_summary(),
@@ -352,6 +421,11 @@ def build_prompt(deck: dict, message_map: "dict | None" = None, *,
         parts.append("```json")
         parts.append(json.dumps(s.get("fields") or {}, ensure_ascii=False, indent=1))
         parts.append("```")
+        # 마찰 62⑶: 본문 글(bullets) 가운데 fields에 없는 줄 — 배치에서 빠지지 않게 보여 준다.
+        only_body = _body_only_lines(s)
+        if only_body:
+            parts.append("본문에만 있는 글(fields에 없음 — 칸에 담으려면 `binds: \"body\"`, 안 담으면 발표자 노트로 간다):")
+            parts += [f"- {x}" for x in only_body]
         # W31 R9(리허설 마찰17): A5(내용 동결)에서 확정한 디자인 강조(emphasis=hero) 장은
         # hero 계열 골격(hero_body 등, 어휘에 있으면)을 권장한다 — 최종 선택은 여전히 결정기
         # 몫(강제 아님). emphasis 없는 장은 이 줄 자체가 없어 기존 프롬프트와 바이트 동일.
@@ -369,6 +443,9 @@ def build_prompt(deck: dict, message_map: "dict | None" = None, *,
                 f"형태 의도(form_intent — 스토리라인 작성자/생성기 기입): {s['form_intent']} "
                 "— 원전 원칙과 대조해 판단하라(권장이지 강제가 아님. 근거 없이 그대로 베끼지 말 것)."
             )
+        note = (layout_notes or {}).get(str(s.get("slide_id")))
+        if note:
+            parts.append(note)
     if message_map:
         parts += ["", "## message_map (전략 축 — layout_group 힌트)",
                   "```json", json.dumps(message_map, ensure_ascii=False, indent=1), "```"]

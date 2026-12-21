@@ -145,6 +145,40 @@ def items_to_bids(items: list[dict]) -> list[dict]:
     return rows
 
 
+def dday_label(close: str, now) -> tuple[str, float]:
+    """마감 일시 글자 → (남은 날짜 표시, 정렬 키). 지난 공고는 「마감」(마찰 54).
+
+    저장해 둔 `dday` 글자는 저장한 날 기준이라 다시 쓰지 않는다 — 불러올 때마다 이걸로 다시 센다.
+    """
+    import datetime as _dt
+    try:
+        close_dt = _dt.datetime.strptime((close or "")[:16], "%Y-%m-%d %H:%M")
+    except (TypeError, ValueError):
+        return "-", float(10**9)
+    delta = close_dt - now
+    secs = delta.total_seconds()
+    if secs < 0:
+        return "마감", float(10**8) - secs  # 지난 공고는 맨 뒤로
+    days = delta.days + (1 if delta.seconds else 0)
+    label = "D-DAY" if days == 0 else f"D-{days}"
+    return ("🔴 " if days <= 3 else "") + label, secs
+
+
+def refresh_dday(bids: list[dict], now=None) -> list[dict]:
+    """저장된 목록의 남은 날짜를 지금 기준으로 다시 세고, 지난 공고를 뒤로 보낸다(마찰 54)."""
+    import datetime as _dt
+    now = now or _dt.datetime.now()
+    keyed = []
+    for i, b in enumerate(bids):
+        label, key = dday_label(b.get("close_dt") or "", now)
+        if label != "-":
+            b["dday"] = label
+        b["expired"] = label == "마감"
+        keyed.append((key if label != "-" else float(10**9) + i, i, b))
+    keyed.sort(key=lambda t: (t[0], t[1]))
+    return [b for _, _, b in keyed]
+
+
 def load_bids() -> list[dict]:
     """최신 비어있지 않은 digest, 없으면 안전한 DB 행으로 표시 목록을 만든다."""
     digest = None

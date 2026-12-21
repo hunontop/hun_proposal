@@ -161,7 +161,7 @@ def add_specs(deck: dict, pack: str, out_path: str | Path,
 
 
 def images_to_pptx(image_paths: "list", pack: str, out_path: str | Path,
-                    skins: "list | None" = None) -> dict:
+                    skins: "list | None" = None, notes: "list | None" = None) -> dict:
     """슬라이드 PNG 목록(순서대로) → 슬라이드당 1이미지 풀블리드 PPTX.
 
     W4(S6-2 본체): `add_specs`와 달리 deck를 렌더러에 태우지 않는다 — 이미 승인된
@@ -182,9 +182,11 @@ def images_to_pptx(image_paths: "list", pack: str, out_path: str | Path,
     prs = Presentation()
     prs.slide_width = Inches(w_in)
     prs.slide_height = Inches(h_in)
-    for img in image_paths:
+    for i, img in enumerate(image_paths):
         slide = prs.slides.add_slide(prs.slide_layouts[6])
         prim.add_picture(slide, img, 0, 0, width=w_in, height=h_in)
+        if notes and i < len(notes) and str(notes[i] or "").strip():   # 마찰 51⑶: 발표자 노트
+            slide.notes_slide.notes_text_frame.text = str(notes[i])
 
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)

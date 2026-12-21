@@ -87,7 +87,7 @@
     "output_format": "png"
   },
   "chrome": {
-    "header_h": 130,
+    "header_h": 184,
     "footer_h": 64,
     "body_margin": {
       "x": 64,
@@ -111,7 +111,7 @@
       "right": "페이지 번호(현재만 accent_deep 볼드) / 38",
       "note": "상단 1px line. 면 반전 없음 — 간지(divider)만 다크 브라운 면을 쓴다"
     },
-    "note": "content 장 생성 캔버스 = (1920-64x2) x (1080-130-64-24-24) = 1792x838",
+    "note": "content 장 생성 캔버스 = (1920-64x2) x (1080-184-64-24-24) = 1792x784. 마찰 63(2026-12-21): 130은 원본 덱(이름표·제목 한 줄, 부제 없음) 값이었다. 엔진 기본 제목 영역은 이름표·제목·부제를 세로로 쌓으므로 184가 필요하다(imagedeck.plain_header_need)",
     "nav": {
       "enabled": false,
       "position": "header_right",
@@ -169,7 +169,7 @@
     }
   },
   "colors": {
-    "ink": "2B241F",
+    "ink": "2B241F", "ink_deep": "2B241F",
     "tab": "6E4F3A",
     "accent": "C4472C",
     "accent_deep": "A63A22",

@@ -21,6 +21,7 @@ CONTEXT/JOURNEY.md R7 정본. 핵심 원칙:
 
 from __future__ import annotations
 
+import html
 import json
 import os
 from pathlib import Path
@@ -273,6 +274,10 @@ def _slot_box(slot: dict[str, Any]) -> str:
     )
 
 
+# app/render/wireframe.py FLOW_KINDS의 사람용 이름(이 뷰는 렌더 층을 임포트하지 않는다).
+_FLOW_LABELS = {"build": "손장(변화·수치·원리)", "walk": "칸 걷기", "reveal": "한 덩어리", "still": "없음"}
+
+
 def render_wireframe_view(doc: dict[str, Any]) -> str:
     """R1+마찰13: wireframe.json의 장별 배치를 도식 상자(16:9 미니 캔버스)로 렌더한 HTML."""
     slides = doc.get("slides") or []
@@ -301,6 +306,12 @@ def render_wireframe_view(doc: dict[str, Any]) -> str:
             f"<p class='meta'>frame={frame} · rendition={s.get('rendition')} "
             f"· layout_group={s.get('layout_group') or '(없음)'}</p>"
         )
+        flow = s.get("flow")
+        if isinstance(flow, dict) and flow.get("kind"):   # 전개 꼴(1.4) — 정한 장만 표시
+            order = " → ".join(str(i) for i in flow.get("order") or [])
+            parts.append("<p class='meta'>전개 꼴: <b>" + html.escape(_FLOW_LABELS.get(str(flow["kind"]), str(flow["kind"])))
+                         + "</b>" + (f" · 읽는 순서 {order}" if order else "")
+                         + (" · " + html.escape(str(flow["why"])) if flow.get("why") else "") + "</p>")
         # 골격 기하: 알려진 frame은 지도대로, 미지/가변(row_n·flow_seq 등)은 슬롯 수만큼 가로 등분.
         css = _FRAME_LAYOUT_CSS.get(frame)
         if css is None:
@@ -423,7 +434,7 @@ def render_design_contract_view(doc: dict[str, Any]) -> str:
     if unconsumed:
         lines.append("")
         lines.append("## ⚠️ 엔진이 읽지 않는 선언 (마찰38)")
-        lines.append("차용 스킨에 있으나 조판(compose)·이미지 프롬프트 어느 쪽도 소비하지 "
+        lines.append("차용 스킨·run 조정에 있으나 조판(compose)·이미지 프롬프트 어느 쪽도 소비하지 "
                      "않는 키다 — 로컬 조판 빌더 어휘이거나 기록용. **선언대로 그려지지 않는다.**")
         for key in unconsumed:
             lines.append(f"- `{key}`")
@@ -672,6 +683,137 @@ def _lineage_text(stages: dict[str, dict[str, Any]], label: str, stage_key: str 
     return " ← ".join(parts)
 
 
+def _background_plan_html(run: Path, folder: Path, contract: dict) -> tuple[str, str]:
+    """1.5: (그림 위에 놓을 결론·규칙, 그림 아래에 놓을 적용 장 표·레퍼런스 축소판)."""
+    import background_plan  # sibling, 지연 임포트
+    import imagedeck
+    esc = _html_escape
+    skin = contract.get("chrome_contract") or {}
+    plan = skin.get(background_plan.PLAN_KEY)
+    top: list[str] = []
+    out: list[str] = []
+    if plan:
+        slides, _ = imagedeck._plan_slides(run, skin)
+        rows = background_plan.summary_rows(background_plan.attach(slides, skin), plan)
+        rule = plan.get("color_rule") or {}
+        pages = rule.get("pages") or []
+        pages_txt = ", ".join(str(p) for p in pages) if isinstance(pages, list) else str(pages)
+        top.append(f'<h2>배경을 이렇게 나눴습니다</h2><p>{esc(str(plan.get("conclusion") or ""))}</p>')
+        if rule.get("text"):
+            top.append(f'<p><b>레퍼런스의 규칙</b>: {esc(str(rule["text"]))}'
+                       + (f' (근거 {esc(pages_txt)}쪽)' if pages_txt else "") + "</p>")
+        if plan.get("expansion_note"):
+            top.append(f'<p><b>전체로 넓힐 때</b>: {esc(str(plan["expansion_note"]))}</p>')
+        body = "".join(
+            f'<tr><td>{esc(r["id"])}</td><td>{esc(background_plan.fmt_slides(r["ns"]))}</td>'
+            '<td class="chip">' + "".join(f'<i style="background:#{esc(c)}"></i>' for c in r["colors"])
+            + f'</td><td>{esc(r["shape_reason"])}<br>{esc(r["palette_reason"])}</td></tr>' for r in rows)
+        out.append('<h2>어느 장에 어느 배경</h2><table class="bgs"><tr><th>배경</th><th>쓰는 장</th><th>색</th><th>이유(모양 · 색)</th></tr>'
+                   f'{body}</table>')
+    refs = imagedeck._scan_ref_images(run / "imagedeck_refs" / "global")
+    if refs:
+        def rel(p):
+            return esc(os.path.relpath(p, folder).replace(os.sep, "/"))
+        out.append('<h2>참고한 레퍼런스</h2><div class="refs">' + "".join(
+            f'<figure><a href="{rel(p)}"><img src="{rel(p)}" alt="레퍼런스"></a>'
+            f'<figcaption>{esc(Path(p).stem)}</figcaption></figure>' for p in refs) + "</div>")
+    return "".join(top), "".join(out)
+
+
+def _slide_refs_html(run: Path, folder: Path) -> str:
+    """1.6: 08 화면 맨 위 - 장마다 그림 지시문에 붙는 레퍼런스와 종류."""
+    import body_refs  # sibling, 지연 임포트
+    manifest = _load_json(run / "imagedeck_manifest.json") or {}
+    slides = [s for s in manifest.get("slides") or [] if s.get("render") != "html"]
+    if not slides:
+        return ""
+    titles = {str(s.get("n")): s.get("title") or ""
+              for s in (_load_json(run / "storyline.json") or {}).get("slides") or []}
+    design = {"global": "전체 공통(색감·장식만)", "slide": "이 장 전용(색감·장식만)", "seed": "기본 예시",
+              "cli": "직접 지정"}
+    rows = []
+    for s in slides:
+        body = {b["path"]: b for b in s.get("body_refs") or []}
+        figs = []
+        if s.get("render") == "capture":
+            import capture_slides  # sibling, 지연 임포트
+            ai = capture_slides.mode(run, s.get("n")) == "ai"
+            for d, label, on in ((capture_slides.ENGINE_DIR, "초안(실제 캡처로 조립)", not ai),
+                                 (capture_slides.AI_DIR, "AI가 다시 그린 것(캡처는 원본)", ai)):
+                p = run / d / str(s.get("out_name"))
+                if p.is_file():
+                    href = _html_escape(os.path.relpath(p, folder).replace(os.sep, "/"))
+                    figs.append(f'<figure><a href="{href}"><img src="{href}" alt="{label}"></a><figcaption>'
+                                + ("<b>지금 쓰는 것</b> · " if on else "") + f'{label}</figcaption></figure>')
+            if ai and not capture_slides.has_ai(run, s):
+                figs.append("<p>AI로 다시 그리기로 했습니다(아직 그리기 전).</p>")
+        for i, p in enumerate(s.get("references") or []):
+            if s.get("render") == "capture" and "captures" in Path(p).parts:
+                continue   # 초안은 위에 이미 나온다
+            if p in body:
+                label = "본문 " + body_refs.role_text(body[p]["roles"])
+                if body[p].get("note"):
+                    label += f" · {body[p]['note']}"
+            elif i == 0 and s.get("frame_attached"):
+                label = "완성 틀"
+            else:
+                label = design.get(s.get("references_design_source"), "레퍼런스")
+            if not Path(p).is_file():
+                continue
+            href = _html_escape(os.path.relpath(p, folder).replace(os.sep, "/"))
+            figs.append(f'<figure><a href="{href}"><img src="{href}" alt="{_html_escape(label)}"></a>'
+                        f'<figcaption>{_html_escape(label)}</figcaption></figure>')
+        name = f"{s.get('n')}{s.get('variant') or ''}"
+        rows.append(f'<tr><td>{_html_escape(name)}</td><td style="min-width:9em">{_html_escape(titles.get(str(s.get("n")), ""))}</td>'
+                    f'<td><div class="refs">{"".join(figs) or "없음"}</div></td></tr>')
+    notes = "".join(f"<li>{_html_escape(n)}</li>"
+                    for n in (manifest.get("capture_notes") or []) + (manifest.get("body_ref_notes") or []))
+    return ('<section class="theme"><h2>장마다 붙는 레퍼런스</h2>'
+            "<p>그림을 그리기 전에 무엇을 참고하는지 보세요. 더하거나 빼고 싶으면 채팅으로 「8장은 이 그림처럼 배치」처럼 "
+            f'말씀하시면 됩니다.</p>{"<ul>" + notes + "</ul>" if notes else ""}'
+            f'<table class="bgs"><tr><th>장</th><th>제목</th><th>참고하는 그림과 종류</th></tr>{"".join(rows)}</table></section>')
+
+
+def _theme_preview_html(run: Path, folder: Path) -> str:
+    """마찰47: 07 폴더 산출물.html 맨 위에 놓는 실물 그림 + 색 견본. 그림이 없으면 왜 없는지 적는다."""
+    import design_contract  # sibling, 지연 임포트
+    import imagedeck
+    contract = design_contract.load(run)
+    if contract is None:
+        return ""
+    chips = "".join(
+        f'<span class="chip"><i style="background:{_html_escape(s["hex"])}"></i>'
+        f'{_html_escape(s["label"])} {_html_escape(s["hex"])}</span>'
+        for s in imagedeck.theme_swatches(contract))
+    if (contract.get("chrome_contract") or {}).get("background_plan"):
+        chips = ""   # 색은 배경마다 다르다 - 아래 표에 배경별로 나온다
+    d = run / imagedeck.THEME_PREVIEW_DIRNAME
+    try:
+        doc = json.loads((d / "meta.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        doc = {}
+    items = [i for i in doc.get("items") or [] if (d / i["file"]).is_file()]
+    if items:
+        base = os.path.relpath(d, folder).replace(os.sep, "/")
+        lead = ("이 모습으로 확정할지 보세요. 본문의 점선 칸에는 나중에 그림이 들어갑니다."
+                if doc.get("image_route") else
+                "지금 덱의 대표 장입니다. 확정한 뒤 디자인 다듬기에서 세부가 달라질 수 있습니다.")
+        figs = "".join(
+            f'<figure><a href="{_html_escape(base + "/" + i["file"])}">'
+            f'<img src="{_html_escape(base + "/" + i["file"])}" alt="{_html_escape(i["label"])}"></a>'
+            f'<figcaption>{_html_escape(i["label"])} · {_html_escape(i["n"])}번 장'
+            + (f' · 배경 「{_html_escape(i["background"])}」' if i.get("background") else "")
+            + '</figcaption></figure>'
+            for i in items)
+        body = f"<p>{lead}</p><div class=\"figs\">{figs}</div>"
+    else:
+        body = ("<p>미리보기 그림이 아직 없습니다. <code>go</code>를 다시 실행하면 그려지고, "
+                "그리지 못한 이유는 실행 화면에 나옵니다.</p>")
+    top, bottom = _background_plan_html(run, folder, contract)
+    return (f'<section class="theme">{top}<h2>테마 미리보기</h2>{body}'
+            f'<div class="chips">{chips}</div>{bottom}</section>')
+
+
 def render_output_view(run: Path, key: str, stages: dict[str, dict[str, Any]]) -> str | None:
     """이 폴더 키의 핵심 산출물을 클릭 링크(상대경로) + 계보로 나열한 자기완결 HTML.
 
@@ -697,6 +839,18 @@ def render_output_view(run: Path, key: str, stages: dict[str, dict[str, Any]]) -
     if not rows:
         return None
     title = f"{FOLDERS[key]} — 산출물"
+    theme = (_theme_preview_html(run, folder) if key == "07"
+             else _slide_refs_html(run, folder) if key == "08" else "")
+    theme_css = (".figs{display:grid;grid-template-columns:1fr 1fr;gap:14px}figure{margin:0}"
+                 "figure img{width:100%;border:1px solid #ccc;display:block}"
+                 "figcaption{font-size:.85rem;color:#555;margin-top:.3rem}"
+                 ".chips{display:flex;flex-wrap:wrap;gap:.4rem 1rem;margin:1rem 0;font-size:.85rem}"
+                 "h2{font-size:1.05rem;margin-top:1.6rem}table.bgs{border-collapse:collapse;width:100%;"
+                 "font-size:.88rem}.bgs th,.bgs td{border:1px solid #ddd;padding:.45rem .6rem;text-align:left;"
+                 "vertical-align:top}.bgs th{white-space:nowrap}"
+                 ".refs{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}"
+                 ".chip i{display:inline-block;width:1.1em;height:1.1em;border:1px solid #999;"
+                 "vertical-align:-.2em;margin-right:.35em}body{max-width:1080px}") if theme else ""
     return (
         "<!doctype html><html lang=\"ko\"><head><meta charset=\"utf-8\">"
         f"<title>{_html_escape(title)}</title><style>"
@@ -706,10 +860,10 @@ def render_output_view(run: Path, key: str, stages: dict[str, dict[str, Any]]) -
         "a{font-weight:600;color:#0b5cad;text-decoration:none}a:hover{text-decoration:underline}"
         ".lineage{font-size:.85rem;color:#555;margin-top:.2rem}"
         ".note{font-size:.8rem;color:#a00;margin-bottom:1rem}"
-        "</style></head><body>"
+        + theme_css + "</style></head><body>"
         f"<p class=\"note\">자동 생성 — 편집 금지. 매 go에서 다시 만들어진다. 링크는 이 폴더 밖 "
         "run 루트의 정본 파일을 가리킨다(사본 아님).</p>"
-        f"<h1>{_html_escape(title)}</h1><ul>" + "".join(rows) + "</ul></body></html>\n"
+        f"<h1>{_html_escape(title)}</h1>" + theme + "<ul>" + "".join(rows) + "</ul></body></html>\n"
     )
 
 
@@ -848,6 +1002,13 @@ def _master_route_note(run: Path) -> str:
     실패는 침묵(안내 층 — `_gate_profile_note`·`_company_note`와 같은 관례)."""
     try:
         contract = _load_json(run / "design_contract.json")
+        import imagedeck  # sibling
+        if imagedeck.background_plan_applies(run):   # 1.5: 이미지 덱은 차용 스킨이 완전해도 배경을 따로 정한다
+            if (contract.get("chrome_contract") or {}).get("background_plan"):
+                return ("배경 계획 적용됨 — `산출물.html`에서 배경 전부와 「어느 장에 어느 배경」을 본다. 바꾸려면 "
+                        f"`master_design.json`의 `background_plan`을 고치고 `go --run {run.name}`.")
+            return ("배경 계획이 아직 없다 — 직결 세션이 `master_design_prompt.md`대로 `master_design.json`을 "
+                    f"저장하고 `go --run {run.name}`을 다시 실행하면 적용된다.")
         if contract and ((contract.get("meta") or {}).get("full_skin")):
             return "차용 스킨이 이미 완전 스펙(full_skin)이다 — 차용본이 곧 마스터이므로 시안 생성을 생략해도 된다."
         import gates  # sibling
@@ -1013,7 +1174,10 @@ def _populate_05(run: Path, folder: Path, report: dict) -> None:
             "deck.doc.html(문서형 뷰)을 본다. message_map·storyline·wireframe 전부 중요 산출물이다."
         ),
         artifacts=artifacts,
-        decisions=["방향·메시지 확정(동결) — 이후 디자인은 계속 좋아지지만 내용 골격은 여기서 잠근다.",
+        decisions=["문체 제안 고르기(선택): `문체_제안.md`를 읽고 Claude에게 채팅으로 「전부 반영 / 1, 3번만 / "
+                   "반영 안 함」 중 하나로 답한다(체크 칸 없음) — **검토_체크.md보다 먼저** 한다(반영하면 앞서 한 "
+                   "체크는 무효). 그림을 만들기 전 마지막 자리다.",
+                   "방향·메시지 확정(동결) — 이후 디자인은 계속 좋아지지만 내용 골격은 여기서 잠근다.",
                    "잔존 검토요망(review_resolutions.json)을 해소할지 보류할지.",
                    "**디자인 강조 장 확정**(이 단계가 그 자리다 — 사용자 고지, W31 R9 마찰17): "
                    "storyline_읽기.md의 ⭐ 강조 후보(표지·간지·결론·핵심 전략 축 지지 장)를 보고 "
@@ -1094,6 +1258,9 @@ def _populate_07(run: Path, folder: Path, report: dict) -> None:
             report["views_rendered"].append(f"07/{BRAND_VIEW_NAME}")
     else:
         artifacts.append("- 발주처 브랜드 색: 아직 없음(03_발주처조사에서 조사하면 여기로 자동 적재)")
+    if (run / "theme_preview" / "meta.json").is_file():
+        artifacts.append(f"- **테마 미리보기(여기부터 보세요)**: `{JOURNEY_DIRNAME}/{FOLDERS['07']}/"
+                         f"{OUTPUT_VIEW_NAME}` — 표지·목차·본문 대표 장 그림과 색 견본")
     artifacts.append(_imagedeck_refs_note(run))
     route_note = _master_route_note(run)
     if route_note:
@@ -1206,6 +1373,13 @@ def _populate_08(run: Path, folder: Path, report: dict) -> None:
                     (("장별", slide_n), ("전체", global_n), ("시드", seed_n), ("명시", cli_n), ("없음", none_n))
                     if c]
             artifacts.append(f"- 레퍼런스 조회 결과(장 단위): {' · '.join(bits) if bits else '(없음)'}")
+        ftiers = [s.get("references_frame_source") for s in (manifest.get("slides") or [])
+                  if s.get("render") != "html"]
+        fh, fp = ftiers.count("frame_html"), ftiers.count("deck_preview")
+        if fh or fp:   # 마찰 49⑶·52⑸: 틀은 디자인 레퍼런스와 별개 층으로 함께 붙는다
+            fa = sum(1 for s in (manifest.get("slides") or []) if s.get("frame_attached"))
+            artifacts.append(f"- 틀(장 단위): 실제 deck.html={fh} · 엔진 견본={fp} · 그림 첨부={fa}"
+                             + (" (기본 미첨부 — 색 안내·글자 실측 글로만)" if not fa else ""))
     # W31 γ패킷(마찰22): 밴드 위반은 경고에 묻히지 않게 이 매뉴얼 전면에도 낸다(디자인지표 뷰와 중복
     # 표시 — 관문 직전 눈에 띄어야 한다는 게 마찰22의 요지, "경고와 파손 사이 거리" 단축).
     if band_violations:
@@ -1235,7 +1409,8 @@ def _populate_08(run: Path, folder: Path, report: dict) -> None:
             "재번들해야 프롬프트에 반영된다(재번들 전까지는 낡은 참조가 남는다)."
         ),
         artifacts=artifacts,
-        decisions=["프롬프트 문구·레퍼런스가 의도와 맞는지.", "장별 wireframe 적용 여부(on/off).",
+        decisions=["프롬프트 문구·레퍼런스가 의도와 맞는지(`산출물.html`에 장마다 붙은 그림과 종류가 나온다 — "
+                   "본문의 그림체·구성 레퍼런스는 채팅으로 더하거나 뺀다, `imagedeck --body-ref`).", "장별 wireframe 적용 여부(on/off).",
                    f"오버레이(`{PROMPTS_LOCAL_DIRNAME}/NN.md`)로 추가 지시를 얹을지.",
                    f"관문 다이얼(W31 리허설 마찰2, `run/gates.json`, 비스킵 - 신호 나쁘면 항상 정지): "
                    f"{_gate_profile_note(run, 'imagedeck_prompt_ack')}"],

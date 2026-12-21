@@ -301,10 +301,34 @@ def _imagedeck_collect_signal(run: Path) -> dict[str, Any]:
     return {"available": True, "bad": bool(reasons), "reasons": reasons, "detail": detail}
 
 
+def _wireframe_signal(run: Path) -> dict[str, Any]:
+    """마찰 62: 뼈대 검토 — 공통 신호에 더해 **화면 밖으로 넘친 장이 한 장이라도 있으면** 멈춘다.
+
+    넘침은 그 장의 내용이 청중 화면에서 잘린다는 뜻이라 임계(BROWSER_WARN_BAD) 없이 한 장도 나쁜 신호다.
+    브라우저로 재지 못했으면(unmeasured) 「안 쟀음」을 「괜찮음」으로 바꾸지 않는다 — 이유에 적고 멈춘다.
+    """
+    sig = _generic_signal(run)
+    gating = _load_json(Path(run) / "gating_report.json") or {}
+    browser = ((gating.get("design_checks") or {}).get("browser")) or {}
+    over = [str(r.get("slide_id")) for r in (browser.get("slides") or [])
+            if {"overflow_measured", "overflow_measured_x"} & set(r.get("flags") or [])]
+    reasons = list(sig["reasons"])
+    detail = dict(sig["detail"])
+    if over:
+        detail["overflow_slides"] = over
+        reasons.append(f"화면 밖으로 넘친 장 {len(over)}장(slide {', '.join(over[:6])}"
+                       f"{' 등' if len(over) > 6 else ''}) — 그 장의 글이나 그림이 청중 화면에서 잘린다")
+    elif gating and browser.get("status") == "unmeasured":
+        detail["overflow_unmeasured"] = True
+        reasons.append("화면 넘침을 재지 못했다(브라우저 없음) — 장을 직접 넘겨 보고 확인하라")
+    return {"available": bool(detail) or sig["available"], "bad": bool(reasons),
+            "reasons": reasons, "detail": detail}
+
+
 _SIGNAL_FUNCS = {
     "design_refs": _generic_signal,
     "skeleton_review": _generic_signal,
-    "wireframe_review": _generic_signal,
+    "wireframe_review": _wireframe_signal,
     "theme_confirm": _generic_signal,
     "imagedeck_prompt_ack": _imagedeck_prompt_signal,
     "imagedeck_ack": _imagedeck_collect_signal,

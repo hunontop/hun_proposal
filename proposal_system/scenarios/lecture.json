@@ -1,0 +1,106 @@
+{
+  "id": "lecture",
+  "label": "강의 덱(기본 골격)",
+  "pack": "core",
+  "axis_assembly": false,
+  "description": "강의 화면용 덱의 중립 골격(마찰 56⑴, 1.11). 공공 제안 대목차를 쓰지 않는다 — 열기(질문) → 개념 → 대비 → 시연(캡처) → 실습 → 정리. 브리프에 장 목록이 있으면 이 시나리오 대신 그 목록이 골격이 된다.",
+  "slides": [
+    {
+      "section": "표지",
+      "title": "[예시] 강의 제목",
+      "message": "[예시] 오늘 손에 쥘 것 한 줄",
+      "template_id": "cover_slide",
+      "note": "수강생이 처음 보는 장 — 강의 제목과 오늘의 약속.",
+      "fields": {
+        "project_title": "[예시] 강의 제목"
+      }
+    },
+    {
+      "section": "목차",
+      "title": "[예시] 오늘 할 것",
+      "message": "",
+      "template_id": "agenda",
+      "note": "오늘의 순서. 장 수가 많으면 파트 간지로 나눈다.",
+      "fields": {
+        "items": [
+          {
+            "title": "[예시] 개념"
+          },
+          {
+            "title": "[예시] 시연"
+          },
+          {
+            "title": "[예시] 실습"
+          }
+        ]
+      }
+    },
+    {
+      "section": "열기",
+      "title": "[예시] 질문으로 엽니다",
+      "message": "[예시] 수강생이 이미 겪은 장면 하나",
+      "template_id": "problem_questions",
+      "note": "개념보다 먼저 겪은 일을 꺼낸다(훅).",
+      "bullets": [
+        "[예시] 이런 적 있으셨죠?"
+      ]
+    },
+    {
+      "section": "개념",
+      "title": "[예시] 핵심 개념",
+      "message": "[예시] 개념을 한 줄로",
+      "template_id": "strategy_pillars",
+      "note": "개념은 세 갈래 이하로.",
+      "bullets": [
+        "[예시] 갈래 1",
+        "[예시] 갈래 2",
+        "[예시] 갈래 3"
+      ]
+    },
+    {
+      "section": "대비",
+      "title": "[예시] 전과 후",
+      "message": "[예시] 무엇이 달라지는가",
+      "template_id": "contrast_as_is_to_be",
+      "note": "지금 방식과 배운 뒤 방식을 나란히.",
+      "fields": {
+        "as_is": "[예시] 지금",
+        "to_be": "[예시] 배운 뒤",
+        "transition_message": "[예시] 바꾸는 것 한 줄"
+      }
+    },
+    {
+      "section": "시연",
+      "title": "[예시] 실제 화면으로 봅니다",
+      "message": "[예시] 화면에서 볼 곳",
+      "template_id": "image_board",
+      "note": "실제 화면 캡처 장 — 그림으로 지어내지 않는다. 캡처 경로를 fields.images에.",
+      "fields": {
+        "images": [],
+        "captions": [
+          "[예시] 화면 설명"
+        ],
+        "takeaway": "[예시] 이 화면에서 가져갈 것"
+      }
+    },
+    {
+      "section": "실습",
+      "title": "[예시] 실습 · 직접 해 봅니다",
+      "message": "[예시] 실습 지시 한 줄",
+      "template_id": "process_steps",
+      "note": "따라 할 단계. 지시는 화면에, 풀이는 발표자 노트에.",
+      "bullets": [
+        "[예시] 1단계",
+        "[예시] 2단계",
+        "[예시] 3단계"
+      ]
+    },
+    {
+      "section": "정리",
+      "title": "[예시] 오늘 한 것",
+      "message": "[예시] 다음 시간에 이어질 것",
+      "template_id": "closing_thanks",
+      "note": "배운 것을 수강생 말로 되짚는다."
+    }
+  ]
+}

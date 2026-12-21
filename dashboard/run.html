@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>run 여정</title>
+<style>
+  :root{--navy:#14233c;--muted:#6b7480;--line:#dfe3e8;--accent:#e8590c;--ok:#1e7b34;--bg:#f5f6f8}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Pretendard","Malgun Gothic",sans-serif;background:var(--bg);color:#1d2430}
+  header{background:var(--navy);color:#fff;padding:18px 28px}
+  header h1{margin:0;font-size:20px}
+  header .sub{opacity:.8;font-size:13px;margin-top:4px}
+  header a{color:#cfe0ff}
+  main{max-width:1100px;margin:0 auto;padding:20px}
+  .warn{background:#fff4e5;color:#8a4b00;padding:10px 12px;border-radius:8px;font-weight:600;margin-bottom:14px;display:none}
+  section{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+  section h2{margin:0 0 10px;font-size:16px}
+  .muted{color:var(--muted);font-size:13px}
+  .now{font-size:15px;font-weight:700}
+  code{background:#f0f2f5;padding:2px 6px;border-radius:4px;font-size:12px;word-break:break-all}
+  button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 14px;cursor:pointer}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+  button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+  button:disabled{opacity:.5;cursor:default}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+  .msg{font-size:13px;color:var(--ok);margin-left:6px}
+  .err{color:#b3261e}
+  ol.journey{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+  ol.journey li{border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px;background:#fafbfc}
+  ol.journey li.off{opacity:.45}
+  ol.journey li.cur{border-color:var(--accent);background:#fff6ef;box-shadow:0 0 0 2px #ffd9c0}
+  ol.journey li b{display:block;font-size:14px;margin-bottom:4px}
+  ol.journey li a{margin-right:6px}
+  .done{color:var(--ok);font-weight:700}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+  .cand{display:inline-block;margin:2px 6px 2px 0}
+  .tag{font-size:11px;padding:1px 7px;border-radius:9px;background:#e8f0fe;color:#1a56b8;margin-left:3px}
+  button.cand.rec{border-color:#8fb3ee;border-style:dashed}   /* AI 추천 후보는 바꿔도 점선 테두리로 남는다 */
+  button.cand.on.rec{border-style:solid}
+  iframe.board{width:100%;height:520px;border:1px solid var(--line);border-radius:8px;background:#fff}
+  /* 1.17 덱 미리보기 보기 방식: 맞춤 = 한 장이 칸 너비에 16:9로 꼭 맞음 / 크게 = 칸보다 크게, 칸 안에서 스크롤 */
+  .pvbar{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted);margin:8px 0 6px}
+  .pvbar button{padding:4px 10px;font-size:12px}
+  .pvbar button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .pvz{display:none;gap:2px;align-items:center}
+  .pvbar.zoom .pvz{display:inline-flex}
+  .pvwrap{border:1px solid var(--line);border-radius:8px;background:#fff;overflow:hidden}
+  .pvwrap iframe{display:block;border:0;width:100%;aspect-ratio:16/9}
+  .pvwrap.zoom{overflow:auto;max-height:80vh}
+  .pvwrap.zoom iframe{width:var(--pvw,150%);max-width:none}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">run 여정</h1>
+  <div class="sub"><a href="/">← 공고·시작 화면</a> · <span id="engine"></span> ·
+    <select id="runPick" style="font:inherit;border-radius:6px;padding:2px 6px" aria-label="다른 run 열기"></select></div>
+</header>
+<main>
+  <div class="warn" id="stale"></div>
+
+  <section id="statusSec">
+    <h2>지금 위치</h2>
+    <div class="now" id="now">불러오는 중…</div>
+    <div class="row" id="gateRow" style="display:none">
+      <span id="gateLabel"></span>
+      <button class="primary" id="ackConfirm">검토 완료</button>
+      <button id="ackSkip" style="display:none">건너뛰기</button>
+      <span class="msg" id="ackMsg"></span>
+    </div>
+    <div class="muted" id="checkHint"></div>
+    <div class="muted" id="cli"></div>
+    <div class="row" id="deckLinks"></div>
+  </section>
+
+  <section id="skelSec" style="display:none">
+    <h2>골격 — 장 구성 <span class="muted" id="skelNote"></span></h2>
+    <table><thead><tr><th style="width:34px">장</th><th style="width:110px">구획</th><th>제목</th><th>핵심 한 줄</th><th style="width:118px"></th></tr></thead>
+      <tbody id="skel"></tbody></table>
+    <div class="row" id="skelBtns"><button id="skelAdd">장 추가</button>
+      <button class="primary" id="skelSave">저장하고 미리보기 다시 그리기</button><span class="msg" id="skelMsg"></span></div>
+    <div class="pvbar" id="pvBar">덱 미리보기
+      <button type="button" data-pv="fit" title="미리보기 한 장이 칸 너비에 꼭 맞는다">화면에 맞춤</button>
+      <button type="button" data-pv="zoom" title="장을 크게 — 칸 안에서 위아래·좌우로 움직여 본다">크게 보기</button>
+      <span class="pvz"><button type="button" data-pz="-1">−</button><span id="pvPct">150%</span><button type="button" data-pz="1">+</button></span></div>
+    <div class="pvwrap" id="pvWrap"><iframe id="skelPreview" title="골격 미리보기"></iframe></div>
+  </section>
+
+  <section id="formSec">
+    <h2>덱 형태 <span class="muted">— 초반에 한 번(마찰 74). 두 가지를 따로 고릅니다</span></h2>
+    <div class="muted" id="formNow"></div>
+    <div class="row"><b style="width:110px">그리는 방식</b>
+      <button data-draw="ai">AI가 그린 그림 덱</button>
+      <button data-draw="hand">직접 짠 디자인(HTML 그대로)</button></div>
+    <div class="row"><b style="width:110px">움직이는 덱</b>
+      <button data-motion="yes">움직이는 덱으로도 낸다</button>
+      <button data-motion="no">움직이지 않음</button></div>
+    <div class="row"><button class="primary" id="formSave">이렇게 정하기</button><span class="msg" id="formMsg"></span></div>
+  </section>
+
+  <section id="journeySec">
+    <h2>여정 <span class="muted">— 주황 칸이 지금 단계. 「체크」는 폴더의 검토_체크.md와 같은 것(어느 쪽으로 해도 된다)</span></h2>
+    <ol class="journey" id="journey"></ol>
+    <div class="row" id="overview"></div>
+  </section>
+
+  <section id="boardSec" style="display:none">
+    <h2>레퍼런스 장 표 <span class="muted">— 장마다 만드는 방식을 고른다(마찰 73)</span></h2>
+    <table><thead><tr><th style="width:40px">장</th><th>제목</th><th>후보(누르면 고름)</th></tr></thead><tbody id="board"></tbody></table>
+    <div class="row"><button id="boardRec">전부 추천대로</button><button class="primary" id="boardSave">고른 대로 정하기</button>
+      <span class="msg" id="boardMsg"></span></div>
+    <iframe class="board" id="boardView" title="후보 스케치"></iframe>
+  </section>
+
+  <section id="styleSec" style="display:none">
+    <h2>문체 교정안 <span class="muted">— 한 번에 답한다(마찰 61)</span></h2>
+    <table><thead><tr><th style="width:36px">번호</th><th>원문</th><th>제안</th><th style="width:28%">이유</th></tr></thead><tbody id="style"></tbody></table>
+    <div class="row"><button class="primary" id="styleAll">전부 반영</button>
+      <input id="styleNums" placeholder="번호만(예: 1,3)" style="padding:7px;border:1px solid var(--line);border-radius:8px">
+      <button id="styleSome">이 번호만 반영</button><button id="styleNone">반영 안 함</button>
+      <span class="msg" id="styleMsg"></span></div>
+  </section>
+</main>
+<script>
+const RUN=decodeURIComponent(location.pathname.replace(/^\/run\//,""));
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function post(path,body){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});return r.json();}
+let D=null, FORM={draw:null,motion:null}, PICK={};
+
+function link(url,label){return url?`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}</a>`:"";}
+
+function render(){
+  document.title="run 여정 · "+D.run;
+  document.getElementById("title").textContent="run 여정 · "+D.run;
+  document.getElementById("engine").textContent="엔진 "+(D.engine.version||"?");
+  const st=document.getElementById("stale"); st.style.display=D.engine.stale?"block":"none"; st.textContent=D.engine.message||"";
+  const s=D.status;
+  document.getElementById("now").textContent=s.label||"상태 미상";
+  const gr=document.getElementById("gateRow");
+  gr.style.display=s.human_gate?"flex":"none";
+  document.getElementById("gateLabel").textContent=s.human_gate?("사람 확인: "+(s.human_label||s.human_gate)):"";
+  document.getElementById("ackSkip").style.display=s.human_skippable?"inline-block":"none";
+  document.getElementById("checkHint").textContent=s.check_path?("폴더에서 체크해도 된다: "+s.check_path):"";
+  document.getElementById("cli").innerHTML=s.next_cli?("다음 명령: <code>"+esc(s.next_cli)+"</code>"):"";
+  document.getElementById("deckLinks").innerHTML=[link(D.deck_url,"검토 덱(deck.html)"),link(D.images_url,"이미지 덱"),link(D.final_url,"최종 틀(deck.final.html)")].filter(Boolean).join(" · ");
+  // 골격(1.16): 시작하면 여기서 장 구성을 보고 고친다
+  const k=D.skeleton; document.getElementById("skelSec").style.display=k?"block":"none";
+  if(k){
+    SK=k.slides.map(x=>({...x}));
+    document.getElementById("skelNote").textContent=k.planned
+      ?"— 브리프의 장 목록. 골격 단계가 되면 이 구성으로 짜고, 그때부터 여기서 고칠 수 있다"
+      :(k.editable?`— 빼기·순서·제목·핵심을 여기서 고친다(시나리오: ${k.scenario||"-"})`
+                  :"— 내용이 이미 만들어져 골격은 보기만 한다");
+    paintSkel();
+    const pv=document.getElementById("skelPreview");
+    document.getElementById("pvWrap").style.display=D.deck_url?"block":"none";
+    document.getElementById("pvBar").style.display=D.deck_url?"flex":"none";
+    if(D.deck_url) pv.src=D.deck_url+"?t="+Date.now();   // 다시 그린 미리보기를 새로 읽는다
+  }
+  // 덱 형태
+  const f=D.deck_form.value; FORM={draw:f?f.draw:null,motion:f?(f.motion?"yes":"no"):null};
+  document.getElementById("formNow").textContent="지금: "+D.deck_form.text;
+  paintForm();
+  // 여정
+  document.getElementById("journey").innerHTML=D.journey.map(j=>`<li class="${j.current?"cur":""} ${j.exists?"":"off"}">
+    <b>${esc(j.key)} ${esc(j.name)}</b>
+    ${link(j.view_url,"산출물")}${link(j.guide_url,"할 일")}${j.check_url?link(j.check_url,"체크 파일"):""}
+    ${j.gate?(j.check_done?'<span class="done">✓ 체크됨</span>':''):""}</li>`).join("");
+  document.getElementById("overview").innerHTML=link(D.overview_url,"전체 여정 보기");
+  // 레퍼런스 장 표
+  const b=D.ref_board; document.getElementById("boardSec").style.display=b?"block":"none";
+  if(b){
+    // AI가 추천한 후보가 처음부터 골라져 있다(확정 전이라도). 바꿔도 「AI 추천」 표시는 그 후보에 남는다.
+    PICK={}; b.slides.forEach(x=>{ PICK[x.n]=x.chosen||x.recommended||((x.candidates[0]||{}).key); });
+    paintBoard();
+    const bv=document.getElementById("boardView"); bv.style.display=b.view_url?"block":"none";
+    if(b.view_url) bv.src=b.view_url;
+  }
+  // 문체
+  const y=D.style; document.getElementById("styleSec").style.display=y?"block":"none";
+  if(y) document.getElementById("style").innerHTML=y.items.map(i=>`<tr><td>${i.no}</td><td>${esc(i.before)}</td><td>${esc(i.after)}</td><td class="muted">${esc(i.reason)}</td></tr>`).join("");
+}
+// 덱 미리보기 보기 방식(1.17): 고른 것은 이 브라우저에 남는다
+(function(){
+  const KEY="hun_proposal.previewMode", ZKEY="hun_proposal.previewZoom", STEPS=[1.25,1.5,2,2.5,3];
+  const zs=localStorage.getItem(ZKEY);
+  let mode=localStorage.getItem(KEY)||"fit", zi=zs===null?1:+zs;
+  if(!(zi>=0&&zi<STEPS.length)) zi=1;
+  const bar=document.getElementById("pvBar"), wrap=document.getElementById("pvWrap");
+  function apply(){
+    wrap.classList.toggle("zoom",mode==="zoom"); bar.classList.toggle("zoom",mode==="zoom");
+    wrap.style.setProperty("--pvw",Math.round(STEPS[zi]*100)+"%");
+    bar.querySelectorAll("[data-pv]").forEach(b=>b.classList.toggle("on",b.dataset.pv===mode));
+    document.getElementById("pvPct").textContent=Math.round(STEPS[zi]*100)+"%";
+    localStorage.setItem(KEY,mode); localStorage.setItem(ZKEY,zi);
+  }
+  bar.querySelectorAll("[data-pv]").forEach(b=>b.onclick=()=>{mode=b.dataset.pv;apply();});
+  bar.querySelectorAll("[data-pz]").forEach(b=>b.onclick=()=>{zi=Math.max(0,Math.min(STEPS.length-1,zi+(+b.dataset.pz)));apply();});
+  apply();
+})();
+let SK=[];
+function paintSkel(){
+  const ed=D.skeleton.editable;
+  document.getElementById("skel").innerHTML=SK.map((r,i)=>`<tr>
+    <td>${i+1}</td>
+    <td>${ed?`<input data-i="${i}" data-f="section" value="${esc(r.section)}" style="width:100%">`:esc(r.section)}</td>
+    <td>${ed?`<input data-i="${i}" data-f="title" value="${esc(r.title)}" style="width:100%">`:esc(r.title)}
+      <div class="muted">${esc(r.template_id||"(형태는 뼈대가 정함)")}${r.example?" · 예시":""}${r.bullets?` · 본문 ${r.bullets}줄`:""}</div></td>
+    <td>${ed?`<input data-i="${i}" data-f="message" value="${esc(r.message)}" style="width:100%">`:esc(r.message)}</td>
+    <td>${ed?`<button data-up="${i}" title="위로">↑</button><button data-down="${i}" title="아래로">↓</button><button data-del="${i}" title="빼기">빼기</button>`:""}</td></tr>`).join("");
+  document.getElementById("skelBtns").style.display=ed?"flex":"none";
+  document.querySelectorAll("#skel input").forEach(x=>x.oninput=()=>{SK[+x.dataset.i][x.dataset.f]=x.value;});
+  document.querySelectorAll("#skel [data-up]").forEach(b=>b.onclick=()=>{const i=+b.dataset.up;if(i>0){[SK[i-1],SK[i]]=[SK[i],SK[i-1]];paintSkel();}});
+  document.querySelectorAll("#skel [data-down]").forEach(b=>b.onclick=()=>{const i=+b.dataset.down;if(i<SK.length-1){[SK[i+1],SK[i]]=[SK[i],SK[i+1]];paintSkel();}});
+  document.querySelectorAll("#skel [data-del]").forEach(b=>b.onclick=()=>{SK.splice(+b.dataset.del,1);paintSkel();});
+}
+document.getElementById("skelAdd").onclick=()=>{SK.push({src:null,section:"",title:"새 장",message:"",template_id:"",example:true,bullets:0});paintSkel();};
+document.getElementById("skelSave").onclick=async()=>{
+  const m=document.getElementById("skelMsg"); m.className="msg"; m.textContent="저장하고 다시 그리는 중…";
+  const r=await post("/api/skeleton",{run_id:RUN,slides:SK.map(x=>({src:x.src,section:x.section,title:x.title,message:x.message}))});
+  m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next; if(!r.error) load();
+};
+function paintForm(){
+  document.querySelectorAll("[data-draw]").forEach(x=>x.classList.toggle("on",x.dataset.draw===FORM.draw));
+  document.querySelectorAll("[data-motion]").forEach(x=>x.classList.toggle("on",x.dataset.motion===FORM.motion));
+}
+function paintBoard(){
+  document.getElementById("board").innerHTML=D.ref_board.slides.map(x=>{
+    const pick=PICK[x.n], changed=pick&&x.recommended&&pick!==x.recommended;
+    const state=x.chosen?(x.chosen===pick?"확정":"바꾸는 중(저장 전)"):(changed?"바꿈(아직 확정 전)":"AI 추천대로(아직 확정 전)");
+    return `<tr><td>${esc(x.n)}</td><td>${esc(x.title)}<div class="muted">${esc(state)}${changed?" · AI 추천과 다름":""}</div></td><td>${
+    x.candidates.map(c=>`<button class="cand ${pick===c.key?"on":""} ${c.key===x.recommended?"rec":""}" data-n="${esc(x.n)}" data-k="${esc(c.key)}" title="${esc(c.why)}">${esc(x.n+c.key)} · ${esc(c.approach)}${c.key===x.recommended?'<span class="tag">AI 추천</span>':''}</button>`).join("")
+    }<div class="muted why">${esc((x.candidates.find(c=>c.key===pick)||{}).why||"")}</div></td></tr>`;}).join("");
+  document.querySelectorAll("#board .cand").forEach(btn=>btn.onclick=()=>{PICK[btn.dataset.n]=btn.dataset.k;paintBoard();});
+}
+document.querySelectorAll("[data-draw]").forEach(x=>x.onclick=()=>{FORM.draw=x.dataset.draw;paintForm();});
+document.querySelectorAll("[data-motion]").forEach(x=>x.onclick=()=>{FORM.motion=x.dataset.motion;paintForm();});
+document.getElementById("formSave").onclick=async()=>{
+  const m=document.getElementById("formMsg");
+  if(!FORM.draw||!FORM.motion){m.className="msg err";m.textContent="두 가지를 다 골라 주세요";return;}
+  const r=await post("/api/deck-form",{run_id:RUN,draw:FORM.draw,motion:FORM.motion});
+  m.className="msg"+(r.error?" err":""); m.textContent=r.error||("정했습니다: "+r.text); if(!r.error) load();
+};
+async function ack(decision){
+  const m=document.getElementById("ackMsg");
+  const r=await post("/api/ack",{run_id:RUN,gate:D.status.human_gate,decision});
+  m.className="msg"+(r.error?" err":""); m.textContent=r.error||"기록했습니다 — 다음 go가 이어 갑니다"; if(!r.error) load();
+}
+document.getElementById("ackConfirm").onclick=()=>ack("confirm");
+document.getElementById("ackSkip").onclick=()=>ack("skip");
+document.getElementById("boardRec").onclick=()=>{D.ref_board.slides.forEach(x=>{PICK[x.n]=x.recommended||(x.candidates[0]||{}).key;});paintBoard();};
+document.getElementById("boardRec").textContent="전부 AI 추천으로 되돌리기";
+document.getElementById("boardSave").onclick=async()=>{
+  const m=document.getElementById("boardMsg");
+  const spec=Object.entries(PICK).filter(([,k])=>k).map(([n,k])=>n+"="+k).join(",");
+  if(!spec){m.className="msg err";m.textContent="고른 장이 없습니다";return;}
+  const r=await post("/api/ref-board-pick",{run_id:RUN,spec});
+  m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next||"정했습니다"; if(!r.error) load();
+};
+async function style(pick){
+  const m=document.getElementById("styleMsg");
+  const r=await post("/api/style-pick",{run_id:RUN,pick});
+  m.className="msg"+(r.error?" err":""); m.textContent=r.error||(r.applied.length?`${r.total}건 중 ${r.applied.length}건 반영했습니다 — 다음 go가 검토 덱을 다시 그립니다`:"반영 안 함으로 기록했습니다"); if(!r.error) load();
+}
+document.getElementById("styleAll").onclick=()=>style("all");
+document.getElementById("styleNone").onclick=()=>style("none");
+document.getElementById("styleSome").onclick=()=>style(document.getElementById("styleNums").value);
+async function loadRuns(){
+  const r=await (await fetch("/api/runs")).json(); const sel=document.getElementById("runPick");
+  sel.innerHTML='<option value="">다른 run 열기…</option>'+(r.runs||[]).map(x=>`<option value="${esc(x.run)}" ${x.run===RUN?"selected":""}>${esc(x.run)} (${x.kind==="bid"?"공고":"브리프"})</option>`).join("");
+  sel.onchange=()=>{ if(sel.value) location.href="/run/"+encodeURIComponent(sel.value); };
+}
+loadRuns();
+async function load(){
+  const r=await fetch("/api/run?id="+encodeURIComponent(RUN)); D=await r.json();
+  if(D.error){document.getElementById("now").textContent=D.error;return;}
+  render();
+}
+load();
+</script>
+</body>
+</html>

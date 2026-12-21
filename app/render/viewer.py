@@ -499,8 +499,10 @@ _LAUNCHER_JS = """
     + '<p>목록·노트 없음</p></button>'
     + '</div>'
     + '<button class="dl-x" data-go="none">그냥 보기 (검토용)</button>'
-    + '<p class="dl-hint">이전/다음 <code>&larr; &rarr;</code> · 처음으로 <code>R</code>'
-    + (HAS_NOTES ? ' · 노트 토글 <code>N</code>' : '') + '</p>'
+    + '<p class="dl-hint">이전/다음 <code>&larr; &rarr;</code>'
+    + (window.__deckReplay ? ' · 이 장 다시 재생 <code>R</code>' : '')
+    + (HAS_NOTES ? ' · 노트 토글 <code>N</code>' : '')
+    + (document.querySelector('.dz-frame') ? ' · 확대 <code>Z</code>(휠 = 배율)' : '') + '</p>'
     + '<p class="dl-warn">새 창이 열리지 않았습니다(팝업 차단). 서버 없이 되는 길: '
     + '<b>이 파일을 한 번 더 열어</b>(더블클릭) 그 창에서 <b>전면(학생) 화면만</b>을 고르세요. '
     + '두 창은 자동으로 이어집니다.</p>'
@@ -561,6 +563,293 @@ _LAUNCHER_JS = """
 def launcher_block() -> str:
     """시작 런처(강사용/학생용 두 창). **부르는 쪽이 명시로** 넣는다 - 위 주석의 opt-in 계약."""
     return _LAUNCHER_JS
+
+
+# ---------------------------------------------------------------------------
+# 확대 짚기 - 장 전체를 키운 채 마우스로 보이는 자리만 옮긴다 (2026-12-09 사용자 요청)
+# ---------------------------------------------------------------------------
+# ZoomIt · PowerToys 같은 화면 도구는 **마우스가 있는 화면**에만 그린다. 강사 창(노트북)을 보며
+# 짚으면 프로젝터에는 아무것도 안 나온다. 그래서 덱 안에서 한다:
+#   · 강사 창(present) = 확대하지 않는다. 장 전체 위에 **청중에게 보이는 영역을 틀**로 그리고,
+#     마우스로 틀을 옮긴다. 노트 · 다음 장 미리보기는 그대로 남는다.
+#   · 전면 창(clean)  = 실제로 확대된다. 강사 창이 보낸 {배율, 중심}을 따라간다.
+#   · 역할 없음(검토 · 한 창 발표) = 그 창이 직접 확대된다.
+# 키: `Z` 켜고 끄기 · 켠 동안 휠 = 배율(1.5~4) · `Esc` 끄기 · 장을 넘기면 풀린다.
+# 마우스가 장의 어디에 있느냐 = 확대 화면의 중심(가장자리 밖은 막는다). 살짝 늦게 따라가게
+# 해서 손떨림이 프로젝터에 그대로 비치지 않게 한다.
+#
+# 구현: 확대는 **활성 장 요소 자체**에 transform + clip-path를 건다(벤더 수정 금지 - 그림자 DOM의
+# .canvas는 건드리지 않는다). 장을 키우면 캔버스 밖 레터박스로 번지므로, 장 자신의 좌표로
+# 보이는 창만 남기도록 clip-path를 같이 건다(clip-path는 transform과 함께 변환된다).
+# 동기화 채널은 장 동기화(deck-sync-<해시>)와 같은 해시의 별도 채널(deck-zoom-<해시>)이다.
+# ⚠ 장 그림이 1920 래스터면 2배 이상에서 조금 흐려진다(그림 해상도의 한계).
+
+_ZOOM_JS = """
+<script>
+(function () {
+  var H = (function (p) {
+    var h = 0;
+    for (var i = 0; i < p.length; i++) { h = (h * 31 + p.charCodeAt(i)) | 0; }
+    return (h >>> 0).toString(36);
+  })(decodeURIComponent(location.pathname || ''));
+  var bc = null;
+  try { bc = new BroadcastChannel('deck-zoom-' + H); } catch (e) {}
+  var MIN = 1.5, MAX = 4, DEF = 2, EASE = 0.22;
+  var on = false, want = DEF;          // 켜짐 · 목표 배율
+  var tx = 0.5, ty = 0.5;              // 목표 중심(장 비율 0~1)
+  var s = 1, cx = 0.5, cy = 0.5;       // 지금 값(부드럽게 따라간다)
+  var raf = 0, applied = null, sent = '';
+
+  function ds() { return document.querySelector('deck-stage'); }
+  function role() { return (window.__deck && window.__deck.role) ? window.__deck.role() : null; }
+  function slide() {
+    var d = ds();
+    return d ? d.querySelector(':scope > [data-deck-active]') : null;
+  }
+  function launcherOpen() { var l = document.querySelector('.dl-wrap'); return !!(l && !l.hidden); }
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  // 배율 k에서 중심이 갈 수 있는 범위 - 보이는 창이 장 밖으로 나가지 않게
+  function lim(v, k) { var h = 0.5 / k; return clamp(v, h, 1 - h); }
+
+  // ---- 틀(강사 창 전용) ----
+  var style = document.createElement('style');
+  style.textContent = [
+    '.dz-frame{position:fixed;z-index:2147483500;pointer-events:none;box-sizing:border-box;',
+    'border:3px solid #ff8a1f;border-radius:4px;box-shadow:0 0 0 100vmax rgba(0,0,0,.38);display:none}',
+    '.dz-frame b{position:absolute;left:-3px;top:-26px;background:#ff8a1f;color:#111;',
+    'font:800 13px/1 -apple-system,"Segoe UI","Malgun Gothic",sans-serif;padding:5px 8px;border-radius:4px 4px 0 0}',
+    'body.dz-aim deck-stage{cursor:crosshair}',
+    '@media print{.dz-frame{display:none !important}}'
+  ].join('');
+  document.head.appendChild(style);
+  var frame = document.createElement('div');
+  frame.className = 'dz-frame';
+  frame.innerHTML = '<b></b>';
+  document.body.appendChild(frame);
+
+  // ---- 확대 걸기(전면 · 역할 없음) ----
+  function unzoom() {
+    if (!applied) return;
+    applied.el.style.transform = applied.t;
+    applied.el.style.transformOrigin = applied.o;
+    applied.el.style.clipPath = applied.c;
+    applied = null;
+  }
+  function zoomOn(el) {
+    if (applied && applied.el !== el) unzoom();
+    if (!applied) applied = { el: el, t: el.style.transform, o: el.style.transformOrigin, c: el.style.clipPath };
+    var w = 100 / s, x0 = clamp((cx - 0.5 / s) * 100, 0, 100 - w), y0 = clamp((cy - 0.5 / s) * 100, 0, 100 - w);
+    el.style.transformOrigin = '0 0';
+    el.style.transform = 'scale(' + s + ') translate(' + (-x0) + '%,' + (-y0) + '%)';
+    el.style.clipPath = 'inset(' + y0 + '% ' + (100 - x0 - w) + '% ' + (100 - y0 - w) + '% ' + x0 + '%)';
+  }
+
+  function paint() {
+    var r = role(), el = slide();
+    if (r === 'present') {
+      unzoom();
+      if (s > 1.001 && el) {
+        var b = el.getBoundingClientRect();
+        frame.style.display = 'block';
+        frame.style.left = (b.left + (cx - 0.5 / s) * b.width) + 'px';
+        frame.style.top = (b.top + (cy - 0.5 / s) * b.height) + 'px';
+        frame.style.width = (b.width / s) + 'px';
+        frame.style.height = (b.height / s) + 'px';
+        frame.firstChild.textContent = s.toFixed(1) + '\\u00d7';
+      } else frame.style.display = 'none';
+    } else {
+      frame.style.display = 'none';
+      if (s > 1.001 && el) zoomOn(el); else unzoom();
+    }
+  }
+  function send() {
+    if (role() !== 'present' || !bc) return;
+    var m = { s: +s.toFixed(4), cx: +cx.toFixed(4), cy: +cy.toFixed(4) };
+    var k = m.s + ',' + m.cx + ',' + m.cy;
+    if (k === sent) return;
+    sent = k;
+    try { bc.postMessage(m); } catch (e) {}
+  }
+  function step() {
+    raf = 0;
+    var ts = on ? want : 1;
+    var gx = on ? lim(tx, want) : cx, gy = on ? lim(ty, want) : cy;
+    s += (ts - s) * EASE; cx += (gx - cx) * EASE; cy += (gy - cy) * EASE;
+    if (Math.abs(ts - s) < 0.002) s = ts;
+    if (Math.abs(gx - cx) < 0.0005) cx = gx;
+    if (Math.abs(gy - cy) < 0.0005) cy = gy;
+    if (s <= 1.001 && !on) { s = 1; cx = cy = 0.5; }
+    // 배율이 줄어드는 중에도 창이 장 밖으로 나가지 않게
+    cx = lim(cx, s); cy = lim(cy, s);
+    paint(); send();
+    if (s !== ts || cx !== gx || cy !== gy) raf = requestAnimationFrame(step);
+  }
+  function kick() { if (!raf) raf = requestAnimationFrame(step); }
+
+  function setOn(v) {
+    on = v;
+    document.body.classList.toggle('dz-aim', on && role() === 'present');
+    kick();
+  }
+
+  // ---- 입력 ----
+  function aim(e) {
+    var el = slide();
+    if (!el) return;
+    var b;
+    if (applied && role() !== 'present') {
+      // 확대된 창에서 마우스로 옮길 때: 확대 전 장 자리(캔버스)를 기준으로 잰다
+      var d = ds(), c = d && d.shadowRoot && d.shadowRoot.querySelector('.canvas');
+      b = (c || el).getBoundingClientRect();
+    } else b = el.getBoundingClientRect();
+    if (!b.width || !b.height) return;
+    tx = clamp((e.clientX - b.left) / b.width, 0, 1);
+    ty = clamp((e.clientY - b.top) / b.height, 0, 1);
+  }
+  addEventListener('mousemove', function (e) {
+    if (role() === 'clean') return;    // 전면은 강사 창을 따른다
+    aim(e);
+    if (on) kick();
+  }, true);
+  addEventListener('wheel', function (e) {
+    if (!on || role() === 'clean') return;
+    e.preventDefault();
+    want = clamp(want * (e.deltaY < 0 ? 1.15 : 1 / 1.15), MIN, MAX);
+    kick();
+  }, { passive: false });
+  addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey || launcherOpen()) return;
+    var t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    if (role() === 'clean') return;
+    if (e.key === 'z' || e.key === 'Z') { e.preventDefault(); setOn(!on); }
+    else if (e.key === 'Escape' && on) { setOn(false); }
+  });
+  addEventListener('beforeprint', function () { on = false; s = 1; unzoom(); frame.style.display = 'none'; });
+
+  // 전면 창: 강사 창이 보낸 값을 그대로 쓴다(이미 부드럽게 만든 값)
+  if (bc) bc.onmessage = function (e) {
+    if (role() !== 'clean') return;
+    var m = e.data || {};
+    if (typeof m.s !== 'number') return;
+    s = m.s; cx = m.cx; cy = m.cy; on = s > 1.001;
+    paint();
+  };
+
+  function start() {
+    var d = ds();
+    if (!d) return setTimeout(start, 100);
+    // 장을 넘기면 확대를 바로 푼다(애니메이션 없이 - 다음 장이 키운 채로 보이면 안 된다)
+    d.addEventListener('slidechange', function () {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      on = false; s = 1; cx = cy = 0.5; tx = ty = 0.5;
+      document.body.classList.remove('dz-aim');
+      unzoom(); paint(); send();
+    });
+    if (window.__deck && window.__deck.on) window.__deck.on(function (ev) {
+      if (ev === 'role') { document.body.classList.toggle('dz-aim', on && role() === 'present'); paint(); }
+    });
+  }
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start); else start();
+})();
+</script>
+"""
+
+
+def zoom_block() -> str:
+    """확대 짚기(Z). 런처처럼 **부르는 쪽이 명시로** 넣는다 - 검토 표면에는 붙지 않는다."""
+    return _ZOOM_JS
+
+
+# ---------------------------------------------------------------------------
+# 리모컨 키 맞추기 (2026-12-09 - 사용자 리모컨 실측: ↓ 다음 · ↑ 이전 · Tab)
+# ---------------------------------------------------------------------------
+# 벤더는 →/←/PgUp/PgDn/Space로만 넘기고, ↑/↓는 **썸네일에 포커스가 있을 때만** 쓴다. 그래서
+# ↑/↓만 보내는 리모컨으로는 장이 넘어가지 않았다. Tab은 기본 동작이 포커스 이동이라 누를수록
+# 단추 사이를 돌아다닌다(그 뒤 키가 엉뚱한 단추로 간다).
+# 바꾸는 방법: 창 capture 단계에서 원래 키를 끊고, **body에 바꾼 키를 다시 쏜다**(실제 키와 같은 경로). 그러면
+# 벤더 넘김 · 움직이는 장의 단계(motion_deck, capture 단계 → 처리) · 노트 · 확대가 모두 실제 키를
+# 받은 것처럼 그대로 돈다. ↓ = →, ↑ = ←, Tab = Z(확대 켜고 끄기).
+# 시작 런처가 떠 있을 때와 글 입력 칸에서는 건드리지 않는다. 벤더 수정 없음.
+#
+# **R = 이 장 다시 재생**(2026-12-09 사용자 요청 - 벤더의 R은 "처음 장으로"였다). **Home(처음 장)은 막는다** -
+# 처음 장으로 가는 키는 두지 않는다(같은 날 사용자 요청). End · 숫자 키 · 썸네일 클릭은 그대로.
+#   · 움직이는 장(motion_deck): 그 엔진은 document의 `slidechange`를 받으면 그 장을 처음부터 다시
+#     연다. 그래서 **document에만** 같은 모양의 slidechange를 쏜다 - deck-stage에 붙은 동기화 · 노트 ·
+#     확대는 이 신호를 받지 않는다(document에서 쏜 이벤트는 자식으로 내려가지 않는다).
+#   · 그 밖의 장: CSS 애니메이션을 cancel → play로 처음부터.
+#   · 강사 창이면 전면 창에도 `deck-replay-<경로해시>`로 알려 같은 장이면 같이 다시 재생한다.
+
+_REMOTE_JS = """
+<script>
+(function () {
+  var MAP = { ArrowDown: 'ArrowRight', ArrowUp: 'ArrowLeft', Tab: 'z' };
+  function launcherOpen() { var l = document.querySelector('.dl-wrap'); return !!(l && !l.hidden); }
+  function ds() { return document.querySelector('deck-stage'); }
+  function role() { return (window.__deck && window.__deck.role) ? window.__deck.role() : null; }
+  var H = (function (p) {
+    var h = 0;
+    for (var i = 0; i < p.length; i++) { h = (h * 31 + p.charCodeAt(i)) | 0; }
+    return (h >>> 0).toString(36);
+  })(decodeURIComponent(location.pathname || ''));
+  window.__deckReplay = 1;   // 시작 런처가 안내 문구를 고를 때 본다
+  var bc = null;
+  try { bc = new BroadcastChannel('deck-replay-' + H); } catch (e) {}
+
+  function replay() {
+    var d = ds();
+    if (!d) return;
+    var i = d._index || 0, sl = (d._slides || [])[i];
+    if (!sl) return;
+    if (sl.classList && sl.classList.contains('mv')) {
+      document.dispatchEvent(new CustomEvent('slidechange', {
+        detail: { index: i, total: (d._slides || []).length, slide: sl, reason: 'replay' } }));
+    } else {
+      sl.getAnimations({ subtree: true }).forEach(function (a) {
+        try { a.cancel(); a.play(); } catch (e) {}
+      });
+    }
+    return i;
+  }
+  if (bc) bc.onmessage = function (e) {
+    var m = e.data || {}, d = ds();
+    if (role() === 'clean' && d && typeof m.replay === 'number' && (d._index || 0) === m.replay) replay();
+  };
+
+  addEventListener('keydown', function (e) {
+    if (e.__remote || e.metaKey || e.ctrlKey || e.altKey || launcherOpen()) return;
+    var t = e.target;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    // 처음 장으로 가는 키는 없앤다(2026-12-09 사용자 요청 - 발표 중 잘못 눌러 1장으로 튀는 사고 방지)
+    if (e.key === 'Home') { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (e.key === 'r' || e.key === 'R') {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.repeat) return;
+      var i = replay();
+      if (role() === 'present' && bc && typeof i === 'number') { try { bc.postMessage({ replay: i }); } catch (err) {} }
+      return;
+    }
+    var k = MAP[e.key];
+    if (!k || (e.key === 'Tab' && e.shiftKey)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.repeat && k === 'z') return;
+    var ev = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+    ev.__remote = 1;
+    // ⚠ window가 아니라 body에 쏜다 - 실제 키처럼 window(capture) → body → window(bubble) 경로를 타야
+    // 움직이는 장의 capture 단계 stopPropagation이 벤더 넘김(window bubble)을 막는다. window에 쏘면
+    // 둘이 같은 대상이라 stopPropagation이 듣지 않아 단계를 건너뛰고 장이 넘어갔다(12-09 실측).
+    (document.body || document.documentElement).dispatchEvent(ev);
+  }, true);
+})();
+</script>
+"""
+
+
+def remote_block() -> str:
+    """리모컨 키(↓ ↑ Tab) 맞추기 + R = 이 장 다시 재생. 발표용 덱에만 - 부르는 쪽이 명시로 넣는다."""
+    return _REMOTE_JS
 
 
 # 컴포넌트가 :host{position:fixed;inset:0}로 화면을 덮고 ::slotted(*)에 position:absolute를

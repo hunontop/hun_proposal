@@ -22,7 +22,9 @@ import bind  # sibling module (app/) — W31 리허설 마찰6: EXAMPLE_REVIEW_T
 APP = Path(__file__).resolve().parent
 ROOT = APP.parent
 
-NULL_RENDERER_TEMPLATES = {"matrix_priority", "image_board"}
+NULL_RENDERER_TEMPLATES = {"matrix_priority"}
+# 마찰 59(1.9.1): image_board는 렌더러가 생겼다. 그림·캡션은 지어낼 수 없으므로 채우지 않고, 빠진 것만 검토로 남긴다.
+EVIDENCE_TEMPLATES = {"image_board"}
 
 TEXT_FIELDS = {
     "author",
@@ -937,6 +939,14 @@ def enrich_deck(
         #  통째로 비웠다. 자동배정 폴백(bind._fallback_warning)이 만든 generic 슬라이드가
         #  그 경로로 들어가면 폴백이 태그를 되살리는 자기모순이 된다.)
         if not template_id:
+            continue
+
+        if template_id in EVIDENCE_TEMPLATES:
+            fields = slide.get("fields") if isinstance(slide.get("fields"), dict) else {}
+            slide["fields"] = fields
+            for field in required:
+                if not _present(fields.get(field)):
+                    _add_review(slide, f"Stage7 enrichment: required field '{field}' unresolved for template '{template_id}'.")
             continue
 
         if template_id in NULL_RENDERER_TEMPLATES or tdef.get("renderer") is None:
