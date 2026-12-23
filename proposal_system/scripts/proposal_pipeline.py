@@ -3124,6 +3124,19 @@ def _go_skeleton(run: Path, args: argparse.Namespace) -> bool:
         print(f"[SKELETON] {skel_path} (브리프의 장 목록 {len(doc['slides'])}장을 그대로 골격으로 - 시나리오 안 씀. "
               f"시나리오로 짜려면 go --scenario {skeleton.DEFAULT_SCENARIO})")
         return True
+    form = our_info.form_outline(run) if not chosen else None
+    if form:
+        doc = skeleton.build_notice_form_skeleton(form, message_map.load(run), project=project)
+        skel_path = skeleton.write_skeleton(run, doc)
+        render_run(_ns(
+            run_dir=str(run), stage6=None, stage7=None, stage8=None, storyline=str(skel_path),
+            project=None, pack=args.pack, pattern_sets=None, pptx=False, pptx_mode="native",
+            skins=_go_render_skins(run, args), analysis=None, rfp=None, anonymize_config=None, json=False,
+            skeleton=True, scenario=skeleton.NOTICE_FORM_SCENARIO,
+        ))
+        print(f"[SKELETON] {skel_path} (공고가 정한 작성 목차 {len(form)}절을 골격으로 + 전략 축 · "
+              f"슬라이드 {len(doc['slides'])}장 · 전부 예시. 표준 제안서 골격이 필요하면 go --scenario {skeleton.DEFAULT_SCENARIO})")
+        return True
     if not chosen and brief_text and skeleton.looks_like_lecture(brief_text):
         chosen = skeleton.LECTURE_SCENARIO
         print(f"[SKELETON] 브리프가 강의 덱을 말한다 - 강의 골격(lecture)으로 짠다"
@@ -3941,7 +3954,7 @@ def go_cmd(args: argparse.Namespace) -> int:
     if paused_stage in ("skeleton", "skeleton_refresh"):
 
 
-        print(f"\n[GO 정지] 표준 시나리오 스켈레톤을 역제안했다: 전 장표를 예시 데이터로 즉시 렌더했다(0토큰).")
+        print(f"\n[GO 정지] 골격을 역제안했다: 전 장표를 예시 데이터로 즉시 렌더했다(0토큰).")
         print(f"  덱 미리보기: {run / 'deck.html'}")
         print(f"  구성 편집(편집 UI): {skeleton.skeleton_path(run)}  · 뺄 장표는 슬라이드를 지우고, 바꿀 장표는 template_id/section을 고쳐라.")
         print("  이 구성을 보고 뺄 장표/바꿀 장표를 정하라. 확정되면 `go`를 다시 쳐라.")

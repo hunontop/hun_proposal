@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -164,11 +165,28 @@ def _mk_axis_slide(
     return slide
 
 
+_TITLE_CUT = re.compile(r"\s+[—–→]\s+|\s*[(（:：]|\s+-\s+|[.。]\s")
+
+
+def short_title(desc: str, status: str | None = None, kind: str | None = None, limit: int = 28) -> str:
+    text = re.sub(r"\s+", " ", str(desc or "")).strip()
+    text = re.sub(r"\s*(답 없음\s*)?→?\s*확인 필요\.?$", "", text).strip()
+    parts = [x.strip() for x in _TITLE_CUT.split(text, maxsplit=2)] if text else [""]
+    head = parts[0]
+    if len(head) <= 4 and len(parts) > 1 and parts[1]:
+        head = f"{head} · {parts[1]}"
+    if len(head) > limit:
+        head = head[:limit].rstrip() + "…"
+    head = head or str(kind or "근거")
+    return f"(확인 필요) {head}" if status == "empty" else head
+
+
 def _build_axis_skeleton(
     scenario: dict[str, Any], doc: dict[str, Any], *, project: str | None = None,
     house_knowledge: str | None = None,
 ) -> dict[str, Any]:
     level1 = scenario.get("level1") or DEFAULT_LEVEL1
+    evidence_slides = scenario.get("evidence_slides", True)
     if house_knowledge == "gseries":
         level1 = _apply_gseries_overlay(level1)
     ex_fields = _example_fields_by_template(scenario)
@@ -183,20 +201,23 @@ def _build_axis_skeleton(
             for i, a in enumerate(ax, 1):
                 aid = a.get("id") or f"axis{i}"
                 n += 1
+                ev_note = "" if evidence_slides else " 근거(양식의 맞는 절에 채운다): " + " / ".join(
+                    f"[{s.get('type', '?')}/{s.get('status')}] {s.get('desc', '')}"
+                    for s in (a.get("evidence_slots") or []) if isinstance(s, dict))
                 slides.append(_mk_axis_slide(
                     n, "전략", f"[예시][{aid}] {a.get('message', '전략 축')}",
                     a.get("message", ""), "strategy_pillars",
                     band=THIN_BAND, fields=ex_fields.get("strategy_pillars"),
                     supports_axis=aid,
-                    note=f"전략 축 {aid} — Level 2 서사 자유(사업내용 부문 내부)."))
-                for s in (a.get("evidence_slots") or []):
+                    note=f"전략 축 {aid} — Level 2 서사 자유(사업내용 부문 내부).{ev_note}"))
+                for s in (a.get("evidence_slots") or []) if evidence_slides else []:
                     if not isinstance(s, dict):
                         continue
                     tid, sect = EVIDENCE_TEMPLATE.get(str(s.get("type")), _EVIDENCE_FALLBACK)
                     n += 1
                     status = s.get("status")
                     slides.append(_mk_axis_slide(
-                        n, sect, f"[예시] {s.get('desc', '근거')}",
+                        n, sect, f"[예시] {short_title(s.get('desc', ''), status, s.get('type'))}",
                         s.get("desc", ""), tid,
                         band=THICK_BAND, fields=ex_fields.get(tid),
                         supports_axis=aid,
@@ -233,6 +254,41 @@ def _build_axis_skeleton(
         },
         "slides": slides,
     }
+
+
+NOTICE_FORM_SCENARIO = "notice_form"
+_STRATEGY_HINT = re.compile(r"목적|추진\s*방향|전략|사업\s*내용|사업\s*계획|추진\s*계획|핵심")
+
+
+def notice_form_level1(form: "list[dict[str, Any]]") -> "list[dict[str, Any]]":
+    frames = {e.get("frame"): e for e in DEFAULT_LEVEL1 if e.get("frame")}
+    rows = [f for f in form if isinstance(f, dict) and str(f.get("title") or "").strip()]
+    pick = next((i for i, f in enumerate(rows) if f.get("strategy") is True), None)
+    if pick is None:
+        pick = next((i for i, f in enumerate(rows) if _STRATEGY_HINT.search(str(f.get("title")))), len(rows) // 2)
+    level1: list[dict[str, Any]] = [dict(frames["cover"]), dict(frames["agenda"])]
+    for i, f in enumerate(rows):
+        title = str(f["title"]).strip()
+        note = str(f.get("note") or "").strip()
+        level1.append({"section": title, "title": f"[예시] {title}", "length_band": THICK_BAND,
+                       "note": "공고 양식의 절 — 이 순서·이름을 지킨다." + (f" 양식 안내: {note}" if note else "")})
+        if i == pick:
+            level1.append({"axis_groups": True, "section": "",
+                           "note": f"전략 축 — 「{title}」을 받쳐 주는 메시지(공고 양식 안에서)."})
+    level1.append(dict(frames["closing"]))
+    return level1
+
+
+def build_notice_form_skeleton(form: "list[dict[str, Any]]", message_map_doc: "dict[str, Any] | None", *,
+                               project: str | None = None) -> dict[str, Any]:
+    base = load_scenario(None)
+    scenario = {**base, "id": NOTICE_FORM_SCENARIO, "label": "공고 양식", "level1": notice_form_level1(form),
+                "evidence_slides": False}
+    doc = (_build_axis_skeleton(scenario, message_map_doc, project=project)
+           if message_map_doc is not None and message_map.axes(message_map_doc) else
+           _build_axis_skeleton(scenario, {"strategy_axes": []}, project=project))
+    doc["meta"]["from_notice_form"] = True
+    return doc
 
 
 def build_skeleton(

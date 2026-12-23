@@ -282,6 +282,8 @@
     <div id="ourQBox" style="display:none">
       <h3>② AI가 자료에서 이해한 것 <span class="muted">틀린 게 있으면 메모에 바로잡아 적어 주세요</span></h3>
       <ul id="ourCovered" class="ourList"></ul>
+      <div id="ourFormBox" style="display:none"><h3>공고가 정한 작성 목차 <span class="muted">덱의 골격이 이 순서를 따릅니다 · ★ = 전략 축을 펼칠 절</span></h3>
+        <ol id="ourForm" class="ourList"></ol></div>
       <h3>③ 질문 <span class="muted" id="ourQNote"></span></h3>
       <div id="ourQs"></div>
     </div>
@@ -436,6 +438,8 @@ function paintOur(){
   const qs=O.questions||[], box=document.getElementById("ourQBox");
   box.style.display=qs.length||O.covered.length?"block":"none";
   document.getElementById("ourCovered").innerHTML=O.covered.length?O.covered.map(c=>`<li>${esc(c.what)} <span class="muted">(${esc(c.from||"-")})</span></li>`).join(""):'<li class="muted">자료에서 확인한 것이 없습니다</li>';
+  const fo=O.form_outline||[]; document.getElementById("ourFormBox").style.display=fo.length?"block":"none";
+  document.getElementById("ourForm").innerHTML=fo.map(f=>`<li>${esc(f.title)}${f.strategy?" ★":""}</li>`).join("");
   document.getElementById("ourQNote").textContent=qs.length?`${qs.length}개 중 ${O.answered}개 답함 · 필수부터`:"";
   if(!UNSAVED.has("ourSec")) document.getElementById("ourQs").innerHTML=qs.map(q=>`<div class="ourQ"><div class="ask"><span class="pri ${q.priority==="필수"?"":"rec"}">${esc(q.priority)}</span>${esc(q.ask)}</div>
     <div class="why">왜 묻나요: ${esc(q.why)}</div><textarea rows="2" data-ourq="${esc(q.id)}" placeholder="${esc(q.hint||"모르면 비워 두세요 — 「확인 필요」로 남습니다")}">${esc(q.answer)}</textarea></div>`).join("");

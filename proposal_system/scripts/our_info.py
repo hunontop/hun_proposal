@@ -181,6 +181,8 @@ def _excerpts(rows: list[dict[str, Any]], budget: int) -> tuple[str, int]:
 
 
 QUESTIONS_SCHEMA = """{
+  "form_outline": [ {"title": "공고가 정한 작성 목차의 절 이름(번호 포함, 예: Ⅱ-5 시설·장비 보유 현황 및 확충계획)",
+                     "note": "양식이 그 절에 요구하는 것(선택)", "strategy": true} ],
   "covered": [ {"what": "자료로 이미 알 수 있는 것(한 줄)", "from": "어느 파일/메모에서"} ],
   "questions": [
     {"id": "q1", "ask": "사람에게 물을 질문(한 문장, 답하기 쉽게)",
@@ -211,6 +213,9 @@ def build_prompt(run: Path, source_text: str) -> Path:
         "- 질문은 사람이 바로 답할 수 있게 하나씩, 짧게. 여러 개를 한 질문에 묶지 않는다.",
         "- `priority`: 없으면 쓸 수 없는 것 = 필수, 있으면 더 좋아지는 것 = 권장.",
         "- 자료를 지어내지 않는다. 모르면 묻는다.",
+        "- `form_outline`: 공고(첨부 포함)가 사업계획서·신청서의 **작성 목차(양식)**를 정해 두었으면 그 절을 순서대로 옮긴다 "
+        "(표지·개인정보 동의서 같은 서식 칸은 빼고, 내용을 써야 하는 절만). 덱의 골격이 이 목차를 따른다. "
+        "핵심 전략을 펼칠 절 하나에 `\"strategy\": true`. 정해진 목차가 없으면 빈 배열 `[]`.",
         f"- 답은 사람이 run 화면에서 한다 — `{ANSWERS}`를 쓰지 말고, 질문에 대신 답하지 않는다.",
         f"- 결과는 JSON 하나로 `{_rel(root(run) / QUESTIONS)}` 에 저장하고 `go`를 친다.",
         "",
@@ -271,7 +276,18 @@ def validate(doc: dict[str, Any] | None) -> list[str]:
             errs.append(f"{qid or i}: priority는 필수|권장")
     if not isinstance(doc.get("covered", []), list):
         errs.append("covered가 목록이 아니다")
+    fo = doc.get("form_outline", [])
+    if not isinstance(fo, list) or any(not isinstance(f, dict) or not str(f.get("title") or "").strip() for f in fo):
+        errs.append("form_outline은 {title, note?, strategy?} 목록이어야 한다(없으면 [])")
     return errs
+
+
+def form_outline(run: Path) -> list[dict[str, Any]] | None:
+    doc = load_questions(run)
+    if doc is None or validate(doc):
+        return None
+    fo = [f for f in doc.get("form_outline") or [] if isinstance(f, dict) and str(f.get("title") or "").strip()]
+    return fo if len(fo) >= 3 else None
 
 
 def load_answers(run: Path) -> dict[str, str]:
@@ -316,6 +332,9 @@ def view(run: Path) -> dict[str, Any]:
         "files": [{"name": p.name, "size": p.stat().st_size} for p in list_files(run)],
         "memo": load_memo(run),
         "covered": [] if (doc is None or errs) else [c for c in doc.get("covered") or [] if isinstance(c, dict)],
+        "form_outline": [] if (doc is None or errs) else [
+            {"title": str(f.get("title")), "strategy": f.get("strategy") is True}
+            for f in doc.get("form_outline") or [] if isinstance(f, dict) and f.get("title")],
         "questions": qs,
         "answered": sum(1 for q in qs if q["answer"]),
         "invalid": errs if doc is not None else [],

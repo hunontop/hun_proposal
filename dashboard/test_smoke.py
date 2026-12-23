@@ -13112,6 +13112,75 @@ class OurInfoSmoke(unittest.TestCase):
             self.assertEqual("평가항목", rows[0]["saved"].read_text(encoding="utf-8"))
 
 
+class NoticeFormSkeletonSmoke(unittest.TestCase):
+
+    MM = {"governing_message": "지역 기술창업자를 위한 BI 전환",
+          "strategy_axes": [
+              {"id": "axis1", "message": "지정요건을 갖춘다",
+               "evidence_slots": [{"type": "체계", "desc": "공간 — 연면적 640㎡ / 창업보육실 420㎡(14실), 시 소유", "status": "filled", "source": "q1"},
+                                  {"type": "데이터", "desc": "지역 창업 수요·입주 대기 기업 수 — 진단의 근거. 답 없음 → 확인 필요", "status": "empty", "source": None}]},
+              {"id": "axis2", "message": "실적이 증명한다",
+               "evidence_slots": [{"type": "실적", "desc": "최근 3년 입주 10→11→12개사", "status": "filled", "source": "q7"}]}]}
+    FORM = [{"title": "Ⅰ-1 사업자 개요"}, {"title": "Ⅰ-3 조직 및 임직원 현황"},
+            {"title": "Ⅱ-1 사업의 목적 및 중점추진방향", "note": "지역 창업 수요 포함"},
+            {"title": "Ⅱ-5 시설·장비 보유 현황"}, {"title": "Ⅱ-10 재정자립 로드맵"}]
+
+    def test_short_titles(self):
+        import skeleton
+        self.assertEqual("공간 · 연면적 640㎡ / 창업보육실 420㎡", skeleton.short_title(self.MM["strategy_axes"][0]["evidence_slots"][0]["desc"], "filled"))
+        t = skeleton.short_title(self.MM["strategy_axes"][0]["evidence_slots"][1]["desc"], "empty")
+        self.assertEqual("(확인 필요) 지역 창업 수요·입주 대기 기업 수", t)
+        self.assertLessEqual(len(skeleton.short_title("가" * 80, "filled")), 29)
+
+    def test_axis_skeleton_uses_short_titles(self):
+        import skeleton
+        doc = skeleton.build_skeleton(skeleton.load_scenario(None), message_map_doc=self.MM)
+        titles = [s["title"] for s in doc["slides"]]
+        self.assertIn("[예시] 공간 · 연면적 640㎡ / 창업보육실 420㎡", titles)
+        ev = next(s for s in doc["slides"] if s["title"].startswith("[예시] 공간"))
+        self.assertIn("시 소유", ev["message"])
+
+    def test_form_skeleton_follows_notice_order(self):
+        import skeleton
+        doc = skeleton.build_notice_form_skeleton(self.FORM, self.MM)
+        titles = [s["title"] for s in doc["slides"]]
+        self.assertEqual("notice_form", doc["meta"]["scenario"])
+        form_pos = [titles.index(f"[예시] {f['title']}") for f in self.FORM]
+        self.assertEqual(sorted(form_pos), form_pos)
+        axis1 = next(i for i, s in enumerate(doc["slides"]) if s.get("supports_axis") == "axis1")
+        self.assertEqual(titles.index("[예시] Ⅱ-1 사업의 목적 및 중점추진방향") + 1, axis1)
+        agenda = next(s for s in doc["slides"] if s.get("template_id") == "agenda")
+        self.assertEqual([f["title"] for f in self.FORM], agenda["fields"]["items"])
+        self.assertEqual("closing_thanks", doc["slides"][-1]["template_id"])
+        self.assertNotIn("제안업체", " ".join(titles))
+        self.assertFalse(any(s["title"].startswith("[예시] 공간") for s in doc["slides"]))
+        ax = next(s for s in doc["slides"] if s.get("supports_axis") == "axis1")
+        self.assertIn("공간 — 연면적 640㎡", ax["note"])
+
+    def test_strategy_flag_wins(self):
+        import skeleton
+        form = [dict(f) for f in self.FORM]
+        form[3]["strategy"] = True
+        doc = skeleton.build_notice_form_skeleton(form, self.MM)
+        titles = [s["title"] for s in doc["slides"]]
+        axis1 = next(i for i, s in enumerate(doc["slides"]) if s.get("supports_axis") == "axis1")
+        self.assertEqual(titles.index("[예시] Ⅱ-5 시설·장비 보유 현황") + 1, axis1)
+
+    def test_form_outline_from_questions(self):
+        import our_info
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            our_info.root(run).mkdir()
+            qp = our_info.root(run) / our_info.QUESTIONS
+            base = {"questions": [{"id": "q1", "ask": "?", "why": "x", "priority": "필수"}]}
+            qp.write_text(json.dumps({**base, "form_outline": self.FORM[:2]}, ensure_ascii=False), encoding="utf-8")
+            self.assertIsNone(our_info.form_outline(run))
+            qp.write_text(json.dumps({**base, "form_outline": self.FORM}, ensure_ascii=False), encoding="utf-8")
+            self.assertEqual(5, len(our_info.form_outline(run)))
+            qp.write_text(json.dumps({**base, "form_outline": [{"note": "제목 없음"}]}, ensure_ascii=False), encoding="utf-8")
+            self.assertTrue(our_info.validate(our_info.load_questions(run)))
+
+
 class OpenNoticesSmoke(unittest.TestCase):
 
     ITEM = {"source": "nipa", "id": "17037", "title": "2027년 AI 융합 실증 지원 공고", "field": "SW",
