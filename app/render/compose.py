@@ -595,6 +595,9 @@ def p_pillar_card(d: dict) -> str:
     for i, p in enumerate(pillars, 1):
         label = p.get("label") if isinstance(p, dict) else p
         line = p.get("line") if isinstance(p, dict) else None
+        if not line and isinstance(label, str) and " · " in label:
+            # 1.42(마찰 157): 「이름 · 한 줄 설명」 한 덩어리로 온 기둥은 이름표와 설명으로 가른다(굵은 제목에 붙지 않게)
+            label, line = (x.strip() for x in label.split(" · ", 1))
         line_html = f'<div class="cp-pillar__line">{_esc(line)}</div>' if line else ""
         cols += (
             '<div class="cp-pillar__col">'
@@ -718,7 +721,7 @@ def render_slide(slide: dict, warnings: list) -> str:
         cell = f'<div class="cslot cslot--{_esc(size)}{" has-tab" if tab else ""}">{tab}{inner}</div>'
         # flow_seq의 footer(=산출물)는 단계로 오인되지 않게 열 흐름에서 빼 별도 밴드로 낸다
         # (deck_review 착시: 산출물이 화살표 뒤 4번째 단계처럼 보임).
-        if size == "footer" and frame_id == "flow_seq":
+        if size == "footer":   # 1.25(마찰 100): 아래 전폭 칸은 어느 골격이든 열 수에서 뺀다(종전엔 row_n·grid_2x2가 2열로 나뉘어 카드가 왼쪽 절반에 갇혔다)
             footers.append(cell)
         else:
             rendered.append(cell)
@@ -776,7 +779,8 @@ CSS = """
 .compose--split_h { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
 .compose--hero_body { grid-template-columns: 1fr; grid-template-rows: minmax(30%, auto) 1fr; }
 .compose--grid_2x2 { grid-template-columns: 1fr 1fr; }
-.compose--grid_2x2.cols-1, .compose--grid_2x2.cols-2 { grid-template-columns: repeat(2, 1fr); }
+.compose--grid_2x2.cols-2 { grid-template-columns: repeat(2, 1fr); }
+.compose--grid_2x2.cols-1 { grid-template-columns: 1fr; }
 .compose--row_n.cols-2 { grid-template-columns: repeat(2, 1fr); }
 .compose--row_n.cols-3 { grid-template-columns: repeat(3, 1fr); }
 .compose--row_n.cols-4 { grid-template-columns: repeat(4, 1fr); }
@@ -916,7 +920,7 @@ CSS = """
 .cp-pillar__claim { font-weight: 800; font-size: calc(var(--type-body, 16px) * 1.2); margin-bottom: .5em; }
 .cp-pillar__row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 14px; flex: 1; align-items: stretch; }
 .cp-pillar__col { background: var(--c-gray-bg, #f2f2f2); display: flex; flex-direction: column; padding: 12px 14px; }
-.cp-pillar__n { color: var(--muted, #595959); font-size: var(--type-small, 12px); font-weight: 800; letter-spacing: .05em; }
+.cp-pillar__n { color: var(--muted, #595959); font-size: var(--type-small, 12px); font-weight: 800; letter-spacing: .05em; align-self: flex-start; padding: 0 .5em; }
 .cp-pillar__label { font-weight: 800; font-size: calc(var(--type-body, 16px) * 1.1); line-height: 1.25; margin-top: .2em; }
 .cp-pillar__line { color: var(--muted, #595959); font-size: var(--type-small, 12px); line-height: 1.4; margin-top: auto; padding-top: .5em; }
 """

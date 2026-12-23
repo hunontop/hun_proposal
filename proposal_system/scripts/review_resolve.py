@@ -312,6 +312,10 @@ def apply(deck: dict, doc: dict[str, Any] | None, *, binders: dict | None = None
             counts["invalid"] += 1
             continue
         bucket, reason = _classify(item)
+        if bucket == "pending":   # 1.25(마찰 98⑶): 덱에서 이미 사라진 태그는 미결이 아니라 지난 것이다
+            _sl = slides.get(item.get("slide_id"))
+            if _sl is None or str(item.get("tag") or "") not in (_sl.get("review_needed") or []):
+                bucket, reason = "stale", "덱에 없는 태그"
         counts[bucket] = counts.get(bucket, 0) + 1
         if bucket == "invalid":
             problems.append(f"slide {item.get('slide_id')}: {reason}")

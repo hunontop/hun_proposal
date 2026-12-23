@@ -382,7 +382,22 @@ def load_ledger(run: "str | Path") -> dict[str, Any]:
         return {"schema_version": SCHEMA_VERSION, "stages": {}}
     if not isinstance(data, dict) or not isinstance(data.get("stages"), dict):
         return {"schema_version": SCHEMA_VERSION, "stages": {}}
+    for st in list(data["stages"]):   # 1.42(마찰 161): 이미 수거된 양식 자리 표시 문구를 걷어 낸다
+        ent = data["stages"][st]
+        if isinstance(ent, dict) and isinstance(ent.get("cards"), list):
+            ent["cards"] = [c for c in ent["cards"] if not _is_placeholder(c)]
+            if isinstance(ent.get("card_origins"), dict):
+                ent["card_origins"] = {k: v for k, v in ent["card_origins"].items() if not _is_placeholder(k)}
+            if not ent["cards"] and not ent.get("web") and all(_is_placeholder(c) for h in ent.get("history") or []
+                                                             for c in (h.get("cards_added") or [])):
+                del data["stages"][st]
     return data
+
+
+def _is_placeholder(c: Any) -> bool:
+    """검수 양식의 괄호 자리 표시 문구(「(사용한 카드 슬러그를 …)」) — 카드가 아니다."""
+    t = str(c or "").strip()
+    return t.startswith("(") and t.endswith(")")
 
 
 def record(run: "str | Path", stage: str, knowledge_used: dict[str, Any] | None, *,
@@ -394,7 +409,7 @@ def record(run: "str | Path", stage: str, knowledge_used: dict[str, Any] | None,
     """
     run = Path(run)
     ku = knowledge_used if isinstance(knowledge_used, dict) else {}
-    cards = [c for c in (ku.get("cards") or []) if isinstance(c, str) and c.strip()]
+    cards = [c for c in (ku.get("cards") or []) if isinstance(c, str) and c.strip() and not _is_placeholder(c)]
     web = [w for w in (ku.get("web") or []) if _is_web_item(w)]
 
     ledger = load_ledger(run)

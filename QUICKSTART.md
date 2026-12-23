@@ -51,7 +51,7 @@ python dashboard/server.py
 
 ### Step 4: 착수 → 제안서 생성 (2026-07-21 R8 개정)
 * ⚠️ **대시보드에는 더 이상 "제안서 생성" 클릭 버튼이 없습니다**(옛 `/api/render`·`/api/storyline-prompt`는 W31에서 제거·Reuse 격리됨). 클릭형 실행 트리거는 혼란을 줄 수 있어 정리 대상이 되었습니다.
-* **정본 착수 통로**: 공고 카드의 **공고 고유번호 복사 버튼**을 눌러 번호를 복사 → 이 채팅창(Claude 세션)에 붙여넣습니다. 그 붙여넣기 자체가 착수 판단(A1)의 실행 신호입니다.
+* **정본 착수 통로**: 공고 카드의 **공고 고유번호 복사 버튼**을 눌러 번호를 복사 → 에이전트 채팅창에 붙여넣습니다. 그 붙여넣기 자체가 착수 판단(A1)의 실행 신호입니다.
 * 그 뒤 세션(또는 사람)이 CLI **동사 3개**로 진행합니다:
   ```powershell
   python proposal_system/scripts/proposal_pipeline.py start --bid <공고번호> --mode direct   # 기본. 외부 미노출이 꼭 필요하면 --mode secure

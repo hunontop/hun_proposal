@@ -33,8 +33,18 @@ MOTION = {
     True: "움직이는 덱으로도 낸다 — 간지·글 장을 층으로 움직인다(그림 장은 그대로)",
     False: "움직이지 않는 덱만",
 }
-ASK = ("이 덱을 어떻게 만들까요? ① 그리는 방식: AI가 그린 그림 덱 / 직접 짠 디자인(HTML 그대로) "
-       "② 움직이는 덱으로도 낼까요: 예 / 아니요")
+# 1.21(마찰 84): 덱 형태는 「쓸 수 있는 방식」을 켜고 끄는 목록이다 — 장마다 추천은 켜 둔 방식 안에서만 고른다.
+# 사용자 원문(2026-12-22): 「덱형태 기본값은 가능한 값을 온오프하는 방식이 더 좋지 않을까. 추천덱의 선택지 같은거지.」
+ALLOW = {
+    "image": "그림",          # 이미지 모델이 그린다(래스터)
+    "html": "HTML 조판",      # 틀로 짠다(벡터)
+    "drawn": "맞춤장",        # 그 장만을 위해 새로 짠다(벡터)
+    "motion": "움직임",       # 조판·맞춤장을 발표 때 차례로 움직인다(그림 장은 움직이지 않는다)
+}
+DEFAULT_ALLOW = {"image": True, "html": True, "drawn": True, "motion": False}   # 1.39: 맞춤장 기본 켬(최종은 맞춤장·그림)
+
+ASK = ("이 덱에서 쓸 수 있는 방식을 켜 주세요(여러 개): 그림 / HTML 조판 / 맞춤장 / 움직임 — "
+       "장마다 추천은 켜 둔 방식 안에서만 고릅니다")
 
 
 class DeckFormError(ValueError):
@@ -53,10 +63,50 @@ def load(run: Path) -> "dict | None":
         doc = json.loads(p.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if not isinstance(doc, dict) or doc.get("draw") not in DRAW:
+    if not isinstance(doc, dict):
+        return None
+    if isinstance(doc.get("allow"), dict):   # 1.21 꼴 — 옛 두 칸(draw·motion)은 여기서 유도해 둔다(옛 호출부 호환)
+        allow = {k: bool(doc["allow"].get(k)) for k in ALLOW}
+        doc["allow"] = allow
+        doc["draw"] = "ai" if (allow["image"] or allow["drawn"]) else "hand"
+        doc["motion"] = allow["motion"]
+        return doc
+    if doc.get("draw") not in DRAW:
         return None
     doc["motion"] = bool(doc.get("motion"))
+    doc["allow"] = allow_from_legacy(doc["draw"], doc["motion"])
     return doc
+
+
+def allow_from_legacy(draw: str, motion: bool) -> dict:
+    """옛 두 칸 → 켜고 끄는 목록. AI 그림 = 그림·조판, 직접 짠 디자인 = 조판만, 움직임 예 = 움직임도."""
+    return {"image": draw == "ai", "html": True, "drawn": False, "motion": bool(motion)}
+
+
+def allowed(run: Path) -> dict:
+    """이 run에서 쓸 수 있는 방식 {image, html, drawn, motion: bool}. 정한 게 없으면 기본값."""
+    doc = load(run)
+    return dict(doc["allow"]) if doc else dict(DEFAULT_ALLOW)
+
+
+def record_allow(run: Path, allow: dict, by: str = "dashboard") -> dict:
+    """1.21(마찰 84): 쓸 수 있는 방식을 켜고 끈다. 그리는 방식(그림·조판·맞춤장) 중 하나는 켜져 있어야 한다."""
+    if not isinstance(allow, dict):
+        raise DeckFormError("allow는 {image, html, drawn, motion: true|false} 꼴이어야 한다")
+    bad = [k for k in allow if k not in ALLOW]
+    if bad:
+        raise DeckFormError(f"모르는 방식 {bad} - {', '.join(ALLOW)} 중에서")
+    a = {k: bool(allow.get(k, DEFAULT_ALLOW[k])) for k in ALLOW}
+    if not (a["image"] or a["html"] or a["drawn"]):
+        raise DeckFormError("그림 · HTML 조판 · 맞춤장 중 하나는 켜 두어야 한다")
+    draw = "ai" if (a["image"] or a["drawn"]) else "hand"
+    doc = {"allow": a, "draw": draw, "motion": a["motion"], "decided_by": by,
+           "decided_at": dt.datetime.now().isoformat(timespec="seconds")}
+    path(run).write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    import pipeline_state  # sibling, 지연 임포트
+    _route, mode = pipeline_state.render_route(run)
+    pipeline_state.set_render_route(run, DRAW_ROUTE[draw], mode, chosen_by=f"deck_form:{by}")
+    return load(run)
 
 
 def parse_motion(value: Any) -> bool:
@@ -74,7 +124,7 @@ def record(run: Path, draw: str, motion: Any, by: str = "chat") -> dict:
     if draw not in DRAW:
         raise DeckFormError(f"그리는 방식 「{draw}」 - ai 또는 hand")
     motion = motion if isinstance(motion, bool) else parse_motion(motion)
-    doc = {"draw": draw, "motion": motion, "decided_by": by,
+    doc = {"draw": draw, "motion": motion, "allow": allow_from_legacy(draw, motion), "decided_by": by,
            "decided_at": dt.datetime.now().isoformat(timespec="seconds")}
     path(run).write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     import pipeline_state  # sibling, 지연 임포트
@@ -85,8 +135,10 @@ def record(run: Path, draw: str, motion: Any, by: str = "chat") -> dict:
 
 def describe(doc: "dict | None") -> str:
     if not doc:
-        return "아직 안 정함"
-    return f"{DRAW[doc['draw']].split(' — ')[0]} · {'움직이는 덱도' if doc['motion'] else '움직이지 않음'}"
+        return "아직 안 정함(기본: 그림 · HTML 조판)"
+    a = doc.get("allow") or allow_from_legacy(doc["draw"], doc["motion"])
+    on = [ALLOW[k] for k in ALLOW if a.get(k)]
+    return "쓸 수 있는 방식: " + " · ".join(on)
 
 
 def wireframe_block(run: Path) -> str:
@@ -108,8 +160,8 @@ def ref_board_line(run: Path) -> str:
     doc = load(run)
     if not doc or not doc["motion"]:
         return ""
-    return ("- 이 덱은 **움직이는 덱으로도 낸다** — 글 장은 글이 HTML 글자로 남는 방식(catalog·bespoke)을 앞세우고, "
-            "손그림(handdrawn)은 그림이 주인공인 장에 쓴다(그림 장은 움직이지 않는다).")
+    return ("- 이 덱은 **움직이는 덱으로도 낸다** — 글 장은 글이 HTML 글자로 남는 방식(catalog·bespoke)을 앞세운다 "
+            "(그림이 주인공인 장은 움직이지 않는다).")
 
 
 def motion_slides(run: Path) -> "list[int]":

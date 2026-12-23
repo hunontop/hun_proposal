@@ -220,6 +220,13 @@ def build_default(
     applied = ((gating or {}).get("applied_axes") or {}).get("html") or {}
     guide_ids = [g["id"] for g in (guides or [])]
     registered_skin = _institution_registered_skin(run, skins_dir)
+    try:   # 1.23(마찰 91): run 화면 「룩 정하기」에서 사람이 스킨을 골랐으면 그것이 이긴다
+        import look as _look
+        _ld = _look.load(run) or {}
+        if _ld.get("kind") == "skin" and _ld.get("skin"):
+            registered_skin = _ld["skin"]
+    except Exception:
+        pass
 
     return {
         "schema_version": SCHEMA_VERSION,

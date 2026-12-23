@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -36,6 +37,9 @@ sys.path.insert(0, str(HERE.parent / "app"))
 sys.path.insert(0, str(HERE.parent / "proposal_system" / "scripts"))
 import pipeline_state  # noqa: E402  (현황 표시 — 상태머신 resolve로 다음 단계/이어가기 CLI 노출)
 import deck_form  # noqa: E402  (마찰 74 덱 형태 — run 화면에서 고른다)
+import slide_form  # noqa: E402  (마찰 83 장별 그리는 방식 — run 화면에서 장마다 고른다)
+import look  # noqa: E402  (1.23 마찰 86·91 레퍼런스 한 칸·룩 정하기)
+import design_contract  # noqa: E402  (1.23 룩을 바꾸면 계약이 있는지 본다)
 import ref_board  # noqa: E402  (마찰 73 레퍼런스 장 표 — run 화면에서 후보를 고른다)
 import style_review  # noqa: E402  (마찰 61 문체 교정안 — run 화면에서 한 번에 답한다)
 import journey_folders  # noqa: E402  (여정 폴더 — run 화면의 여정 목록)
@@ -277,7 +281,7 @@ def write_checkpoint_ack(run_id, gate, decision) -> dict:
 def request_imagedeck_review(run_id) -> dict:
     """W28 Q2 [Claude 검수 요청] — 장별 정본 대조표(imagedeck_review.md)를 결정론 생성한다.
 
-    대시보드는 LLM을 부르지 않는다 — scaffold만 만든다(세션 Claude가 이미지 Read 후 채움).
+    대시보드는 LLM을 부르지 않는다 — scaffold만 만든다(세션 에이전트가 이미지 Read 후 채움).
     사람이 '바로 정독'을 택하면 이 버튼을 안 누르고 검토 완료(imagedeck_ack)로 직행하면 된다.
     """
     run = _validated_run_dir(run_id)
@@ -353,6 +357,7 @@ def _run_status_summary(run: Path) -> "dict | None":
     human_label = None
     human_acked = False
     human_skippable = False
+    reopen = None
     if kind == "done":
         label = "완료 · ship 단계"
     elif kind == "checkpoint":
@@ -362,7 +367,17 @@ def _run_status_summary(run: Path) -> "dict | None":
         if human:
             human_label = pipeline_state.CHECKPOINT_LABEL.get(cp, cp or "관문")
             if str(nxt.get("why") or "").startswith("[재무장]"):
-                human_label = "[재무장] " + human_label
+                human_label = "다시 확인 · " + human_label   # 1.28(마찰 109): 내부 용어 대신
+                reopen = pipeline_state.reopen_reason(nxt.get("why"))
+            if not reopen and not (ack is not None):   # 1.30(마찰 120): 자동 통과 대상인데 멈췄으면 그 이유를 사람 말로
+                try:
+                    import gates  # sibling (scripts)
+                    dec = gates.decide(run, cp)
+                    if dec.get("mode") == "auto" and dec.get("action") == "stop" and (dec.get("signal") or {}).get("reasons"):
+                        reopen = ("보통은 자동으로 넘어가는 확인인데 이번엔 멈췄습니다 — "
+                                  + "; ".join(dec["signal"]["reasons"]) + ". 보고 괜찮으면 「검토 완료」를 누르세요.")
+                except Exception:
+                    pass
             ack_stale = pipeline_state.is_stale(run, cp, ack["at"]) if ack is not None else None
             human_acked = ack is not None and ack_stale is None
             human_gate = None if human_acked else cp
@@ -371,8 +386,10 @@ def _run_status_summary(run: Path) -> "dict | None":
         else:
             opt = cp in getattr(pipeline_state, "OPTIONAL_CHECKPOINTS", ())
             label = ("선택 관문 대기: " if opt else "관문 대기: ") + pipeline_state.CHECKPOINT_LABEL.get(cp, cp or "관문")
+    elif kind == "llm" and nxt.get("awaiting_human") == "ref_board":   # 1.42(마찰 153): 한 화면 한 차례
+        label = "사람 차례 · 아래 「레퍼런스 장 표」에서 장마다 고르고 저장합니다"
     elif kind == "llm":
-        label = "LLM 산출 대기 (핸드오프)"
+        label = "세션 차례 · 세션(에이전트)이 글·그림을 만듭니다"   # 1.28(마찰 113): 「핸드오프」 대신
     elif kind == "command":
         stg = nxt.get("stage")
         label = "진행 중 · 다음: " + pipeline_state.STAGE_LABEL.get(stg, stg or "다음 단계")
@@ -381,7 +398,7 @@ def _run_status_summary(run: Path) -> "dict | None":
     workorder = _image_workorder(run) if human_gate == "design_refs" else None
     return {
         "label": label, "cli": nxt.get("command"), "kind": kind,
-        "human_gate": human_gate, "human_label": human_label, "human_acked": human_acked,
+        "human_gate": human_gate, "human_label": human_label, "human_acked": human_acked, "reopen": reopen,
         "human_skippable": human_skippable,
         "image_workorder": workorder,
     }
@@ -506,6 +523,253 @@ def _rel_url(run: Path, path: "Path | None") -> "str | None":
     return f"/runs/{quote(run.name)}/{quote(rel)}"
 
 
+# 1.19 07·08·11 정독을 run 화면 안에서 — 무엇을 봐야 하는지 화면 밖 파일을 따로 열지 않게.
+HUMAN_REVIEW = "imagedeck/human_review.json"   # 11 장별 판정(사람 전속 — 세션은 대신 채우지 않는다)
+SLIDE_VERDICTS = {"ok": "맞음", "fix": "고칠 곳 있음", "": "안 봄"}
+
+
+def _json_or(path: Path, default):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def _theme_view(run: Path) -> "dict | None":
+    meta = _json_or(run / imagedeck.THEME_PREVIEW_DIRNAME / "meta.json", None)
+    if not isinstance(meta, dict) or not meta.get("items"):
+        return None
+    folder = run / imagedeck.THEME_PREVIEW_DIRNAME
+    items = [{"url": _rel_url(run, folder / str(i.get("file"))), "label": i.get("label") or "",
+              "title": i.get("title") or "", "background": i.get("background") or "", "n": i.get("n")}
+             for i in meta["items"] if isinstance(i, dict)]
+    contract = design_contract.load(run) or {}
+    from_ref = bool((contract.get("chrome_contract") or {}).get("background_plan")) and (run / imagedeck.MASTER_DESIGN_NAME).is_file()
+    return {"items": [i for i in items if i["url"]],
+            "from_ref": from_ref,   # 1.31(마찰 125): 레퍼런스에서 읽어 온 적용안인가
+            "sheet_url": _rel_url(run, folder / "_sheet.html"),
+            "contract_url": _rel_url(run, journey_folders.folder_path(run, "07") / "design_contract_읽기.md")}
+
+
+def _prompts_view(run: Path) -> "dict | None":
+    man = _json_or(run / imagedeck.MANIFEST_NAME, None)
+    if not isinstance(man, dict) or not man.get("slides"):
+        return None
+    by_n = imagedeck._storyline_by_n(run)
+    try:
+        import codex_runner
+        default = codex_runner.IMAGE_MODEL
+    except Exception:
+        default = "기본 모델"
+    plan = imagedeck.load_model_plan(run)
+    rows = []
+    for s in man["slides"]:
+        if not isinstance(s, dict):
+            continue
+        n = s.get("n")
+        title = (by_n.get(str(n)) or {}).get("title") or ""
+        if s.get("render") == "html":
+            rows.append({"n": n, "title": title, "html_only": True, "kind": s.get("deck_class") or ""})
+            continue
+        if s.get("render") == "html_form":   # 1.20(마찰 83): 장별로 HTML 조판 등을 고른 장 - 검토 덱에서 찍는다
+            rows.append({"n": n, "title": title, "html_only": True,
+                         "kind": "장별 선택: " + slide_form.CHOICES.get(s.get("form_choice"), "HTML 조판")})
+            continue
+        model, src = imagedeck.model_for(run, n, default, plan)
+        refs = [{"file": r.get("file") or Path(str(r.get("path") or "")).name,
+                 "roles": r.get("roles") or [], "note": r.get("note") or ""}
+                for r in s.get("body_refs") or [] if isinstance(r, dict)]
+        if not refs:
+            refs = [{"file": Path(str(x)).name, "roles": [], "note": ""} for x in s.get("references") or []]
+        rows.append({"n": n, "variant": s.get("variant") or "", "title": title, "model": model, "model_src": src,
+                     "background": s.get("background") or "", "refs": refs,
+                     "frame_attached": bool(s.get("frame_attached")),
+                     "underlay": ({"via": "맞춤장" if s["underlay"].get("via") == "drawn" else "엔진 조판",   # 1.41(마찰 150)
+                                   "url": _rel_url(run, run / str(s["underlay"].get("png") or ""))}
+                                  if isinstance(s.get("underlay"), dict) else None),
+                     "missing": list(s.get("missing_binds") or []), "flags": list(s.get("flags") or []),
+                     "knowledge_missing": list(((s.get("knowledge_carried") or {}).get("missing")) or []),
+                     "px": s.get("expected_px") or {},
+                     "prompt_url": _rel_url(run, run / str(s.get("prompt_file") or ""))
+                     if s.get("prompt_file") else None})
+    return {"rows": rows, "indicator_url": _rel_url(run, journey_folders.folder_path(run, "08") / "디자인지표_읽기.md")}
+
+
+def _session_review(run: Path) -> dict:
+    """세션(에이전트)이 imagedeck_review.md에 적은 대조 의견 — 화면에서는 참고로만 보인다."""
+    p = run / imagedeck.REVIEW_MD
+    out: dict = {}
+    if not p.is_file():
+        return out
+    cur = None
+    for line in p.read_text(encoding="utf-8").splitlines():
+        m = re.match(r"## 장 (\d+)([a-z]?) - ", line)
+        if m:
+            cur = m.group(1) + m.group(2)
+            out[cur] = {"verdict": "", "note": ""}
+            continue
+        if cur and line.startswith("- verdict:"):
+            v = line.split(":", 1)[1].strip()
+            out[cur]["verdict"] = "" if v.startswith("__") else v.split()[0]
+        elif cur and line.startswith("- 지적"):
+            out[cur]["note"] = line.split(":", 1)[1].strip() if ":" in line else ""
+    return out
+
+
+def _free_edit_view(run: Path) -> list[dict]:
+    """1.40(마찰 141): 자유 수정본 — 전후 비교(원본 그림이 없는 장은 수정본만)."""
+    try:
+        import free_edit
+        rows = free_edit.listing(run)
+    except Exception:
+        return []
+    man = _json_or(run / imagedeck.MANIFEST_NAME, {}) or {}
+    by_n = {str(s.get("n")): s for s in man.get("slides") or [] if isinstance(s, dict)}
+    out = []
+    for r in rows:
+        e = by_n.get(r["n"]) or {}
+        orig = run / imagedeck.SLIDES_DIR / str(e.get("out_name") or "") if e.get("out_name") else None
+        out.append({**r, "after_url": _rel_url(run, Path(r["file"])),
+                    "before_url": _rel_url(run, orig) if orig and orig.is_file() and r["kind"] == "body" else None})
+    return out
+
+
+def revert_free_edit(run_id, n) -> dict:
+    run = _validated_run_dir(run_id)
+    if (_GO_JOBS.get(run.name) or {}).get("state") == "running":
+        raise RequestError("지금 진행 중입니다 - 끝난 뒤에 해 주세요")
+    proc = _pipeline("freeedit", "--run", run.name, "--slide", str(n), "--revert", timeout=300)
+    if proc.returncode != 0:
+        raise RequestError((proc.stdout or proc.stderr)[-300:])
+    return {"ok": True, "next": f"{n}장을 원본으로 되돌리고 다시 조립했습니다 - 12에서 다시 확인해 주세요"}
+
+
+def _style_refs_urls(run: Path, n, entry: "dict | None" = None) -> list[str]:
+    """1.38: 그 장이 따른 그림체 썸네일. 1.41(마찰 146): 그림 장만, 지시문에 실린 것(manifest body_refs)을 보인다 —
+    지금 refs.json이 아니라(넣고 아직 다시 그리지 않았으면 그림과 어긋난다)."""
+    e = entry or {}
+    if e.get("render") == "html_form":
+        return []
+    try:
+        import body_refs
+        if "body_refs" in e:
+            files = [r["file"] for r in e.get("body_refs") or [] if "style" in (r.get("roles") or [])]
+        else:   # 1.41 이전 번들 — 지금 기록으로
+            files = [r["file"] for r in body_refs.for_slide(run, n)[0] if "style" in r["roles"]]
+        return [u for u in (_rel_url(run, run / body_refs.BODY_DIR / f) for f in files) if u]
+    except Exception:
+        return []
+
+
+def _style_refs_stale(run: Path, entry: dict, img: Path) -> str:
+    """1.41(마찰 146): 그림을 그린 뒤 본문 레퍼런스(그림체·상자)를 바꿨으면 알린다 — 다시 그려야 반영된다."""
+    if entry.get("render") == "html_form":
+        return ""
+    try:
+        import body_refs
+        rp = run / body_refs.BODY_DIR / body_refs.REFS_FILE
+        if rp.is_file() and rp.stat().st_mtime > img.stat().st_mtime + 1:
+            return ("이 그림은 지금 레퍼런스를 넣기 전에 그려졌습니다 — 바뀐 그림체로 다시 그리려면 채팅에 "
+                    f"「{entry.get('n')}장 다시 그려」라고 말하세요")
+    except Exception:
+        pass
+    return ""
+
+
+def _slides_view(run: Path) -> "dict | None":
+    man = _json_or(run / imagedeck.MANIFEST_NAME, None)
+    if not isinstance(man, dict) or not man.get("slides"):
+        return None
+    by_n = imagedeck._storyline_by_n(run)
+    human = _json_or(run / HUMAN_REVIEW, {}).get("slides") or {}
+    session = _session_review(run)
+    rows, fix = [], []
+    for s in man["slides"]:
+        if not isinstance(s, dict) or s.get("render") == "html":
+            continue
+        img = run / imagedeck.SLIDES_DIR / str(s.get("out_name") or "")
+        if not img.is_file():
+            continue
+        key = f"{s.get('n')}{s.get('variant') or ''}"
+        slide = by_n.get(str(s.get("n"))) or {}
+        h = human.get(key) or {}
+        redrawn = bool(h.get("verdict")) and img.stat().st_mtime > float(h.get("image_mtime") or 0) + 1
+        verdict = "" if redrawn else (h.get("verdict") or "")
+        if verdict == "fix":
+            fix.append(str(s.get("n")))
+        fields = [{"key": k, "text": v if isinstance(v, str) else
+                   (" · ".join(str(x) for x in v) if isinstance(v, list) and all(isinstance(x, (str, int, float)) for x in v)
+                    else json.dumps(v, ensure_ascii=False))}
+                  for k, v in (slide.get("fields") or {}).items()]
+        rows.append({"key": key, "n": s.get("n"), "title": slide.get("title") or "",
+                     "message": slide.get("message") or "", "fields": fields,
+                     "flags": list(s.get("flags") or []), "missing": list(s.get("missing_binds") or []),
+                     "image_url": _rel_url(run, img), "verdict": verdict, "note": h.get("note") or "",
+                     "redrawn": redrawn, "session": session.get(key) or {},
+                     "style_refs": _style_refs_urls(run, s.get("n"), s),   # 1.38(마찰 136): 그 장이 따른 그림체
+                     "style_stale": _style_refs_stale(run, s, img)})
+    if not rows:
+        return None
+    only = ",".join(dict.fromkeys(fix))
+    return {"rows": rows, "seen": sum(1 for r in rows if r["verdict"]), "fix": len(fix),
+            "redo_cli": f"python proposal_system/scripts/proposal_pipeline.py imagedeck --run {run.name} "
+                        f"--produce --redo --only {only}" if only else None}
+
+
+def set_slide_verdict(run_id, key, verdict, note) -> dict:
+    """1.19: 11 장표 정독 — 사람이 웹에서 장마다 「맞음 / 고칠 곳 있음」을 고른다(그림이 다시 그려지면 풀린다)."""
+    run = _validated_run_dir(run_id)
+    key = str(key or "").strip()
+    verdict = str(verdict or "").strip()
+    if verdict not in SLIDE_VERDICTS:
+        raise RequestError("판정은 ok(맞음) · fix(고칠 곳 있음) · 빈 값(안 봄) 중 하나")
+    view = _slides_view(run) or {"rows": []}
+    row = next((r for r in view["rows"] if r["key"] == key), None)
+    if row is None:
+        raise RequestError(f"그림이 있는 장이 아닙니다: {key}")
+    note = str(note or "").strip()[:1000]
+    if verdict == "fix" and not note:
+        raise RequestError("고칠 곳을 한 줄 적어 주세요(어디가 어떻게 틀렸는지)")
+    p = run / HUMAN_REVIEW
+    doc = _json_or(p, {})
+    if not isinstance(doc, dict):
+        doc = {}
+    doc["_note"] = "사람 전속 — 세션(에이전트)은 이 판정을 대신 채우지 않는다(1.19, 검토_체크.md와 같은 급)"
+    slides = doc.setdefault("slides", {})
+    img = run / imagedeck.SLIDES_DIR / unquote(row["image_url"].rsplit("/", 1)[-1])
+    if verdict:
+        slides[key] = {"verdict": verdict, "note": note, "at": _now(), "by": "dashboard",
+                       "image_mtime": img.stat().st_mtime if img.is_file() else 0}
+    else:
+        slides.pop(key, None)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    after = _slides_view(run) or {}
+    return {"ok": True, "seen": after.get("seen"), "fix": after.get("fix"), "redo_cli": after.get("redo_cli")}
+
+
+def _preview_view(run: Path) -> dict:
+    """1.22(마찰 95): run 화면 미리보기에 띄울 덱 — 그림 경로면 조립된 덱(완성 덱 또는 조립 미리보기 중 새것),
+    아니면 검토 덱. {url, mtime, kind: assembled|review, label}."""
+    try:
+        image_route = pipeline_state.render_route(run)[0] == "image_infographic"
+    except Exception:
+        image_route = False
+    cands = []
+    if image_route:
+        for name, label in (("deck.images.html", "완성 이미지 덱"), (imagedeck.PREVIEW_HTML, "조립 미리보기")):
+            f = run / name
+            if f.is_file():
+                cands.append((f.stat().st_mtime, f, label))
+    if cands:
+        mt, f, label = max(cands)
+        return {"url": _rel_url(run, f), "mtime": int(mt), "kind": "assembled", "label": label}
+    f = run / "deck.html"
+    if f.is_file():
+        return {"url": _rel_url(run, f), "mtime": int(f.stat().st_mtime), "kind": "review", "label": "검토 덱"}
+    return {"url": None, "mtime": None, "kind": None, "label": ""}
+
+
 def run_summary(run_id: str) -> dict:
     """run 화면 한 장에 필요한 것 전부 — 현황·덱 형태·여정·레퍼런스 장 표·문체 교정안."""
     run = _validated_run_dir(run_id)
@@ -515,7 +779,9 @@ def run_summary(run_id: str) -> dict:
         nxt = pipeline_state.resolve(run).get("next") or {}
     except Exception:
         nxt = {}
-    current_key = journey_check.GATE_FOLDER_KEY.get(nxt.get("checkpoint") or "")
+    # 1.26(마찰 107): 관문에서만이 아니라 늘 지금 단계를 짚는다(go·세션 차례도) — 전체 여정 지도와 같은 판정.
+    current_key = (journey_check.GATE_FOLDER_KEY.get(nxt.get("checkpoint") or "")
+                   or journey_folders._current_folder_key({"next": nxt}))
     journey = []
     for key, name in journey_folders.FOLDERS.items():
         folder = journey_folders.folder_path(run, key)
@@ -543,7 +809,8 @@ def run_summary(run_id: str) -> dict:
                  "slides": [{"n": str(e.get("n")), "title": titles.get(str(e.get("n")), ""),
                              "recommended": e.get("recommended"), "chosen": chosen.get(str(e.get("n"))),
                              "candidates": [{"key": str(c.get("key")),
-                                             "approach": ref_board.APPROACHES.get(c.get("approach"), c.get("approach")),
+                                             "approach": ("맞춤장 — 레퍼런스 배치를 따름" if c.get("approach") == "bespoke" and c.get("ref")
+                                                          else ref_board.APPROACHES.get(c.get("approach"), c.get("approach"))),
                                              "why": c.get("why") or ""} for c in e.get("candidates") or []]}
                             for e in doc.get("slides") or [] if isinstance(e, dict)]}
     style = None
@@ -564,18 +831,173 @@ def run_summary(run_id: str) -> dict:
                    "human_acked": summ.get("human_acked", False),
                    "check_path": pipeline_state.human_check_path(run, {"kind": "checkpoint", "checkpoint": gate})
                    if gate else None},
-        "deck_form": {"value": df, "text": deck_form.describe(df),
+        "slide_form": slide_form.view(run),   # 1.20(마찰 83): 장마다 그리는 방식 — 추천·사람 선택
+        "look": {**look.view(run, SKINS_DIR), "refs": look.list_refs(run),
+                 "frozen": design_contract.path(run).is_file()},   # 1.23(마찰 86·91)
+        "deck_form": {"value": df, "text": deck_form.describe(df), "allow": deck_form.allowed(run),
+                      "allow_labels": deck_form.ALLOW,
                       "draw_options": deck_form.DRAW, "ask": deck_form.ASK},
         "journey": journey, "overview_url": _rel_url(run, journey_folders.journey_root(run) / journey_folders.OVERVIEW_NAME),
-        "deck_url": _rel_url(run, run / "deck.html"), "images_url": _rel_url(run, run / "deck.images.html"),
+        "deck_url": _rel_url(run, run / "deck.html"),
+        # 1.20(마찰 81): 화면이 스스로 갱신할 때, 덱이 다시 그려졌을 때만 미리보기를 다시 읽는다
+        "deck_mtime": int((run / "deck.html").stat().st_mtime) if (run / "deck.html").is_file() else None,
+        "preview": _preview_view(run),   # 1.22(마찰 95): 그림 경로는 조립된 모습으로 미리 본다
+        "images_url": _rel_url(run, run / "deck.images.html"),
         "final_url": _rel_url(run, run / "deck.final.html"),
         "ref_board": board, "style": style, "skeleton": _skeleton_view(run),
+        "reading": {"theme": _theme_view(run), "prompts": _prompts_view(run), "slides": _slides_view(run)},
+        "free_edit": _free_edit_view(run),   # 1.40(마찰 141)
+        "go": {**_go_next(run), "running": (_GO_JOBS.get(run.name) or {}).get("state") == "running"},
     }
 
 
-def set_deck_form(run_id, draw, motion) -> dict:
+SKINS_DIR = ROOT / "skins"
+
+
+def add_reference(run_id, path, use, pages=None, to=None, note=None, crops=None) -> dict:
+    """1.23(마찰 86): 웹에서 레퍼런스 경로를 붙여 넣어 쓰임새대로 들인다."""
     run = _validated_run_dir(run_id)
     try:
+        got = look.add_ref(run, str(path or ""), str(use or ""), pages=pages or "", to=str(to or "all"),
+                           note=str(note or ""), crops=crops)
+    except (look.LookError, ValueError) as exc:
+        raise RequestError(str(exc)) from exc
+    return {"ok": True, **got, "next": f"{len(got['files'])}개를 「{look.USE_SHORT.get(got['use'], got['use'])}」으로 넣었습니다"
+            + (" (장은 06 레퍼런스 장 표가 찾습니다)" if got.get("pool") else "")
+            + _style_limit_note(run, got)
+            + (" - 그림 단계 지시문은 다음 번들 때 반영됩니다" if (run / imagedeck.MANIFEST_NAME).is_file() else "")}
+
+
+def _style_limit_note(run: Path, got: dict) -> str:
+    """1.37(마찰 139): 그림체는 장마다 2장까지만 붙는다 — 넘으면 넣을 때 알린다."""
+    if got.get("use") != "style":
+        return ""
+    try:
+        import body_refs
+        allst = [i for i in body_refs.load(run)["items"] if "style" in (i.get("roles") or []) and i.get("slides") == "all"]
+    except Exception:
+        return ""
+    if len(allst) <= body_refs.MAX_PER_ROLE:
+        return ""
+    keep = ", ".join(i["file"] for i in allst[:body_refs.MAX_PER_ROLE])
+    return (f" - 주의: 그림체는 장마다 {body_refs.MAX_PER_ROLE}장까지만 붙습니다(지금 {len(allst)}장 → 앞의 {keep}만 쓰임). "
+            "가장 닮게 하고 싶은 쪽만 남기고 나머지는 빼 주세요(삽화가 큰 쪽이 잘 먹힙니다)")
+
+
+def upload_reference(run_id, name, data_b64) -> dict:
+    """1.30(마찰 122): 파일 선택·끌어다 놓기 — 내용을 받아 run 안에 저장하고, PDF면 쪽 썸네일을 돌려준다."""
+    import base64
+    run = _validated_run_dir(run_id)
+    try:
+        data = base64.b64decode(str(data_b64 or "").split(",")[-1], validate=False)
+        f = look.save_upload(run, str(name or ""), data)
+        th = look.page_thumbs(run, str(f))
+    except (look.LookError, ValueError) as exc:
+        raise RequestError(str(exc)) from exc
+    return {"ok": True, "path": str(f), **th, "next": f"올렸습니다: {f.name}" + (f" ({th['pages']}쪽 — 아래에서 쪽을 눌러 고르세요)" if th["pages"] else "")}
+
+
+def reference_page_big(run_id, path, page) -> dict:
+    """1.41(마찰 142): 잘라 넣기 네모를 크게 보는 창 — 그 쪽의 큰 그림 주소."""
+    run = _validated_run_dir(run_id)
+    try:
+        rel = look.page_big(run, str(path or ""), int(page or 1))
+    except (look.LookError, ValueError, RuntimeError) as exc:
+        raise RequestError(str(exc)) from exc
+    return {"ok": True, "url": _rel_url(run, run / rel)}
+
+
+def reference_pages(run_id, path) -> dict:
+    run = _validated_run_dir(run_id)
+    try:
+        return {"ok": True, **look.page_thumbs(run, str(path or ""))}
+    except (look.LookError, ValueError, RuntimeError) as exc:
+        raise RequestError(str(exc)) from exc
+
+
+def drop_reference(run_id, use, key) -> dict:
+    run = _validated_run_dir(run_id)
+    try:
+        look.drop_ref(run, str(use or ""), str(key or ""))
+    except (look.LookError, ValueError) as exc:
+        raise RequestError(str(exc)) from exc
+    return {"ok": True}
+
+
+def set_look(run_id, choice) -> dict:
+    """1.23(마찰 91): 키 컬러·스킨·중립을 고른다. 계약이 이미 있으면 다시 동결해 테마 확정을 다시 연다."""
+    run = _validated_run_dir(run_id)
+    if (_GO_JOBS.get(run.name) or {}).get("state") == "running":
+        raise RequestError("지금 진행 중입니다 - 끝난 뒤에 정해 주세요")
+    def _snap():
+        ov = _json_or(run / look.OVERRIDES, {}) or {}
+        br = _json_or(run / "design_brief.json", {}) or {}
+        acc = str((ov.get("colors") or {}).get("accent") or "").lstrip("#").upper()
+        return (acc, (br.get("skin") or {}).get("value"))
+    if isinstance(choice, dict) and choice.get("kind") == "cover":   # 1.29(마찰 111·112): 표지 밝기 — 계약은 그대로
+        try:
+            doc = look.set_cover(run, choice.get("tone") or None)
+        except look.LookError as exc:
+            raise RequestError(str(exc)) from exc
+        msg = "표지 밝기를 정했습니다"
+        if design_contract.path(run).is_file():   # 1.30(마찰 124): 관문을 넘기기 전에 바로 보이게 — 미리보기를 지금 다시 찍는다
+            try:
+                imagedeck.render_theme_preview(run, image_route=pipeline_state.render_route(run)[0] == "image_infographic")
+                msg += " - 07 테마 미리보기를 새 표지로 다시 찍었습니다(아래 테마 미리보기)"
+            except Exception as exc:
+                msg += f" - 미리보기를 다시 찍지 못했습니다({str(exc)[:80]}) - 다음 진행 때 다시 찍힙니다"
+        return {"ok": True, "look": doc, "next": msg}
+    before = _snap()
+    try:
+        doc = look.record(run, choice if isinstance(choice, dict) else {}, skins_dir=SKINS_DIR)
+    except look.LookError as exc:
+        raise RequestError(str(exc)) from exc
+    msg = "정했습니다"
+    if design_contract.path(run).is_file() and _snap() == before:   # 1.25(마찰 102⑷): 같은 색이면 다시 동결하지 않는다
+        return {"ok": True, "look": doc, "next": "이미 그 색입니다 - 바뀐 것이 없어 테마를 다시 동결하지 않았습니다"}
+    if design_contract.path(run).is_file():
+        proc = _pipeline("go", "--run", run.name, "--refreeze-contract", timeout=300)
+        if proc.returncode != 0:
+            raise RequestError("정했지만 다시 동결하지 못했습니다: " + (proc.stderr or proc.stdout)[-300:])
+        try:
+            nxt = pipeline_state.resolve(run).get("next") or {}
+        except Exception:
+            nxt = {}
+        if nxt.get("checkpoint") == "theme_confirm":
+            msg = "정했고 테마를 다시 동결했습니다 - 07 테마 확정에서 새 색을 확인해 주세요"
+            if (run / imagedeck.MANIFEST_NAME).is_file():
+                msg += "(그림 단계는 다음 진행 때 새 색으로 다시 묶습니다)"
+        elif nxt.get("kind") == "done" or "승인" in str(nxt.get("why") or ""):
+            msg = ("계약에는 새 색을 넣었지만 이 run은 이미 승인돼 공정이 다시 열리지 않습니다 - "
+                   "새 색으로 다시 만들려면 새 run에서 정해 주세요")
+        else:
+            msg = "정했고 테마를 다시 동결했습니다 - 다음 진행에서 새 색이 반영됩니다"
+    else:
+        msg = "정했습니다 - 테마를 동결할 때 이 색이 들어갑니다"
+    return {"ok": True, "look": doc, "next": msg}
+
+
+def set_slide_form(run_id, picks) -> dict:
+    """1.20(마찰 83): run 화면에서 장마다 고른 그리는 방식을 남긴다(사람 전속 기록)."""
+    run = _validated_run_dir(run_id)
+    if not isinstance(picks, dict):
+        raise RequestError("picks는 {장 번호: {draw: image|html|drawn, motion: true|false}} 꼴이어야 한다")
+    try:
+        got = slide_form.record(run, picks, by="dashboard")
+    except slide_form.SlideFormError as exc:
+        raise RequestError(str(exc)) from exc
+    route = {"image_infographic": "그림 장이 있어 그림 경로로 만든다(나머지 장은 검토 덱에서 찍어 섞는다)",
+             "html_editable": "그림 장이 없어 HTML 경로로 만든다"}.get(got["route"], "")
+    return {"ok": True, "saved": got["saved"], "route": got["route"],
+            "next": f"{got['saved']}장을 정했습니다. {route}".strip()}
+
+
+def set_deck_form(run_id, draw, motion, allow=None) -> dict:
+    run = _validated_run_dir(run_id)
+    try:
+        if allow is not None:   # 1.21(마찰 84): 쓸 수 있는 방식을 켜고 끈다
+            doc = deck_form.record_allow(run, allow, by="dashboard")
+            return {"ok": True, "deck_form": doc, "text": deck_form.describe(doc)}
         doc = deck_form.record(run, str(draw or ""), motion, by="dashboard")
     except deck_form.DeckFormError as exc:
         raise RequestError(str(exc)) from exc
@@ -592,26 +1014,135 @@ def _pipeline(*argv: str, timeout: int = 180) -> "subprocess.CompletedProcess":
                           text=True, encoding="utf-8", errors="replace", timeout=timeout, env=env)
 
 
+# 1.18 웹 「다음 단계 진행」: go(결정론 단계만 - LLM을 부르지 않는다)를 run 화면에서 돌린다.
+# 한 run에 하나만 돈다. 진행 로그는 줄 단위로 쌓아 화면이 물을 때마다 꼬리를 보여 준다.
+_GO_JOBS: dict = {}
+_GO_LOCK = threading.Lock()
+GO_TIMEOUT = 1800
+_NOT_BY_GO = (" --produce", " ship --run")   # go가 하지 않는 일(그림 생산은 codex 사용량, 출하는 사람 결정)
+
+
+def _go_next(run: Path) -> dict:
+    """지금 「다음 단계 진행」을 누를 수 있는지와, 못 누르면 누가 무엇을 할 차례인지."""
+    try:
+        nxt = pipeline_state.resolve(run).get("next") or {}
+    except Exception as exc:
+        return {"can": False, "who": "error", "why": f"상태를 읽지 못했습니다: {exc}"}
+    summ = _run_status_summary(run) or {}
+    kind = nxt.get("kind")
+    cmd = str(nxt.get("command") or "")
+    say = f"「{run.name} run go」"
+    if kind == "done":
+        return {"can": False, "who": "done", "why": "공정이 끝났습니다 - 출하(ship)만 남았습니다.", "command": cmd}
+    if kind == "llm" and str(nxt.get("why") or "").startswith("[세션 차례] 전체 룩 레퍼런스"):   # 1.31(마찰 125)
+        return {"can": False, "who": "session", "say": say,
+                "why": "세션(에이전트)이 레퍼런스에서 테마 적용안(배경 모양·제목 띠·색)을 읽어 올 차례입니다 - 채팅에 go라고 치세요."}
+    if kind == "llm" and nxt.get("awaiting_human") == "ref_board":   # 1.30(마찰 119)
+        return {"can": False, "who": "pick",
+                "why": "사람 차례입니다 - 아래 「레퍼런스 장 표」에서 고르고 저장한 뒤 다음으로 갑니다."}
+    if kind == "llm":
+        return {"can": False, "who": "session",
+                "why": "세션(에이전트) 차례입니다 - 위 파란 띠대로 채팅에 go라고 치세요.", "say": say,
+                "detail": nxt.get("why") or ""}
+    if kind == "checkpoint":
+        cp = nxt.get("checkpoint") or ""
+        if pipeline_state.is_human(cp):
+            if summ.get("human_acked"):
+                return {"can": True, "confirm": False, "label": "다음 단계 진행",
+                        "why": "확인이 기록됐습니다 - 이어 갈 수 있습니다."}
+            return {"can": False, "who": "human",
+                    "why": "사람 확인 차례입니다 - 위 「검토 완료」(또는 건너뛰기)를 먼저 눌러 주세요."}
+        label = pipeline_state.CHECKPOINT_LABEL.get(cp, cp)
+        return {"can": True, "confirm": True, "label": "이 관문 넘기고 진행",
+                "why": f"자동 관문 「{label}」에서 멈춰 있습니다 - 넘기고 이어 갑니다."}
+    if kind == "command" and any(k in cmd for k in _NOT_BY_GO):
+        who = "그림 생산은 codex 사용량을 씁니다" if "--produce" in cmd else "출하는 사람이 정합니다"
+        return {"can": False, "who": "session", "why": f"{who} - 세션에게 맡기거나 터미널에서 돌려 주세요.",
+                "command": cmd, "say": say}
+    return {"can": True, "confirm": False, "label": "다음 단계 진행",
+            "why": (summ.get("label") or "다음 단계").replace("진행 중 · ", "")}
+
+
+def _go_worker(run: Path, job: dict, confirm: bool) -> None:
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    argv = [sys.executable, str(PIPELINE), "go", "--run", run.name] + (["--confirm"] if confirm else [])
+    lines: list = job["lines"]
+    try:
+        proc = subprocess.Popen(argv, cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, encoding="utf-8", errors="replace", env=env)
+        job["pid"] = proc.pid
+        def _expire():
+            job["timed_out"] = True
+            proc.kill()
+        timer = threading.Timer(GO_TIMEOUT, _expire)
+        timer.start()
+        try:
+            for line in proc.stdout:
+                lines.append(line.rstrip("\n"))
+                if len(lines) > 400:
+                    del lines[:len(lines) - 400]
+            rc = proc.wait()
+        finally:
+            timer.cancel()
+            proc.stdout.close()
+        job["rc"] = rc
+        if job.get("timed_out"):
+            lines.append(f"[웹] {GO_TIMEOUT // 60}분 안에 끝나지 않아 멈췄습니다.")
+    except Exception as exc:
+        job["rc"] = -1
+        lines.append(f"[웹] 실행하지 못했습니다: {type(exc).__name__}: {exc}")
+    job["state"] = "done"
+    job["ended"] = _now()
+
+
+def start_go(run_id) -> dict:
+    run = _validated_run_dir(run_id)
+    nxt = _go_next(run)
+    if not nxt.get("can"):
+        raise RequestError(nxt.get("why") or "지금은 진행할 수 없습니다")
+    confirm = bool(nxt.get("confirm"))   # 넘길지 말지는 서버가 상태로 정한다(화면 값은 믿지 않는다)
+    with _GO_LOCK:
+        job = _GO_JOBS.get(run.name)
+        if job and job.get("state") == "running":
+            raise RequestError("이미 진행 중입니다 - 끝날 때까지 기다려 주세요")
+        job = {"state": "running", "started": _now(), "lines": [], "confirm": confirm}
+        _GO_JOBS[run.name] = job
+    threading.Thread(target=_go_worker, args=(run, job, confirm), daemon=True).start()
+    return {"ok": True, "state": "running"}
+
+
+def go_status(run_id) -> dict:
+    run = _validated_run_dir(run_id)
+    job = _GO_JOBS.get(run.name) or {}
+    out = {"state": job.get("state") or "idle", "started": job.get("started"), "ended": job.get("ended"),
+           "rc": job.get("rc"), "log": list(job.get("lines") or [])[-60:]}
+    if out["state"] != "running":
+        out["next"] = _go_next(run)
+    return out
+
+
 def pick_ref_board(run_id, spec) -> dict:
     run = _validated_run_dir(run_id)
     try:
         chosen = ref_board.pick(run, str(spec or ""))
+        switched = ref_board.sync_slide_form(run)   # 1.32(마찰 121)
         folder = journey_folders.folder_path(run, "06")
         ref_board.apply(run, folder if folder.is_dir() else None)
     except ref_board.RefBoardError as exc:
         raise RequestError(str(exc)) from exc
+    sw = (f" {', '.join(switched)}장은 맞춤장으로 바꿨습니다(레퍼런스 배치를 따르도록)." if switched else "")
     # 1.15: 뼈대가 아직 없으면 고른 방식·스케치가 실린 뼈대 지시문을 바로 다시 만든다(세션이 그것으로 뼈대를 정한다).
     if (run / "deck.json").is_file() and not (run / "wireframe.json").is_file():
         proc = _pipeline("wireframe", "--bundle", "--run", run.name)
         if proc.returncode != 0:
             return {"ok": True, "chosen": chosen,
                     "next": "골랐습니다. 뼈대 지시문은 다시 만들지 못했습니다: " + (proc.stderr or proc.stdout)[-300:]}
-        return {"ok": True, "chosen": chosen, "rebundled": True,
-                "next": "골랐습니다. 뼈대 지시문에 반영했습니다 — 세션에게 「go」라고 하면 이 선택으로 뼈대를 정합니다."}
+        return {"ok": True, "chosen": chosen, "rebundled": True, "switched": switched,
+                "next": "골랐습니다." + sw + " 뼈대 지시문에 반영했습니다 — 세션에게 「go」라고 하면 이 선택으로 뼈대를 정합니다."}
     if (run / "wireframe.json").is_file():
-        return {"ok": True, "chosen": chosen,
-                "next": "골랐습니다. 뼈대가 이미 있어 그대로입니다 — 바꾼 장을 다시 정하려면 세션에게 알려 주세요."}
-    return {"ok": True, "chosen": chosen, "next": "골랐습니다. 뼈대 단계에서 쓰입니다."}
+        return {"ok": True, "chosen": chosen, "switched": switched,
+                "next": "골랐습니다." + sw + " 뼈대가 이미 있어 그대로입니다 — 바꾼 장을 다시 정하려면 세션에게 알려 주세요."}
+    return {"ok": True, "chosen": chosen, "switched": switched, "next": "골랐습니다." + sw + " 뼈대 단계에서 쓰입니다."}
 
 
 def start_bid_run(bid_no) -> dict:
@@ -629,7 +1160,7 @@ def start_bid_run(bid_no) -> dict:
     if proc.returncode != 0 or not (RUNS / name).is_dir():
         raise RequestError("착수하지 못했습니다: " + (proc.stderr or proc.stdout)[-400:])
     return {"ok": True, "run": name, "url": url,
-            "next": f"착수했습니다. 세션(Claude)에게 「{name} run go」라고 하면 이어 갑니다."}
+            "next": f"착수했습니다. 세션(에이전트)에게 「{name} run go」라고 하면 이어 갑니다."}
 
 
 def list_runs() -> list:
@@ -738,7 +1269,7 @@ def start_brief_run(name, text, mode="direct") -> dict:
         raise RequestError("시작하지 못했습니다: " + (proc.stderr or proc.stdout)[-400:])
     from urllib.parse import quote
     return {"ok": True, "run": name, "url": f"/run/{quote(name)}",
-            "next": f"시작했습니다. 이제 세션(Claude)에게 「{name} run go」라고 하면 이어 갑니다."}
+            "next": f"시작했습니다. 이제 세션(에이전트)에게 「{name} run go」라고 하면 이어 갑니다."}
 
 
 def pick_style(run_id, pick) -> dict:
@@ -835,6 +1366,15 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, load_feedback())
         elif path.startswith("/run/"):
             self._send(200, RUN_PAGE.read_bytes(), "text/html; charset=utf-8")
+        elif path == "/api/go-status":
+            from urllib.parse import parse_qs
+            q = parse_qs(urlparse(self.path).query)
+            try:
+                self._json(200, go_status((q.get("id") or [""])[0]))
+            except RequestError as e:
+                self._json(400, {"error": str(e)})
+            except FileNotFoundError as e:
+                self._json(404, {"error": str(e)})
         elif path == "/api/runs":
             self._json(200, {"runs": list_runs()})
         elif path == "/api/run":
@@ -885,7 +1425,9 @@ class Handler(BaseHTTPRequestHandler):
             "/api/feedback", "/api/search", "/api/analyze", "/api/card",
             "/api/open-folder", "/api/ack", "/api/imagedeck-review",
             "/api/deck-form", "/api/ref-board-pick", "/api/style-pick", "/api/start-brief",
-            "/api/start-bid", "/api/skeleton",
+            "/api/start-bid", "/api/skeleton", "/api/go", "/api/slide-verdict", "/api/slide-form",
+            "/api/ref-add", "/api/ref-drop", "/api/look", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
+            "/api/ref-page-big",
         ):
             self._json(404, {"error": "not found"})
             return
@@ -908,13 +1450,27 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(500, {"error": f"ack 기록 실패: {type(e).__name__}: {e}"})
             return
         run_actions = {
-            "/api/deck-form": lambda: set_deck_form(payload.get("run_id"), payload.get("draw"), payload.get("motion")),
+            "/api/deck-form": lambda: set_deck_form(payload.get("run_id"), payload.get("draw"), payload.get("motion"),
+                                                    payload.get("allow")),
+            "/api/slide-form": lambda: set_slide_form(payload.get("run_id"), payload.get("picks")),
+            "/api/ref-add": lambda: add_reference(payload.get("run_id"), payload.get("path"), payload.get("use"),
+                                                  payload.get("pages"), payload.get("to"), payload.get("note"),
+                                                  payload.get("crops")),
+            "/api/ref-drop": lambda: drop_reference(payload.get("run_id"), payload.get("use"), payload.get("key")),
+            "/api/ref-upload": lambda: upload_reference(payload.get("run_id"), payload.get("name"), payload.get("data")),
+            "/api/free-revert": lambda: revert_free_edit(payload.get("run_id"), payload.get("n")),
+            "/api/ref-pages": lambda: reference_pages(payload.get("run_id"), payload.get("path")),
+            "/api/ref-page-big": lambda: reference_page_big(payload.get("run_id"), payload.get("path"), payload.get("page")),
+            "/api/look": lambda: set_look(payload.get("run_id"), payload.get("choice")),
             "/api/ref-board-pick": lambda: pick_ref_board(payload.get("run_id"), payload.get("spec")),
             "/api/style-pick": lambda: pick_style(payload.get("run_id"), payload.get("pick")),
             "/api/start-brief": lambda: start_brief_run(payload.get("name"), payload.get("text"),
                                                         payload.get("mode") or "direct"),
             "/api/start-bid": lambda: start_bid_run(payload.get("bid_no")),
             "/api/skeleton": lambda: save_skeleton(payload.get("run_id"), payload.get("slides")),
+            "/api/go": lambda: start_go(payload.get("run_id")),
+            "/api/slide-verdict": lambda: set_slide_verdict(payload.get("run_id"), payload.get("key"),
+                                                            payload.get("verdict"), payload.get("note")),
         }
         if self.path in run_actions:   # 1.14 run 화면의 선택(사람이 웹에서 누른 것)
             try:

@@ -26,9 +26,14 @@ BODY_DIR = "imagedeck_refs/body"
 REFS_FILE = "refs.json"
 PATCH_NAME = "wireframe_patch.json"
 PATCH_PROMPT = "wireframe_prompt/patch_prompt.md"
-ROLE_LABEL = {"style": "그림체", "layout": "구성"}
-ROLE_WORDS = {"그림체": ["style"], "구성": ["layout"], "둘다": ["style", "layout"]}
+ROLE_LABEL = {"style": "그림체", "layout": "구성", "box": "상자"}
+# 1.41(마찰 149): 상자 = 카드·칸 머리·띠·구분선의 처리만 빌린다(배치는 안 빌림 — 뼈대를 다시 정하지 않는다)
+ROLE_WORDS = {"그림체": ["style"], "구성": ["layout"], "둘다": ["style", "layout"], "상자": ["box"]}
 MAX_PER_ROLE = 2     # 한 장에 종류마다 붙이는 그림 수(많으면 특징이 섞인다) - 장별로 준 것이 먼저
+# 1.41(마찰 147): 잘라 넣은 조각(…_pNN_cK.png)은 종류마다 한 장의 「조각 모음」으로 묶어 1장으로 센다 —
+# 작은 조각 여러 개가 한도에 걸려 조용히 빠지지 않게.
+SHEETS_DIR = "_sheets"
+_CROP_RE = re.compile(r"_p\d{2}_c\d+\.", re.I)
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp")
 ASK = ("본문에 참고할 그림이 있나요? 그림체(이런 삽화·아이콘 느낌으로)인지 구성(이 그림처럼 배치해 줘)인지, "
        "어느 장에 쓸지 알려 주세요. 없으면 그냥 진행합니다.")
@@ -156,17 +161,69 @@ def drop(run: Path, item_id: int) -> dict:
     return hit
 
 
+def is_crop(file: str) -> bool:
+    return bool(_CROP_RE.search(str(file or "")))
+
+
+def _sheet(run: Path, role: str, crops: list[dict]) -> dict:
+    """조각 여러 개를 흰 바탕 한 장에 나란히 놓는다(같은 조각이면 같은 파일 — 다시 쓰지 않는다)."""
+    from PIL import Image
+    base = Path(run) / BODY_DIR
+    key = hashlib.sha1("|".join(f"{c['file']}:{(base / c['file']).stat().st_mtime_ns}" for c in crops)
+                       .encode("utf-8")).hexdigest()[:10]
+    name = f"{SHEETS_DIR}/{role}_{key}.png"
+    out = base / name
+    if not out.is_file():
+        ims = [Image.open(base / c["file"]).convert("RGB") for c in crops]
+        cell = 420
+        ims = [im.resize((max(1, int(im.width * min(cell / im.width, cell / im.height))),
+                          max(1, int(im.height * min(cell / im.width, cell / im.height))))) for im in ims]
+        cols = min(len(ims), 3)
+        rows = (len(ims) + cols - 1) // cols
+        gap = 24
+        sheet = Image.new("RGB", (cols * (cell + gap) + gap, rows * (cell + gap) + gap), "white")
+        for k, im in enumerate(ims):
+            r, c = divmod(k, cols)
+            sheet.paste(im, (gap + c * (cell + gap) + (cell - im.width) // 2,
+                             gap + r * (cell + gap) + (cell - im.height) // 2))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        sheet.save(out)
+    notes = [c.get("note") for c in crops if c.get("note")]
+    return {"file": name, "roles": [role], "slides": "all",
+            "note": f"조각 {len(crops)}개 모음(서로 다른 쪽에서 잘라 낸 삽화 — 칸마다 하나)"
+                    + (": " + " / ".join(dict.fromkeys(notes)) if notes else ""),
+            "parts": [c["file"] for c in crops]}
+
+
+def _bundle_crops(run: Path, mine: list[dict]) -> list[dict]:
+    """종류마다 조각이 둘 이상이면 조각 모음 한 장으로 바꾼다(첫 조각 자리에)."""
+    out = list(mine)
+    for role in ("style", "box"):
+        cs = [i for i in out if is_crop(i["file"]) and i.get("roles") == [role]]
+        if len(cs) < 2:
+            continue
+        try:
+            sh = _sheet(run, role, cs)
+        except Exception:
+            continue
+        at = out.index(cs[0])
+        out = [i for i in out if i not in cs]
+        out.insert(at, sh)
+    return out
+
+
 def for_slide(run: Path, n: Any, items: "list[dict] | None" = None) -> tuple[list[dict], list[str]]:
     """(이 장에 붙일 그림 [{file, path, roles, note, scope}], 한도로 빠진 파일). 장별로 준 것이 먼저다.
 
-    같은 그림을 두 종류로 주면 한 번만 붙이고 종류를 합친다.
+    같은 그림을 두 종류로 주면 한 번만 붙이고 종류를 합친다. 잘라 넣은 조각은 종류마다 한 장으로 묶는다(1.41).
     """
     items = load(run)["items"] if items is None else items
     mine = [i for i in items if i["slides"] != "all" and str(n) in [str(x) for x in i["slides"]]]
     mine += [i for i in items if i["slides"] == "all"]
+    mine = _bundle_crops(run, mine)
     picked: dict[str, dict] = {}
     dropped: list[str] = []
-    count = {"style": 0, "layout": 0}
+    count = {"style": 0, "layout": 0, "box": 0}
     for i in mine:
         p = Path(run) / BODY_DIR / i["file"]
         if not p.is_file():
@@ -181,7 +238,8 @@ def for_slide(run: Path, n: Any, items: "list[dict] | None" = None) -> tuple[lis
             count[role] += 1
             if entry is None:
                 entry = picked[i["file"]] = {"file": i["file"], "path": str(p), "roles": [], "note": "",
-                                             "scope": "all" if i["slides"] == "all" else "slide"}
+                                             "scope": "all" if i["slides"] == "all" else "slide",
+                                             **({"parts": i["parts"]} if i.get("parts") else {})}
             entry["roles"].append(role)
             if i.get("note") and i["note"] not in entry["note"]:
                 entry["note"] = " / ".join(x for x in (entry["note"], i["note"]) if x)
@@ -189,26 +247,36 @@ def for_slide(run: Path, n: Any, items: "list[dict] | None" = None) -> tuple[lis
 
 
 def role_text(roles: list[str]) -> str:
-    return "·".join(ROLE_LABEL[r] for r in ("style", "layout") if r in roles)
+    return "·".join(ROLE_LABEL[r] for r in ("style", "layout", "box") if r in roles)
 
 
 # --------------------------------------------------------------------------- 그림 지시문(08)
 
 def image_lines(refs: list[dict], start: int, *, has_skeleton: bool, has_palette: bool) -> list[str]:
     """Reference roles 목록에 넣을 줄. 종류마다 빌릴 것과 빌리지 않을 것을 따로 적는다."""
-    color = "색상은 위 「이 장의 배경」을 따른다" if has_palette else "색상은 위 art direction과 어울리게 고른다"
+    # 1.41(마찰 148): 「색상은 배경을 따른다」가 띠·바탕 색을 그림 색 지시로 읽혀 그림이 남색 한 계열로 눌렸다 —
+    # 레퍼런스에서는 색 자체를 빌리지 않고, 색은 이 지시문의 색 규칙(의미 구분에 필요한 색은 자유)을 따른다.
+    color = ("색 자체는 빌리지 않는다 - 색은 이 지시문의 색 규칙을 따르고, 의미가 갈리는 것은 서로 다른 색으로 구분한다"
+             if has_palette else "색은 위 art direction과 어울리게 고르고, 의미가 갈리는 것은 서로 다른 색으로 구분한다")
     out = []
     for k, r in enumerate(refs):
         parts = []
         if "style" in r["roles"]:
             parts.append("**그림체** - 삽화·아이콘의 선 굵기와 모양, 채색 방식, 질감, 사물을 그리는 방식을 따르라"
                          f"({color})")
+        if "box" in r["roles"]:
+            parts.append("**상자 처리** - 카드·칸 머리(이름표)·띠·구분선의 모양을 따르라: 테두리 유무와 굵기, 그림자, "
+                         "모서리 둥글기, 칸 머리의 모양과 질감(그러데이션·무늬), 칸 사이 연결 표시. 배치와 개수는 따르지 않는다")
         if "layout" in r["roles"]:
             parts.append("**구성** - 요소의 배치와 관계(흐름·묶음·대비), 강조 순서, 여백 나눔을 "
                          + ("참고하라(큰 배치는 아래 확정된 Layout이 정하고, 이 그림은 그 안의 세부 배치를 돕는다)"
                             if has_skeleton else "따르라"))
         not_borrow = [w for role, w in (("layout", "배치"), ("style", "그림체·색")) if role not in r["roles"]]
-        line = (f"- Image {start + k} (본문 레퍼런스, {role_text(r['roles'])}): " + " / ".join(parts)
+        if "parts" in r:
+            line_head = "조각 모음 - 칸마다 따로 잘라 낸 삽화이니 칸 배치는 무시하고 그리는 방식만 본다. "
+        else:
+            line_head = ""
+        line = (f"- Image {start + k} (본문 레퍼런스, {role_text(r['roles'])}): " + line_head + " / ".join(parts)
                 + f". {'·'.join(not_borrow + ['글자', '로고', '수치', '내용'])}은 가져오지 마라")
         if r.get("note"):
             line += f". 사용자 메모: {r['note']}"

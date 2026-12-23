@@ -47,7 +47,7 @@ python proposal_system/scripts/proposal_pipeline.py imagedeck --run <run> --bund
 
 ## ⛔ 하나만 지키면 됩니다
 
-**`imagedeck --produce` 밖에서 codex를 직접 부르지 않습니다.** 정규 경로 밖의 호출은 샌드박스와 계약을 우회합니다(MANUAL 금지선 ②). 연결은 *"공정이 쓸 수 있게 해 두는 것"*이지 사람이 직접 몰기 위한 것이 아닙니다.
+**`imagedeck --produce` 밖에서 codex CLI를 직접 부르지 않습니다.** (쓰는 에이전트가 스스로 그림을 그리는 길은 따로 있습니다 — 설정 `image.producer: "session"`, [`처음_설정.md`](처음_설정.md) §4. 그 길도 결과는 `--adopt`로만 들어갑니다.) 정규 경로 밖의 호출은 샌드박스와 계약을 우회합니다(MANUAL 금지선 ②). 연결은 *"공정이 쓸 수 있게 해 두는 것"*이지 사람이 직접 몰기 위한 것이 아닙니다.
 
 ## 안 되면
 

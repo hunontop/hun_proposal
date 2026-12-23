@@ -180,7 +180,7 @@ def effective_mode(run: Path, gate_id: str, config: dict[str, Any] | None = None
 # 신호 — 결정론 실측(0토큰). 파일이 없으면 available=False("모르는 걸 아는 척 안 함").
 # ---------------------------------------------------------------------------
 
-def _repair_target_count(gating: dict[str, Any]) -> int:
+def _repair_target_count(gating: dict[str, Any], run: "Path | None" = None, skip_void: bool = False) -> int:
     """gating_report.design_checks.browser 실결함 flag 수(layout_probe.repair_targets 재사용)."""
     browser = ((gating or {}).get("design_checks") or {}).get("browser")
     if not browser:
@@ -193,12 +193,32 @@ def _repair_target_count(gating: dict[str, Any]) -> int:
     except Exception:
         return 0
     try:
-        return len(layout_probe.repair_targets(browser))
+        targets = layout_probe.repair_targets(browser)
     except Exception:
         return 0
+    if run is not None:   # 1.25(마찰 100⑵): 그림·맞춤장으로 갈 장의 검토 덱 빈 공간은 자리 표시라 세지 않는다
+        try:
+            import slide_form  # sibling
+            skip = {n for n, v in slide_form.effective_map(run).items() if v.get("draw") in ("image", "drawn")}
+            targets = [t for t in targets if str(t.get("slide_id")) not in skip]
+        except Exception:
+            pass
+    if skip_void:   # 1.30(마찰 120): 테마 전 무채 뼈대의 빈칸은 테마를 입히면 대개 채워진다 — 판정 신호가 아니다
+        targets = [t for t in targets if set(t.get("flags") or []) - {"void_measured"}]
+    return len(targets)
 
 
-def _generic_signal(run: Path) -> dict[str, Any]:
+def _skeleton_signal(run: Path) -> dict[str, Any]:
+    """1.25(마찰 98⑵): 골격 검토 — 스토리라인 전 자리 표시 덱이라 빈 칸(검토요망)·얇음(저점수)은 신호가 아니다.
+    화면 실측 결함만 본다."""
+    sig = _generic_signal(run, skip_void=True)
+    if (Path(run) / "storyline.json").is_file():
+        return sig
+    reasons = [r for r in sig["reasons"] if not (r.startswith("검토요망") or r.startswith("저점수"))]
+    return {**sig, "bad": bool(reasons), "reasons": reasons}
+
+
+def _generic_signal(run: Path, skip_void: bool = False) -> dict[str, Any]:
     """gating_report.json 실측 — 검토요망 총수·저점수 비율·browser 결함.
 
     skeleton_review·wireframe_review·design_refs·theme_confirm 공용(전부 render 이후 시점이라
@@ -229,7 +249,7 @@ def _generic_signal(run: Path) -> dict[str, Any]:
                 f"({ratio:.0%}, 임계 {LOW_SCORE_RATIO_BAD:.0%}+)"
             )
 
-    warn_n = _repair_target_count(gating)
+    warn_n = _repair_target_count(gating, run, skip_void=skip_void)
     if warn_n:
         detail["browser_warn"] = warn_n
         if warn_n >= BROWSER_WARN_BAD:
@@ -306,8 +326,9 @@ def _wireframe_signal(run: Path) -> dict[str, Any]:
 
     넘침은 그 장의 내용이 청중 화면에서 잘린다는 뜻이라 임계(BROWSER_WARN_BAD) 없이 한 장도 나쁜 신호다.
     브라우저로 재지 못했으면(unmeasured) 「안 쟀음」을 「괜찮음」으로 바꾸지 않는다 — 이유에 적고 멈춘다.
+    1.30(마찰 120): 테마 전이라 빈칸(void)은 세지 않는다.
     """
-    sig = _generic_signal(run)
+    sig = _generic_signal(run, skip_void=True)
     gating = _load_json(Path(run) / "gating_report.json") or {}
     browser = ((gating.get("design_checks") or {}).get("browser")) or {}
     over = [str(r.get("slide_id")) for r in (browser.get("slides") or [])
@@ -327,7 +348,7 @@ def _wireframe_signal(run: Path) -> dict[str, Any]:
 
 _SIGNAL_FUNCS = {
     "design_refs": _generic_signal,
-    "skeleton_review": _generic_signal,
+    "skeleton_review": _skeleton_signal,
     "wireframe_review": _wireframe_signal,
     "theme_confirm": _generic_signal,
     "imagedeck_prompt_ack": _imagedeck_prompt_signal,

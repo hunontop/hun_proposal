@@ -614,7 +614,7 @@ STAGE_FOLDER: dict[str, str] = {
     "imagedeck_master_bundle": "07", "imagedeck_master_apply": "07",
     "stage9_bundle": "07", "stage9_fill_images": "07", "stage9_apply": "07",
     "refine_bundle": "07", "refine_collect": "07", "refine_handoff": "07",
-    "imagedeck_bundle": "08", "imagedeck_collect": "10", "imagedeck_compose": "12",
+    "imagedeck_bundle": "08", "imagedeck_drawn": "09", "imagedeck_produce": "09", "imagedeck_collect": "10", "imagedeck_compose": "12",
     "deck_review_bundle": "12", "deck_review": "12", "approve": "13",
 }
 
@@ -903,12 +903,17 @@ def render_overview(run: Path, stages: dict[str, dict[str, Any]], current_key: s
     )
 
 
+FOLDER_KEYS_ALL = tuple(f"{i:02d}" for i in range(1, 15))
+
+
 def _current_folder_key(view: dict[str, Any] | None) -> str | None:
     step = (view or {}).get("next") or {}
     cp = step.get("checkpoint")
     if cp and cp in CHECKPOINT_FOLDER:
         return CHECKPOINT_FOLDER[cp]
-    stage = step.get("stage")
+    if step.get("folder") in FOLDER_KEYS_ALL:   # 1.42(마찰 156): 08 앞 밑그림 찍기처럼 단계와 폴더가 다를 때
+        return step["folder"]
+    stage = step.get("stage") or step.get("for_stage")  # for_stage = 세션(LLM) 차례가 만드는 단계(1.26)
     if stage and stage in STAGE_FOLDER:
         return STAGE_FOLDER[stage]
     if step.get("kind") == "done":
@@ -937,7 +942,7 @@ _MEETING_NOTE_TEMPLATE = (
     HUMAN_EDIT_HEADER
     + "# 회의록 메모 (R4)\n\n"
     "이 단계의 결정을 **누가·어떤 기준으로** 내리는지, 그리고 **회의에서 나온 내용**을\n"
-    "**사람이** 적는 곳이다(시스템·Claude는 이 파일을 건드리지 않는다).\n\n"
+    "**사람이** 적는 곳이다(시스템·에이전트는 이 파일을 건드리지 않는다).\n\n"
     "- 회의 이름: [사용자 기입]\n"
     "- 참석자: [사용자 기입]\n"
     "- 판단 기준: [사용자 기입]\n"
@@ -1494,7 +1499,7 @@ def _populate_11(run: Path, folder: Path, report: dict) -> None:
                    f"관문 다이얼(W31 리허설 마찰2, `run/gates.json`, 비스킵 - 신호 나쁘면 항상 정지): "
                    f"{_gate_profile_note(run, 'imagedeck_ack')}"],
         next_steps=["대시보드에서 이미지 장표 승인(imagedeck_ack, 실행 명령 아님).",
-                    f"국소 재생성: `imagedeck --produce --only <N> --run {run.name}`."],
+                    f"국소 재생성: `imagedeck --produce --redo --only <N> --run {run.name}`(지금 그림은 imagedeck/slides_prev/에 보관)."],
     )
     _write(folder / MANUAL_NAME, text)
 

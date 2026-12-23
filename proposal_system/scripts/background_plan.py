@@ -139,8 +139,23 @@ def register_source(run: Path, pdf: "str | Path", pages: "list[int] | None" = No
     (d / SOURCES_FILE).write_text(json.dumps(items, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+def _trim_margin(img):
+    """1.34(마찰 129): 쪽 둘레의 흰 여백을 잘라 낸다 — 여백이 있는 PDF는 맨 위 줄이 여백이라 띠 색이 흰색으로 재졌다."""
+    g = img.convert("L").point(lambda v: 255 if v < 245 else 0)
+    box = g.getbbox()
+    if not box:
+        return img
+    x0, y0, x1, y1 = box
+    w, h = img.size
+    if (x1 - x0) < w * .5 or (y1 - y0) < h * .5:   # 내용이 너무 작으면(빈 쪽 등) 자르지 않는다
+        return img
+    return img.crop(box)
+
+
 def _strip_colors(img) -> "list[str] | None":
-    """쪽 맨 위 띠의 왼쪽·오른쪽 색. 위쪽이 바로 아래 바탕과 거의 같으면 띠가 없는 것으로 본다."""
+    """쪽 맨 위 띠의 왼쪽·오른쪽 색. 위쪽이 바로 아래 바탕과 거의 같으면 띠가 없는 것으로 본다.
+    흰 여백은 먼저 잘라 내고 잰다(1.34 마찰 129)."""
+    img = _trim_margin(img)
     w, h = img.size
 
     def common(x0, x1, y0, y1):
@@ -175,7 +190,7 @@ def reference_overview(run: Path) -> list[dict]:
             out.append({"pdf": str(src), "missing": True})
             continue
         st = src.stat()
-        tag = hashlib.sha256(f"{src}|{st.st_mtime_ns}|{st.st_size}".encode()).hexdigest()[:8]
+        tag = hashlib.sha256(f"{src}|{st.st_mtime_ns}|{st.st_size}|trim1".encode()).hexdigest()[:8]   # 1.34: 재는 법이 바뀌면 다시 잰다
         meta = out_dir / f"{tag}.json"
         if meta.is_file():
             doc = json.loads(meta.read_text(encoding="utf-8"))
@@ -231,6 +246,9 @@ def reference_block(run: Path) -> str:
         lines.append("  " + " · ".join(
             f"p.{b['page']} " + (f"#{b['band'][0]}>#{b['band'][1]}" if b["band"] else "띠 없음")
             for b in d["bands"]))
+        measured = [b["band"] for b in d["bands"] if b["band"]]
+        if measured and all(set(x) <= {"FFFFFF"} for x in measured):   # 1.34(마찰 129)
+            lines.append("  ⚠ 잰 띠 색이 모두 흰색이다 — 쪽 여백을 잰 것일 수 있다. 펼친 그림을 열어 실제 띠 색을 눈으로 확인하라.")
     if not docs:
         lines.append("- 원본 문서 기록이 없다. 위 (4)의 그림만 보고 적되, 문서의 일부만 봤다면 "
                      "규칙이 확실하지 않다고 적는다. 원본 PDF가 있으면 `imagedeck --master-bundle "
@@ -293,6 +311,15 @@ PLAN_PROMPT = """## 배경 계획 (이 덱에 필요한 배경을 정한다)
 - `title`: 띠 위 제목색. `ink_deep`: 밝은 바탕 위 제목색. 둘 다 읽히는지 검사한다.
 - `decor`: arcs(옅은 원호) 또는 none.
 - 특별한 그림이 필요한 모양은 `"images": {{"색 이름": "배경 PNG 경로"}}`로 그 그림을 대신 쓸 수 있다(선택).
+- **배경 그림 방식 — 엔진이 못 그리는 장식은 그림으로(1.35 마찰 130)**: 레퍼런스의 띠·바탕에 엔진 값(띠 색·바탕 색·원호)으로
+  안 나오는 장식이 있으면 — 띠 왼쪽 큰 숫자 상자, 띠에서 흰 본문 판으로 부드럽게 이어지는 곡선·둥근 판, 바탕의 옅은 장식 등 —
+  그 배경을 **이미지 생성으로 그린다**(캔버스 크기 그대로, 코드 드로잉 금지). 그림에는 **글자를 넣지 않는다**: 제목 자리·숫자 상자
+  안·본문 판은 비워 둔다. 저장 경로를 `images`에 적고, 그 그림에 맞춰 자리를 선언한다:
+  `header_h`(띠 높이) · `body_margin`(본문 판 안쪽이 본문 자리가 되게 x/top/bottom) ·
+  `"place": {{"title_x": 제목 시작 x px, "number": {{"x":..,"y":..,"w":..,"h":..,"color":"FFFFFF"}}, "label": false}}`
+  — number를 적으면 엔진이 그 상자 안에 **단락 번호**를 얹는다(띠 안에 있어야 한다). label=false면 띠 윗줄 단락 이름을 뺀다.
+  아래쪽 꼬리(계약 chrome.footer_h px — 쪽 번호·과제명) 자리도 비워 둔다.
+  엔진은 그림 위에 제목·숫자·본문을 그 자리에 놓기만 한다. 07에서 그대로 보이고, 사람이 채팅으로 고쳐 달라면 그림을 다시 그린다.
 - `look`은 모든 본문 그림 지시문에 그대로 실린다. 배경 계획이 있으면 전체에 공통인 분위기(선·상자·
   그림체)만 적고, 특정 장·간지·단락의 색은 적지 않는다. 나중에 본문 그림체 레퍼런스를 받은 장에서는 그 레퍼런스가
   그리는 방식을 정하고 이 룩은 색과 분위기만 남는다(엔진이 그 장 지시문에 적는다). 장마다의 색은 엔진이 그 장 지시문에만 싣는다.
@@ -431,6 +458,22 @@ def _check_shape(name: str, sh: dict, mine: list[dict], classes: dict[str, str],
                 err.append(f"모양 '{name}': 제목 띠 높이 header_h가 {hh or '없다'} - "
                            f"장 {n}의 제목 줄이 들어가려면 {need}px 이상이어야 한다")
                 break
+    place = sh.get("place")   # 1.35(마찰 130): 배경 그림 위에 글을 놓을 자리
+    if place is not None:
+        if not isinstance(place, dict):
+            err.append(f"모양 '{name}': place는 객체여야 한다")
+        else:
+            tx = place.get("title_x")
+            if tx is not None and not (isinstance(tx, int) and 0 <= tx <= 900):
+                err.append(f"모양 '{name}': place.title_x는 0~900 px 정수")
+            num = place.get("number")
+            if num is not None and not (isinstance(num, dict) and all(isinstance(num.get(k), int) and num.get(k) >= 0
+                                                                       for k in ("x", "y", "w", "h"))):
+                err.append(f"모양 '{name}': place.number는 x/y/w/h px 정수(그림 안 숫자 상자 자리)")
+            if num and num.get("color") and not _HEX.fullmatch(str(num["color"])):
+                err.append(f"모양 '{name}': place.number.color는 6자리 16진수")
+            if num and hh and num.get("y", 0) + num.get("h", 0) > hh:
+                err.append(f"모양 '{name}': place.number는 제목 띠(header_h={hh}) 안에 있어야 한다")
     images = sh.get("images")
     if images is None:
         return
@@ -555,7 +598,7 @@ def attach(slides: list[dict], skin: "dict | None") -> list[dict]:
             "header_h": sh.get("header_h"), "body_margin": sh.get("body_margin"),
             "decor": sh.get("decor", "none"), "band": [_hex(c) for c in _as_list(pal.get("band"))],
             "base": base, "title": _hex(pal.get("title") or "FFFFFF"), "colors": colors,
-            "image": (sh.get("images") or {}).get(pn)}})
+            "image": (sh.get("images") or {}).get(pn), "place": sh.get("place")}})
     return out
 
 

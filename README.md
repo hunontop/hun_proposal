@@ -12,6 +12,12 @@
 
 ---
 
+## 0. 처음이라면
+
+**[`docs/처음_설정.md`](docs/처음_설정.md)** 순서대로 하세요 — 설치·에이전트 고르기·그림 생산 길·점검까지 한 장입니다.
+대화형 에이전트는 **Claude Code·Codex·Gemini CLI·agy 등 무엇이든** 됩니다(안내 파일 `AGENTS.md` 하나를 모두가 읽습니다).
+막히면 언제든: `python proposal_system/scripts/proposal_pipeline.py doctor`
+
 ## 1. 설치 (한 번)
 
 Python 3.10+ 필요.
@@ -57,6 +63,8 @@ python tools/gongo_search.py detail <공고URL> --download-dir attachments/   # 
 
 이미지는 **연결 없이도** 만들 수 있습니다 — 프롬프트를 복사해 아무 이미지 도구에 붙이면 됩니다(길 B).
 **자동으로 보내고 싶을 때만** Codex CLI를 연결하세요 → [`docs/codex_연결.md`](docs/codex_연결.md)
+쓰는 에이전트가 스스로 그림을 그릴 수 있으면(Codex·Gemini/agy, 그림 CLI를 연결한 Claude) 설정을 `session`으로 —
+[`docs/처음_설정.md`](docs/처음_설정.md) §4.
 
 > 연결이 없으면 `imagedeck --produce`는 **실패가 아니라 경로 전환**입니다. 수동 생산 가이드를 여정 폴더에 만들어 줍니다.
 

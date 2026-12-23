@@ -422,7 +422,7 @@ function card(b){
           body:JSON.stringify({run_id:b.run_name})});
         revBtn.disabled=false;
         m.textContent=res.error?res.error
-          :`검수표 생성됨(${res.slides}장): imagedeck_review.md — 세션 Claude가 이미지 대조 후 채웁니다`;
+          :`검수표 생성됨(${res.slides}장): imagedeck_review.md — 세션 에이전트가 이미지 대조 후 채웁니다`;
       };
     }
   }
