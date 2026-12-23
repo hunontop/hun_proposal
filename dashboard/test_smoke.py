@@ -13166,6 +13166,24 @@ class NoticeFormSkeletonSmoke(unittest.TestCase):
         axis1 = next(i for i, s in enumerate(doc["slides"]) if s.get("supports_axis") == "axis1")
         self.assertEqual(titles.index("[예시] Ⅱ-5 시설·장비 보유 현황") + 1, axis1)
 
+    def test_storyline_rebundled_after_skeleton_redo(self):
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td) / "r"
+            run.mkdir()
+            pipeline_state.init(run, mode="direct", input_kind="brief", input_ref="briefs/x.md")
+            pipeline_state.clear_checkpoint(run, "start")
+            (run / "message_map.json").write_text(json.dumps(self.MM, ensure_ascii=False), encoding="utf-8")
+            (run / "skeleton.json").write_text(json.dumps({"meta": {}, "slides": []}), encoding="utf-8")
+            for st in ("message_map_bundle", "message_map", "skeleton", "storyline_bundle"):
+                pipeline_state.record(run, st)
+            pipeline_state.clear_checkpoint(run, "skeleton_review")
+            self.assertNotEqual("storyline_bundle", pipeline_state.resolve(run)["next"].get("stage"))
+            st = pipeline_state.load(run)
+            st["stages"]["storyline_bundle"]["at"] = "2000-01-01T00:00:00"
+            pipeline_state.save(run, st)
+            nxt = pipeline_state.resolve(run)["next"]
+            self.assertEqual(("command", "storyline_bundle"), (nxt["kind"], nxt.get("stage")))
+
     def test_form_outline_from_questions(self):
         import our_info
         with tempfile.TemporaryDirectory() as td:

@@ -1114,6 +1114,16 @@ def _next_step(
                     "review": [str(run / "deck.html"), str(run / "skeleton.json")],
                 }
             skel_note = "확정된 스켈레톤 구조를 채운다(역제안 확정 후 — 백지 창작 아님). "
+            _t_sb = _parse((stages.get("storyline_bundle") or {}).get("at"))
+            if (kind == "brief" and _t_sb and skel_file.is_file() and not (run / "storyline.json").is_file()
+                    and _parse(_mtime(skel_file)) > _t_sb + dt.timedelta(seconds=2)):
+
+                return {
+                    "kind": "command",
+                    "why": skel_note + "골격(skeleton.json)이 채움 지시문보다 최신이다 — 지시문을 다시 묶는다.",
+                    "command": f"{_py()} go --run {rid}",
+                    "stage": "storyline_bundle",
+                }
             if kind == "brief" and "storyline_bundle" not in stages:
 
                 return {
