@@ -24,6 +24,7 @@ for _stream in (sys.stdout, sys.stderr):
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import archive
+import rewind
 import our_info
 import company
 import deck_review
@@ -3848,6 +3849,10 @@ def go_cmd(args: argparse.Namespace) -> int:
         step = view["next"]
         if step["kind"] == "checkpoint" and pipeline_state.is_human(step["checkpoint"]):
             gate = step["checkpoint"]
+            try:
+                rewind.snapshot(run, gate)
+            except Exception as exc:
+                print(f"[WARN] 되돌림 지점을 남기지 못함({gate}): {exc}", file=sys.stderr)
 
             if gate == "decision":
                 _go_style_apply(run)

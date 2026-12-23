@@ -49,7 +49,12 @@
   
   .stage-off{display:none!important}
   img.sref{width:auto!important;max-width:none!important;height:56px!important;vertical-align:middle;border:1px solid #ddd;margin-left:4px}   
-  .stage-locked{opacity:.8}
+  
+  .stage-locked{position:relative;border-color:#9aa3ad!important}
+  .stage-locked::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:5;
+    background:repeating-linear-gradient(135deg,rgba(61,70,80,.09) 0 12px,rgba(61,70,80,.03) 12px 24px),rgba(236,240,245,.55)}
+  .stage-locked > h2, .stage-locked > summary{position:relative;z-index:6}
+  .stage-locked button.reopenBtn{pointer-events:auto!important;opacity:1!important}   
   #cropBig{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;display:none;align-items:center;justify-content:center}
   #cropBig .cbbox{background:#fff;border-radius:8px;padding:10px 12px;max-width:96vw;max-height:96vh;overflow:auto}
   #cropBig .cbig{position:relative;display:inline-block;cursor:crosshair;user-select:none;margin-top:18px}
@@ -143,7 +148,16 @@
   button.primary.ready{box-shadow:0 0 0 3px #ffd9c0;animation:ready 1.6s ease-in-out 3}
   @keyframes ready{50%{box-shadow:0 0 0 7px #ffe8d6}}
   
-  .unsaved{font-size:12px;font-weight:700;color:#b3261e;margin-left:8px}
+  .unsaved{font-size:12px;font-weight:700;color:#b3261e}
+  
+  .pane > section > h2, .pane > details > summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .secstate{margin-left:auto;display:inline-flex;gap:6px;align-items:center;font-size:12px}
+  .secstate:empty{display:none}
+  .lockchip{background:#3d4650;color:#fff;font-weight:700;padding:3px 11px;border-radius:999px;white-space:nowrap}
+  button.reopenBtn{font-size:12px;padding:3px 11px;border-radius:999px;border-color:#3d4650;color:#3d4650;background:#fff;font-weight:700}
+  .actbar{justify-content:flex-end;border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+  .actbar .msg{margin:0 auto 0 0;order:-1}
+  .actbar.sub{border-top:1px dashed var(--line);margin-top:8px;padding-top:8px}
   #fab{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:40;display:none;gap:8px;align-items:center;
     background:var(--navy);color:#fff;border-radius:12px;padding:8px 10px 8px 14px;box-shadow:0 6px 24px rgba(0,0,0,.25);max-width:min(1100px,96vw)}
   #fab.on{display:flex}
@@ -256,19 +270,19 @@
     <div id="cropBig"></div>
     <div class="muted" id="refUsesHead" style="margin-top:6px">쓰임새 — 여러 개 켜도 됩니다(같은 파일을 쓰임새마다 따로 넣지 않아도 됨). 각 단계는 제 쓰임새로만 씁니다.</div>
     <div id="refUses" class="uses"></div>
-    <div class="row"><input id="refTo" placeholder="장 (모르면 비움)" title="이미 짝을 아는 장만 적습니다. 구성을 비우면 06 레퍼런스 장 표가 장마다 맞는 쪽을 찾습니다. 전체 룩은 장을 쓰지 않습니다." style="width:200px;padding:7px;border:1px solid var(--line);border-radius:8px">
+    <div class="row actbar sub"><input id="refTo" placeholder="장 (모르면 비움)" title="이미 짝을 아는 장만 적습니다. 구성을 비우면 06 레퍼런스 장 표가 장마다 맞는 쪽을 찾습니다. 전체 룩은 장을 쓰지 않습니다." style="width:200px;padding:7px;border:1px solid var(--line);border-radius:8px">
       <input id="refNote" placeholder="무엇을 빌릴지 한 줄(선택)" style="flex:1;min-width:200px;padding:7px;border:1px solid var(--line);border-radius:8px">
       <button class="primary" id="refAdd">넣기</button><span class="msg" id="refMsg"></span></div>
     <div class="stagehint" id="lookStageHint" style="display:none"></div>
     <h3 style="font-size:14px;margin:16px 0 6px">키 컬러 <span class="muted" id="lookNow"></span> <span class="tag">07 테마에서 정함</span></h3>
     <div class="row" id="lookChips"></div>
     <div class="warnline" id="lookConflict" style="display:none"></div>
-    <div class="row"><input id="lookHex" placeholder="#RRGGBB 직접" style="width:130px;padding:7px;border:1px solid var(--line);border-radius:8px">
+    <div class="row actbar sub"><input id="lookHex" placeholder="#RRGGBB 직접" style="width:130px;padding:7px;border:1px solid var(--line);border-radius:8px">
       <button class="primary" id="lookSave">이렇게 정하기</button><span class="msg" id="lookMsg"></span></div>
     <h3 style="font-size:14px;margin:16px 0 6px">표지 밝기 <span class="muted" id="coverNow"></span></h3>
     <div class="muted">키 컬러가 표지 바탕(어둡게) 또는 표지 왼쪽 띠(밝게)가 됩니다. 표지에 테마 그림을 깔면 그 위에 같은 톤의 덧칠이 얹힙니다.</div>
     <div class="row" id="coverChips"></div>
-    <div class="row"><button class="primary" id="coverSave">표지 정하기</button><span class="msg" id="coverMsg"></span></div>
+    <div class="row actbar sub"><button class="primary" id="coverSave">표지 정하기</button><span class="msg" id="coverMsg"></span></div>
   </details>
 
   <section id="ourSec" style="display:none">
@@ -287,7 +301,7 @@
       <h3>③ 질문 <span class="muted" id="ourQNote"></span></h3>
       <div id="ourQs"></div>
     </div>
-    <div class="row"><button class="primary" id="ourSave">저장 (메모·답)</button><span class="msg" id="ourMsg"></span></div>
+    <div class="row actbar"><button class="primary" id="ourSave">저장 (메모·답)</button><span class="msg" id="ourMsg"></span></div>
     <div class="muted" id="ourWait"></div>
   </section>
 
@@ -295,7 +309,7 @@
     <h2>골격 — 장 구성 <span class="muted" id="skelNote"></span></h2>
     <table><thead><tr><th style="width:34px">장</th><th style="width:110px">구획</th><th>제목</th><th>핵심 한 줄</th><th style="width:118px"></th></tr></thead>
       <tbody id="skel"></tbody></table>
-    <div class="row" id="skelBtns"><button id="skelAdd">장 추가</button>
+    <div class="row actbar" id="skelBtns"><button id="skelAdd">장 추가</button>
       <button class="primary" id="skelSave">저장하고 미리보기 다시 그리기</button><span class="msg" id="skelMsg"></span></div>
     <div class="pvbar" id="pvBar">덱 미리보기
       <button type="button" data-pv="fit" title="미리보기 한 장이 칸 너비에 꼭 맞는다">화면에 맞춤</button>
@@ -312,7 +326,7 @@
     <h2>장마다 그리는 방식 <span class="muted" id="sfNote"></span></h2>
     <div class="muted" id="sfHelp"></div>
     <table><thead><tr><th style="width:34px">장</th><th style="width:28%">제목</th><th>방식(누르면 고름)</th></tr></thead><tbody id="sfRows"></tbody></table>
-    <div class="row"><button id="sfRec">전부 추천대로</button><button class="primary" id="sfSave">고른 대로 정하기</button>
+    <div class="row actbar"><button id="sfRec">전부 추천대로</button><button class="primary" id="sfSave">고른 대로 정하기</button>
       <span class="msg" id="sfMsg"></span></div>
   </section>
 
@@ -352,13 +366,13 @@
     <div class="muted" id="formNow"></div>
     <div class="row" id="allowRow"></div>
     <div class="muted" id="allowHelp">그림 = 이미지 모델이 그림(래스터) · HTML 조판 = 틀로 짬(벡터) · 맞춤장 = 그 장만을 위해 새로 짬(벡터, 세션이 짠다) · 움직임 = 조판·맞춤장을 발표 때 차례로(그림 장은 움직이지 않음)</div>
-    <div class="row"><button class="primary" id="formSave">이렇게 정하기</button><span class="msg" id="formMsg"></span></div>
+    <div class="row actbar"><button class="primary" id="formSave">이렇게 정하기</button><span class="msg" id="formMsg"></span></div>
   </section>
 
   <section id="boardSec" style="display:none">
     <h2>레퍼런스 장 표 <span class="muted">— 장마다 만드는 방식을 고른다 </span></h2>
     <table><thead><tr><th style="width:40px">장</th><th>제목</th><th>후보(누르면 고름)</th></tr></thead><tbody id="board"></tbody></table>
-    <div class="row"><button id="boardRec">전부 추천대로</button><button class="primary" id="boardSave">고른 대로 정하기</button>
+    <div class="row actbar"><button id="boardRec">전부 추천대로</button><button class="primary" id="boardSave">고른 대로 정하기</button>
       <span class="msg" id="boardMsg"></span></div>
     <iframe class="board" id="boardView" title="후보 스케치"></iframe>
   </section>
@@ -366,10 +380,9 @@
   <section id="styleSec" style="display:none">
     <h2>문체 교정안 <span class="muted">— 한 번에 답한다 </span></h2>
     <table><thead><tr><th style="width:36px">번호</th><th>원문</th><th>제안</th><th style="width:28%">이유</th></tr></thead><tbody id="style"></tbody></table>
-    <div class="row"><button class="primary" id="styleAll">전부 반영</button>
+    <div class="row actbar"><span class="msg" id="styleMsg"></span><button id="styleNone">반영 안 함</button>
       <input id="styleNums" placeholder="번호만(예: 1,3)" style="padding:7px;border:1px solid var(--line);border-radius:8px">
-      <button id="styleSome">이 번호만 반영</button><button id="styleNone">반영 안 함</button>
-      <span class="msg" id="styleMsg"></span></div>
+      <button id="styleSome">이 번호만 반영</button><button class="primary" id="styleAll">전부 반영</button></div>
   </section>
 </div>
 </div>
@@ -413,7 +426,7 @@ document.addEventListener("click",e=>{const t=e.target.closest(".cand,.chip,[dat
   if(t&&!t.closest("#slidesSec")) markDirty(t);},true);
 function paintUnsaved(){
   Object.keys(SEC_NAMES).forEach(id=>{const sec=document.getElementById(id);if(!sec)return;
-    const head=sec.querySelector("h2,summary");if(!head)return;let tag=head.querySelector(".unsaved");
+    const head0=sec.querySelector("h2,summary");if(!head0)return;const head=secState(head0);let tag=head.querySelector(".unsaved");
     if(UNSAVED.has(id)){if(!tag){tag=document.createElement("span");tag.className="unsaved";tag.textContent=SAVE_HINT[id]||"● 저장 안 됨 — 이 칸의 저장 버튼을 눌러야 반영됩니다";head.appendChild(tag);}}
     else if(tag) tag.remove();});
   const f=document.getElementById("fabUnsaved"); if(f) f.textContent=UNSAVED.size?`● 저장 안 한 칸 ${UNSAVED.size}`:"";
@@ -1151,6 +1164,38 @@ function paintFree(){
     const m=document.querySelector(`[data-fmsg="${b.dataset.frev}"]`); m.textContent="되돌리는 중…";
     const r=await post("/api/free-revert",{run_id:RUN,n:b.dataset.frev}); m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next; if(!r.error)load();});
 }
+const FOLDER_GATES={"04":["our_files","our_answers","skeleton_review"],"05":["decision"],"06":["wireframe_review"],
+  "07":["theme_confirm"],"08":["imagedeck_prompt_ack"],"11":["imagedeck_ack"],"12":["design"]};
+const SEC_GATE={ourSec:["our_answers","our_files"],skelSec:["skeleton_review"],styleSec:["decision"],boardSec:["wireframe_review"],
+  themeSec:["theme_confirm"],promptSec:["imagedeck_prompt_ack"],slidesSec:["imagedeck_ack"],freeSec:["design"]};
+function secState(head){let s=head.querySelector(".secstate");if(!s){s=document.createElement("span");s.className="secstate";head.appendChild(s);}return s;}
+function reopenGate(secId, view){
+  const P=D.rewind||{}, gates=FOLDER_GATES[view]||[];
+  const pref=(SEC_GATE[secId]||[]).find(g=>gates.includes(g)&&P[g]);
+  if(pref) return pref;
+  const have=gates.filter(g=>P[g]); return have.length?have[have.length-1]:null;
+}
+function paintLock(el, lock, view, cur){
+  const head=el.querySelector(":scope > h2, :scope > summary"); if(!head) return;
+  const s=secState(head); s.querySelectorAll(".lockchip,.reopenBtn").forEach(x=>x.remove());
+  if(!lock) return;
+  const chip=document.createElement("span"); chip.className="lockchip"; chip.textContent="🔒 확정됨 · 보기만"; s.appendChild(chip);
+  const gate=reopenGate(el.id, view); if(!gate) return;
+  const btn=document.createElement("button"); btn.type="button"; btn.className="reopenBtn"; btn.textContent="🔓 다시 열기";
+  btn.onclick=e=>{e.preventDefault(); e.stopPropagation(); reopen(gate, view, cur);};
+  s.appendChild(btn);
+}
+async function reopen(gate, view, cur){
+  const keys=D.journey.map(j=>j.key), names=D.journey.filter(j=>keys.indexOf(j.key)>keys.indexOf(view)&&keys.indexOf(j.key)<=keys.indexOf(cur)).map(j=>j.key+" "+j.name);
+  const label=((D.rewind||{})[gate]||{}).label||gate, fg=FOLDER_GATES[view]||[];
+  if(fg.length&&fg[fg.length-1]!==gate){const j=D.journey.find(x=>x.key===view); names.unshift(`${view} ${j?j.name:""}의 이 관문 뒤 작업`);}
+  if(!confirm(`「${label}」로 되돌아갑니다.\n\n`+(names.length?`이미 지나온 그 뒤 단계는 다시 거칩니다:\n· ${names.join("\n· ")}\n\n`:"")+
+     `지금까지 만든 것은 지우지 않고 runs/.rewind/${RUN}/_보관_<시각>/에 보관합니다.\n\n되돌아갈까요?`)) return;
+  if(!guard("되돌아가기")) return;
+  const r=await post("/api/rewind",{run_id:RUN,gate});
+  if(r.error){alert(r.error);return;}
+  VIEW=null; UNSAVED.clear(); await load(); alert(r.next);
+}
 function applyStage(){
   const cur=(D.journey.find(j=>j.current)||{}).key, view=VIEW||cur;
   const keys=D.journey.map(j=>j.key), vi=keys.indexOf(view), ci=keys.indexOf(cur);
@@ -1161,15 +1206,20 @@ function applyStage(){
     const lock=ids.has(el.id) && vi<ci;
     el.classList.toggle("stage-locked", lock);
     el.querySelectorAll("button,input,select,textarea").forEach(c=>{
+      if(c.classList.contains("reopenBtn")) return;
       if(lock){ if(!c.disabled){c.disabled=true;c.dataset.lockdis="1";} }
       else if(c.dataset.lockdis){c.disabled=false;delete c.dataset.lockdis;}
     });
+    paintLock(el, lock, view, cur);   // 1.45: 머리줄 오른쪽 — 🔒 확정됨 · 🔓 다시 열기
   });
   const b=document.getElementById("stageBanner"), name=(D.journey[vi]||{}).name||"";
   if(view===cur){b.style.display="none";}
   else{
     b.style.display="block"; b.className="stagebanner "+(vi<ci?"past":"future");
-    b.innerHTML=(vi<ci?`🔒 ${esc(view)} ${esc(name)} — 확정된 단계입니다(보기만). 바꾸려면 채팅으로 말하세요: 다시 열면 그 뒤 단계를 다시 거칩니다.`
+    const canReopen=(FOLDER_GATES[view]||[]).some(g=>(D.rewind||{})[g]);
+    b.innerHTML=(vi<ci?`🔒 ${esc(view)} ${esc(name)} — 확정된 단계입니다(보기만). `+(canReopen
+        ?"고치려면 칸 머리의 「🔓 다시 열기」를 누르세요 — 이 단계로 되돌아가고, 그 뒤 단계는 다시 거칩니다."
+        :"이 단계는 되돌림 지점이 없습니다(1.45 이전에 지나감) — 바꾸려면 채팅으로 말하세요.")
       :`${esc(view)} ${esc(name)} — 아직 오지 않은 단계입니다.`)+(ids.size?"":" 이 단계에서 사람이 고르는 칸은 없습니다.")
       +` <button id="stageBack">지금 단계(${esc(cur)})로</button>`;
     document.getElementById("stageBack").onclick=()=>{VIEW=null;render();};

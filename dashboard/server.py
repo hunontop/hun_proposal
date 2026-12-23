@@ -33,12 +33,15 @@ import ref_board
 import style_review
 import journey_folders
 import journey_check
+import rewind
 import our_info
 import imagedeck
 
 INDEX = HERE / "index.html"
 RUN_PAGE = HERE / "run.html"
 FEEDBACK = HERE / "feedback.json"
+HIDDEN_RUNS = HERE / "hidden_runs.json"
+FOLD_IDLE_DAYS = 14
 VALID_DECISIONS = {"go", "hold", "skip", ""}
 VALID_ACK_DECISIONS = {"confirm", "skip"}
 SKIPPABLE_ACK_GATES = ("design_refs", "skeleton_review", "wireframe_review", "theme_confirm",
@@ -457,7 +460,27 @@ def _brief_title(ref) -> str:
             return ""
     return ""
 
+_NOTICE_RUN = re.compile(r"^gen_(bizinfo|nipa|kocca|smtech)-")
+
+
+def _hidden_runs() -> set:
+    try:
+        d = json.loads(HIDDEN_RUNS.read_text(encoding="utf-8"))
+        return {str(x) for x in (d.get("hidden") or [])}
+    except (OSError, ValueError, AttributeError):
+        return set()
+
+
+def hide_run(run_id, hide=True) -> dict:
+    run = _validated_run_dir(run_id)
+    hidden = _hidden_runs()
+    (hidden.add if hide else hidden.discard)(run.name)
+    HIDDEN_RUNS.write_text(json.dumps({"hidden": sorted(hidden)}, ensure_ascii=False, indent=1), encoding="utf-8")
+    return {"ok": True, "run": run.name, "hidden": bool(hide)}
+
+
 def brief_runs() -> list:
+    hidden = _hidden_runs()
     out = []
     if not RUNS.is_dir():
         return out
@@ -471,7 +494,15 @@ def brief_runs() -> list:
         inp = state.get("input") or {}
         if inp.get("kind") != "brief":
             continue
+        if _NOTICE_RUN.match(run.name):
+            continue
         summ = _run_status_summary(run) or {}
+        try:
+            idle = (datetime.now().timestamp() - (run / "pipeline_state.json").stat().st_mtime) / 86400
+        except OSError:
+            idle = 0.0
+        is_hidden = run.name in hidden
+        done = summ.get("kind") == "done"
         out.append({
             "id": f"run:{run.name}", "kind": "brief", "bid_no": run.name,
             "bid_name": f"[브리프] {_brief_title(inp.get('ref')) or Path(str(inp.get('ref') or run.name)).name}",
@@ -480,6 +511,8 @@ def brief_runs() -> list:
             "run_name": run.name, "stage_label": summ.get("label"), "next_cli": summ.get("cli"),
             "human_gate": summ.get("human_gate"), "human_label": summ.get("human_label"),
             "human_acked": summ.get("human_acked", False), "human_skippable": summ.get("human_skippable", False),
+            "hidden": is_hidden, "done": done, "idle_days": int(idle),
+            "folded": is_hidden or done or idle >= FOLD_IDLE_DAYS,
             "check_path": pipeline_state.human_check_path(
                 run, {"kind": "checkpoint", "checkpoint": summ.get("human_gate")}) if summ.get("human_gate") else None,
         })
@@ -823,6 +856,8 @@ def run_summary(run_id: str) -> dict:
         "images_url": _rel_url(run, run / "deck.images.html"),
         "final_url": _rel_url(run, run / "deck.final.html"),
         "ref_board": board, "style": style, "skeleton": _skeleton_view(run),
+        "rewind": {g: {**pt, "label": pipeline_state.CHECKPOINT_LABEL.get(g, g)}
+                   for g, pt in rewind.points(run).items()},
         "our_info": (our_info.view(run) if (our_info.root(run).is_dir() or gate in pipeline_state.INPUT_CHECKPOINTS)
                      else None),
         "reading": {"theme": _theme_view(run), "prompts": _prompts_view(run), "slides": _slides_view(run)},
@@ -1165,6 +1200,18 @@ def start_notice_run(bid_no) -> dict:
             "next": f"착수했습니다({got}). 세션(에이전트)에게 「{name} run go」라고 하면 이어 갑니다."}
 
 
+def rewind_run(run_id, gate) -> dict:
+    run = _validated_run_dir(run_id)
+    if (_GO_JOBS.get(run.name) or {}).get("state") == "running":
+        raise RequestError("다음 단계가 진행 중입니다 - 끝난 뒤에 되돌아가세요")
+    try:
+        r = rewind.rewind(run, str(gate or ""))
+    except rewind.RewindError as exc:
+        raise RequestError(str(exc)) from exc
+    label = pipeline_state.CHECKPOINT_LABEL.get(r["gate"], r["gate"])
+    return {"ok": True, **r, "next": f"「{label}」로 되돌아갔습니다. 고친 뒤 확인을 누르면 그 뒤 단계를 다시 거칩니다."}
+
+
 def our_upload(run_id, name, data) -> dict:
     run = _validated_run_dir(run_id)
     try:
@@ -1445,7 +1492,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/deck-form", "/api/ref-board-pick", "/api/style-pick", "/api/start-brief",
             "/api/start-bid", "/api/skeleton", "/api/go", "/api/slide-verdict", "/api/slide-form",
             "/api/ref-add", "/api/ref-drop", "/api/look", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
-            "/api/ref-page-big", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/our-save",
+            "/api/ref-page-big", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/our-save", "/api/run-hide", "/api/rewind",
         ):
             self._json(404, {"error": "not found"})
             return
@@ -1488,6 +1535,8 @@ class Handler(BaseHTTPRequestHandler):
             "/api/start-notice": lambda: start_notice_run(payload.get("bid_no")),
             "/api/our-upload": lambda: our_upload(payload.get("run_id"), payload.get("name"), payload.get("data")),
             "/api/our-drop": lambda: our_drop(payload.get("run_id"), payload.get("name")),
+            "/api/rewind": lambda: rewind_run(payload.get("run_id"), payload.get("gate")),
+            "/api/run-hide": lambda: hide_run(payload.get("run_id"), bool(payload.get("hide", True))),
             "/api/our-save": lambda: our_save(payload.get("run_id"), payload.get("memo"), payload.get("answers")),
             "/api/skeleton": lambda: save_skeleton(payload.get("run_id"), payload.get("slides")),
             "/api/go": lambda: start_go(payload.get("run_id")),

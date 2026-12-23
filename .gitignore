@@ -29,6 +29,7 @@ proposal_system/vendor/proposal_core/bids.db
 # 대시보드 로컬 상태(개인 검색·선별 기록 — 저장소에 올리지 않는다)
 dashboard/last_search.json
 dashboard/feedback.json
+dashboard/hidden_runs.json
 dashboard/analysis_cache/
 dashboard/runtime/
 

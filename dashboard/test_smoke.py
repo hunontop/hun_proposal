@@ -8,6 +8,7 @@ import re
 import shutil
 import sqlite3
 import tempfile
+import time
 import unittest
 import uuid
 from pathlib import Path
@@ -13197,6 +13198,76 @@ class NoticeFormSkeletonSmoke(unittest.TestCase):
             self.assertEqual(5, len(our_info.form_outline(run)))
             qp.write_text(json.dumps({**base, "form_outline": [{"note": "제목 없음"}]}, ensure_ascii=False), encoding="utf-8")
             self.assertTrue(our_info.validate(our_info.load_questions(run)))
+
+
+class RunListTidySmoke(unittest.TestCase):
+
+    def _brief(self, runs, name):
+        run = runs / name
+        run.mkdir()
+        pipeline_state.init(run, mode="direct", input_kind="brief", input_ref=f"briefs/{name}.md")
+        return run
+
+    def test_fold_hide_and_notice_runs(self):
+        with tempfile.TemporaryDirectory() as td:
+            runs = Path(td) / "runs"
+            runs.mkdir()
+            self._brief(runs, "지금하는것")
+            old = self._brief(runs, "오래된것")
+            stamp = time.time() - 30 * 86400
+            os.utime(old / "pipeline_state.json", (stamp, stamp))
+            self._brief(runs, "숨길것")
+            self._brief(runs, "gen_bizinfo-PBLN_1")
+            with mock.patch.object(server, "RUNS", runs), \
+                    mock.patch.object(server, "HIDDEN_RUNS", Path(td) / "hidden.json"):
+                server.hide_run("숨길것", True)
+                items = {b["run_name"]: b for b in server.brief_runs()}
+                self.assertNotIn("gen_bizinfo-PBLN_1", items)
+                self.assertFalse(items["지금하는것"]["folded"])
+                self.assertTrue(items["오래된것"]["folded"])
+                self.assertTrue(items["숨길것"]["hidden"] and items["숨길것"]["folded"])
+                server.hide_run("숨길것", False)
+                self.assertFalse({b["run_name"]: b for b in server.brief_runs()}["숨길것"]["folded"])
+                self.assertTrue((runs / "숨길것").is_dir())
+
+
+class RewindSmoke(unittest.TestCase):
+
+    def test_snapshot_and_rewind(self):
+        import rewind
+        with tempfile.TemporaryDirectory() as td:
+            runs = Path(td)
+            run = runs / "r"
+            run.mkdir()
+            pipeline_state.init(run, mode="direct", input_kind="brief", input_ref="briefs/x.md")
+            (run / "storyline.json").write_text("v1", encoding="utf-8")
+            (run / "journey").mkdir()
+            (run / "checkpoint_ack").mkdir()
+            (run / "checkpoint_ack" / "our_files.json").write_text("{}", encoding="utf-8")
+            rewind.snapshot(run, "decision")
+            snap = rewind.root(run) / "decision" / "run"
+            self.assertFalse((run / rewind.DIRNAME).exists())
+            self.assertTrue((snap / "storyline.json").is_file())
+            self.assertFalse((snap / "journey").exists())
+            self.assertFalse((snap / "checkpoint_ack").exists())
+            self.assertEqual("05", rewind.points(run)["decision"]["folder"])
+
+            (run / "storyline.json").write_text("v2", encoding="utf-8")
+            (run / "wireframe.json").write_text("{}", encoding="utf-8")
+            (run / "checkpoint_ack" / "decision.json").write_text("{}", encoding="utf-8")
+            r = rewind.rewind(run, "decision")
+            self.assertEqual("v1", (run / "storyline.json").read_text(encoding="utf-8"))
+            self.assertFalse((run / "wireframe.json").exists())
+            kept = Path(r["kept"])
+            self.assertEqual("v2", (kept / "storyline.json").read_text(encoding="utf-8"))
+            self.assertTrue((run / "checkpoint_ack" / "our_files.json").is_file())
+            self.assertFalse((run / "checkpoint_ack" / "decision.json").exists())
+            self.assertTrue(any("되돌아감" in w for w in pipeline_state.web_decisions(run)))
+            with self.assertRaises(rewind.RewindError):
+                rewind.rewind(run, "design")
+            with mock.patch.object(server, "RUNS", runs):
+                with self.assertRaises(server.RequestError):
+                    server.rewind_run("r", "design")
 
 
 class OpenNoticesSmoke(unittest.TestCase):

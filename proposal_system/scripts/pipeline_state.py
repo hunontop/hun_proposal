@@ -1877,6 +1877,14 @@ def web_decisions(run_dir, limit: int = 6) -> list[str]:
             stale = " (그 뒤 결과물이 바뀌어 다시 확인 대기)" if is_stale(run_dir, name, a["at"]) else ""
             what = "확인" if a.get("decision") == "confirm" else "건너뜀"
             rows.append((a["at"][:19], f"{a['at'][5:16].replace('T', ' ')} 관문 {what}: {CHECKPOINT_LABEL.get(name, name)}{stale}"))
+    try:
+        import rewind
+        for r in rewind.history(run_dir):
+            t = str(r.get("at") or "")
+            rows.append((t, f"{t[5:16].replace('T', ' ')} 되돌아감: {CHECKPOINT_LABEL.get(r.get('gate'), r.get('gate'))} "
+                            f"(그 뒤 단계는 다시 거친다 · 이전 run은 runs/.rewind/{Path(run_dir).name}/{r.get('kept')}에 보관)"))
+    except Exception:
+        pass
     for f, label in _WEB_CHOICE_FILES.items():
         p = run_dir / f
         if p.is_file():
