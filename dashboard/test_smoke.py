@@ -12952,6 +12952,52 @@ class Rehearsal8Smoke(unittest.TestCase):
         self.assertIn("무채색", slide_form.UNDERLAY_NOTE)
 
 
+class SearchKeySmoke(unittest.TestCase):
+
+    def test_find_key_order_and_placeholder(self):
+        import data_key
+        with tempfile.TemporaryDirectory() as td:
+            top, core = Path(td) / "top.env", Path(td) / "core.env"
+            with mock.patch.object(data_key, "PLACES", (top, core)), \
+                    mock.patch.object(data_key, "REPO_ROOT", Path(td)), \
+                    mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop(data_key.NAME, None)
+                self.assertEqual(("", ""), data_key.find_key())
+                top.write_text("DATA_GO_KR_API_KEY=여기에_키\n", encoding="utf-8")
+                self.assertEqual("", data_key.find_key()[0])
+                core.write_text("DATA_GO_KR_API_KEY=core\n", encoding="utf-8")
+                self.assertEqual("core", data_key.find_key()[0])
+                top.write_text('\ufeffDATA_GO_KR_API_KEY="top"\n', encoding="utf-8")
+                self.assertEqual("top", data_key.find_key()[0])
+                os.environ[data_key.NAME] = "envkey"
+                self.assertEqual("envkey", data_key.find_key()[0])
+
+    def test_search_without_key_explains(self):
+        import data_key
+        with mock.patch.object(data_key, "find_key", return_value=("", "")):
+            r = server.run_search("AI")
+        self.assertIn("data.go.kr", r["error"])
+        self.assertIn(".env", r["error"])
+
+    def test_search_bad_key_hides_key(self):
+        import data_key
+        import types
+        bad = Exception("403 Forbidden for url: http://x/?serviceKey=SECRET123&pageNo=1")
+        bad.response = types.SimpleNamespace(status_code=403)
+        net = Exception("timeout for url: http://x/?serviceKey=SECRET123&pageNo=1")
+        fake = types.SimpleNamespace(collect_query=mock.Mock(side_effect=bad))
+        with mock.patch.object(data_key, "find_key", return_value=("SECRET123", "x")), \
+                mock.patch("importlib.util.module_from_spec", return_value=fake), \
+                mock.patch("importlib.util.spec_from_file_location",
+                           return_value=types.SimpleNamespace(loader=types.SimpleNamespace(exec_module=lambda m: None))):
+            r = server.run_search("AI")
+            self.assertIn("받지 않았습니다", r["error"])
+            fake.collect_query.side_effect = net
+            r = server.run_search("AI")
+        self.assertIn("연결에 실패", r["error"])
+        self.assertNotIn("SECRET123", r["error"])
+
+
 class AgentNeutralSmoke(unittest.TestCase):
 
     def test_resolve_producer(self):

@@ -1744,6 +1744,12 @@ def doctor_cmd(args: argparse.Namespace) -> int:
     if kdir:
         kp = ((ROOT / kdir) if not Path(kdir).is_absolute() else Path(kdir)).resolve()
         add(kp.is_dir() or None, "지식 폴더", f"{kp}" + ("" if kp.is_dir() else " — 없음(지식 카드 없이도 돈다, 넣으면 더 좋아진다)"))
+    import data_key
+    _k, _where = data_key.find_key()
+    add(True if _k else None, "공고 검색 인증키",
+        f"있음({_where})" if _k else
+        "없음(선택) — 대시보드 공고 검색에만 필요. 브리프로 시작하는 길은 키 없이 된다. "
+        "받는 법 = docs/처음_설정.md 「공고 검색 인증키」")
     with socket.socket() as so:
         busy = so.connect_ex(("127.0.0.1", 8754)) == 0
     add(None, "대시보드 :8754", "이미 떠 있음(재사용)" if busy else "꺼져 있음 — python dashboard/server.py")

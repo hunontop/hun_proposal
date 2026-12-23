@@ -632,7 +632,8 @@ async function doSearch(){
   try{
     const res=await api("/api/search",{method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({q})});
-    if(res.error){ sub.textContent="검색 실패: "+res.error; return; }
+    if(res.error){ sub.style.whiteSpace="pre-line"; sub.textContent="검색 실패: "+res.error; return; }
+    sub.style.whiteSpace="";
     BIDS=res.bids||[]; FB=res.feedback||FB;
     FILTER="all";
     [...document.getElementById("filters").children].forEach(b=>b.classList.toggle("active",b.dataset.f==="all"));

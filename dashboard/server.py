@@ -136,16 +136,28 @@ def run_search(query: str) -> dict:
     import datetime as _dt
     import importlib.util
 
+    import data_key
+    key, _where = data_key.find_key()
+    if not key:
+        return {"error": "인증키가 아직 없습니다.\n" + data_key.HOWTO}
+
     spec = importlib.util.spec_from_file_location("_collector_run", CORE / "collector.py")
     col = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(col)
+    try:
+        spec.loader.exec_module(col)
+    except ImportError as e:
+        return {"error": f"검색에 쓰는 파이썬 패키지가 없습니다({e.name}). "
+                         "pip install -r requirements.txt 를 실행한 뒤 다시 검색하세요."}
 
-    env = col.load_env(str(CORE / ".env"))
-    key = env.get("DATA_GO_KR_API_KEY", "")
-    if not key or "여기에" in key:
-        return {"error": "API 키 미설정 (.env DATA_GO_KR_API_KEY)"}
-
-    days, merged = col.collect_query(key, query)
+    try:
+        days, merged = col.collect_query(key, query)
+    except Exception as e:
+        status = getattr(getattr(e, "response", None), "status_code", None)
+        if isinstance(e, ValueError) or status in (401, 403):
+            return {"error": "나라장터가 이 인증키를 받지 않았습니다. 활용신청 직후면 1~2시간 뒤 다시 해 보고, "
+                             "「일반 인증키(Decoding)」를 넣었는지 확인하세요.\n" + data_key.HOWTO}
+        msg = re.sub(r"serviceKey=[^&\s]+", "serviceKey=…", str(e))
+        return {"error": f"나라장터 연결에 실패했습니다({type(e).__name__}: {msg}). 네트워크를 확인하고 다시 검색하세요."}
     con = col.init_db()
     try:
         new_rows = col.upsert(con, merged)
