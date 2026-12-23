@@ -115,7 +115,7 @@
   .saved{font-size:11px;color:var(--go);text-align:right;min-height:14px;opacity:0;transition:opacity .2s}
   .saved.show{opacity:1}
   .empty{text-align:center;color:var(--muted);padding:50px}
-  /* 분석 모달 */
+  
   .overlay{position:fixed;inset:0;background:rgba(13,31,58,.55);display:none;z-index:50;
            align-items:flex-start;justify-content:center;padding:34px 16px;overflow:auto}
   .overlay.show{display:flex}
@@ -201,7 +201,7 @@
     <details id="startBrief" style="margin-bottom:14px;background:#fff;border:1px solid #dfe3e8;border-radius:10px;padding:10px 14px">
       <summary style="cursor:pointer;font-weight:700">브리프로 새 run 시작하기 <small style="color:var(--muted);font-weight:500">공고가 아닌 작업(강의 덱 등) — 공고 착수는 번호 복사 → 채팅</small></summary>
       <div style="margin-top:8px;display:grid;gap:8px">
-        <input id="sbName" placeholder="run 이름(예: lecture-신입교육-0105)" style="padding:8px;border:1px solid #dfe3e8;border-radius:8px">
+        <input id="sbName" placeholder="run 이름(예: 신입교육-0105)" style="padding:8px;border:1px solid #dfe3e8;border-radius:8px">
         <textarea id="sbText" rows="8" placeholder="# 요구사항 — 무엇을 만들지&#10;## 만들 것&#10;- …&#10;(장 목록을 「### 1. 제목」 꼴로 적으면 그 목록이 그대로 골격이 됩니다)" style="padding:8px;border:1px solid #dfe3e8;border-radius:8px;font:inherit"></textarea>
         <div><button type="button" id="sbGo" style="padding:7px 14px;border-radius:8px;border:1px solid #e8590c;background:#e8590c;color:#fff;font-weight:700">시작하기</button>
           <span id="sbMsg" role="status" aria-live="polite" style="margin-left:8px;font-size:13px"></span></div>
@@ -260,8 +260,6 @@
 let BIDS=[], FB={}, FILTER="all";
 const EMPTY_DIRECTION="(디렉션을 입력하세요.)";
 const EMPTY_TARGET="(미지정 — 최신 digest의 decision=go 공고를 자동 선택)";
-// 프롬프트는 저장소 루트 기준 상대경로로만 말한다 — 기계 절대경로를 박으면 다른 사람의
-// 사본(공개 배포판 포함)에서 곧바로 거짓말이 된다.
 const COCKPIT_PROMPT_A=`이 저장소 루트에서 작업한다. 먼저 README.md → MANUAL.md를 읽어 시스템을 파악하라.
 [Phase A] 아래 '대상 공고'의 나라장터 public 공고를 대상으로 1~5단계 수행: 수집/적재 확인(stage1)→분석(2)→전략(3)→storyline(5).
 - '대상 공고'가 지정돼 있으면 그 공고로 바로 진행한다(bid_no 우선, 없으면 공고명으로 매칭).
@@ -356,7 +354,7 @@ function card(b){
       <button class="analyzeBtn">📋 분석</button>
       <div class="saved">저장됨 ✓</div>
     </div>`;
-  if(b.kind==="brief"){   // 마찰 58: 브리프 run 카드 — 공고용 버튼(Go/Hold/Skip·분석·번호 복사)은 감춘다
+  if(b.kind==="brief"){   // 브리프 run 카드 — 공고용 버튼(Go/Hold/Skip·분석·번호 복사)은 감춘다
     ["actions","bidHint","copyBidBtn","memo"].forEach(c=>{ const x=el.querySelector("."+c); if(x) x.style.display="none"; });
     el.querySelector(".dday").innerHTML="진행<small>브리프</small>";
     if(b.check_path){
@@ -517,7 +515,6 @@ document.getElementById("copyCockpitA").onclick=()=>{ renderCockpitPrompts(); co
 document.getElementById("copyCockpitB").onclick=()=>copyFromTextarea("cockpitPromptB","cockpitMsgB");
 renderCockpitPrompts();
 
-// ── 컴팩트 markdown 렌더러 (분석카드용: 헤딩/표/리스트/굵게/인용) ──
 function md2html(md){
   const lines=(md||"").split(/\r?\n/); let html="",i=0;
   const inline=s=>esc(s).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>");
@@ -613,13 +610,11 @@ function msg(id,t,err){ const e=document.getElementById(id); if(!e)return;
 
 function setSub(meta){
   const q=meta&&meta.query;
-  // 마찰 55: 켜 둔 서버가 옛 엔진으로 돌면 알린다. 엔진 버전은 늘 부제에 보인다.
   if(meta&&meta.engine) window.__ENGINE=meta.engine;
   const eng=window.__ENGINE||{};
   const warn=document.getElementById("engineStale");
   if(warn){ warn.style.display=eng.stale?"block":"none"; warn.textContent=eng.message||""; }
   const ver=eng.version?` · 엔진 ${eng.version}`:"";
-  // 마찰 54: 언제 검색한 결과인지와 지난 공고 수를 함께 보인다(오늘 검색한 것으로 읽히지 않게).
   const when=(meta&&meta.ts)?` · ${String(meta.ts).slice(0,10)} 검색`:"";
   const gone=(meta&&meta.expired)?` · 마감 지난 공고 ${meta.expired}건은 맨 뒤`:"";
   document.getElementById("sub").textContent= q

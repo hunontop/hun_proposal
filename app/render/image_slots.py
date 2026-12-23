@@ -1,25 +1,4 @@
 # -*- coding: utf-8 -*-
-"""stage9 이미지 슬롯 — 렌더(degrade) + 생성 배선(B-9).
-
-계약(CONTEXT/DESIGN_DIRECTOR_PASS.md §7, W27 P2/D6 전환):
-- 슬롯 role = mood | conceptual | evidence.
-- **evidence 생성 허용 + 딱지(W27 D6, 결정 전환: 금지→허용+표시)** — 생성된 evidence 슬롯은
-  slot dict에 `generated: true`가 영속되고, 렌더 시 "AI 생성 예시" 가시 딱지가 붙는다.
-  딱지 제거는 사람이 `generated_resolved`(사유)를 명시했을 때만(검토요망 resolution 대칭).
-- mood/conceptual/evidence 전부 생성 개방(러너: svg 마크업 반환 / 래스터는 파일 기록). tier≥2에서만 채움.
-- tier 0(SOLO) 또는 러너 없음 → 전부 placeholder로 **degrade**(이미지 의존 0).
-- 생성 자산은 run 디렉토리(`stage9_design/slots/`)에 커밋 → 재렌더 결정론.
-- web_sample(웹 수급) 자산은 slot dict에 `source_url`을 기록한다(W27 D7) —
-  `compute_image_provenance()`가 이 필드로 web_sample 카운트를 잰다.
-
-렌더 경로(htmlgen):
-- 슬롯은 append-only 장식이라 SSOT 안전(deck.json 본문 불변).
-- 자산이 있으면 임베드: .svg 는 인라인, 래스터(.png/.jpg/.jpeg)는 상대경로 <img src>
-  (base64 아님 — 스크린샷 갱신 시 파일만 덮어쓰도록. 발행 시 자산 폴더 동반 복사 필요).
-- 슬롯 `path` 필드로 규약 경로 밖 자산(예: docs/assets/shots/…)을 직접 지정 가능.
-- 자산 없으면 role별 placeholder.
-- 배치(위치·크기)는 디렉터 override css(`#slide-N .dov-slot{...}`)가 결정 — 모듈은 배치 무관.
-"""
 from __future__ import annotations
 
 import html as _html
@@ -28,22 +7,21 @@ import re
 from pathlib import Path
 from typing import Any, Callable
 
-# svg: 마크업 문자열 반환 / png: meta["target_path"]에 파일을 쓰고 경로 반환(자기보고 — 파일로 검증)
+
 Runner = Callable[[str, dict], str]
 
-_GENERATABLE = ("mood", "conceptual", "evidence")  # W27 D6: evidence도 생성 허용(생성물은 딱지로 표시)
-_EMBEDDABLE = ("mood", "conceptual", "evidence")  # 임베드 게이트 — 실제 자산은 evidence 도 허용
+_GENERATABLE = ("mood", "conceptual", "evidence")
+_EMBEDDABLE = ("mood", "conceptual", "evidence")
 _RASTER_EXTS = (".png", ".jpg", ".jpeg")
-_ASSET_EXTS = (".svg",) + _RASTER_EXTS  # slot_asset_path 후보 탐색 순서
-# 생성 포맷(결정 5, 2026-07-09): 내용이 정한다 — 벡터 svg / 래스터 png·jpg·jpeg.
-# 엔진은 임베드(_ASSET_EXTS)를 이미 지원했으나 생성(_slot_format)은 png|svg만 알아
-# jpg/jpeg를 svg로 강등시켜 "사진풍 배경 jpg 생성"이 원천 불가였다 — 그 강제를 푼다.
+_ASSET_EXTS = (".svg",) + _RASTER_EXTS
+
+
 _VECTOR_FORMATS = ("svg",)
 _RASTER_FORMATS = ("png", "jpg", "jpeg")
 _GEN_FORMATS = _VECTOR_FORMATS + _RASTER_FORMATS
 _ROLE_LABEL = {"mood": "MOOD", "conceptual": "CONCEPT", "evidence": "EVIDENCE"}
 
-# 슬롯 컨테이너 스킨(1회 주입). 배치는 디렉터 css가 덮는다 — 여기선 기본 룩만.
+
 SLOT_CSS = """
 /* stage9 이미지 슬롯(장식) — 배치는 #slide-N .dov-slot 오버라이드가 덮음 */
 .dov-slot{position:relative;overflow:hidden;border-radius:.8vw;display:flex;align-items:flex-end}
@@ -81,11 +59,6 @@ SLOT_CSS = """
 
 def slot_asset_path(run_dir: "str | Path", slide_key: "str | int", slot_id: str,
                     fmt: str = "svg") -> Path:
-    """자산 규약 경로: <run>/stage9_design/slots/slide<key>_<slot_id>.<ext>.
-
-    확장자 후보(_ASSET_EXTS: .svg→.png→.jpg→.jpeg) 중 **첫 존재 파일**을 반환.
-    아무것도 없으면 fmt 확장자의 (미존재) 경로를 반환 — 생성 목적지로 쓰인다.
-    """
     safe = re.sub(r"[^A-Za-z0-9_.-]", "_", str(slot_id))
     base = Path(run_dir) / "stage9_design" / "slots" / f"slide{slide_key}_{safe}"
     for ext in _ASSET_EXTS:
@@ -96,7 +69,6 @@ def slot_asset_path(run_dir: "str | Path", slide_key: "str | int", slot_id: str,
 
 
 def extract_svg(text: str) -> "str | None":
-    """러너 출력에서 <svg>…</svg> 1개를 추출(코드펜스·배너 무시). 없으면 None."""
     if not text:
         return None
     m = re.search(r"<svg\b[^>]*>.*?</svg>", text, flags=re.S | re.I)
@@ -104,18 +76,10 @@ def extract_svg(text: str) -> "str | None":
 
 
 def _slot_layer(slot: "dict | None") -> str:
-    """슬롯 레이어(결정 6): "background" 선언만 배경으로, 그 외 전부 foreground(기본)."""
     return "background" if str((slot or {}).get("layer", "")).lower() == "background" else "foreground"
 
 
 def _slot_open(slot: "dict | None", role: str, *, placeholder: bool = False) -> str:
-    """슬롯 div 여는 태그 — role/layer 클래스 + data 속성(probe가 읽는 계약 표면).
-
-    결정 6: layer="background" 선언 시 `dov-slot--bg` 클래스 + `data-layer="background"`를
-    실어 layout_probe가 (a) slot_overlaps_content에서 제외하고 (b) 가독성(treatment 오버레이
-    실존)을 대신 실측하게 한다. `data-treatment`는 선언 텍스트(자기보고) — probe는 이를
-    믿지 않고 실제 오버레이 DOM을 잰다.
-    """
     layer = _slot_layer(slot)
     classes = ["dov-slot"]
     if placeholder:
@@ -133,13 +97,6 @@ def _slot_open(slot: "dict | None", role: str, *, placeholder: bool = False) -> 
 
 
 def _scrim_html(slot: "dict | None") -> str:
-    """배경 슬롯의 가독성 처리(treatment)를 **실제 DOM 오버레이**로 렌더한다(결정 6).
-
-    선언만으로 pass 시키지 않기 위해, 배경 슬롯은 자산 위에 스크림(그라디언트 오버레이)을
-    실제로 깐다 — probe가 이 오버레이가 텍스트 영역을 덮는지 잰다. 디렉터 css가 이 스크림을
-    덮어써(더 강하게/약하게) 조정할 수 있고, 투명하게 죽이면 probe가 background_no_treatment로
-    잡는다(자기보고 불신 유지).
-    """
     if _slot_layer(slot) != "background":
         return ""
     return '<div class="dov-slot__scrim" aria-hidden="true"></div>'
@@ -162,12 +119,6 @@ def _placeholder_html(slot_or_role: "dict | str") -> str:
 
 
 def _generated_badge_html(slot: "dict | None") -> str:
-    """W27 D6: 생성된 evidence 슬롯 위 가시 딱지("AI 생성 예시").
-
-    mood/conceptual 생성물은 딱지 없음(장식이라 기만 소지 없음) — evidence만 대상.
-    제거는 사람이 명시 `generated_resolved`(사유)를 적었을 때만(코드는 임의로 안 지운다,
-    검토요망 resolution 문법 대칭).
-    """
     s = slot or {}
     if s.get("role") != "evidence" or not s.get("generated"):
         return ""
@@ -178,16 +129,9 @@ def _generated_badge_html(slot: "dict | None") -> str:
 
 def render_slot_html(slot: dict, asset_svg: "str | None" = None,
                      asset_src: "str | None" = None) -> str:
-    """단일 슬롯 → HTML(결정론·순수). 자산 있으면 임베드, 없으면 role placeholder.
-
-    임베드 게이트는 _EMBEDDABLE(evidence 포함) — 생성 게이트(_GENERATABLE)와 별개.
-    evidence 생성은 W27 D6로 허용됐다 — 생성물은 `slot["generated"]=true`를 달고 오며,
-    이 함수는 그 표시를 가시 딱지로 렌더한다(_generated_badge_html).
-    asset_svg = svg 마크업(인라인) / asset_src = 래스터 상대경로(<img src>, base64 아님).
-    """
     role = (slot or {}).get("role", "conceptual")
-    # 배경 레이어(풀블리드 사진)는 역할 라벨(MOOD/CONCEPT)을 노출하지 않는다 —
-    # 그 라벨은 placeholder/foreground 슬롯의 주석이지 최종 배경 이미지의 워터마크가 아니다.
+
+
     tag = "" if _slot_layer(slot) == "background" else f'<span class="dov-slot__tag">{_ROLE_LABEL[role]}</span>'
     gen_badge = _generated_badge_html(slot)
     if role in _EMBEDDABLE:
@@ -208,13 +152,6 @@ def render_slot_html(slot: dict, asset_svg: "str | None" = None,
 
 def _find_slot_asset(slot: dict, slide_key: "str | int",
                      run_dir: "str | Path | None") -> "tuple[Path | None, str | None]":
-    """슬롯 자산 탐색 → (파일 Path, html src 문자열). 없으면 (None, None).
-
-    ① slot["path"] 명시 시(규약 밖 자산 — 예: docs/assets/shots/…): 절대경로 그대로,
-       상대경로는 run_dir 기준 → cwd 기준 순으로 존재 확인. src 는 준 문자열 그대로
-       (발행 시 자산을 html 옆으로 복사하는 건 발행 단계의 책임).
-    ② 없으면 규약 경로(slot_asset_path 확장자 후보 탐색). src 는 run_dir 상대.
-    """
     explicit = str((slot or {}).get("path") or "").strip()
     if explicit:
         cand = Path(explicit)
@@ -225,7 +162,7 @@ def _find_slot_asset(slot: dict, slide_key: "str | int",
                 if cand.is_absolute() and run_dir is not None:
                     try:
                         src = os.path.relpath(t, run_dir).replace("\\", "/")
-                    except ValueError:  # Windows 드라이브 상이
+                    except ValueError:
                         src = t.as_uri()
                     return t, src
                 return t, explicit.replace("\\", "/")
@@ -240,10 +177,6 @@ def _find_slot_asset(slot: dict, slide_key: "str | int",
 
 def resolve_slots_html(image_slots: "list | None", slide_key: "str | int",
                        run_dir: "str | Path | None") -> str:
-    """슬라이드의 image_slots → append용 HTML(결정론). 자산 존재 시 임베드, 아니면 placeholder.
-
-    임베드 게이트 = _EMBEDDABLE(evidence 포함). .svg → 인라인 / 래스터 → <img src>.
-    """
     if not image_slots:
         return ""
     parts: list[str] = []
@@ -274,10 +207,8 @@ def has_any_slots(overrides: "dict | None") -> bool:
     return False
 
 
-# ── 생성 배선(fill) — tier≥2, mood/conceptual만. evidence 는 포맷 무관 생성 금지 ──
-# 기본 팔레트(스킨 토큰 미전달 시 폴백). 결정 5: 스킨 토큰(팔레트)을 전달해 테마와 정합.
 _DEFAULT_PALETTE = "네이비 #1E4A8C · 틸 #156082 · 오렌지 #F37321(강조 10% 이내) · 그레이 #E8E8E8 · 블랙 #050505"
-# 결정 5: 아이콘은 **이모지 금지** — 생성 벡터/래스터 도형으로 테마(스킨 토큰)와 어울리게.
+
 _NO_EMOJI = "이모지(emoji)·유니코드 픽토그램·폰트 아이콘 금지 — 순수 도형/이미지로만 그린다."
 
 _FILL_INSTRUCTION_SVG = (
@@ -304,7 +235,6 @@ _FILL_INSTRUCTION_RASTER = (
 
 
 def _palette_text(palette: "dict | str | None") -> str:
-    """스킨 토큰 → 프롬프트용 팔레트 문자열. dict면 name #hex 나열, str면 그대로, 없으면 기본값."""
     if isinstance(palette, str) and palette.strip():
         return palette.strip()
     if isinstance(palette, dict) and palette:
@@ -315,12 +245,6 @@ def _palette_text(palette: "dict | str | None") -> str:
 
 
 def _slot_format(slot: dict) -> str:
-    """생성 포맷: slot["format"] 명시값(svg|png|jpg|jpeg)만 신뢰. 미지정/그 외 → "svg".
-
-    러너 반환값 스니핑(<svg 로 시작하나?) 금지 — 포맷은 입력이 결정한다(자기보고 불신).
-    결정 5: jpg/jpeg를 1급으로 인정(사진풍·풀블리드 배경 = jpg 우선, 용량). 예전엔 png|svg만
-    알아 jpg가 조용히 svg로 강등됐다(사진 배경 생성 불가) — 그 강제를 제거.
-    """
     fmt = str((slot or {}).get("format", "")).lower().lstrip(".")
     return fmt if fmt in _GEN_FORMATS else "svg"
 
@@ -363,27 +287,6 @@ def fill_images(overrides: dict, run_dir: "str | Path", *, tier: int,
                 runner: "Runner | None" = None,
                 allow_generate: "bool | None" = None,
                 palette: "dict | str | None" = None) -> dict:
-    """override의 image_slots를 채운다(생성 자산을 run에 커밋).
-
-    - W27 D6(결정 전환: 금지→허용+표시): evidence도 mood/conceptual과 동일하게 생성 개방.
-      생성된 evidence 슬롯은 `slot["generated"]=True`가 override dict에 영속된다(재렌더
-      결정론 + render_slot_html이 "AI 생성 예시" 딱지를 붙이는 근거). `skipped_evidence`는
-      하위호환을 위해 report 키로 남지만 이제 채워지지 않는다(항상 빈 리스트).
-    - 생성 허용 = `allow_generate`(명시 시) else `tier>=2`. W3b/N3-4: 사용자가 `--fill-images`를
-      직접 친 것은 **단발 위임**이라 협업 tier 다이얼과 무관하다("Codex 이미지 생성은 tier 다이얼과
-      무관하게 가능" — NORTHSTAR §N3-4). 기본값 None 은 기존 tier 게이트 그대로.
-    - 생성 불허 또는 runner 없음 → 전부 degrade(placeholder, 생성 안 함).
-    - **빈 프롬프트(주제 없음) → skip + 경고**(skipped_no_prompt, 결정 2026-07-15): 프롬프트가
-      비면 제네릭 이미지(다크 플렉서스 등)가 나온다. 계약(§7)상 프롬프트는 사람/디렉터가 채운다 —
-      비어 있으면 "미준비"로 보고 생성하지 않고 placeholder로 degrade한다(조용한 제네릭 방지).
-    - 이미 자산 있으면 skip(cached, 재렌더 결정론).
-    - slot["format"]=="svg"(기본): runner(prompt)→<svg> 추출 성공 시 자산 저장, 실패 시 degrade.
-    - slot["format"] in (png|jpg|jpeg): 래스터 계약 — runner 가 meta["target_path"]에 파일을 쓴다.
-      반환값(자기보고)은 믿지 않고 목적지 파일 존재+크기>0 으로 검증, 실패 시 degrade.
-      (결정 5: 포맷은 내용이 정한다 — 사진풍·풀블리드 배경은 jpg 우선. png/jpg/jpeg 모두 이 경로.)
-    - palette: 스킨 토큰(팔레트) — 생성 프롬프트에 실어 테마와 정합(이모지 금지·색 정합).
-    반환: {generated, cached, skipped_evidence, skipped_no_prompt, degraded} 각 슬롯 식별자 리스트.
-    """
     report = {"generated": [], "cached": [], "skipped_evidence": [],
               "skipped_no_prompt": [], "degraded": []}
     can_generate = (tier >= 2) if allow_generate is None else bool(allow_generate)
@@ -404,8 +307,8 @@ def fill_images(overrides: dict, run_dir: "str | Path", *, tier: int,
             if path.exists():
                 report["cached"].append(sid)
                 continue
-            # 빈 프롬프트(주제 없음) → 생성 금지(결정 2026-07-15). 제네릭 이미지 방지 —
-            # 캐시된 자산이 없고 프롬프트도 비면 "미준비"로 보고 placeholder로 degrade + 경고.
+
+
             if not str(slot.get("prompt", "")).strip():
                 report["skipped_no_prompt"].append(sid)
                 continue
@@ -416,10 +319,10 @@ def fill_images(overrides: dict, run_dir: "str | Path", *, tier: int,
             if _is_raster(fmt):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 runner(build_fill_prompt(slot, target_path=path, palette=palette), meta)
-                # 래스터 계약(png/jpg/jpeg): 러너가 target_path 에 파일을 쓴다. 반환값은 검증에 쓰지 않는다.
+
                 if path.exists() and path.stat().st_size > 0:
                     report["generated"].append(sid)
-                    slot["generated"] = True  # W27 D6: 재렌더 결정론 + 딱지 렌더 근거(override에 영속)
+                    slot["generated"] = True
                 else:
                     report["degraded"].append(sid)
                 continue
@@ -431,24 +334,11 @@ def fill_images(overrides: dict, run_dir: "str | Path", *, tier: int,
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(svg, encoding="utf-8")
             report["generated"].append(sid)
-            slot["generated"] = True  # W27 D6: 재렌더 결정론 + 딱지 렌더 근거(override에 영속)
+            slot["generated"] = True
     return report
 
 
-# --- 이미지 수급 표면화(W27 D6·D7) — gating_report.image_provenance -----------
-
 def compute_image_provenance(overrides: dict, run_dir: "str | Path | None" = None) -> dict:
-    """전 슬롯 전수 카운트 → gating_report.image_provenance 블록.
-
-    - generated / generated_evidence / generated_evidence_unresolved: `fill_images()`가
-      영속한 `slot["generated"]`(+evidence 미해소 `generated_resolved` 부재) 기준.
-    - web_sample / web_sample_sourced: `slot["source_route"]=="web_sample"`(명시) 또는
-      route 미지정인데 `source_url`만 있는 경우(암묵 web_sample)를 N으로, 그중 실제
-      `source_url`이 기록된 것을 M(web_sample_sourced)으로 잰다(D7: 출처 기록 여부 분리).
-    - real_asset / placeholder: run_dir이 있으면 실제 자산 파일 존재를 실측(자기보고 불신).
-      run_dir이 없으면 명시 `slot["path"]` 유무로만 보수적으로 판정(placeholder 과다청구 방지
-      — 판정 불가 슬롯은 어느 쪽에도 넣지 않는다).
-    """
     counts = {
         "total": 0, "generated": 0, "generated_evidence": 0,
         "generated_evidence_unresolved": 0, "web_sample": 0, "web_sample_sourced": 0,
@@ -479,7 +369,7 @@ def compute_image_provenance(overrides: dict, run_dir: "str | Path | None" = Non
                     counts["web_sample_sourced"] += 1
 
             if generated:
-                continue  # 생성물은 real_asset/placeholder 집계 대상이 아니다(별도 카운트).
+                continue
             has_asset = False
             if run_dir is not None:
                 p, _src = _find_slot_asset(slot, key, run_dir)

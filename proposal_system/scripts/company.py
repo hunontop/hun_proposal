@@ -1,30 +1,4 @@
 # -*- coding: utf-8 -*-
-"""제안사(자사) 정보 창고 (W31 리허설 마찰6, 2026-07-21 사용자 확정 설계).
-
-발주처 조사(`institution_research.py`)와 대칭인 **자사** 프로필 소스. 기관 조사는 문서 밖
-발주처 정보를 run 단위로 수거하지만, 제안사 쪽(회사개요·특장점·수행실적·인력·조직)은
-run이 아니라 **프로젝트 전역 창고**에 산다 — 여러 run이 같은 회사를 재사용하기 때문이다
-(발주처는 공고마다 다르지만 우리 회사는 그대로다).
-
-    proposal_system/companies/<회사id>/
-        profile.json  — 정형 코어(항목별 source 필수). fictional:true/false.
-        assets/       — 로고·증빙 실물 자리(빈 폴더+README).
-        intake/       — 비정형 원본 드롭 폴더(회사소개서·이력서·수주목록 등).
-        gaps.md       — 이 회사로 run을 돌리며 드러난 부족 목록 축적(사람 가독).
-
-증분 인테이크: `company --bundle --id <id>`가 intake/ 원본 + 기존 profile 요약을 묶어
-정형화 프롬프트를 만든다(LLM/사람이 수행 — 창작 금지·출처 필수). 결과 JSON은
-`company --apply --id <id> --file <경로>`가 검증(스키마·출처 누락 = 오류) 후
-profile.json에 **병합**한다(덮어쓰기 아님 — 항목 추가·갱신, id 키로 중복 방지).
-
-run 투입: `start --company <id>`가 run에 선택을 기록한다(run/company_selection.json —
-pipeline_state 스키마를 건드리지 않는 독립 파일. 설계 문서의 "pipeline_state 또는 run 파일"
-중 run 파일 쪽을 택함 — 안정적인 상태머신 스키마에 손대지 않기 위해).
-
-fictional 가드(중요): fictional=true인 회사 데이터로 채워진 슬라이드는 `app/enrich.py`가
-slide.example=True + bind.EXAMPLE_REVIEW_TAG를 강제한다(가상 데이터가 실제 제출물에
-섞이는 것을 구조로 차단 — 렌더러가 이미 "예시 데이터" 배지·워터마크를 그린다, W9 안전장치).
-"""
 from __future__ import annotations
 
 import datetime as dt
@@ -45,10 +19,6 @@ _COMPANIES_ROOT = Path(__file__).resolve().parents[1] / "companies"
 
 LIST_SECTIONS = ("strengths", "track_records", "people", "certifications")
 
-
-# ---------------------------------------------------------------------------
-# 경로
-# ---------------------------------------------------------------------------
 
 def companies_root() -> Path:
     return _COMPANIES_ROOT
@@ -82,10 +52,6 @@ def exists(company_id: str) -> bool:
     return profile_path(company_id).is_file()
 
 
-# ---------------------------------------------------------------------------
-# profile.json 로드/저장
-# ---------------------------------------------------------------------------
-
 def load(company_id: str) -> "dict | None":
     p = profile_path(company_id)
     if not p.is_file():
@@ -102,10 +68,6 @@ def save(company_id: str, profile: dict) -> Path:
     p.write_text(json.dumps(profile, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return p
 
-
-# ---------------------------------------------------------------------------
-# 창고 스캐폴딩(assets/·intake/ + README) — 신규/기존 회사 공통, 멱등
-# ---------------------------------------------------------------------------
 
 _ASSETS_README = """# assets/
 
@@ -131,7 +93,6 @@ LLM(또는 사람)에게 주면 profile.json 스키마에 맞는 병합 패치 J
 
 
 def ensure_scaffold(company_id: str) -> Path:
-    """assets/·intake/ + README를 멱등하게 만든다. 이미 있으면 손대지 않는다."""
     d = company_dir(company_id)
     (d / ASSETS_DIRNAME).mkdir(parents=True, exist_ok=True)
     (d / INTAKE_DIRNAME).mkdir(parents=True, exist_ok=True)
@@ -145,22 +106,12 @@ def _write_if_absent(path: Path, text: str) -> None:
         path.write_text(text, encoding="utf-8")
 
 
-# ---------------------------------------------------------------------------
-# 검증 — 오류(계약 위반·병합 중단) / 경고(표면화)
-# ---------------------------------------------------------------------------
-
 def _check_source(item: Any, label: str, errors: list[str]) -> None:
     if isinstance(item, dict) and not item.get("source"):
         errors.append(f"{label}: source 없음 — 항목별 출처 필수(창작 방지)")
 
 
 def validate(profile: dict) -> dict:
-    """profile.json(또는 병합 패치) 계약 검증 → {"errors": [...], "warnings": [...]}.
-
-    부분 패치(일부 섹션만 있는 문서)도 검증 가능 — 없는 섹션은 건너뛴다. 다만 **최종 병합
-    결과**에는 overview.name.value가 있어야 한다(회사명 없이는 식별 불가) — 이 검사는
-    apply 쪽(merge 후)에서 별도로 강제한다(이 함수 자체는 부분 문서에 통일 적용).
-    """
     errors: list[str] = []
     warnings: list[str] = []
     if not isinstance(profile, dict):
@@ -214,10 +165,6 @@ def validate(profile: dict) -> dict:
     return {"errors": errors, "warnings": warnings}
 
 
-# ---------------------------------------------------------------------------
-# 병합(덮어쓰기 아님 — 항목 추가·갱신)
-# ---------------------------------------------------------------------------
-
 def _item_key(section: str, item: dict) -> str:
     if section in ("strengths", "certifications"):
         return str(item.get("value") or "")
@@ -250,7 +197,6 @@ def _merge_list(existing: "list | None", incoming: "list | None", section: str) 
 
 
 def merge_profile(existing: "dict | None", incoming: dict) -> tuple[dict, dict]:
-    """existing(없으면 빈 뼈대) + incoming(수거물) → (병합 결과, diff 요약)."""
     base: dict[str, Any] = dict(existing or {})
     diff: dict[str, Any] = {"overview_updated": [], "added": {}, "updated": {}}
 
@@ -297,7 +243,6 @@ def merge_profile(existing: "dict | None", incoming: dict) -> tuple[dict, dict]:
 
 
 def structural_gaps(profile: dict) -> list[str]:
-    """스키마 섹션이 비어있으면 구조적 부족으로 표면화(사람이 다음 인테이크에서 채울 목록)."""
     gaps: list[str] = []
     if not profile.get("strengths"):
         gaps.append("특장점(strengths) 없음")
@@ -312,10 +257,6 @@ def structural_gaps(profile: dict) -> list[str]:
         gaps.append("인증(certifications) 없음")
     return gaps
 
-
-# ---------------------------------------------------------------------------
-# 창고 표(--list)
-# ---------------------------------------------------------------------------
 
 def list_companies() -> list[dict]:
     root = companies_root()
@@ -353,12 +294,7 @@ def format_list(rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
-# ---------------------------------------------------------------------------
-# 프롬프트 요약(다른 번들에 동봉 — institution_research.render_for_prompt 대칭)
-# ---------------------------------------------------------------------------
-
 def render_for_prompt(profile: dict) -> str:
-    """message_map/storyline 핸드오프 번들에 동봉할 자사 프로필 요약."""
     overview = profile.get("overview") or {}
     fictional = bool(profile.get("fictional"))
     name = (overview.get("name") or {}).get("value") or "(회사명 미기재)"
@@ -403,10 +339,6 @@ def render_for_prompt(profile: dict) -> str:
     return "\n".join(lines)
 
 
-# ---------------------------------------------------------------------------
-# 인테이크 정형화 프롬프트(--bundle)
-# ---------------------------------------------------------------------------
-
 _SCHEMA_EXAMPLE = """{
   "fictional": false,
   "overview": {
@@ -436,7 +368,6 @@ _SCHEMA_EXAMPLE = """{
 
 
 def build_bundle_prompt(company_id: str) -> str:
-    """intake/ 원본 목록 + 기존 profile 요약을 동봉한 정형화 프롬프트(결정론·0토큰)."""
     profile = load(company_id) or {}
     idir = intake_dir(company_id)
     intake_files = (
@@ -479,10 +410,6 @@ def build_bundle_prompt(company_id: str) -> str:
     return "\n".join(parts)
 
 
-# ---------------------------------------------------------------------------
-# run 선택 기록 (`start --company`) — run 파일(독립, pipeline_state 스키마 불변)
-# ---------------------------------------------------------------------------
-
 def selection_path(run: "str | Path") -> Path:
     return Path(run) / SELECTION_NAME
 
@@ -509,10 +436,6 @@ def load_selection(run: "str | Path") -> "dict | None":
         return None
 
 
-# ---------------------------------------------------------------------------
-# gaps.md 축적(결정론 append, 중복 방지)
-# ---------------------------------------------------------------------------
-
 def _gaps_header(company_id: str) -> str:
     return (
         f"# gaps — {company_id}\n\n"
@@ -526,7 +449,6 @@ _GAP_LINE_RE = re.compile(r"^- (?:\[[^\]]+\]\s*)?(.*)$")
 
 
 def append_gaps(company_id: str, entries: list[str]) -> int:
-    """gaps.md에 새 항목만 append(내용 동일 항목은 건너뜀 — 결정론·중복 방지). 반환=추가 건수."""
     entries = [e.strip() for e in entries if e and e.strip()]
     if not entries:
         return 0

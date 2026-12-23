@@ -1,11 +1,4 @@
 # -*- coding: utf-8 -*-
-"""PPTX generic 렌더러 (선택 백엔드) — 노하우 0, 팩 토큰 주입.
-
-HTML(htmlgen.py)이 기본 타깃이고 PPTX는 '편집본 필요시' 백엔드.
-per-template 정교화 대신 cover + generic content + fallback로 정본 deck를 안전히 .pptx화.
-색은 팩 tokens에서 시맨틱 해석(primary/accent/ink/muted). 하드코딩 금지.
-시그니처: fn(prs, tokens, slide, f) → 슬라이드 1장 추가.
-"""
 from __future__ import annotations
 
 from typing import Any, Callable
@@ -296,8 +289,6 @@ def _aligned(source: Any, index: int, key: Any, count: int) -> Any:
     return None
 
 
-# --- 렌더러 ----------------------------------------------------------------
-
 def cover(prs, tokens, slide, f):
     from pptx.util import Inches
     from pptx.dml.color import RGBColor
@@ -316,13 +307,13 @@ def content(prs, tokens, slide, f):
     from pptx.util import Inches, Pt
     from pptx.dml.color import RGBColor
     s = _blank(prs); sem = _sem(tokens); fam = _family(tokens)
-    # 좌측 액센트 바
+
     bar = s.shapes.add_shape(1, 0, 0, Inches(0.22), Inches(EMU_H_IN))
     bar.fill.solid(); bar.fill.fore_color.rgb = RGBColor.from_string(sem["accent"]); bar.line.fill.background()
     _box(s, 0.55, 0.4, 12.2, 1.0, slide.get("title", ""), size=_fsize(tokens, "section", 28), color=sem["ink"], family=fam, bold=True)
     if slide.get("key_message"):
         _box(s, 0.55, 1.5, 12.2, 0.7, "▶ " + slide["key_message"], size=_fsize(tokens, "body", 16), color=sem["accent"], family=fam, bold=True)
-    # 본문: fields 안의 리스트형들 + slide.body
+
     items: list[str] = list(slide.get("body") or [])
     for v in f.values():
         if isinstance(v, list):
@@ -342,11 +333,6 @@ def content(prs, tokens, slide, f):
 
 
 def _use_content(prs, tokens, slide, f, reason="필드 shape 불일치"):
-    """네이티브 렌더러가 generic content로 폴백할 때 사유를 slide에 표시한 뒤 렌더.
-
-    dispatch가 렌더 후 `slide['_fallback_reason']`을 읽어 사용자에게 경고로 알린다
-    (조용한 폴백 금지 — 어떤 슬라이드가 적합 템플릿을 못 써서 밋밋해졌는지 보고).
-    """
     slide["_fallback_reason"] = reason
     return content(prs, tokens, slide, f)
 
@@ -595,7 +581,6 @@ def roadmap_gantt(prs, tokens, slide, f):
     return s
 
 
-# 렌더러 이름/역할 → 함수. cover류만 cover, 나머지는 generic content.
 def problem_intro(prs, tokens, slide, f):
     s = P.blank_slide(prs)
     skin = P.Skin(tokens)
@@ -867,17 +852,13 @@ REGISTRY["risk_dashboard"] = risk_dashboard
 REGISTRY["closing_matrix"] = closing_matrix
 REGISTRY["closing"] = closing_matrix
 
-# --- 카탈로그 role 분류 동의어 정규화 (팩 대칭 커버리지) --------------------
-# 통합 카탈로그(layout_templates.json)의 role은 팩마다 같은 시각 archetype을
-# 다른 이름으로 부른다(house_a=data/roadmap/decision, house_b=chart/timeline/matrix).
-# dispatch가 `renderer` 미매칭 시 `role`로 폴백하므로, house_b role을 동일 archetype
-# 렌더러로 라우팅한다. 필드 shape가 다른 템플릿은 렌더러 내부에서 content로 우아하게 폴백.
-REGISTRY["chart"] = data_chart          # house_b: column_*/line_chart (categories+values/series) 호환
-REGISTRY["timeline"] = roadmap_gantt    # house_b: gantt_timeline (weeks+workstreams) 호환
-REGISTRY["matrix"] = matrix_priority    # house_b: prioritization_matrix (items{x_band,y_band}) 호환
-REGISTRY["kpi"] = kpi_dashboard         # house_b: stat_hero (필드 다름 → 보강 대상, 폴백 무해)
-REGISTRY["table"] = table_block         # house_b: assessment_table (필드 다름 → 보강 대상)
+
+REGISTRY["chart"] = data_chart
+REGISTRY["timeline"] = roadmap_gantt
+REGISTRY["matrix"] = matrix_priority
+REGISTRY["kpi"] = kpi_dashboard
+REGISTRY["table"] = table_block
 REGISTRY["assessment"] = table_block
-REGISTRY["trends"] = strategy_pillars   # house_b: three_trends_* (필드 다름 → 보강 대상)
-REGISTRY["areas"] = strategy_pillars    # house_b: five_key_areas/overview_areas
-REGISTRY["risk"] = risk_dashboard       # 카탈로그 role='risk' → risk_dashboard(렌더러명만 있던 누락 보정)
+REGISTRY["trends"] = strategy_pillars
+REGISTRY["areas"] = strategy_pillars
+REGISTRY["risk"] = risk_dashboard

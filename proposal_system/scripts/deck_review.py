@@ -1,19 +1,4 @@
 # -*- coding: utf-8 -*-
-"""W3c 덱 평가 — 승인 전 LLM 비전 게이트 (`run/deck_review.md`).
-
-NORTHSTAR_REDESIGN §N6-1 + §6 결정 3: `stage9 → LLM 평가 → 디자인 게이트 → approve`.
-평가는 사람이 디자인 게이트에서 읽는 **판단 자료**다(차단자가 아니다).
-
-**이 모듈의 결정론 몫**(§N1-D4 "go는 LLM을 호출하지 않는다"):
-  1. 프롬프트 번들 조립 — 입력 4원천 = deck.json + deck.html **슬라이드 실측** +
-     gating_report(design_checks·applied_axes) + design_brief + 규칙층 가이드.
-  2. 산출물 계약 검증 — `deck_review.md`의 필수 섹션·verdict 토큰을 확인하고 수거한다.
-
-LLM 호출은 go/ship이 하지 않는다 — secure=복붙 왕복, direct=세션 지시(핸드오프 문구만 다르다).
-
-**실측의 출처는 deck.html 마크업**이지 `fill_images()`·디렉터의 자기보고가 아니다.
-gating_report의 기록과 지금 잰 값이 어긋나면 그 사실 자체를 프롬프트에 싣는다(정합 신호).
-"""
 
 from __future__ import annotations
 
@@ -27,7 +12,7 @@ REVIEW_NAME = "deck_review.md"
 BUNDLE_DIR = "deck_review"
 PROMPT_NAME = "deck_review_prompt.md"
 
-# 출력 계약(prompts/deck_review.md와 같은 문자열 — 계약의 단일 소재지는 이 상수다).
+
 REQUIRED_SECTIONS = ("## 총평", "## 슬라이드별", "## 승인 권고")
 VERDICTS = ("approve", "revise")
 MIN_CHARS = 300
@@ -47,11 +32,8 @@ def exists(run: Path) -> bool:
     return review_path(run).is_file()
 
 
-# ── 실측 ────────────────────────────────────────────────────────────────────
-
 def measure(html: str) -> dict[str, Any]:
-    """deck.html → design_checks 계열 실측(같은 모듈을 재사용 — 두 번째 구현 금지)."""
-    import design_checks  # type: ignore  # sys.path는 호출부(proposal_pipeline)가 세운다
+    import design_checks
     return design_checks.compute_design_checks(html)
 
 
@@ -62,7 +44,6 @@ def _fmt_slot(im: dict[str, Any]) -> str:
 
 
 def _render_browser_layer(browser: dict[str, Any] | None) -> list[str]:
-    """W6-A1: 브라우저 실측 계층(있으면). 미측정은 미측정이라고 적는다 — 침묵은 가짜 pass다."""
     if not browser:
         return ["- 브라우저 실측(browser): **없음** — 정적 파싱만으로 판단 중이다(절대배치·겹침은 못 본다).", ""]
     if browser.get("status") == "unmeasured":
@@ -76,9 +57,9 @@ def _render_browser_layer(browser: dict[str, Any] | None) -> list[str]:
         f"content_overlap={s.get('content_overlap')} void={s.get('void')}",
         f"  - 방법: {browser.get('method', '(미기록)')}",
     ]
-    # W12: 실결함 계열 flag를 조용한 warn이 아니라 1급 "수리 대상"으로 앞세운다(승격).
+
     try:
-        import layout_probe  # type: ignore  # app/render는 호출부(bundle_deck_review)가 세운다
+        import layout_probe
         targets = layout_probe.repair_targets(browser)
     except Exception:
         targets = []
@@ -99,7 +80,6 @@ def _render_browser_layer(browser: dict[str, Any] | None) -> list[str]:
 
 
 def render_measurements(measured: dict[str, Any], recorded: dict[str, Any] | None) -> str:
-    """슬라이드 실측 표 + 기록본(gating_report.design_checks)과의 정합 신호."""
     s = measured["summary"]
     lines = [
         f"- 측정 출처: {measured['measured_from']}",
@@ -108,7 +88,7 @@ def render_measurements(measured: dict[str, Any], recorded: dict[str, Any] | Non
         f"pass = \"기존 덱들의 범위 안\"이지 \"잘 디자인됨\"이 아니다)",
         f"- 슬라이드 {s['slides']}장 · density_over={s['density_over']} density_under={s['density_under']} "
         f"bullets_over={s['bullets_over']} overflow_risk={s['overflow_risk']} "
-        # W31 γ패킷(마찰25): 기존 gating_report(이 키 도입 전)와의 호환을 위해 .get 기본값 0.
+
         f"title_overflow_risk={s.get('title_overflow_risk', 0)}",
         f"- 이미지 슬롯: {_fmt_slot(s['image_slots'])}",
         "",
@@ -149,8 +129,6 @@ def render_applied_axes(axes: dict[str, Any] | None) -> str:
     )
 
 
-# ── 번들 ────────────────────────────────────────────────────────────────────
-
 def build_prompt(
     *,
     run: Path,
@@ -163,7 +141,6 @@ def build_prompt(
     brief_block: str | None,
     guide_blocks: list[tuple[str, str, int]],
 ) -> str:
-    """평가 프롬프트 조립. 결정론·0토큰(텍스트만 붙인다)."""
     run = Path(run)
     parts = [header, contract, f"\n\n# 대상 run: {run.name}\n"]
 
@@ -203,10 +180,7 @@ def build_prompt(
     return "".join(parts)
 
 
-# ── 수거·검증 ────────────────────────────────────────────────────────────────
-
 def validate(text: str) -> list[str]:
-    """산출물 계약 검증. 반환 = 위반 목록(빈 리스트 = 통과)."""
     errs: list[str] = []
     body = text or ""
     for sec in REQUIRED_SECTIONS:
@@ -231,7 +205,6 @@ def verdict_of(text: str) -> str | None:
 
 
 def collect(run: Path) -> dict[str, Any]:
-    """`deck_review.md` 수거. 계약 위반이면 errors를 담아 돌려준다(호출부가 판단)."""
     p = review_path(run)
     if not p.is_file():
         return {"path": str(p), "found": False, "errors": ["deck_review.md 없음"], "verdict": None}

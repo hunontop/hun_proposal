@@ -1,9 +1,4 @@
 # -*- coding: utf-8 -*-
-"""Vendor stage5 storyline JSON → canonical SlideModel deck.
-
-Only source-backed values are copied. Layout fields and template choices remain
-empty until a later stage supplies them.
-"""
 from __future__ import annotations
 
 import json
@@ -16,7 +11,7 @@ APP = Path(__file__).resolve().parent
 
 
 class StorylineAdapterError(ValueError):
-    """Raised when a storyline cannot provide stable canonical slide IDs."""
+    pass
 
 
 def _text(value: Any) -> str:
@@ -57,13 +52,6 @@ def _json_safe(value: Any) -> Any:
 
 
 def _fields(value: Any) -> dict:
-    """Pass through LLM-supplied structured render fields (JSON-safe dict).
-
-    Storyline may carry a per-slide ``fields`` object holding the structured
-    payload its template renderer expects (options/criteria, risks/severity,
-    time_units/milestones, teams/lead, ...). Only JSON-safe content is copied;
-    enrichment still validates/normalises and fills any gaps downstream.
-    """
     if not isinstance(value, dict):
         return {}
     cleaned = _json_safe(value)
@@ -71,12 +59,6 @@ def _fields(value: Any) -> dict:
 
 
 def _example_flag(value: Any) -> bool:
-    """W9: storyline 슬라이드의 예시/데모 데이터 표식. 명시 true만 인정한다.
-
-    문자열 "true"/"1"/"yes"도 관대하게 받되(외부 LLM이 종종 문자열로 준다),
-    그 외는 False. False는 슬라이드에 아예 심지 않는다(호출부에서 조건부 추가) —
-    예시 없는 기존 덱의 바이트 동일성을 지키기 위함.
-    """
     if isinstance(value, bool):
         return value
     if isinstance(value, str):
@@ -85,16 +67,6 @@ def _example_flag(value: Any) -> bool:
 
 
 def _carry_optional(record: dict) -> dict:
-    """W16(+W31 R9): supports_axis·length_band·separate_budget·emphasis를 조건부로 운반
-    (값 없으면 키 미추가).
-
-    - supports_axis: 축 id 문자열(장표→메시지 추적성, 결정 9①).
-    - length_band: [min, max] 어절 밴드(분량 리듬 실측 기준, 결정 9⑤).
-    - separate_budget: G5 별도예산 표기(스키마 슬롯 — 사람/참조가 채움, 자동 생성 금지).
-    - emphasis: W31 리허설 마찰17(2026-07-21 확정) — A5 회의에서 사람이 확정한 디자인 강조
-      (hero) 표식. 구조 결정이라 A5에서만 채워지고 하류(뼈대·이미지)는 소비만 한다.
-    존재하지 않는 키는 심지 않아 기존 덱의 바이트 동일성을 지킨다(example과 같은 규칙).
-    """
     out: dict = {}
     axis = record.get("supports_axis")
     if isinstance(axis, str) and axis.strip():
@@ -111,10 +83,8 @@ def _carry_optional(record: dict) -> dict:
     emphasis = record.get("emphasis")
     if isinstance(emphasis, str) and emphasis.strip():
         out["emphasis"] = emphasis.strip()
-    # W32 마찰36: 형태 의도(form_intent)는 뼈대 결정기의 권장 입력이다 — 결정기는 deck.json을
-    # 읽으므로 여기서 운반하지 않으면 storyline에 적혀도 조용히 끊긴다(이 함수의 allowlist가
-    # 마찰36 통로의 병목). art_note는 운반하지 않는다 — 소비자(imagedeck)가 storyline.json을
-    # 직접 읽어 deck 운반이 불필요하고, 안 쓰는 키를 deck에 심는 것은 중복이다.
+
+
     form_intent = record.get("form_intent")
     if isinstance(form_intent, str) and form_intent.strip():
         out["form_intent"] = form_intent.strip()
@@ -136,7 +106,7 @@ def _role(section: Any) -> str:
 def _load_template_catalog(pack: str) -> dict[str, dict]:
     path = APP.parent / "packs" / pack / "templates.json"
     if not path.exists():
-        # 격리 하우스 팩 폴백 — --pack 명시 시만(결정 11·12). W31 E3: 실물은 <개발 원본 전용 경로> 격리, 이 경로는 상시 부재
+
         path = APP.parent / "packs_excluded" / pack / "templates.json"
     if not path.exists():
         return {}
@@ -292,9 +262,6 @@ def _existing_template_id(record: dict) -> str | None:
     return existing or None
 
 
-# W7-C1: 자동배정과 명시배정의 구분은 **여기서만** 알 수 있다(스토리라인 레코드를 보는 유일한 지점).
-# 뒤 단계(bind)가 "이 template_id는 코드가 추측한 것"임을 알아야 폴백 여부를 판단할 수 있으므로,
-# 추측한 슬라이드 id를 meta에 남긴다. 명시 template_id는 이 목록에 들어가지 않는다 → 폴백 면제.
 AUTO_TEMPLATE_META_KEY = "template_auto"
 
 
@@ -305,7 +272,6 @@ def adapt_storyline(
     pack: str = "core",
     source_file: str | Path | None = None,
 ) -> dict:
-    """Adapt vendor ``n/section/title/message/bullets`` records to a deck."""
     if isinstance(document, dict):
         records = document.get("slides")
         source_meta = document.get("meta") if isinstance(document.get("meta"), dict) else {}
@@ -356,11 +322,10 @@ def adapt_storyline(
                 "review_needed": _review_needed(record.get("flag")),
                 "open_questions": [],
                 "style": {},
-                # W9: 예시/데모 데이터 표식. False면 키 자체를 심지 않는다(기존 덱 바이트 동일 보존).
+
                 **({"example": True} if _example_flag(record.get("example")) else {}),
-                # W16(결정 9①⑤): 장표→메시지 추적성(supports_axis)·분량 리듬(length_band)·
-                # G5 별도예산(separate_budget)을 deck.json까지 운반한다. 값이 없으면 키를 심지
-                # 않는다(기존 덱 바이트 동일 보존 — example과 같은 conditional 규칙).
+
+
                 **_carry_optional(record),
             }
         )

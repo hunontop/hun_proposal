@@ -1,37 +1,4 @@
 # -*- coding: utf-8 -*-
-"""디자인 고도화 목표 명세 계약 — design_spec.json 검증·형태 레퍼런스 수집·핸드오프 (W23, 결정 15·16·17).
-
-공정 위치: ④ 기본 디자인(stage9) 후, 평가(deck_review) 전. 다짜고짜 디자인하지 않는다:
-
-  (a) [명세] 장표별 "디자인 목표"를 텍스트로 먼저 명세(무엇을·왜 + 이미지 종류 판정)
-      → build_prompt가 자기완결 프롬프트를, 명세자(LLM)가 design_spec.json을 run 루트에 쓴다.
-  (b) [레퍼런스] 그 명세를 질의로 형태 기준(frame×piece) 레퍼런스를 결정론 수집(0토큰).
-      의미 범주가 아니라 형태 축이다 — "2x3 그리드가 필요하다"면 원전 원칙이 무엇이든 그
-      형태의 조각을 차용한다. 없으면 지어내지 말고 catalog_gap을 선언한다.
-  (c) [체크포인트] 사람이 design_spec.json + design_refs/를 검토·조정(완성 디자인보다 먼저,
-      값싸게). 확정 후에만 실행 핸드오프로 넘어간다.
-  (d) [핸드오프] 실행자(Claude Design 등)에게 내용 동결 계약과 함께 번들을 준다. 산출물 회수는
-      기존 채널(stage9 --apply의 override 병합, 또는 approve --ingest의 diff 심판)을 재사용한다.
-
-이 모듈은 app/render/wireframe.py의 자매다 — 같은 문법(오류=계약 위반·SSOT 안전 / 경고=표면화,
-지어내지 말고 catalog_gap 선언)을 형태 목표 명세 축에 적용한다.
-
-design_spec.json 스키마(run 루트, 명세자 LLM 작성):
-    {"schema_version": 1, "run_id": "...", "generated_by": "명세자 식별(모델/세션)",
-     "slides": [{"slide_id": "s01", "goal": "무엇을·왜(필수)",
-                 "treatment": ["infographic"], "image_kind": "evidence|mood|conceptual|none",
-                 "none_reason": "image_kind=none일 때 필수(한 줄 사유)",
-                 "source_route": "codex_gen|user_asset|client_asset|web_sample (none이 아닐 때, 선택 — 미지정 시 기본값)",
-                 "form_needs": [{"kind": "piece|frame", "id": "matrix_2x2", "why": "..."}],
-                 "content_gap": null}],
-     "catalog_gap": [{"slide_id": "s03", "need": "형태 서술", "why": "..."}]}
-
-W27 P2(D5): image_kind=none은 none_reason 필수 — 이미지 수요를 무압력으로 도망가지 못하게
-한다. image_kind≠none은 source_route로 수급처를 명시(미지정 시 validate()가 기본값을
-채운다: mood/conceptual→codex_gen, evidence→user_asset). 이 검증은 refine --collect
-(신규 수거) 경로에서만 적용된다 — 레거시 run의 기 수거 design_spec.json을 소급 재검증하는
-경로는 없다(계약 변경은 신규 수거 시에만, 레거시 run 소급 금지 원칙).
-"""
 from __future__ import annotations
 
 import datetime as dt
@@ -45,34 +12,32 @@ SCHEMA_VERSION = 1
 SPEC_NAME = "design_spec.json"
 REFS_DIRNAME = "design_refs"
 MANIFEST_NAME = "refs_manifest.json"
-KNOWLEDGE_REFS_DIRNAME = "knowledge"  # design_refs/knowledge/<카드슬러그>/
-KNOWLEDGE_REFS_LIMIT = 6  # 카드당 최대 이미지 장수(캐러셀 앞에서부터)
+KNOWLEDGE_REFS_DIRNAME = "knowledge"
+KNOWLEDGE_REFS_LIMIT = 6
 
-ROOT = Path(__file__).resolve().parents[2]  # 레포 루트(app/render/design_spec.py 기준)
+ROOT = Path(__file__).resolve().parents[2]
 PIPELINE_CONFIG_PATH = ROOT / "proposal_system" / "config" / "pipeline.config.json"
 
-# 지식 카드 레이어 디렉터리(<개발 원본 전용 경로> 하위) — 실측 2026-07-15.
+
 _CARD_LAYER_DIRS = {"wireframe": "와이어프레임", "theme": "테마"}
 _IG_ID_RE = re.compile(r"ig_\d+")
 _WATCH_FOR_MARKERS = ("**조작적 정의**", "**교정 규칙**")
 
-# image_kind 어휘 고정 4종 — 벗어나면 error(치는 것은 검증기의 소관, 프롬프트는 판정 근거만 설명).
+
 IMAGE_KINDS = ("evidence", "mood", "conceptual", "none")
 IMAGE_KIND_POLICY = (
     "evidence=실자산 필수(자동 생성 금지 — 결정 5·6 대칭) / "
     "mood·conceptual=생성 개방 / none=이미지 불필요"
 )
-# 사용자 조정(2026-07-13, 5차 재개): 이미지 생성을 적극 고려하라 — 명세가 none으로 도망가면
-# 생성 개방 경로(mood·conceptual)가 실행 단계에서 쓰일 기회 자체가 사라진다.
+
+
 IMAGE_GENERATION_GUIDANCE = (
     "이미지 생성(mood·conceptual)을 적극 고려하라 — 이미지가 이해·설득을 보조할 수 있으면 "
     "none으로 남기지 말고 goal에 생성 방향(무엇을 그릴지·어떤 톤인지)을 함께 서술하라. "
     "none은 이미지가 정말 불필요할 때만. 단 evidence 판정 슬라이드는 생성 금지가 우선한다."
 )
 
-# W27 P2(D5·D6·D7): 이미지 수요·수급 — image_kind=none은 사유 필수(수요 신호 무압력 방지),
-# image_kind≠none은 수급처(source_route)를 명시한다. 어휘는 design_spec 축(장표 단위) —
-# image_slots.py의 슬롯 단위 source_route(선택)와 이름은 같으나 별개 필드다(레이어 분리).
+
 SOURCE_ROUTES = ("codex_gen", "user_asset", "client_asset", "web_sample")
 _DEFAULT_SOURCE_ROUTE = {"evidence": "user_asset", "mood": "codex_gen", "conceptual": "codex_gen"}
 SOURCE_ROUTE_POLICY = (
@@ -85,7 +50,7 @@ NONE_REASON_GUIDANCE = (
     "미지정 시 mood·conceptual은 codex_gen, evidence는 user_asset으로 기본값이 채워진다."
 )
 
-# treatment 권장 어휘 — 자유 문자열 허용(검증은 리스트 타입만).
+
 TREATMENT_VOCAB = (
     "icon_support", "infographic", "photo", "diagram", "chart_upgrade",
     "typography", "layout_variation", "none",
@@ -94,17 +59,15 @@ TREATMENT_VOCAB = (
 
 def _compose():
     try:
-        from . import compose  # 패키지 컨텍스트
+        from . import compose
     except ImportError:
-        import compose  # top-level(sys.path에 app/render)
+        import compose
     return compose
 
 
 def _now() -> str:
     return dt.datetime.now().isoformat(timespec="seconds")
 
-
-# --- run 산출물 모듈 관례(design_brief.py 패턴) ------------------------------
 
 def spec_path(run: "str | Path") -> Path:
     return Path(run) / SPEC_NAME
@@ -131,13 +94,7 @@ def save(run: "str | Path", spec: dict) -> Path:
     return p
 
 
-# --- 검증 --------------------------------------------------------------------
-
 def validate(spec: dict, deck: dict) -> dict:
-    """계약 검증 → {"errors": [...], "warnings": [...], "stats": {...}, "catalog_gap": [...]}.
-
-    문법은 wireframe.validate와 동일: 오류=계약 위반(적용 중단), 경고=표면화 대상.
-    """
     contracts = _compose()._contracts()
     frames, pieces = contracts["frames"], contracts["pieces"]
     errors: list[str] = []
@@ -193,7 +150,7 @@ def validate(spec: dict, deck: dict) -> dict:
         else:
             source_route = ent.get("source_route")
             if source_route is None:
-                # 검증기가 기본값을 채운다 — 소비자(collect_refs/handoff 등)가 분기하기 쉽게.
+
                 ent["source_route"] = _DEFAULT_SOURCE_ROUTE.get(image_kind, "codex_gen")
             elif source_route not in SOURCE_ROUTES:
                 errors.append(
@@ -246,11 +203,6 @@ def validate(spec: dict, deck: dict) -> dict:
     return {"errors": errors, "warnings": warnings, "stats": stats, "catalog_gap": gaps}
 
 
-# --- 지식 카드 레퍼런스(D1·D2, W27 P1a) --------------------------------------
-# 카드(텍스트) → examples 링크(폴백: 카드 자신 source) → grouped-images/ig_<id>/*.jpg.
-# 저작권 경계: 여기서 복사되는 jpg는 run 내부 참고용 사본일 뿐이다 — deck.html 등
-# 산출물에 임베드하지 않는다(레퍼런스 실물 대조는 실행자가 눈으로 보는 용도).
-
 def _load_pipeline_config() -> dict:
     try:
         return json.loads(PIPELINE_CONFIG_PATH.read_text(encoding="utf-8"))
@@ -259,7 +211,6 @@ def _load_pipeline_config() -> dict:
 
 
 def _reference_images_root() -> "Path | None":
-    """config.knowledge.reference_images_root — 없거나 폴더가 없으면 None(하드 실패 금지)."""
     raw = (_load_pipeline_config().get("knowledge") or {}).get("reference_images_root")
     if not raw:
         return None
@@ -270,7 +221,6 @@ def _reference_images_root() -> "Path | None":
 
 
 def _parse_card_md(path: Path) -> dict:
-    """단순 줄 파싱(yaml 라이브러리 미사용) — frontmatter(key: value) + 본문."""
     text = path.read_text(encoding="utf-8")
     lines = text.splitlines()
     meta: dict[str, str] = {}
@@ -297,7 +247,6 @@ def _parse_card_md(path: Path) -> dict:
 
 
 def _parse_bracket_list(raw: str) -> list[str]:
-    """`examples: [a, b]` 형식 값 파싱 — 비어있으면 []."""
     raw = (raw or "").strip()
     if raw.startswith("[") and raw.endswith("]"):
         raw = raw[1:-1]
@@ -305,12 +254,10 @@ def _parse_bracket_list(raw: str) -> list[str]:
 
 
 def _extract_ig_ids(source_raw: str) -> list[str]:
-    """`source: peedori_ ig_123, ig_456` → ["ig_123", "ig_456"]."""
     return _IG_ID_RE.findall(source_raw or "")
 
 
 def _extract_watch_for(body: str) -> "str | None":
-    """본문에서 "**조작적 정의**" 또는 "**교정 규칙**" 이하를 그대로 발췌."""
     lines = (body or "").splitlines()
     for i, line in enumerate(lines):
         stripped = line.strip()
@@ -336,7 +283,6 @@ def _extract_watch_for(body: str) -> "str | None":
 
 
 def _find_card_file(cards_root: Path, slug: str) -> "tuple[Path, str] | None":
-    """카드 슬러그 → (경로, 디렉터리기반 layer). examples/ 카드 직접 인용도 허용."""
     for layer, dirname in _CARD_LAYER_DIRS.items():
         p = cards_root / dirname / f"{slug}.md"
         if p.is_file():
@@ -348,7 +294,6 @@ def _find_card_file(cards_root: Path, slug: str) -> "tuple[Path, str] | None":
 
 
 def _collect_ig_images(images_root: Path, ig_ids: list[str], limit: int = KNOWLEDGE_REFS_LIMIT) -> list[Path]:
-    """ig id 순서대로 grouped-images/ig_<id>/*.jpg를 모아 상한까지(캐러셀 앞에서부터)."""
     out: list[Path] = []
     grouped = images_root / "grouped-images"
     for ig_id in ig_ids:
@@ -363,12 +308,6 @@ def _collect_ig_images(images_root: Path, ig_ids: list[str], limit: int = KNOWLE
 
 
 def _resolve_card(cards_root: Path, images_root: Path, slug: str) -> dict:
-    """카드 슬러그 → {"layer","claim","watch_for","resolved_via","images"(Path 리스트),"gap"}.
-
-    해석 순서: 카드의 examples: 링크(비어있지 않으면) → 그 example 카드들의 source ig 폴더.
-    examples가 비면 폴백 = 카드 자신의 source: ig 폴더. 카드/이미지가 없으면 지어내지 않고
-    gap 사유를 채운다(images=[]).
-    """
     found = _find_card_file(cards_root, slug)
     if not found:
         return {
@@ -414,11 +353,6 @@ def _resolve_card(cards_root: Path, images_root: Path, slug: str) -> dict:
 
 
 def _collect_knowledge_refs(run: Path, refs_dir: Path, spec: dict) -> list[dict]:
-    """spec.slides[*].knowledge_cards 유니크 목록 → 카드별 레퍼런스 jpg 수집(멱등).
-
-    reference_images_root 미설정/부재면 경고 1줄 + 스킵([] 반환) — 하드 실패 금지
-    (독립 배포 호환, 결정 D1·§3 P1a).
-    """
     images_root = _reference_images_root()
     if images_root is None:
         print(
@@ -459,7 +393,7 @@ def _collect_knowledge_refs(run: Path, refs_dir: Path, spec: dict) -> list[dict]
         for src in resolved["images"]:
             dest_name = f"{src.parent.name}_{src.name}"
             dest = dest_dir / dest_name
-            if not dest.exists():  # 멱등 — 이미 있으면 재복사 안 함
+            if not dest.exists():
                 shutil.copyfile(src, dest)
             rel_images.append(f"{REFS_DIRNAME}/{KNOWLEDGE_REFS_DIRNAME}/{slug}/{dest_name}")
         out.append({
@@ -470,15 +404,7 @@ def _collect_knowledge_refs(run: Path, refs_dir: Path, spec: dict) -> list[dict]
     return out
 
 
-# --- 레퍼런스 수집(결정론 — LLM 0토큰) ---------------------------------------
-
 def collect_refs(run: "str | Path", spec: dict) -> dict:
-    """spec의 form_needs에서 (kind, id) 유니크 목록을 뽑아 run/design_refs/에 수집.
-
-    piece → catalog_previews/<id>.png 복사. frame → 복사할 프리뷰가 없으니 frames.json의
-    정의 요약만 기록(file=null). 미지 kind/id는 gap=true로 표면화(지어내지 않는다).
-    반환 = refs_manifest.json과 동일한 dict.
-    """
     run = Path(run)
     refs_dir = run / REFS_DIRNAME
     refs_dir.mkdir(parents=True, exist_ok=True)
@@ -545,8 +471,6 @@ def collect_refs(run: "str | Path", spec: dict) -> dict:
     return manifest
 
 
-# --- 결정기(명세자) 프롬프트 번들 --------------------------------------------
-
 def _vocab_table() -> str:
     contracts = _compose()._contracts()
     lines = ["### frame (형태 축 — 콘텐츠 영역 슬롯 분할, 7종)"]
@@ -582,7 +506,6 @@ def build_prompt(
     wireframe: "dict | None" = None,
     gating: "dict | None" = None,
 ) -> str:
-    """명세자(LLM)에게 줄 자기완결 프롬프트 — 현행 장표 상태 + 어휘 + 규칙 + 스키마."""
     run = Path(run)
     lr = (gating or {}).get("length_rhythm") or {}
     band_by_sid = {str(v.get("slide_id")): v for v in (lr.get("band_violations") or [])}
@@ -622,7 +545,7 @@ def build_prompt(
     ]
     if design_brief:
         try:
-            import design_brief as design_brief_mod  # sibling(proposal_system/scripts)
+            import design_brief as design_brief_mod
             parts += ["## design_brief 요약", design_brief_mod.render_for_prompt(design_brief), ""]
         except Exception:
             pass
@@ -652,22 +575,9 @@ def build_prompt(
     return "\n".join(parts)
 
 
-# --- 실행 핸드오프 ------------------------------------------------------------
-
 def build_handoff(
     run: "str | Path", spec: dict, manifest: dict, user_refs: "dict | None" = None
 ) -> str:
-    """실행자(Claude Design 등)에게 줄 번들 — 명세+레퍼런스대로 deck.html의 시각을 격상하라.
-
-    계약 5조(불변): ①본문 텍스트·수치 불변(내용 동결 — deck.json 정본) ②정직성 장치 보존
-    ([예시] 배지·워터마크·검토요망 바·출처요망 딱지) ③evidence 이미지 자동생성 금지(실자산만)
-    ④산출물 = (A) design_overrides.json 확장 → `stage9 --apply`로 검증·병합(권장) 또는
-    (B) 완성 HTML → `approve --ingest`로 diff 심판·freeze ⑤content_gap 발견 시 임의 보강
-    금지 — 목록 보고(내용 루프로 백).
-
-    user_refs(선택) = curate.scan_intake(run) 결과 {"files","links"} — 사람이 design_refs/에
-    직접 넣은 참고 파일·링크. 있으면 별도 절로 실어 실행자에게 함께 전달한다(§5-④-③).
-    """
     run = Path(run)
     per_slide = manifest.get("per_slide") or {}
     urefs = user_refs or {}

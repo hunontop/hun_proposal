@@ -7,7 +7,7 @@
 > 관련 문서: 포터 내부 = [`DESIGN_GUIDE_PORTING.md`](DESIGN_GUIDE_PORTING.md) · 가이드 계약 = [`CONTEXT/DESIGN_DIRECTOR_PASS.md §2.1`](CONTEXT/DESIGN_DIRECTOR_PASS.md).
 
 > **표시 라벨 ↔ 내부 id**: 대시보드·문구에는 테마명으로 보이지만, 명령어(`--pack`/`--design-guide`/`--skins`)에는 **내부 id**를 쓴다.
-> 기본 테마 = `core`(중립 코어, NORTHSTAR 결정 11) · 오렌지 테마 = `quartz`(결정론 스킨) / `quartz_guide`(비전 가이드, 창고·명시 선택 시만). 구 하우스 팩(옛 `house_a`/`house_b`)은 W31에서 `<개발 원본 전용 경로>`로 이전 — 로컬 참조 금지.
+> 기본 테마 = `core`(중립 코어, NORTHSTAR 결정 11) · 오렌지 테마 = `테마04`(결정론 스킨) / `quartz_guide`(비전 가이드, 창고·명시 선택 시만). 구 하우스 팩(옛 `house_a`/`house_b`)은 W31에서 `<개발 원본 전용 경로>`로 이전 — 로컬 참조 금지.
 > `add-skin --id <새이름>`의 id가 곧 그 스킨의 명령어 이름이 된다(표시 라벨은 별도 지정 없이 id 사용).
 
 ## 1. 개념 — 스킨은 두 종류
@@ -58,7 +58,7 @@ python proposal_system/scripts/proposal_pipeline.py stage9 --run <run> --design-
 # 결정론 스킨 캐스케이드(--tokens로 만든 경우)
 python proposal_system/scripts/proposal_pipeline.py render ... --skins acme
 ```
-복수 캐스케이드: `--design-guide acme,quartz_guide` / `--skins quartz,acme`(뒤가 앞을 덮음).
+복수 캐스케이드: `--design-guide acme,quartz_guide` / `--skins 테마04,acme`(뒤가 앞을 덮음).
 
 ## 3. 옵션
 

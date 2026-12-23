@@ -1,11 +1,8 @@
 {
   "_meta": {
     "name": "_neutral",
-    "label": "중립 템플릿 (하우스 결정값 없는 구조 스켈레톤)",
-    "provenance": "W31 R5 — design_contract의 기본 초안(차용 없음일 때). skins/*.json 창고 스킨과 달리 등록/졸업 대상이 아니다.",
-    "purpose": "특정 색·특정 폰트 취향을 강제하지 않는다. 구조(캔버스·크롬 밴드·장 클래스·본문 규칙)만 정의하고, 가독 기본값(검정 텍스트·백지 배경)만 허용한다.",
-    "self_contained": true,
-    "note": "design_brief.skin.value가 비었을 때 design_contract.build()의 초안으로 쓰인다(용어 정의: '차용이 없으면 중립 템플릿'). 이 파일 자체는 절대 직접 수정 대상이 아니다 — 계약은 run/design_contract.json 쪽에서 조정한다."
+    "label": "중립 템플릿",
+    "self_contained": true
   },
   "contract": {
     "version": "1.0",
@@ -45,16 +42,13 @@
     "body_margin": {
       "x": 64,
       "top": 24,
-      "bottom": 24,
-      "note": "content 장 본문 이미지 자리의 고정 여백(구조 규칙 — 취향 아님). 이미지는 edge-to-edge로 생성."
+      "bottom": 24
     },
     "frame": {
       "width": 0,
       "color": "accent",
-      "image": null,
-      "note": "바깥 프레임 띠 기본 없음(width=0). 필요하면 run 쪽 조정 채널에서 켠다."
-    },
-    "note": "구조는 inkline과 동일 형태(장 클래스별 헤더/푸터 오버라이드 가능) — 색·폰트만 중립."
+      "image": null
+    }
   },
   "colors": {
     "ink": "1A1A1A",
@@ -124,43 +118,35 @@
     "content": {
       "image": "body",
       "header": true,
-      "footer": true,
-      "note": "기본 장. 이미지 = 본문 콘텐츠만. 섹션배지·제목·부제·페이지·flag 딱지는 HTML 크롬."
+      "footer": true
     },
     "full_image": {
       "image": "full",
       "header": false,
-      "footer": "overlay",
-      "note": "전체 이미지 장. 하단 반투명 오버레이 푸터만(프로젝트명·페이지)."
+      "footer": "overlay"
     },
     "cover": {
       "image": "none",
-      "html": "cover",
-      "note": "표지 = 풀 HTML."
+      "html": "cover"
     },
     "toc": {
       "image": "none",
-      "html": "toc",
-      "note": "목차 = 풀 HTML."
+      "html": "toc"
     },
     "divider": {
       "image": "none",
       "html": "divider",
       "header": false,
-      "footer": true,
-      "note": "간지 = 풀 HTML."
+      "footer": true
     }
   },
-  "variants": {
-    "_note": "구간별 스타일 전환 슬롯(비어 있음 — 중립 템플릿은 기본 변형을 선언하지 않는다)."
-  },
+  "variants": {},
   "layout": {
     "safe_area": {
       "top": 0,
       "right": 0,
       "bottom": 0,
-      "left": 0,
-      "note": "이미지는 edge-to-edge - 바깥 여백을 그리지 않는다."
+      "left": 0
     },
     "content": {
       "x": 0,
@@ -179,8 +165,7 @@
       "padding_x": 42,
       "padding_y": 20,
       "icon_size": 60,
-      "corner_radius": 14,
-      "note": "본문 이미지 안의 산출물/결론 띠(구조 규칙 — 크롬 푸터와 별개)."
+      "corner_radius": 14
     }
   },
   "components": {

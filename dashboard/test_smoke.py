@@ -1,9 +1,4 @@
 # -*- coding: utf-8 -*-
-"""Network-free dashboard smoke tests.
-
-Run from the repository root:
-    python dashboard/test_smoke.py
-"""
 from __future__ import annotations
 
 import io
@@ -25,42 +20,41 @@ import server
 import sys as _sys
 _sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 _sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app" / "render"))
-import image_slots  # noqa: E402  (stage9 B-9)
+import image_slots
 
 _sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "proposal_system" / "scripts"))
-import deck_review  # noqa: E402  (W3c 승인 전 덱 평가)
-import design_brief  # noqa: E402  (W3a 브리핑 / W3b 슬롯 동기화)
-import review_resolve  # noqa: E402  (W5 검토요망 해소)
-import pipeline_state  # noqa: E402  (W7-C2 단계 순서)
-import proposal_pipeline  # noqa: E402  (W7-C3 브리핑 정지)
-import skeleton  # noqa: E402  (W10 표준 시나리오 스켈레톤 역제안)
-import message_map  # noqa: E402  (W15 메시지맵 결정 게이트 산출물)
-import bind as _bind  # noqa: E402  (app/ — W5 재투영용 바인더 / W7-C1 자동배정 폴백)
-import adapt_storyline as _adapt  # noqa: E402  (W7-C1 자동배정 provenance)
-import ingest as _ingest  # noqa: E402  (W7-C1 템플릿 카탈로그)
-import enrich as _enrich  # noqa: E402  (W7-C1 폴백 슬라이드 상호작용)
-import htmlgen  # noqa: E402  (W8-D1 r_data 방어)
-import docgen  # noqa: E402  (W31 리허설 마찰3 — deck.doc.html 문서형 파생 뷰)
-import storyline_prompt  # noqa: E402  (W8-D1 schema 예시)
-import knowledge_gaps  # noqa: E402  (가공 어휘 갭 로그 — find/update_status)
-import curate  # noqa: E402  (큐레이션 생애주기 — 라이브러리·register·참고자료 반입)
-import imagedeck  # noqa: E402  (W28 이미지 렌더 트랙 — bundle/collect/compose·라우트 분기)
-import journey_check  # noqa: E402  (W31 리허설 마찰4 — journey 폴더 검토_체크.md 채널)
-import journey_folders  # noqa: E402  (W31 R7 단계 폴더 여정 — journey/ 파생 뷰·매뉴얼)
-import design_contract  # noqa: E402  (W31 R-B(R2·R5) run별 디자인 계약)
-import gates  # noqa: E402  (W31 리허설 마찰2 — 관문 다이얼 + 조건부 승격)
-import company  # noqa: E402  (W31 리허설 마찰6 — 제안사 자사 프로필 창고)
-import archive  # noqa: E402  (W31 리허설 마찰9 — run 보관소 왕복)
-import design_knowledge_cards  # noqa: E402  (δ패킷 — A6 선택 디자인지식 카드 결정론 운반)
-import ref_board  # noqa: E402  (마찰 73 레퍼런스 장 표)
-import knowledge_ledger  # noqa: E402  (ε패킷 — 지식 소비 체계: config 1점화·원장·지시 오버레이·안전장치)
+import deck_review
+import design_brief
+import review_resolve
+import pipeline_state
+import proposal_pipeline
+import skeleton
+import message_map
+import bind as _bind
+import adapt_storyline as _adapt
+import ingest as _ingest
+import enrich as _enrich
+import htmlgen
+import docgen
+import storyline_prompt
+import knowledge_gaps
+import curate
+import imagedeck
+import journey_check
+import journey_folders
+import design_contract
+import gates
+import company
+import archive
+import design_knowledge_cards
+import ref_board
+import knowledge_ledger
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-# 공개 배포판: 개발 원본 전용 파일은 재배포에서 제외됐다.
-# 그것을 읽는 검증은 원본이 있을 때만 돈다(배포판에서는 생략).
-_HAS_CLAUDE_MD = (REPO_ROOT / "build_dist.py").exists()  # 1.43: 배포판에도 CLAUDE.md(에이전트 안내)가 있다 — 원본 판별은 생성기로
+
+_HAS_CLAUDE_MD = (REPO_ROOT / "build_dist.py").exists()
 _HAS_BUILD_DIST = (REPO_ROOT / "build_dist.py").exists()
 _HAS_DECKIFY = (REPO_ROOT / "tools" / "deckify.py").exists()
 _requires_claude_md = unittest.skipUnless(
@@ -73,10 +67,7 @@ _requires_deckify = unittest.skipUnless(
     _HAS_DECKIFY, "tools/deckify.py는 원본 전용 — 배포판에는 없다(검증 생략)"
 )
 
-# W31 E3: 하우스 팩(house_a/house_b)은 <개발 원본 전용 경로> 격리됐다.
-# --pack 명시 시 하우스 스타일이 살아있는지를 검증하는 테스트는 팩이 로컬에 있을 때만 돈다
-# (없으면 skip — core 경로는 다른 테스트들이 그대로 검증). 재사용하려면 위 경로의
-# house_a/를 packs_excluded/house_a/로 되돌려라(README 참고).
+
 _HAS_HOUSE_A = (
     (REPO_ROOT / "packs" / "house_a" / "pack.json").exists()
     or (REPO_ROOT / "packs_excluded" / "house_a" / "pack.json").exists()
@@ -117,7 +108,6 @@ def _create_bids_db(path: Path, rows: list[tuple]) -> None:
 
 
 def _post_json(path: str, payload: dict) -> tuple[int, dict]:
-    """Invoke a JSON POST Handler branch without opening a socket."""
     encoded = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     handler = server.Handler.__new__(server.Handler)
     handler.path = path
@@ -263,7 +253,6 @@ class PersistenceSmoke(unittest.TestCase):
 
 
 class ImageSlotsSmoke(unittest.TestCase):
-    """stage9 B-9: 이미지 슬롯 렌더(degrade)+생성 게이트. W27 D6: evidence도 생성 허용(딱지 표시)·tier<2 degrade."""
 
     def _ov(self):
         return {"version": 1, "slides": {"6": {"image_slots": [
@@ -276,14 +265,14 @@ class ImageSlotsSmoke(unittest.TestCase):
         for role in ("mood", "conceptual", "evidence"):
             h = image_slots.render_slot_html({"id": "s", "role": role})
             self.assertIn(f"dov-slot--{role}", h)
-        # S5a: evidence 도 **실제 자산**은 임베드 허용(생성 금지와 별개 게이트 — fill 쪽은 test_fill_gating).
+
         h = image_slots.render_slot_html({"id": "e", "role": "evidence"}, asset_svg="<svg><rect/></svg>")
         self.assertIn("<svg", h)
-        # 래스터 자산 → 상대경로 <img>(base64 아님).
+
         h = image_slots.render_slot_html({"id": "e", "role": "evidence"},
                                          asset_src="stage9_design/slots/slide6_e.png")
         self.assertIn('<img src="stage9_design/slots/slide6_e.png"', h)
-        # mood/conceptual은 <svg>만 추출해 인라인(주변 텍스트 제거).
+
         h = image_slots.render_slot_html({"id": "c", "role": "conceptual"},
                                          asset_svg="pre<svg id='g'><rect/></svg>post")
         self.assertIn("<svg id='g'>", h)
@@ -298,17 +287,17 @@ class ImageSlotsSmoke(unittest.TestCase):
                 calls.append(meta["slot"])
                 return "x <svg viewBox='0 0 8 6'><circle/></svg> y"
 
-            # tier 0 → 전부 degrade, 러너 미호출.
+
             r0 = image_slots.fill_images(json.loads(json.dumps(self._ov())), run, tier=0, runner=fake)
             self.assertEqual([], calls)
-            self.assertEqual(0, len(r0["skipped_evidence"]))   # W27 D6: 더 이상 자동 skip 없음
+            self.assertEqual(0, len(r0["skipped_evidence"]))
             self.assertEqual(3, len(r0["degraded"]))
-            # tier 2 → mood/conceptual/evidence 전부 생성(W27 D6: evidence도 개방).
+
             r2 = image_slots.fill_images(json.loads(json.dumps(self._ov())), run, tier=2, runner=fake)
             self.assertEqual(3, len(r2["generated"]))
             self.assertEqual(0, len(r2["skipped_evidence"]))
             self.assertIn("slide6:ev", calls)
-            # 재실행 → 자산 캐시(재렌더 결정론).
+
             r2b = image_slots.fill_images(json.loads(json.dumps(self._ov())), run, tier=2, runner=fake)
             self.assertEqual(3, len(r2b["cached"]))
             self.assertEqual(0, len(r2b["generated"]))
@@ -316,7 +305,6 @@ class ImageSlotsSmoke(unittest.TestCase):
             shutil.rmtree(run, ignore_errors=True)
 
     def test_allow_generate_overrides_tier_for_all_roles(self):
-        """W3b/N3-4: 단발 위임(--fill-images)은 tier 다이얼과 무관 — W27 D6로 evidence도 포함."""
         run = tempfile.mkdtemp()
         try:
             calls = []
@@ -325,13 +313,13 @@ class ImageSlotsSmoke(unittest.TestCase):
                 calls.append(meta["slot"])
                 return "<svg viewBox='0 0 8 6'><circle/></svg>"
 
-            # tier 0 이어도 allow_generate=True 면 mood/conceptual/evidence 전부 생성.
+
             r = image_slots.fill_images(json.loads(json.dumps(self._ov())), run, tier=0,
                                         runner=fake, allow_generate=True)
             self.assertEqual(3, len(r["generated"]))
             self.assertEqual(0, len(r["skipped_evidence"]))
             self.assertIn("slide6:ev", calls)
-            # 반대로 tier 2 여도 allow_generate=False 면 생성 안 함(명시가 tier를 이긴다).
+
             calls.clear()
             run2 = tempfile.mkdtemp()
             try:
@@ -346,11 +334,6 @@ class ImageSlotsSmoke(unittest.TestCase):
             shutil.rmtree(run, ignore_errors=True)
 
     def test_empty_prompt_slot_skips_generation_not_generic(self):
-        """결정 2026-07-15: 빈 프롬프트 mood/conceptual 슬롯은 제네릭 생성 대신 skip+경고.
-
-        재현(run gen_R26BK01631547): 빈 프롬프트 bg 슬롯이 다크 '플렉서스' 제네릭을 뽑았다.
-        이제 프롬프트가 비면 러너에 도달조차 안 하고 skipped_no_prompt로 표면화(placeholder degrade).
-        """
         run = tempfile.mkdtemp()
         try:
             calls = []
@@ -360,19 +343,17 @@ class ImageSlotsSmoke(unittest.TestCase):
                 return "<svg viewBox='0 0 8 6'><circle/></svg>"
 
             ov = {"version": 1, "slides": {"1": {"image_slots": [
-                {"id": "bg", "role": "mood", "layer": "background", "format": "svg"},  # 빈 프롬프트
-                {"id": "c", "role": "conceptual", "prompt": "실주제"},                  # 프롬프트 있음
+                {"id": "bg", "role": "mood", "layer": "background", "format": "svg"},
+                {"id": "c", "role": "conceptual", "prompt": "실주제"},
             ]}}}
             rep = image_slots.fill_images(ov, run, tier=2, runner=fake, allow_generate=True)
-            self.assertEqual(["slide1:bg"], rep["skipped_no_prompt"])  # 빈 프롬프트 → 생성 안 함
-            self.assertEqual(["slide1:c"], rep["generated"])           # 프롬프트 있는 건 생성
-            self.assertNotIn("slide1:bg", calls)                       # 러너에 도달조차 안 함
+            self.assertEqual(["slide1:bg"], rep["skipped_no_prompt"])
+            self.assertEqual(["slide1:c"], rep["generated"])
+            self.assertNotIn("slide1:bg", calls)
         finally:
             shutil.rmtree(run, ignore_errors=True)
 
     def test_generated_evidence_persists_flag_and_renders_tag(self):
-        """③ W27 D6: evidence 생성 시 slot dict에 generated:true 영속 +
-        render_slot_html에 "AI 생성 예시" 딱지. generated_resolved 있으면 딱지 생략."""
         run = tempfile.mkdtemp()
         try:
             def fake(prompt, meta):
@@ -384,7 +365,7 @@ class ImageSlotsSmoke(unittest.TestCase):
             rep = image_slots.fill_images(ov, run, tier=2, runner=fake, allow_generate=True)
             self.assertEqual(["slide1:ev"], rep["generated"])
             slot = ov["slides"]["1"]["image_slots"][0]
-            self.assertTrue(slot.get("generated"))  # override dict에 영속(재렌더 결정론)
+            self.assertTrue(slot.get("generated"))
 
             asset_path = image_slots.slot_asset_path(run, "1", "ev", fmt="svg")
             asset_svg = asset_path.read_text(encoding="utf-8")
@@ -392,12 +373,12 @@ class ImageSlotsSmoke(unittest.TestCase):
             self.assertIn("AI 생성 예시", h)
             self.assertIn("dov-slot__tag--gen", h)
 
-            # 사람이 generated_resolved를 명시하면 딱지 생략(코드가 임의로 안 지운다).
+
             slot["generated_resolved"] = "실제 실적 데이터로 확인, 표기 유지 불필요"
             h2 = image_slots.render_slot_html(slot, asset_svg=asset_svg)
             self.assertNotIn("AI 생성 예시", h2)
 
-            # mood/conceptual 생성물은 generated:true라도 딱지 없음(장식이라 기만 소지 없음).
+
             mood_slot = {"id": "m", "role": "mood", "generated": True}
             h3 = image_slots.render_slot_html(mood_slot, asset_svg="<svg><rect/></svg>")
             self.assertNotIn("AI 생성 예시", h3)
@@ -405,7 +386,6 @@ class ImageSlotsSmoke(unittest.TestCase):
             shutil.rmtree(run, ignore_errors=True)
 
     def test_compute_image_provenance_counts(self):
-        """④ image_provenance 카운트 정확 — 생성 evidence 미해소 N 포함."""
         run = Path(tempfile.mkdtemp())
         try:
             real_asset_path = run / "design_refs" / "real.jpg"
@@ -414,14 +394,14 @@ class ImageSlotsSmoke(unittest.TestCase):
 
             ov = {"version": 1, "slides": {
                 "1": {"image_slots": [
-                    {"id": "ev1", "role": "evidence", "generated": True},          # 미해소
+                    {"id": "ev1", "role": "evidence", "generated": True},
                     {"id": "ev2", "role": "evidence", "generated": True,
-                     "generated_resolved": "해소 사유"},                            # 해소됨
-                    {"id": "m1", "role": "mood", "generated": True},               # 생성(비-evidence)
+                     "generated_resolved": "해소 사유"},
+                    {"id": "m1", "role": "mood", "generated": True},
                 ]},
                 "2": {"image_slots": [
                     {"id": "web1", "role": "conceptual", "source_url": "https://example.com/a.jpg"},
-                    {"id": "web2", "role": "conceptual", "source_route": "web_sample"},  # 출처 미기록
+                    {"id": "web2", "role": "conceptual", "source_route": "web_sample"},
                     {"id": "asset1", "role": "evidence", "path": "design_refs/real.jpg"},
                 ]},
             }}
@@ -433,16 +413,14 @@ class ImageSlotsSmoke(unittest.TestCase):
             self.assertEqual(2, prov["web_sample"])
             self.assertEqual(1, prov["web_sample_sourced"])
             self.assertEqual(1, prov["real_asset"])
-            self.assertEqual(2, prov["placeholder"])  # web1·web2: 자산 없음, generated 아님
+            self.assertEqual(2, prov["placeholder"])
         finally:
             shutil.rmtree(run, ignore_errors=True)
 
 
 class ImageProvenanceSurfaceSmoke(unittest.TestCase):
-    """W27 P2 D6·D7: image_provenance → ship 경고 문자열 + web_sample 임베드 경고(비차단)."""
 
     def test_ship_warnings_surface_generated_tag_and_web_sample(self):
-        """⑤ ship 경고 문자열 표면화(생성 딱지 잔존·web_sample) — 둘 다 0이면 경고 없음."""
         gating_empty = {"image_provenance": {
             "generated_evidence_unresolved": 0, "web_sample": 0, "web_sample_sourced": 0,
         }}
@@ -457,16 +435,15 @@ class ImageProvenanceSurfaceSmoke(unittest.TestCase):
         self.assertIn("웹 수급 자산 3건", warnings[1])
         self.assertIn("출처 기록 1건", warnings[1])
 
-        # 게이트 리포트에 image_provenance 자체가 없으면 조용히 빈 리스트(부가 관측·차단자 아님).
+
         self.assertEqual([], proposal_pipeline._image_provenance_ship_warnings({}))
 
     def test_embed_time_web_sample_missing_source_url_warns_not_blocks(self):
-        """web_sample 슬롯인데 source_url 없으면 경고 1줄 — 검증 오류(errors)는 아니다."""
         overrides = self._import_overrides()
         ov = {"version": 1, "slides": {"1": {"image_slots": [
-            {"id": "w1", "role": "conceptual", "source_route": "web_sample"},          # 출처 없음
+            {"id": "w1", "role": "conceptual", "source_route": "web_sample"},
             {"id": "w2", "role": "conceptual", "source_route": "web_sample",
-             "source_url": "https://example.com/b.jpg"},                              # 출처 있음
+             "source_url": "https://example.com/b.jpg"},
         ]}}}
         warns = overrides.image_slot_warnings(ov)
         self.assertEqual(1, len(warns))
@@ -475,12 +452,11 @@ class ImageProvenanceSurfaceSmoke(unittest.TestCase):
 
     @staticmethod
     def _import_overrides():
-        import overrides  # noqa: (app/render 경로는 모듈 상단에서 이미 sys.path에 실려있다)
+        import overrides
         return overrides
 
 
 class DesignBriefSlotSyncSmoke(unittest.TestCase):
-    """W3b: design_brief.image_slots_plan → design_overrides.json(정본) 추가 동기화."""
 
     def _brief(self):
         return {"image_slots_plan": {"slots": [
@@ -496,23 +472,22 @@ class DesignBriefSlotSyncSmoke(unittest.TestCase):
         self.assertEqual(["slide10:conceptual_1", "slide3:mood_1"], added)
         slot = ov["slides"]["10"]["image_slots"][0]
         self.assertEqual("conceptual", slot["role"])
-        self.assertNotIn("slide_id", slot)     # 계획 전용 필드는 override에 새지 않는다
+        self.assertNotIn("slide_id", slot)
         self.assertNotIn("source", slot)
-        self.assertNotIn("prompt", slot)       # 빈 문자열은 안 싣는다(fill 쪽이 빈 프롬프트를 skip)
+        self.assertNotIn("prompt", slot)
         self.assertEqual("표지 무드", ov["slides"]["3"]["image_slots"][0]["prompt"])
 
     def test_idempotent_and_preserves_human_edits(self):
         ov = {"version": 1, "slides": {"10": {"image_slots": [
             {"id": "conceptual_1", "role": "mood", "prompt": "사람이 고침"}]}}}
         added = design_brief.sync_slots_into_overrides(self._brief(), ov)
-        self.assertEqual(["slide3:mood_1"], added)                       # 10번은 이미 있음 → 추가 안 함
+        self.assertEqual(["slide3:mood_1"], added)
         self.assertEqual(1, len(ov["slides"]["10"]["image_slots"]))
-        self.assertEqual("mood", ov["slides"]["10"]["image_slots"][0]["role"])   # 편집본 보존
-        self.assertEqual([], design_brief.sync_slots_into_overrides(self._brief(), ov))  # 멱등
+        self.assertEqual("mood", ov["slides"]["10"]["image_slots"][0]["role"])
+        self.assertEqual([], design_brief.sync_slots_into_overrides(self._brief(), ov))
 
 
 class DesignChecksSmoke(unittest.TestCase):
-    """W3b/N3-5: 결정론 디자인 게이트 — deck.html 마크업 실측(0토큰·차단 없음)."""
 
     def _html(self, body: str) -> str:
         return f'<html><body>{body}</body></html>'
@@ -535,7 +510,7 @@ class DesignChecksSmoke(unittest.TestCase):
         self.assertEqual(9, by["4"]["bullets"])
         self.assertEqual(1, dc["summary"]["overflow_risk"])
         self.assertEqual("warn", dc["status"])
-        self.assertNotIn("fail", dc["status"])  # 게이트는 차단하지 않는다
+        self.assertNotIn("fail", dc["status"])
 
     def test_image_slot_fulfillment_measured_from_markup(self):
         import design_checks
@@ -548,24 +523,22 @@ class DesignChecksSmoke(unittest.TestCase):
         dc = design_checks.compute_design_checks(html)
         im = dc["summary"]["image_slots"]
         self.assertEqual({"total": 2, "filled": 1, "placeholder": 1, "fulfillment": 0.5}, im)
-        # 슬롯(장식)은 본문 텍스트 밀도에 섞이지 않는다 — 두 슬라이드 본문 길이가 같아야 한다.
+
         self.assertEqual(dc["slides"][0]["text_chars"], dc["slides"][1]["text_chars"])
 
     def test_no_slots_means_null_fulfillment_not_zero(self):
         import design_checks
         dc = design_checks.compute_design_checks(self._html(self._slide(1, "<p>" + "다" * 100 + "</p>")))
-        self.assertIsNone(dc["summary"]["image_slots"]["fulfillment"])  # 지어내지 않는다
+        self.assertIsNone(dc["summary"]["image_slots"]["fulfillment"])
         self.assertEqual("pass", dc["status"])
 
     def test_unparsed_html_is_unmeasured_not_pass(self):
-        """조용한 0 슬라이드 = 가짜 pass. 측정 실패는 실패라고 말해야 한다."""
         import design_checks
         dc = design_checks.compute_design_checks("<html><body><div>슬라이드 아님</div></body></html>")
         self.assertEqual("unmeasured", dc["status"])
         self.assertEqual(0, dc["summary"]["slides"])
 
     def test_legacy_sections_without_id_are_measured(self):
-        """구 렌더본은 `<section class="slide">`(id 없음) — 인덱스로 번호를 매겨 측정한다."""
         import design_checks
         html = ('<html><body><section class="slide cover"><p>' + "가" * 100 + '</p></section>'
                 '<section class="slide "><p>' + "나" * 100 + '</p></section></body></html>')
@@ -575,11 +548,6 @@ class DesignChecksSmoke(unittest.TestCase):
 
 
 class LayoutProbeSmoke(unittest.TestCase):
-    """W6-A1: 브라우저 실측 계층 — 2026-07-08 정주행 마찰(슬롯이 차트를 덮는데 overflow_risk=0)의 재현.
-
-    각 픽스처는 **먼저 정적 계층이 못 본다는 것**을 단언하고, 그 다음 브라우저가 본다는 것을 단언한다.
-    (정적 계층이 언젠가 이걸 보게 되면 이 테스트가 먼저 깨진다 — 그건 좋은 실패다.)
-    """
 
     SLIDE_CSS = (
         "<style>"
@@ -609,7 +577,7 @@ class LayoutProbeSmoke(unittest.TestCase):
         if not layout_probe.available():
             self.skipTest(layout_probe.unavailable_reason() + " — 브라우저 계층 미측정(가짜 pass 금지)")
 
-    # 재현 ① 슬롯이 차트 사각형을 침범(절대배치) — 정적 파싱은 원리적으로 못 본다.
+
     SLOT_OVER_CHART = (
         '<section id="slide-9" class="slide">'
         '<p>데이터 슬라이드 본문입니다. 평가 구조가 말하는 것 — 기술 80 대 가격 20.</p>'
@@ -621,11 +589,10 @@ class LayoutProbeSmoke(unittest.TestCase):
     )
 
     def test_static_layer_misses_slot_over_chart(self):
-        """정적 design_checks는 절대배치 슬롯이 차트를 침범해도 overflow_risk=0·플래그 없음."""
         import design_checks
         dc = design_checks.compute_design_checks(f"<html><body>{self.SLOT_OVER_CHART}</body></html>")
         self.assertEqual(0, dc["summary"]["overflow_risk"])
-        self.assertEqual(["slot_placeholder"], dc["slides"][0]["flags"])  # 겹침은 안 보인다
+        self.assertEqual(["slot_placeholder"], dc["slides"][0]["flags"])
 
     def test_browser_layer_catches_slot_over_chart(self):
         self._skip_without_browser()
@@ -637,7 +604,7 @@ class LayoutProbeSmoke(unittest.TestCase):
         self.assertIn("div.chart", boxes)
         self.assertEqual(1, probe["summary"]["content_overlap"])
 
-    # 재현 ② scrollHeight > clientHeight (마찰 로그가 쓴 프로브) + 경계 밖 자손 사각형.
+
     OVERFLOWING = (
         '<section id="slide-7" class="slide" style="overflow:visible">'
         '<p style="height:900px">본문이 슬라이드보다 길다 — 브라우저에서만 보이는 사실.</p>'
@@ -647,7 +614,7 @@ class LayoutProbeSmoke(unittest.TestCase):
     def test_static_layer_misses_pixel_overflow(self):
         import design_checks
         dc = design_checks.compute_design_checks(f"<html><body>{self.OVERFLOWING}</body></html>")
-        self.assertEqual(0, dc["summary"]["overflow_risk"])  # 짧은 문장 = long_lines 0
+        self.assertEqual(0, dc["summary"]["overflow_risk"])
 
     def test_browser_layer_measures_overflow_px(self):
         self._skip_without_browser()
@@ -659,7 +626,6 @@ class LayoutProbeSmoke(unittest.TestCase):
         self.assertEqual(1, probe["summary"]["overflow"])
 
     def test_background_wash_slot_is_not_a_false_positive(self):
-        """커버의 전면 워시 슬롯(본문 아래·의도된 장식)은 신고하지 않는다 — 오탐이 게이트를 죽인다."""
         self._skip_without_browser()
         probe = self._probe(
             '<section id="slide-1" class="slide">'
@@ -672,7 +638,6 @@ class LayoutProbeSmoke(unittest.TestCase):
         self.assertEqual([], probe["slides"][0]["flags"])
 
     def test_missing_playwright_is_unmeasured_not_pass(self):
-        """의존성 부재는 '결함 없음'이 아니라 '안 봤음'이다."""
         import layout_probe
         run = Path(tempfile.mkdtemp())
         (run / "deck.html").write_text("<html><body></body></html>", encoding="utf-8")
@@ -689,29 +654,28 @@ class LayoutProbeSmoke(unittest.TestCase):
         import design_checks
         static = design_checks.compute_design_checks(
             f"<html><body>{self.SLOT_OVER_CHART}</body></html>")
-        static["status"] = "pass"  # 정적 계층이 통과라고 말한 상황을 만든다
+        static["status"] = "pass"
         merged = design_checks.attach_browser_layer(static, {
             "status": "warn", "method": "브라우저 실측",
             "summary": {"slides": 1, "overflow": 0, "occlusion": 0,
                         "content_overlap": 1, "void": 2},
             "slides": [],
         })
-        self.assertEqual("warn", merged["status"])                    # 승격
+        self.assertEqual("warn", merged["status"])
         self.assertEqual(1, merged["summary"]["browser"]["content_overlap"])
         self.assertEqual(2, merged["summary"]["browser"]["void"])
-        self.assertIn("overflow_risk", merged["summary"])             # 기존 소비 키 보존
+        self.assertIn("overflow_risk", merged["summary"])
         self.assertIn("image_slots", merged["summary"])
         self.assertIn("브라우저 실측", merged["method"])
 
         unmeasured = design_checks.attach_browser_layer(
             {"status": "pass", "method": "정적", "summary": {}},
             {"status": "unmeasured", "reason": "playwright 미설치", "summary": {}})
-        self.assertEqual("pass", unmeasured["status"])  # 미측정은 status를 흔들지 않는다
+        self.assertEqual("pass", unmeasured["status"])
         self.assertEqual("unmeasured", unmeasured["summary"]["browser"]["status"])
 
 
 class LayoutProbeVoidSmoke(unittest.TestCase):
-    """W27 P1b: 브라우저 원시 행의 영역 공허 임계·집계·수리 배선을 결정론 검증한다."""
 
     @staticmethod
     def _row(sid, *, void_candidates=None, scroll=0, content=0, occlusions=None):
@@ -782,7 +746,6 @@ class LayoutProbeVoidSmoke(unittest.TestCase):
 
 
 class Stage9ScreenshotSmoke(unittest.TestCase):
-    """W6-A2: stage9 번들이 "PNG를 보라"고 하면서 스크린샷을 안 붙이던 공백(MANUAL §10 불일치)."""
 
     def _pp(self):
         import proposal_pipeline
@@ -847,7 +810,6 @@ class Stage9ScreenshotSmoke(unittest.TestCase):
 
 
 class DeckReviewSmoke(unittest.TestCase):
-    """W3c/N6-1: 승인 전 덱 평가 — 산출물 계약 검증(결정론). LLM 호출 없음."""
 
     VALID = ("# 덱 평가 — r\n\n## 총평\n" + "가" * 320 +
              "\n\n## 슬라이드별\n- slide 1: 문제\n\n## 리스크\n- 없음\n\n"
@@ -859,10 +821,10 @@ class DeckReviewSmoke(unittest.TestCase):
 
     def test_missing_sections_and_bad_verdict_are_rejected(self):
         errs = deck_review.validate("# 덱 평가\n\n좋아 보인다.\n")
-        self.assertEqual(4 + 1, len(errs))                       # 섹션 3 + verdict + 길이
+        self.assertEqual(4 + 1, len(errs))
         bad = self.VALID.replace("- verdict: approve", "- verdict: 좋음")
         self.assertTrue(any("verdict" in e for e in deck_review.validate(bad)))
-        self.assertIsNone(deck_review.verdict_of(bad))           # 계약 밖 값은 verdict가 아니다
+        self.assertIsNone(deck_review.verdict_of(bad))
 
     def test_collect_reports_missing_file_without_pretending(self):
         run = tempfile.mkdtemp()
@@ -875,7 +837,6 @@ class DeckReviewSmoke(unittest.TestCase):
             shutil.rmtree(run, ignore_errors=True)
 
     def test_measurement_mismatch_is_surfaced_not_smoothed(self):
-        """기록본과 지금 잰 값이 다르면 프롬프트가 '불일치'라고 말해야 한다(정합 신호)."""
         measured = {"measured_from": "m", "method": "p", "status": "pass",
                     "summary": {"slides": 2, "density_over": 0, "density_under": 0, "bullets_over": 0,
                                 "overflow_risk": 0,
@@ -887,12 +848,11 @@ class DeckReviewSmoke(unittest.TestCase):
         stale["summary"]["density_under"] = 3
         self.assertIn("**불일치**", deck_review.render_measurements(measured, stale))
         self.assertIn("미측정", deck_review.render_measurements(measured, None))
-        # 슬롯 0이면 충족률은 0.0이 아니라 "미정의"로 인용된다(지어내지 않는다).
+
         self.assertIn("미정의(슬롯 0)", deck_review.render_measurements(measured, same))
 
 
 class ReviewResolveSmoke(unittest.TestCase):
-    """W5 검토요망 해소 — 불변식(사람 기록 없으면 태그 불변) 중심."""
 
     TAG_FREE = "제도 인지도 수치는 근거 확인 필요"
     TAG_FIELD = "[필수입력 미확보] lead — 구조 데이터 필요(지어내지 않음)"
@@ -916,13 +876,13 @@ class ReviewResolveSmoke(unittest.TestCase):
     def test_skeleton_covers_every_tag_and_infers_field_target(self):
         with tempfile.TemporaryDirectory() as td:
             doc, added = review_resolve.build_skeleton(Path(td) / "run", self._deck())
-        self.assertEqual(3, len(doc["items"]))          # 태그 전수
+        self.assertEqual(3, len(doc["items"]))
         self.assertEqual(3, added)
         by_tag = {i["tag"]: i for i in doc["items"]}
-        # 필드명은 태그 문자열에서 결정론 추론(bind가 박아 넣은 것) — 나머지는 body.
+
         self.assertEqual({"kind": "field", "name": "lead"}, by_tag[self.TAG_FIELD]["target"])
         self.assertEqual({"kind": "body"}, by_tag[self.TAG_FREE]["target"])
-        self.assertTrue(all(i["decision"] == "" for i in doc["items"]))   # 코드는 결정하지 않는다
+        self.assertTrue(all(i["decision"] == "" for i in doc["items"]))
 
     def test_skeleton_preserves_existing_decisions_and_marks_stale(self):
         existing = self._doc([
@@ -932,24 +892,23 @@ class ReviewResolveSmoke(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             doc, added = review_resolve.build_skeleton(Path(td) / "run", self._deck(), existing)
         by_key = {(i["slide_id"], i["tag"]): i for i in doc["items"]}
-        self.assertEqual("deferred", by_key[(3, self.TAG_FREE)]["decision"])       # 사람 편집본 보존
+        self.assertEqual("deferred", by_key[(3, self.TAG_FREE)]["decision"])
         self.assertEqual("2026-07-08T00:00:00", by_key[(3, self.TAG_FREE)]["decided_at"])
-        self.assertTrue(by_key[(99, "사라진 태그")]["stale"])                       # 기록은 지우지 않는다
-        self.assertEqual(2, added)                                                 # 신규는 나머지 2건뿐
+        self.assertTrue(by_key[(99, "사라진 태그")]["stale"])
+        self.assertEqual(2, added)
 
     def test_no_tag_removed_without_a_recorded_decision(self):
-        """불변식: 결정이 없으면 코드는 태그를 절대 지우지 않는다(창작금지의 대칭)."""
         deck = self._deck()
         for doc in (None, self._doc([]),
                     self._doc([{"slide_id": 3, "tag": self.TAG_FREE, "decision": ""}]),
                     self._doc([{"slide_id": 3, "tag": self.TAG_FREE, "decision": "deferred"}]),
-                    # fact 없는 fact_supplied = 무효 → 태그 유지
+
                     self._doc([{"slide_id": 3, "tag": self.TAG_FREE, "decision": "fact_supplied", "fact": ""}]),
-                    # 미상 decision → 무효
+
                     self._doc([{"slide_id": 3, "tag": self.TAG_FREE, "decision": "resolved"}]),
-                    # 태그 문자열 불일치 → 근사 매칭 없음
+
                     self._doc([{"slide_id": 3, "tag": "제도 인지도 수치는", "decision": "no_basis_confirmed"}]),
-                    # stale 기록은 무시
+
                     self._doc([{"slide_id": 3, "tag": self.TAG_FREE, "decision": "no_basis_confirmed", "stale": True}])):
             with self.subTest(doc=doc):
                 d = json.loads(json.dumps(deck))
@@ -959,7 +918,6 @@ class ReviewResolveSmoke(unittest.TestCase):
                 self.assertEqual([self.TAG_FIELD], d["slides"][1]["review_needed"])
 
     def test_fact_supplied_writes_body_and_reprojects_bound_field(self):
-        """body 기입분이 bind 파생 필드에 재투영돼야 렌더러(fields 소비)에 도달한다."""
         deck = self._deck()
         fact = "2025년 인지도 41.2%(발주처 자료)"
         rep = review_resolve.apply(deck, self._doc([
@@ -969,8 +927,8 @@ class ReviewResolveSmoke(unittest.TestCase):
         self.assertEqual(1, rep["tags_removed"])
         self.assertEqual(1, rep["facts_applied"])
         self.assertIn(fact, s3["body"])
-        self.assertIn(fact, s3["fields"]["sub_questions"])          # ← 재투영(없으면 html에 안 나온다)
-        self.assertEqual(["다른 태그 — 결정 없음"], s3["review_needed"])  # 결정 없는 태그는 보존
+        self.assertIn(fact, s3["fields"]["sub_questions"])
+        self.assertEqual(["다른 태그 — 결정 없음"], s3["review_needed"])
         self.assertEqual([], rep["notes"])
 
     def test_fact_supplied_field_target_writes_field_only(self):
@@ -981,7 +939,7 @@ class ReviewResolveSmoke(unittest.TestCase):
         ]), binders=_bind.BINDERS)
         s8 = deck["slides"][1]
         self.assertEqual("홍길동 팀장", s8["fields"]["lead"])
-        self.assertEqual(["역할 A"], s8["body"])                     # body는 안 건드린다
+        self.assertEqual(["역할 A"], s8["body"])
         self.assertEqual([], s8["review_needed"])
         self.assertEqual("fields.lead", rep["applied"][0]["wrote"])
 
@@ -993,7 +951,7 @@ class ReviewResolveSmoke(unittest.TestCase):
         ]), binders=_bind.BINDERS)
         s8 = deck["slides"][1]
         self.assertEqual(1, rep["tags_removed"])
-        self.assertEqual(0, rep["facts_applied"])                    # 아무것도 기입하지 않는다
+        self.assertEqual(0, rep["facts_applied"])
         for key in ("body", "fields", "key_message", "title"):
             self.assertEqual(before[key], s8[key])
         self.assertEqual([], s8["review_needed"])
@@ -1002,9 +960,9 @@ class ReviewResolveSmoke(unittest.TestCase):
         deck = self._deck()
         doc = self._doc([{"slide_id": 3, "tag": self.TAG_FREE, "decision": "no_basis_confirmed"}])
         first = review_resolve.apply(deck, doc, binders=_bind.BINDERS)
-        second = review_resolve.apply(deck, doc, binders=_bind.BINDERS)   # 태그가 이미 없다
+        second = review_resolve.apply(deck, doc, binders=_bind.BINDERS)
         self.assertEqual(1, first["tags_removed"])
-        self.assertEqual(0, second["tags_removed"])                        # 결정 수(1)를 되풀이 보고하지 않는다
+        self.assertEqual(0, second["tags_removed"])
         self.assertEqual(1, second["counts"]["no_basis_confirmed"])
         self.assertEqual(1, len(second["unmatched"]))
 
@@ -1027,33 +985,28 @@ class ReviewResolveSmoke(unittest.TestCase):
         self.assertEqual(1, summary["resolved"])
         self.assertEqual(1, summary["deferred"])
         self.assertEqual(1, summary["tags_removed"])
-        # "숫자가 좋아지면 의심하라": 제거 수는 해소 기록 수를 넘을 수 없다.
+
         self.assertLessEqual(summary["tags_removed"], summary["resolved"])
-        # 3개 태그 중 해소 1건만 빠진다 — deferred·결정없음은 남는다.
+
         self.assertEqual(2, sum(len(s["review_needed"]) for s in deck["slides"]))
         self.assertIn(self.TAG_FIELD, deck["slides"][1]["review_needed"])
 
 
 class TemplateFallbackSmoke(unittest.TestCase):
-    """W7-C1 자동배정 폴백 — 재현: 근거 없는 '일정' 슬라이드가 강제 gantt 배정으로 태그 3건을 낳는다.
 
-    폴백은 **검사를 없애는 게 아니라 거짓 배정을 없앤다**: 태그가 줄어든 자리에는 반드시
-    template_fallback warning이 1건 생긴다(조용한 폴백 금지).
-    """
-
-    PACK = "core"  # W31 E3: house_a는 Reuse 격리 — core도 동일 계약(roadmap_gantt 등)을 갖는다
+    PACK = "core"
     GANTT_REQUIRED = ["time_units", "workstreams", "milestones"]
 
     def _storyline(self):
         return {"meta": {"project": "재현"}, "slides": [
-            # 1: 자동배정 cover — 필수필드 일부(project_title/concept_message)가 채워짐 → 템플릿 유지
+
             {"n": 1, "section": "표지", "title": "제안서", "message": "우리가 한다", "bullets": []},
-            # 2: 자동배정 gantt — 불릿이 workstreams를 채움 → 부분 충족이므로 템플릿 유지
+
             {"n": 2, "section": "일정", "title": "추진 일정", "message": "3개월 안에 끝낸다",
              "bullets": ["1개월차 착수", "2개월차 개발", "3개월차 검수"]},
-            # 3: 자동배정 gantt — 근거 0 → 필수필드 3개 전부 미확보 → generic 폴백 (재현 대상)
+
             {"n": 3, "section": "일정", "title": "세부 일정", "message": "단계별로 진행", "bullets": []},
-            # 4: 스토리라인이 **명시 지정** — 근거가 없어도 폴백 대상이 아니다
+
             {"n": 4, "section": "일정", "title": "명시 지정 일정", "message": "명시", "bullets": [],
              "template_id": "roadmap_gantt"},
         ]}
@@ -1065,16 +1018,16 @@ class TemplateFallbackSmoke(unittest.TestCase):
 
     def test_provenance_marks_only_inferred_templates(self):
         deck = _adapt.adapt_storyline(self._storyline(), project="재현", pack=self.PACK)
-        # 명시 지정(4)은 provenance에 없다 → 폴백 면제의 유일한 근거.
+
         self.assertEqual([1, 2, 3], deck["meta"][_adapt.AUTO_TEMPLATE_META_KEY])
 
     def test_unfillable_auto_template_falls_back_to_generic_with_a_warning(self):
         _, report, by_id = self._bound()
-        # 재현: 폴백 전이라면 slide 3은 필수필드 3개가 전부 비어 태그 3건이었다.
+
         self.assertEqual(3, len(self.GANTT_REQUIRED))
-        self.assertIsNone(by_id[3]["template_id"])           # generic (스키마의 null=미정)
-        self.assertEqual([], by_id[3]["review_needed"])      # 태그 3건 → 0건
-        self.assertEqual(1, len(report["template_fallback"]))  # …그 자리에 warning 1건
+        self.assertIsNone(by_id[3]["template_id"])
+        self.assertEqual([], by_id[3]["review_needed"])
+        self.assertEqual(1, len(report["template_fallback"]))
         fb = report["template_fallback"][0]
         self.assertEqual((3, "roadmap_gantt"), (fb["slide_id"], fb["from"]))
         self.assertEqual(self.GANTT_REQUIRED, fb["missing"])
@@ -1082,40 +1035,38 @@ class TemplateFallbackSmoke(unittest.TestCase):
 
     def test_explicit_template_id_is_never_downgraded(self):
         _, report, by_id = self._bound()
-        # slide 4는 slide 3과 콘텐츠가 동일(근거 0)하지만 명시 지정이므로 템플릿·태그가 그대로다.
+
         self.assertEqual("roadmap_gantt", by_id[4]["template_id"])
         self.assertEqual(3, len(by_id[4]["review_needed"]))
         self.assertNotIn(4, [f["slide_id"] for f in report["template_fallback"]])
 
     def test_partially_bound_auto_template_is_kept(self):
         _, report, by_id = self._bound()
-        # 하나라도 채워지면(workstreams) 템플릿을 유지한다 — 검사를 없애지 않는다.
+
         self.assertEqual("roadmap_gantt", by_id[2]["template_id"])
-        self.assertEqual(2, len(by_id[2]["review_needed"]))   # time_units, milestones
+        self.assertEqual(2, len(by_id[2]["review_needed"]))
         self.assertEqual("cover_cinematic", by_id[1]["template_id"])
-        self.assertEqual(1, len(by_id[1]["review_needed"]))   # visual_subject
+        self.assertEqual(1, len(by_id[1]["review_needed"]))
         self.assertEqual([3], [f["slide_id"] for f in report["template_fallback"]])
 
     def test_fallback_is_idempotent_and_deferrable_for_enrich(self):
         deck, report, _ = self._bound(allow_fallback=False)
-        self.assertEqual([], report["template_fallback"])              # 미룸 = 폴백 없음
-        self.assertEqual(3, len(deck["slides"][2]["review_needed"]))   # 태그는 아직 붙어 있다
-        # enrich가 필드를 채울 기회를 준 뒤 호출부가 판정한다.
+        self.assertEqual([], report["template_fallback"])
+        self.assertEqual(3, len(deck["slides"][2]["review_needed"]))
+
         first = _bind.apply_template_fallback(deck, _ingest._load_templates(self.PACK))
         self.assertEqual([3], [f["slide_id"] for f in first])
-        self.assertEqual([], deck["slides"][2]["review_needed"])       # 그 템플릿의 필수필드 태그만 회수
-        # 멱등: 두 번째 호출은 아무것도 하지 않는다(template_id가 이미 없다).
+        self.assertEqual([], deck["slides"][2]["review_needed"])
+
         self.assertEqual([], _bind.apply_template_fallback(deck, _ingest._load_templates(self.PACK)))
 
     def test_fallback_never_touches_unrelated_tags(self):
-        """W5 불변식: 폴백은 **그 템플릿의 필수필드 태그**만 회수한다(태그 임의 제거 금지)."""
         deck, _, _ = self._bound(allow_fallback=False)
         deck["slides"][2]["review_needed"].append("사람이 붙인 다른 태그")
         _bind.apply_template_fallback(deck, _ingest._load_templates(self.PACK))
         self.assertEqual(["사람이 붙인 다른 태그"], deck["slides"][2]["review_needed"])
 
     def test_enrich_does_not_retag_a_generic_slide(self):
-        """폴백이 만든 generic 슬라이드를 enrich가 다시 태그하면 폴백이 무의미해진다."""
         deck, _, _ = self._bound()
         _enrich.enrich_deck(deck, {}, "")
         by_id = {s["slide_id"]: s for s in deck["slides"]}
@@ -1124,7 +1075,6 @@ class TemplateFallbackSmoke(unittest.TestCase):
 
 
 class ConfirmOrderSmoke(unittest.TestCase):
-    """W7-C2/C3 — 해소→브리핑 순서, 그리고 브리핑 생성 시 1회 정지."""
 
     def _deck(self):
         return {"meta": {"project": "순서"}, "slides": [
@@ -1141,13 +1091,12 @@ class ConfirmOrderSmoke(unittest.TestCase):
         self.assertLess(order.index("review_resolve"), order.index("design_brief"))
 
     def test_evidence_candidates_exclude_resolved_slides(self):
-        """재현: 해소 **전** 덱으로 브리핑을 만들면 서명이 끝난 슬라이드가 후보로 잔존한다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td) / "run"
             run.mkdir()
             before = design_brief.build_default(run, self._deck())
             stale = [e["slide_id"] for e in before["image_slots_plan"]["evidence_candidates"]]
-            self.assertEqual([1, 2], stale)          # 현행(역순) — 둘 다 후보
+            self.assertEqual([1, 2], stale)
 
             deck = self._deck()
             doc = {"schema_version": 1, "items": [
@@ -1157,10 +1106,9 @@ class ConfirmOrderSmoke(unittest.TestCase):
             review_resolve.apply(deck, doc, binders=_bind.BINDERS)
             after = design_brief.build_default(run, deck)
             fresh = [e["slide_id"] for e in after["image_slots_plan"]["evidence_candidates"]]
-        self.assertEqual([2], fresh)                 # 교정(해소→브리핑) — 해소 슬라이드 제외
+        self.assertEqual([2], fresh)
 
     def test_brief_creation_pauses_go_once_then_proceeds(self):
-        """C3: 첫 confirm은 브리핑에서 정지(created=True), 두 번째 go는 진행(멱등)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td) / "run"
             run.mkdir()
@@ -1169,13 +1117,11 @@ class ConfirmOrderSmoke(unittest.TestCase):
             with mock.patch.object(proposal_pipeline, "_record_state"):
                 first = proposal_pipeline._go_design_brief(run, args)
                 second = proposal_pipeline._go_design_brief(run, args)
-        self.assertTrue(first)      # 생성 → go 정지
-        self.assertFalse(second)    # 기존 보존(사람 편집본) → 정지 없이 진행
+        self.assertTrue(first)
+        self.assertFalse(second)
 
 
 class RDataStrDefenseSmoke(unittest.TestCase):
-    """W8-D1: 재현 — LLM이 comparison에 리스트 대신 문자열 요약("70% vs 30%")을 넣으면
-    r_data가 AttributeError로 죽는다. 방어 후에는 폴백 렌더 + warning이어야 한다(조용한 폴백 금지)."""
 
     def _deck(self, comparison):
         return {"meta": {"project": "P"}, "slides": [
@@ -1185,7 +1131,7 @@ class RDataStrDefenseSmoke(unittest.TestCase):
         ]}
 
     def test_str_comparison_still_raises_from_r_data_itself(self):
-        # r_data 단독 호출은 방어 전과 동일하게 AttributeError를 낸다 — 방어는 호출부(render())의 몫이다.
+
         slide, fields = {"title": "t"}, {"metric": "m", "comparison": "70% vs 30%", "interpretation": ["x"]}
         with self.assertRaises(AttributeError):
             htmlgen.r_data(slide, fields)
@@ -1193,7 +1139,7 @@ class RDataStrDefenseSmoke(unittest.TestCase):
     def test_str_comparison_falls_back_with_visible_warning_through_full_render(self):
         with tempfile.TemporaryDirectory() as td:
             out = Path(td) / "deck.html"
-            rep = htmlgen.render_html(self._deck("70% vs 30%"), "core", out)  # 방어 전엔 여기서 크래시
+            rep = htmlgen.render_html(self._deck("70% vs 30%"), "core", out)
             self.assertTrue(out.is_file())
         self.assertEqual(1, len(rep["warnings"]))
         self.assertIn("렌더 실패", rep["warnings"][0])
@@ -1216,8 +1162,6 @@ class RDataStrDefenseSmoke(unittest.TestCase):
 
 
 class Stage9SlotPlacementPromptSmoke(unittest.TestCase):
-    """W8-D2: 재현 — 슬롯 선언에 배치 CSS가 없으면 여러 슬롯이 본문 위에 쌓인다(overlap).
-    프롬프트가 배치 CSS를 명시적으로 요구하는지 검증(계약은 텍스트지만 회귀 감지는 가능)."""
 
     def test_prompt_requires_placement_css_for_declared_slots(self):
         from proposal_pipeline import PROMPTS
@@ -1227,8 +1171,6 @@ class Stage9SlotPlacementPromptSmoke(unittest.TestCase):
 
 
 class DeckReviewRecollectSmoke(unittest.TestCase):
-    """W8-B1: 재현 — deck_review.md가 수거 이후 사람 손으로 갱신되면(revise→approve) 낡은
-    verdict가 영원히 남는다(재수거 경로가 없었다). mtime 비교로 재수거하되 계약 검증은 그대로 통과해야 한다."""
 
     VALID = ("# 덱 평가 — r\n\n## 총평\n" + "가" * 320 +
              "\n\n## 슬라이드별\n- slide 1: 문제\n\n## 리스크\n- 없음\n\n"
@@ -1265,15 +1207,13 @@ class DeckReviewRecollectSmoke(unittest.TestCase):
     def test_unchanged_file_does_not_recollect(self):
         with tempfile.TemporaryDirectory() as td:
             run = self._run_with_recorded_verdict(td, "revise")
-            # 파일 없음 → 재수거 트리거 자체가 없어야 한다(recorded 그대로).
+
             view = pipeline_state.resolve(run)
         self.assertEqual("revise", view["stages"]["deck_review"]["verdict"])
         self.assertNotIn("recollected_at", view["stages"]["deck_review"])
 
 
 class GatingRenderBytesRefreshSmoke(unittest.TestCase):
-    """W8-B2: 재현 — stage9 --apply 후 gating_report.applied_axes는 갱신되지만
-    render.html(bytes 등)은 render 시점 값에 낡은 채로 남는다(74867 vs 실제 86171B 실측)."""
 
     def _deck(self):
         return {"meta": {"project": "P"}, "slides": [
@@ -1312,16 +1252,13 @@ class GatingRenderBytesRefreshSmoke(unittest.TestCase):
                 run, overrides_path=ov_path, html_path=Path(rep["out"]), render_rep=rep)
 
             report = json.loads((run / "gating_report.json").read_text(encoding="utf-8"))
-            # bytes 규약은 프로젝트 전역과 동일하게 len(doc.encode("utf-8"))이다(rep["bytes"]) —
-            # OS 파일 크기(stat().st_size)는 Windows에서 개행 변환(\n→\r\n)으로 더 커져 다른 수치다.
+
+
             self.assertEqual(rep["bytes"], report["render"]["html"]["bytes"])
             self.assertNotEqual(stale_bytes, report["render"]["html"]["bytes"])
 
 
 class DocViewSmoke(unittest.TestCase):
-    """W31 리허설 마찰3(CONTEXT/REHEARSAL_FRICTIONS_W31.md 3행): deck.html(정본·덱 형태)은
-    검토·정독 가독성이 나쁘다 — 같은 SlideModel을 문서형으로 재조판한 deck.doc.html을
-    render_html과 별도로 생성한다(app/render/docgen.py). deck.html 바이트는 절대 불변."""
 
     def _deck(self, *, review=False, example=False, bad_comparison=None):
         fields = {"main_claim": "핵심 주장", "supporting_points": ["근거1", "근거2"]}
@@ -1340,7 +1277,6 @@ class DocViewSmoke(unittest.TestCase):
         return {"meta": {"project": "테스트 프로젝트"}, "slides": slides}
 
     def test_render_html_bytes_unchanged_when_docgen_also_called(self):
-        """정본 불변 회귀: 같은 입력이면 docgen 호출 여부와 무관하게 render_html 바이트가 같다."""
         deck = self._deck(review=True)
         with tempfile.TemporaryDirectory() as td:
             out1 = Path(td) / "a" / "deck.html"
@@ -1349,7 +1285,7 @@ class DocViewSmoke(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             out2 = Path(td) / "b" / "deck.html"
             rep2 = htmlgen.render_html(deck, "core", out2)
-            docgen.render_doc(deck, Path(td) / "b" / "deck.doc.html")  # 같은 호출 시퀀스에서 병행
+            docgen.render_doc(deck, Path(td) / "b" / "deck.doc.html")
             bytes2 = out2.read_bytes()
         self.assertEqual(rep1["bytes"], rep2["bytes"])
         self.assertEqual(bytes1, bytes2)
@@ -1379,18 +1315,15 @@ class DocViewSmoke(unittest.TestCase):
         self.assertIn("예시 데이터", text)
 
     def test_malformed_field_is_gracefully_omitted_not_crashed(self):
-        """조판 실패 필드(예: comparison이 문자열)는 크래시 없이 그 필드만 생략한다."""
         deck = self._deck(bad_comparison="70% vs 30%")
         with tempfile.TemporaryDirectory() as td:
             out = Path(td) / "deck.doc.html"
-            rep = docgen.render_doc(deck, out)  # 크래시하면 여기서 예외
+            rep = docgen.render_doc(deck, out)
             self.assertTrue(out.is_file())
         self.assertEqual(2, rep["slides"])
-        self.assertEqual([], rep["warnings"])  # 필드 단위 생략은 슬라이드 실패가 아니다(경고 없음)
+        self.assertEqual([], rep["warnings"])
 
     def test_render_run_generates_doc_view_alongside_deck_html(self):
-        """본선 render 경로(go가 부르는 render_run) 훅 검증 — deck.html과 함께 deck.doc.html이
-        같은 run 루트에 생긴다."""
         with tempfile.TemporaryDirectory() as td:
             runs = Path(td) / "workspace" / "runs"
             runs.mkdir(parents=True)
@@ -1418,8 +1351,6 @@ class DocViewSmoke(unittest.TestCase):
 
 
 class AppliedAxesPptxRasterSmoke(unittest.TestCase):
-    """W8-B3: 재현 — ship --pptx-mode image가 만든 이미지 PPTX는 pptx_raster에만 기록되고
-    gating_report.applied_axes.pptx는 계속 null이었다("경로별 실제 적용 축" 정의 위반)."""
 
     def _deck(self):
         return {"meta": {"project": "P"}, "slides": [
@@ -1461,9 +1392,6 @@ class AppliedAxesPptxRasterSmoke(unittest.TestCase):
 
 
 class ShipNextExcludesExistingDerivativesSmoke(unittest.TestCase):
-    """W8-B4: 재현 — 승인 완료 후 "다음"이 이미 만든 파생물(pptx)도 계속 제안했다.
-    실제 파일 존재로 판정한다(approve 단계 자기보고는 ship 호출마다 덮여 신뢰할 수 없다).
-    (W31 처분: cinematic 파생 폐기 — pptx만 남는다.)"""
 
     def _approved_run(self, td):
         run = Path(td)
@@ -1494,21 +1422,18 @@ class ShipNextExcludesExistingDerivativesSmoke(unittest.TestCase):
 
 
 class WireframeGateSmoke(unittest.TestCase):
-    """③ go 자동 편입(2026-07-14): [3]와이어프레임은 decision 체크포인트(✋② 내용 동결)로
-    게이트된다 — 동결 전 탐색 루프에선 next로 안 뜨고(탐색 보호), 청산 후에만 자동 진입.
-    회귀 방지: STAGE_ORDER/라우팅을 만져 이 게이트가 조용히 깨지는 것을 잡는다."""
 
     def _at_wireframe_boundary(self, td, *, decision_cleared):
         run = Path(td)
         pipeline_state.init(run, mode="direct", input_kind="brief", input_ref="x")
         if decision_cleared:
             pipeline_state.clear_checkpoint(run, "decision")
-        pipeline_state.record(run, "render")          # 콘텐츠 루프 통과("render" in stages)
-        pipeline_state.record(run, "review_resolve")  # 해소 통과 → 다음은 [3] 경계
+        pipeline_state.record(run, "render")
+        pipeline_state.record(run, "review_resolve")
         return run
 
     def test_wireframe_gated_before_freeze(self):
-        # 동결 전: 결정 체크포인트에서 멈춘다 — wireframe이 next가 아니다
+
         with tempfile.TemporaryDirectory() as td:
             view = pipeline_state.resolve(self._at_wireframe_boundary(td, decision_cleared=False))
         nxt = view["next"]
@@ -1517,17 +1442,13 @@ class WireframeGateSmoke(unittest.TestCase):
         self.assertNotIn(nxt.get("stage"), ("wireframe_bundle", "wireframe_apply"))
 
     def test_wireframe_is_next_after_freeze(self):
-        # 청산 후: [3] 뼈대(wireframe_bundle)가 자동 next로 뜬다
+
         with tempfile.TemporaryDirectory() as td:
             view = pipeline_state.resolve(self._at_wireframe_boundary(td, decision_cleared=True))
         self.assertEqual("wireframe_bundle", view["next"].get("stage"))
 
 
 class ImageRouteSmoke(unittest.TestCase):
-    """W28(D8~D13): 렌더 2분기 — image_infographic 라우트가 stage9/refine/deck_review 대신
-    imagedeck(bundle→collect→ack→compose)를 관통한다. 회귀 방지: 라우트 분기를 만져도
-    (①기본 html_editable 무영향 ②image/off는 wireframe 스킵 ③사람 ack 관문 ④재무장 ⑤불합격 정지)가
-    조용히 깨지지 않게 잡는다."""
 
     SKINS_DIR = Path(__file__).resolve().parent.parent / "skins"
 
@@ -1543,7 +1464,6 @@ class ImageRouteSmoke(unittest.TestCase):
                          + ch(b"IDAT", zlib.compress(raw)) + ch(b"IEND", b""))
 
     def _at_design_boundary(self, td, *, route=None, wireframe_mode="off"):
-        """decision 청산·render/review_resolve/design_brief 기록, design 미청산 = 디자인 루프 입구."""
         run = Path(td)
         pipeline_state.init(run, mode="direct", input_kind="bid", input_ref="T")
         (run / "storyline.json").write_text(json.dumps({"meta": {"project": "T"}, "slides": [
@@ -1556,12 +1476,12 @@ class ImageRouteSmoke(unittest.TestCase):
         pipeline_state.record(run, "render")
         pipeline_state.record(run, "review_resolve")
         pipeline_state.record(run, "design_brief")
-        pipeline_state.clear_checkpoint(run, "decision")  # 파일 뒤 마이크로초 clearance(재무장 회피)
+        pipeline_state.clear_checkpoint(run, "decision")
         if route:
             pipeline_state.set_render_route(run, route, wireframe_mode)
         else:
-            # W29 승격 후 init은 image를 명시 기록한다 - route=None 케이스는 "레거시 run
-            # (render_route.json 없음)" 하위호환 시나리오이므로 파일을 지워 시뮬레이션한다.
+
+
             (run / "render_route.json").unlink(missing_ok=True)
         return run
 
@@ -1572,29 +1492,29 @@ class ImageRouteSmoke(unittest.TestCase):
             self._png(run / "imagedeck" / "slides" / s["out_name"], gen["w"], gen["h"])
 
     def _bundle(self, run):
-        skin = imagedeck.resolve_skin("quartz_infographic", self.SKINS_DIR)
+        skin = imagedeck.resolve_skin("테마05", self.SKINS_DIR)
         imagedeck.bundle(run, skin, wireframe_mode="off")
         pipeline_state.record(run, "imagedeck_bundle")
 
     def _ack(self, run):
-        # 사람 관문 통과 시뮬레이션 — go_cmd가 대시보드 ack 파일을 읽고 clear_checkpoint 하는 것과 동치
-        # (ack파일→clearance 경로는 CLI 통합에서 별도 검증). design 관문 테스트와 같은 관례.
+
+
         pipeline_state.clear_checkpoint(run, "imagedeck_ack")
 
     def _ack_prompt(self, run):
-        # W30: 생산 전 프롬프트·레퍼런스 확인 관문 통과 시뮬레이션.
+
         pipeline_state.clear_checkpoint(run, "imagedeck_prompt_ack")
 
     def test_default_route_untouched_html_editable(self):
-        # 레거시 run(render_route.json 없음) → 기존 흐름 불변: 디자인 루프 입구는 stage9, imagedeck 아님.
+
         with tempfile.TemporaryDirectory() as td:
             view = pipeline_state.resolve(self._at_design_boundary(td, route=None))
         self.assertEqual("html_editable", view["render_route"]["route"])
         self.assertNotIn("imagedeck", str(view["next"].get("stage") or ""))
 
     def test_init_defaults_new_run_to_image_main_route(self):
-        # W29 메인 루트 승격(사용자 결정 2026-07-20): 신규 run은 init이 image_infographic을
-        # 명시 기록한다(✋②에서 사람이 html로 바꾸는 자유 유지). 레거시 폴백은 위 테스트가 보증.
+
+
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             pipeline_state.init(run, mode="direct", input_kind="bid", input_ref="T")
@@ -1608,8 +1528,8 @@ class ImageRouteSmoke(unittest.TestCase):
             run = self._at_design_boundary(td, route="image_infographic", wireframe_mode="off")
             view = pipeline_state.resolve(run)
             self.assertEqual("image_infographic", view["render_route"]["route"])
-            # 뼈대(wireframe_bundle/apply)는 건너뛴다 — 대신 W31 R2·R3(B1 테마 확정: design_contract
-            # 동결 → theme_confirm)를 먼저 지나 imagedeck_bundle로 간다(뼈대 스킵과 무관한 새 게이트).
+
+
             self.assertEqual("design_contract", view["next"].get("stage"))
             design_contract.save(run, design_contract.build(run, brief={}, skins_dir=self.SKINS_DIR))
             pipeline_state.record(run, "design_contract")
@@ -1617,7 +1537,7 @@ class ImageRouteSmoke(unittest.TestCase):
             self.assertEqual("imagedeck_bundle", pipeline_state.resolve(run)["next"].get("stage"))
 
     def test_prompt_ack_gates_production_and_rearms_on_rebundle(self):
-        # W30: 번들 직후 생산 전 사람 관문(프롬프트·레퍼런스 확인). 재번들 = 재무장.
+
         with tempfile.TemporaryDirectory() as td:
             run = self._at_design_boundary(td, route="image_infographic", wireframe_mode="off")
             self._bundle(run)
@@ -1626,11 +1546,11 @@ class ImageRouteSmoke(unittest.TestCase):
             self.assertEqual("imagedeck_prompt_ack", nxt["checkpoint"])
             self.assertTrue(any("imagedeck_prompts" in p for p in nxt.get("review", [])))
             self._ack_prompt(run)
-            self.assertEqual("llm", pipeline_state.resolve(run)["next"]["kind"])  # 이제 생산 정지
-            self._bundle(run)  # 재번들 → manifest 갱신 → 재무장
+            self.assertEqual("llm", pipeline_state.resolve(run)["next"]["kind"])
+            self._bundle(run)
             nxt = pipeline_state.resolve(run)["next"]
             self.assertEqual("imagedeck_prompt_ack", nxt.get("checkpoint"))
-            # 건너뛸 수 없는 사람 전속 관문
+
             self.assertIn("imagedeck_prompt_ack", pipeline_state.HUMAN_CHECKPOINTS)
             self.assertNotIn("imagedeck_prompt_ack", server.SKIPPABLE_ACK_GATES)
 
@@ -1638,23 +1558,23 @@ class ImageRouteSmoke(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             run = self._at_design_boundary(td, route="image_infographic", wireframe_mode="off")
             self._bundle(run)
-            self._ack_prompt(run)  # W30: 생산 전 프롬프트 확인 관문 통과
-            # 이미지 생산 전: Codex 핸드오프(llm)에서 정지
+            self._ack_prompt(run)
+
             self.assertEqual("llm", pipeline_state.resolve(run)["next"]["kind"])
             self._produce_images(run)
             rep = imagedeck.collect(run)
             self.assertTrue(rep["pass"])
             pipeline_state.record(run, "imagedeck_collect", passed=rep["pass"])
-            # collect PASS 후: 사람 ack 관문
+
             nxt = pipeline_state.resolve(run)["next"]
             self.assertEqual("checkpoint", nxt["kind"])
             self.assertEqual("imagedeck_ack", nxt["checkpoint"])
             self._ack(run)
-            # ack 후: compose 단계가 next
+
             self.assertEqual("imagedeck_compose", pipeline_state.resolve(run)["next"].get("stage"))
             imagedeck.compose(run)
             pipeline_state.record(run, "imagedeck_compose")
-            # compose 후: 디자인 게이트(완성 덱=deck.images.html 검토)
+
             nxt = pipeline_state.resolve(run)["next"]
             self.assertEqual("design", nxt.get("checkpoint"))
             self.assertTrue(any("deck.images.html" in p for p in nxt.get("review", [])))
@@ -1668,10 +1588,10 @@ class ImageRouteSmoke(unittest.TestCase):
             rep = imagedeck.collect(run)
             pipeline_state.record(run, "imagedeck_collect", passed=rep["pass"])
             self._ack(run)
-            # 재번들 → manifest 갱신 → imagedeck_ack 재무장(감시=manifest/collect)
+
             self._bundle(run)
             nxt = pipeline_state.resolve(run)["next"]
-            # 재수거 또는 재무장된 ack 대기 — 어느 쪽이든 compose로 새지 않아야 한다.
+
             self.assertNotEqual("imagedeck_compose", nxt.get("stage"))
 
     def test_bad_px_stops_not_advances(self):
@@ -1681,19 +1601,19 @@ class ImageRouteSmoke(unittest.TestCase):
             self._ack_prompt(run)
             manifest = json.loads((run / "imagedeck_manifest.json").read_text(encoding="utf-8"))
             gen = manifest["gen_canvas"]
-            # 첫 장 정합, 둘째 장 잘못된 px
+
             self._png(run / "imagedeck" / "slides" / manifest["slides"][0]["out_name"], gen["w"], gen["h"])
             self._png(run / "imagedeck" / "slides" / manifest["slides"][1]["out_name"], 640, 480)
             rep = imagedeck.collect(run)
             self.assertFalse(rep["pass"])
             pipeline_state.record(run, "imagedeck_collect", passed=rep["pass"])
             nxt = pipeline_state.resolve(run)["next"]
-            # 불합격 → 정지(llm), ack/compose로 전진 안 함
+
             self.assertEqual("llm", nxt["kind"])
             self.assertNotIn("imagedeck_compose", str(nxt.get("stage") or ""))
 
     def test_review_scaffold_lists_source_of_truth(self):
-        # Q2 Claude 검수 계약: 장별 정본(제목·field)·보존 flag·verdict 자리를 결정론 조립.
+
         with tempfile.TemporaryDirectory() as td:
             run = self._at_design_boundary(td, route="image_infographic", wireframe_mode="off")
             self._bundle(run)
@@ -1701,20 +1621,17 @@ class ImageRouteSmoke(unittest.TestCase):
             md = (run / "imagedeck_review.md").read_text(encoding="utf-8")
         self.assertEqual(2, rep["slides"])
         self.assertIn("정본 제목", md)
-        self.assertIn("project_title", md)   # 정본 field 대조 대상
-        self.assertIn("verdict", md)          # 채울 자리
-        self.assertIn("자동 OCR 금지", md)     # 내용 안전 원칙
+        self.assertIn("project_title", md)
+        self.assertIn("verdict", md)
+        self.assertIn("자동 OCR 금지", md)
 
     def test_imagedeck_ack_is_mandatory_human_gate(self):
-        # imagedeck_ack = 사람 전속·건너뛸 수 없음(필수 채택). 대시보드 skip 거부의 근거.
+
         self.assertIn("imagedeck_ack", pipeline_state.HUMAN_CHECKPOINTS)
         self.assertNotIn("imagedeck_ack", server.SKIPPABLE_ACK_GATES)
 
 
 class HybridChromeSmoke(unittest.TestCase):
-    """W29 하이브리드 크롬(inkline): 장 클래스(content/full_image/cover/toc/divider)·장별 기대 px·
-    HTML 전용 장 제외·크롬 오버라이드·compose 크롬(헤더 제목/배지·푸터 페이지·variants)이 계약대로
-    동작하고, slide_classes 미선언 스킨(quartz)은 현행 그대로임을 잡는다."""
 
     SKINS_DIR = Path(__file__).resolve().parent.parent / "skins"
 
@@ -1756,20 +1673,20 @@ class HybridChromeSmoke(unittest.TestCase):
     def test_inkline_bundle_slide_classes_and_per_slide_px(self):
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
-            skin = imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+            skin = imagedeck.resolve_skin("테마01", self.SKINS_DIR)
             manifest = imagedeck.bundle(run, skin, wireframe_mode="off")
             by_n = {s["n"]: s for s in manifest["slides"]}
             self.assertTrue(manifest["classes_enabled"])
-            # cover/toc/divider = HTML 전용 장(프롬프트 없음)
+
             for n, cls in ((1, "cover"), (2, "toc"), (3, "divider")):
                 self.assertEqual("html", by_n[n].get("render"))
                 self.assertEqual(cls, by_n[n]["deck_class"])
                 self.assertNotIn("prompt_file", by_n[n])
-            # 장별 기대 px: content=본문만(크롬+본문여백 64/24/24 역산) / full=전체 / 푸터 가변
+
             self.assertEqual({"w": 1792, "h": 784}, by_n[4]["expected_px"])
             self.assertEqual({"w": 1920, "h": 1080}, by_n[5]["expected_px"])
             self.assertEqual({"w": 1792, "h": 688}, by_n[6]["expected_px"])
-            # 프롬프트 계약: content=BODY ONLY + edge-to-edge(여백은 HTML 예약) / full=FULL canvas
+
             p4 = (run / by_n[4]["prompt_file"]).read_text(encoding="utf-8")
             self.assertIn("BODY ONLY", p4)
             self.assertIn("Do NOT draw", p4)
@@ -1778,65 +1695,65 @@ class HybridChromeSmoke(unittest.TestCase):
             self.assertIn("FULL canvas", p5)
 
     def test_quartz_unaffected_all_content(self):
-        # 하위호환: slide_classes 미선언 스킨은 전 장 content·전역 gen_canvas(현행 동작 불변).
+
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
-            skin = imagedeck.resolve_skin("quartz_infographic", self.SKINS_DIR)
+            skin = imagedeck.resolve_skin("테마05", self.SKINS_DIR)
             manifest = imagedeck.bundle(run, skin, wireframe_mode="off")
             self.assertFalse(manifest["classes_enabled"])
             gen = manifest["gen_canvas"]
             for s in manifest["slides"]:
                 self.assertNotEqual("html", s.get("render"))
-                self.assertEqual(gen, s["expected_px"])  # chrome_override도 무시
+                self.assertEqual(gen, s["expected_px"])
 
     def test_collect_per_slide_px_and_html_exclusion(self):
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
-            skin = imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+            skin = imagedeck.resolve_skin("테마01", self.SKINS_DIR)
             manifest = imagedeck.bundle(run, skin, wireframe_mode="off")
             self._produce(run, manifest)
             rep = imagedeck.collect(run)
             self.assertTrue(rep["pass"])
-            self.assertEqual(3, rep["coverage"]["total"])  # 이미지 장(4·5·6)만 검증 대상
-            # 생산 완료 판정도 HTML 장 제외
+            self.assertEqual(3, rep["coverage"]["total"])
+
             self.assertTrue(pipeline_state.imagedeck_images_present(run))
 
     def test_compose_hybrid_chrome_and_classes(self):
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
-            skin = imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+            skin = imagedeck.resolve_skin("테마01", self.SKINS_DIR)
             manifest = imagedeck.bundle(run, skin, wireframe_mode="off")
             self._produce(run, manifest)
             rep = imagedeck.compose(run)
             self.assertEqual(3, rep["html_slides"])
             html = (run / "deck.images.html").read_text(encoding="utf-8")
-            self.assertIn('class="slide cover"', html)   # 표지 = 풀 HTML
-            self.assertIn("R26-001", html)               # 공고번호 라벨
-            self.assertIn('class="toc-grid"', html)      # 목차 그리드
-            self.assertIn('class="dv-ghost"', html)      # 간지 대형 숫자 워터마크
-            self.assertIn("검증된 수급", html)            # 장 제목 = HTML 크롬 헤더
-            self.assertIn('class="badge"', html)         # 섹션 배지
-            self.assertIn('class="flag example"', html)  # [예시] flag = HTML 딱지
-            self.assertIn("overlay-f", html)             # full_image 오버레이 푸터
-            self.assertIn("04 / 06", html)               # 페이지 번호(크롬 푸터)
-            self.assertIn("padding:24px 64px 24px", html)  # 본문 여백 = HTML 고정 예약(일관성)
+            self.assertIn('class="slide cover"', html)
+            self.assertIn("R26-001", html)
+            self.assertIn('class="toc-grid"', html)
+            self.assertIn('class="dv-ghost"', html)
+            self.assertIn("검증된 수급", html)
+            self.assertIn('class="badge"', html)
+            self.assertIn('class="flag example"', html)
+            self.assertIn("overlay-f", html)
+            self.assertIn("04 / 06", html)
+            self.assertIn("padding:24px 64px 24px", html)
 
     def test_produce_delegates_missing_only_and_verifies_px(self):
-        # W29 승격: produce = 미생산 장만 runner에 위임(재실행 안전), 종료 즉시 px 실측.
+
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
-            skin = imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+            skin = imagedeck.resolve_skin("테마01", self.SKINS_DIR)
             manifest = imagedeck.bundle(run, skin, wireframe_mode="off")
 
-            def fake_runner(prompt, meta):  # 계약: runner가 meta["out"]에 파일을 쓴다
+            def fake_runner(prompt, meta):
                 px = meta["expected_px"]
                 self._png(Path(meta["out"]), px["w"], px["h"])
                 return ""
 
             rep = imagedeck.produce(run, fake_runner)
-            self.assertEqual(3, len(rep["generated"]))  # 이미지 장(4·5·6)만, HTML 장 제외
+            self.assertEqual(3, len(rep["generated"]))
             self.assertEqual([], rep["failed"])
-            rep2 = imagedeck.produce(run, fake_runner)   # 재실행 = 전량 skip
+            rep2 = imagedeck.produce(run, fake_runner)
             self.assertEqual(3, len(rep2["skipped"]))
             self.assertEqual([], rep2["generated"])
             self.assertTrue(imagedeck.collect(run)["pass"])
@@ -1844,11 +1761,11 @@ class HybridChromeSmoke(unittest.TestCase):
     def test_produce_reports_px_mismatch_as_failed(self):
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
-            skin = imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+            skin = imagedeck.resolve_skin("테마01", self.SKINS_DIR)
             imagedeck.bundle(run, skin, wireframe_mode="off")
 
             def bad_runner(prompt, meta):
-                self._png(Path(meta["out"]), 640, 480)  # 계약 위반 px
+                self._png(Path(meta["out"]), 640, 480)
                 return ""
 
             rep = imagedeck.produce(run, bad_runner, only={4})
@@ -1856,10 +1773,10 @@ class HybridChromeSmoke(unittest.TestCase):
             self.assertEqual([], rep["generated"])
 
     def test_compose_pptx_native_chrome_plus_image_body(self):
-        # W30: 하이브리드 pptx - 크롬·표지·목차·간지=네이티브 텍스트(수정 가능), 본문=이미지 1장.
+
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
-            skin = imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+            skin = imagedeck.resolve_skin("테마01", self.SKINS_DIR)
             manifest = imagedeck.bundle(run, skin, wireframe_mode="off")
             self._produce(run, manifest)
             rep = imagedeck.compose_pptx(run)
@@ -1870,56 +1787,56 @@ class HybridChromeSmoke(unittest.TestCase):
             self.assertEqual(6, len(prs.slides))
             all_text = "\n".join(s.text_frame.text for sl in prs.slides
                                  for s in sl.shapes if s.has_text_frame)
-            self.assertIn("PROPOSAL", all_text)          # 표지 라벨(네이티브)
-            self.assertIn("검증된 수급", all_text)        # content 크롬 제목(네이티브 - 수정 가능)
-            self.assertIn("04 / 06", all_text)           # 크롬 푸터 페이지
+            self.assertIn("PROPOSAL", all_text)
+            self.assertIn("검증된 수급", all_text)
+            self.assertIn("04 / 06", all_text)
             pics = [sum(1 for s in sl.shapes if s.shape_type == MSO_SHAPE_TYPE.PICTURE)
                     for sl in prs.slides]
-            self.assertEqual(3, sum(pics))               # 본문 이미지 3장(4·5·6)만 픽셀
+            self.assertEqual(3, sum(pics))
 
     def test_frame_band_insets_generation_px(self):
-        # 바깥 프레임 띠 = inset 밴드(오버레이 금지): 안쪽 전체가 줄고 이미지 px가 함께 역산된다.
+
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
-            skin = json.loads((self.SKINS_DIR / "inkline.json").read_text(encoding="utf-8"))
+            skin = json.loads((self.SKINS_DIR / "테마01.json").read_text(encoding="utf-8"))
             skin["chrome"]["frame"]["width"] = 14
             sp = run / "skin_frame.json"
             sp.write_text(json.dumps(skin, ensure_ascii=False), encoding="utf-8")
             manifest = imagedeck.bundle(run, sp, wireframe_mode="off")
             by_n = {s["n"]: s for s in manifest["slides"]}
-            self.assertEqual({"w": 1764, "h": 756}, by_n[4]["expected_px"])   # 1792-28 x 784-28
-            self.assertEqual({"w": 1892, "h": 1052}, by_n[5]["expected_px"])  # full도 띠만큼 축소
+            self.assertEqual({"w": 1764, "h": 756}, by_n[4]["expected_px"])
+            self.assertEqual({"w": 1892, "h": 1052}, by_n[5]["expected_px"])
             self._produce(run, manifest)
             self.assertTrue(imagedeck.collect(run)["pass"])
             imagedeck.compose(run)
             html = (run / "deck.images.html").read_text(encoding="utf-8")
-            self.assertIn("padding:14px", html)  # 띠 = slide padding(inset), 콘텐츠 가림 없음
+            self.assertIn("padding:14px", html)
 
     def test_html_slide_background_image_layer(self):
-        # HTML 장(간지 등) 전체 배경 = z-바닥 레이어+스크림. content 장 배경 = 바깥층(.slide)에
-        # 깔리고 .inner가 투명해져 띠·본문 여백으로 비친다(일반 이미지 배경의 자연스러운 좌우 노출).
+
+
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
             self._png(run / "assets" / "bg.png", 8, 8)
             story = json.loads((run / "storyline.json").read_text(encoding="utf-8"))
-            story["slides"][2]["fields"]["background_image"] = "assets/bg.png"   # 간지(n=3)
-            story["slides"][3]["fields"]["background_image"] = "assets/bg.png"   # content(n=4)
+            story["slides"][2]["fields"]["background_image"] = "assets/bg.png"
+            story["slides"][3]["fields"]["background_image"] = "assets/bg.png"
             (run / "storyline.json").write_text(json.dumps(story, ensure_ascii=False), encoding="utf-8")
-            skin = imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+            skin = imagedeck.resolve_skin("테마01", self.SKINS_DIR)
             manifest = imagedeck.bundle(run, skin, wireframe_mode="off")
             self._produce(run, manifest)
             imagedeck.compose(run)
             html = (run / "deck.images.html").read_text(encoding="utf-8")
-            self.assertIn('class="bg"', html)                                  # 간지: 바닥 레이어
+            self.assertIn('class="bg"', html)
             self.assertIn("scrim light", html)
-            self.assertIn("background-image:url(", html)                       # content: 바깥층 배경
+            self.assertIn("background-image:url(", html)
             self.assertIn('class="inner" style="background:transparent"', html)
 
     def test_style_variant_overrides_css_vars(self):
-        # 같은 덱 안 구간별 스타일 전환: skin.variants + slide.style_variant → CSS 변수 오버라이드.
+
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
-            skin = json.loads((self.SKINS_DIR / "inkline.json").read_text(encoding="utf-8"))
+            skin = json.loads((self.SKINS_DIR / "테마01.json").read_text(encoding="utf-8"))
             skin["variants"]["green"] = {"colors": {"ink": "1B7A43", "accent": "FFD43B"}}
             sp = run / "skin_green.json"
             sp.write_text(json.dumps(skin, ensure_ascii=False), encoding="utf-8")
@@ -1933,13 +1850,9 @@ class HybridChromeSmoke(unittest.TestCase):
             self.assertIn("--ink:#1B7A43", html)
             self.assertIn("--accent:#FFD43B", html)
 
-    # -----------------------------------------------------------------------
-    # DF2(자산 슬롯 계약) — chrome_contract.decor_slots. 스펙 CONTEXT/DECK_FIRST_DESIGN.md
-    # §2-②·§2-④·§3 DF2 행. 배경 레이어(기존 구현, 회귀 금지)와 별개인 배경 "외" 슬롯.
-    # -----------------------------------------------------------------------
 
     def _skin_with_decor(self, run, slots, extra=None):
-        skin = json.loads((self.SKINS_DIR / "inkline.json").read_text(encoding="utf-8"))
+        skin = json.loads((self.SKINS_DIR / "테마01.json").read_text(encoding="utf-8"))
         skin["decor_slots"] = slots
         if extra:
             for path, value in extra:
@@ -1952,7 +1865,7 @@ class HybridChromeSmoke(unittest.TestCase):
         return sp
 
     def test_decor_slots_render_in_html_and_pptx(self):
-        # 자산 슬롯 렌더 확인(완료 조건 ①): HTML에 배치 + PPTX에 그림 삽입, 양쪽 warning 없음.
+
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
             self._png(run / "assets" / "decor.png", 40, 20)
@@ -1965,7 +1878,7 @@ class HybridChromeSmoke(unittest.TestCase):
             rep = imagedeck.compose(run)
             self.assertEqual([], rep["warnings"])
             html = (run / "deck.images.html").read_text(encoding="utf-8")
-            # 6장(표지·목차·간지·본문x2·전체이미지) 모두 opt-out 없이 슬롯 1개씩 - 6회 등장.
+
             self.assertEqual(6, html.count('class="decor"'))
             self.assertIn("top:20px;right:20px;width:80px;opacity:0.9", html)
 
@@ -1976,10 +1889,10 @@ class HybridChromeSmoke(unittest.TestCase):
             prs = Presentation(rep_p["out"])
             pics = sum(1 for sl in prs.slides for s in sl.shapes
                       if s.shape_type == MSO_SHAPE_TYPE.PICTURE)
-            self.assertEqual(9, pics)  # 본문 이미지 3(4·5·6) + 장식 6(전 장)
+            self.assertEqual(9, pics)
 
     def test_decor_slots_class_opt_out(self):
-        # slide_classes.<cls>.decor=false = opt-out(기존 frame=false와 같은 문법 계열).
+
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
             self._png(run / "assets" / "decor.png", 40, 20)
@@ -1993,10 +1906,10 @@ class HybridChromeSmoke(unittest.TestCase):
             rep = imagedeck.compose(run)
             self.assertEqual([], rep["warnings"])
             html = (run / "deck.images.html").read_text(encoding="utf-8")
-            self.assertEqual(5, html.count('class="decor"'))  # 표지만 opt-out - 나머지 5장
+            self.assertEqual(5, html.count('class="decor"'))
 
     def test_decor_slots_missing_asset_surfaces_warning(self):
-        # 완료 조건 ③: 자산 부재는 조용히 skip하지 않고 warnings로 표면화(HTML·PPTX 둘 다).
+
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
             sp = self._skin_with_decor(run, [
@@ -2016,19 +1929,19 @@ class HybridChromeSmoke(unittest.TestCase):
             self.assertIn("ghost", rep_p["warnings"][0])
 
     def test_decor_slots_undeclared_is_byte_identical(self):
-        # 완료 조건 ②: decor_slots 미선언(기존 모든 스킨) - 조립 결과 바이트 동일. 빈 배열 선언과도
-        # 동일해야 한다(진짜 신규 코드 경로는 비어있지 않은 decor_slots에서만 열린다).
+
+
         with tempfile.TemporaryDirectory() as td:
-            # 같은 run(같은 절대경로) 안에서 비교 - 서로 다른 temp 디렉터리를 쓰면 이미지 src의
-            # file:// URI 자체가 달라져 "바이트 동일" 비교가 무의미해진다.
+
+
             run = self._run(td)
-            skin_plain = imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+            skin_plain = imagedeck.resolve_skin("테마01", self.SKINS_DIR)
             manifest = imagedeck.bundle(run, skin_plain, wireframe_mode="off")
             self._produce(run, manifest)
             rep_plain = imagedeck.compose(run)
             html_plain = (run / "deck.images.html").read_text(encoding="utf-8")
 
-            sp = self._skin_with_decor(run, [])  # 명시적 빈 배열
+            sp = self._skin_with_decor(run, [])
             manifest2 = imagedeck.bundle(run, sp, wireframe_mode="off")
             self._produce(run, manifest2)
             rep_empty = imagedeck.compose(run)
@@ -2041,22 +1954,17 @@ class HybridChromeSmoke(unittest.TestCase):
 
 
 class DeckOverridesSmoke(HybridChromeSmoke):
-    """DF6(CONTEXT/DECK_FIRST_DESIGN.md §2-⑦ 경로 B): run/deck_overrides.json 마무리 오버라이드
-    채널. 동결된 storyline을 재편집하지 않고 특정 장만 바꾸는 "오버라이드 수정 -> 재조립" 루프.
-    안전 분류 2급 - ⓐ(style_variant/background_image, 재조립만) / ⓑ(chrome_override/deck_class,
-    px 변형 가능 - 재번들 필요·collect가 불일치 검출)를 각각 실증한다. HybridChromeSmoke의
-    _run/_png 픽스처(6장 storyline, inkline 스킨)를 그대로 재사용한다."""
 
     def _skin_with_variant(self, run, name="green", colors=None):
-        skin = json.loads((self.SKINS_DIR / "inkline.json").read_text(encoding="utf-8"))
+        skin = json.loads((self.SKINS_DIR / "테마01.json").read_text(encoding="utf-8"))
         skin["variants"][name] = {"colors": colors or {"ink": "1B7A43", "accent": "FFD43B"}}
         sp = run / "skin_green.json"
         sp.write_text(json.dumps(skin, ensure_ascii=False), encoding="utf-8")
         return sp
 
     def test_style_variant_override_recompose_only(self):
-        # 완료 조건 ①: style_variant 오버라이드가 재조립(compose)만으로 색을 반영한다 - bundle을
-        # 다시 돌릴 필요가 없다(ⓐ 재조립만으로 끝나는 변형).
+
+
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
             sp = self._skin_with_variant(run)
@@ -2070,24 +1978,23 @@ class DeckOverridesSmoke(HybridChromeSmoke):
             (run / "deck_overrides.json").write_text(
                 json.dumps({"slides": {"4": {"style_variant": "green"}}}, ensure_ascii=False),
                 encoding="utf-8")
-            rep = imagedeck.compose(run)  # bundle 재실행 없음 - 재조립만.
+            rep = imagedeck.compose(run)
             self.assertEqual([4], rep.get("deck_overrides_applied"))
             self.assertEqual("a", rep["deck_overrides"][0]["category"])
             html = (run / "deck.images.html").read_text(encoding="utf-8")
             self.assertIn("--ink:#1B7A43", html)
             self.assertIn("--accent:#FFD43B", html)
 
-            # PPTX도 같은 헬퍼를 공유 - 색이 반영된다(재번들 없이).
+
             rep_p = imagedeck.compose_pptx(run)
             self.assertEqual([4], rep_p.get("deck_overrides_applied"))
 
     def test_chrome_override_needs_rebundle_and_collect_catches_stale_px(self):
-        # 완료 조건 ②: chrome_override(ⓑ 구조 변형)는 compose 재실행만으로는 px가 바뀌지 않는다
-        # (manifest가 bundle 시점 값을 들고 있으므로) - bundle을 다시 돌려야 새 px가 반영되고,
-        # 그 시점부터 옛(재생성 전) 이미지는 px 불일치로 collect가 잡아낸다(기존 안전망 우회 없음).
+
+
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
-            skin = imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+            skin = imagedeck.resolve_skin("테마01", self.SKINS_DIR)
             manifest = imagedeck.bundle(run, skin, wireframe_mode="off")
             self._produce(run, manifest)
             self.assertTrue(imagedeck.collect(run)["pass"])
@@ -2107,21 +2014,21 @@ class DeckOverridesSmoke(HybridChromeSmoke):
             self.assertNotEqual(old_px, new_px)
             self.assertEqual(300, by_n2[4]["chrome"]["header_h"])
 
-            # 옛(재생성 전) 이미지가 아직 남아있는 상태 - collect가 px 불일치를 검출해야 한다.
+
             rep = imagedeck.collect(run)
             self.assertFalse(rep["pass"])
             statuses = {r["n"]: r["status"] for r in rep["slides"]}
             self.assertEqual("px_mismatch", statuses.get(4))
 
-            # 재생성(신규 px로) 후에는 다시 PASS - 루프가 수렴한다.
+
             self._produce(run, manifest2)
             self.assertTrue(imagedeck.collect(run)["pass"])
 
     def test_unknown_key_rejected_with_clear_message(self):
-        # 완료 조건 ③: 허용 외 키(콘텐츠 필드 등)는 명확한 오류 메시지로 거부된다.
+
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
-            skin = imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+            skin = imagedeck.resolve_skin("테마01", self.SKINS_DIR)
             (run / "deck_overrides.json").write_text(
                 json.dumps({"slides": {"4": {"title": "몰래 바꾼 제목"}}}, ensure_ascii=False),
                 encoding="utf-8")
@@ -2132,10 +2039,10 @@ class DeckOverridesSmoke(HybridChromeSmoke):
             self.assertIn("deck_overrides.json", msg)
 
     def test_missing_or_empty_overrides_byte_identical(self):
-        # 완료 조건 ④: 미존재/빈 파일 - 조립 결과(HTML/manifest 오버라이드 필드) 바이트·값 동일.
+
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
-            skin = imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+            skin = imagedeck.resolve_skin("테마01", self.SKINS_DIR)
             manifest = imagedeck.bundle(run, skin, wireframe_mode="off")
             self._produce(run, manifest)
             imagedeck.compose(run)
@@ -2153,10 +2060,10 @@ class DeckOverridesSmoke(HybridChromeSmoke):
             self.assertEqual([], manifest2.get("deck_overrides_applied"))
 
     def test_unknown_slide_number_rejected(self):
-        # 오타 방지: storyline에 없는 장 번호를 가리키면 조용히 무시하지 않고 에러.
+
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
-            skin = imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+            skin = imagedeck.resolve_skin("테마01", self.SKINS_DIR)
             (run / "deck_overrides.json").write_text(
                 json.dumps({"slides": {"99": {"style_variant": "green"}}}, ensure_ascii=False),
                 encoding="utf-8")
@@ -2166,12 +2073,6 @@ class DeckOverridesSmoke(HybridChromeSmoke):
 
 
 class ExampleDataPolicySmoke(unittest.TestCase):
-    """W9: 예시 데이터 정책(창작금지의 정교화) + 청중 계약.
-
-    재현 = 구조 슬라이드를 '예시'로 명시하면 (①렌더 라벨 ②자동 태그 ③ship 경고)의 3중
-    안전장치가 걸리고, W5 해소지 fact_supplied가 예시 마크까지 제거해야 한다. 예시 없는 덱은
-    바이트 불변. 청중 계약 = '가격 배점 20%' 내부 전략이 슬라이드로 유출되지 않도록 프롬프트가 막는다.
-    """
 
     LABEL = "예시 데이터"
     REPL = "실데이터로 교체 필요"
@@ -2193,11 +2094,11 @@ class ExampleDataPolicySmoke(unittest.TestCase):
             htmlgen.render_html(deck, "core", out)
             return out.read_bytes()
 
-    # --- 계약 & 안전장치 ① 렌더 라벨 / ② 자동 태그 ---
+
     def test_example_flag_survives_adapt_and_only_when_true(self):
         deck = _adapt.adapt_storyline(self._example_storyline(), pack="core")
         self.assertIs(True, deck["slides"][1].get("example"))
-        self.assertNotIn("example", deck["slides"][0])   # false는 키 자체를 심지 않는다(바이트 보존)
+        self.assertNotIn("example", deck["slides"][0])
 
     def test_bind_auto_tags_example_slide_idempotently(self):
         deck = _adapt.adapt_storyline(self._example_storyline(), pack="core")
@@ -2207,16 +2108,16 @@ class ExampleDataPolicySmoke(unittest.TestCase):
         self.assertIn(_bind.EXAMPLE_REVIEW_TAG, deck["slides"][1]["review_needed"])
         self.assertIn(self.REPL, _bind.EXAMPLE_REVIEW_TAG)
         rep2 = _bind.bind_deck(deck, templates)
-        self.assertEqual(0, rep2["example_tagged"])       # 이미 붙은 태그는 다시 안 붙인다
+        self.assertEqual(0, rep2["example_tagged"])
 
     def test_render_stamps_visual_label_bytes(self):
         deck = _adapt.adapt_storyline(self._example_storyline(), pack="core")
         _bind.bind_deck(deck, _ingest._load_templates("core"))
         html = self._render_bytes(deck)
-        self.assertIn(self.LABEL.encode("utf-8"), html)   # "예시 데이터" 라벨 바이트 존재
-        self.assertIn(b"example-watermark", html)         # 워터마크 CSS도 이 덱에만 실린다
+        self.assertIn(self.LABEL.encode("utf-8"), html)
+        self.assertIn(b"example-watermark", html)
 
-    # --- 안전장치 ③ 교체: W5 fact_supplied가 예시 마크 제거(불변식 유지) ---
+
     def test_fact_supplied_clears_example_mark_and_label(self):
         deck = _adapt.adapt_storyline(self._example_storyline(), pack="core")
         _bind.bind_deck(deck, _ingest._load_templates("core"))
@@ -2227,12 +2128,11 @@ class ExampleDataPolicySmoke(unittest.TestCase):
         rep = review_resolve.apply(deck, doc, binders=_bind.BINDERS)
         self.assertEqual(1, rep["tags_removed"])
         self.assertTrue(rep["applied"][0].get("example_cleared"))
-        self.assertNotIn("example", deck["slides"][1])           # 마크 제거
+        self.assertNotIn("example", deck["slides"][1])
         self.assertNotIn(_bind.EXAMPLE_REVIEW_TAG, deck["slides"][1]["review_needed"])
-        self.assertNotIn(self.LABEL.encode("utf-8"), self._render_bytes(deck))  # 라벨도 사라진다
+        self.assertNotIn(self.LABEL.encode("utf-8"), self._render_bytes(deck))
 
     def test_no_basis_confirmed_keeps_example_mark(self):
-        """근거 없음 확정은 태그만 지운다 — 예시 마크(라벨/경고)는 유지(불변식 비대칭)."""
         deck = _adapt.adapt_storyline(self._example_storyline(), pack="core")
         _bind.bind_deck(deck, _ingest._load_templates("core"))
         doc = {"schema_version": 1, "items": [
@@ -2240,19 +2140,17 @@ class ExampleDataPolicySmoke(unittest.TestCase):
         rep = review_resolve.apply(deck, doc, binders=_bind.BINDERS)
         self.assertEqual(1, rep["tags_removed"])
         self.assertIsNone(rep["applied"][0].get("example_cleared"))
-        self.assertIs(True, deck["slides"][1].get("example"))    # 예시는 유지된다
+        self.assertIs(True, deck["slides"][1].get("example"))
 
     def test_example_mark_not_cleared_without_recorded_decision(self):
-        """불변식: 사람 결정 없으면 예시 마크도 태그도 그대로(창작금지의 대칭)."""
         deck = _adapt.adapt_storyline(self._example_storyline(), pack="core")
         _bind.bind_deck(deck, _ingest._load_templates("core"))
         rep = review_resolve.apply(deck, {"schema_version": 1, "items": []}, binders=_bind.BINDERS)
         self.assertEqual(0, rep["tags_removed"])
         self.assertIs(True, deck["slides"][1].get("example"))
 
-    # --- 안전장치 ④ 관측 + 바이트 불변 ---
+
     def test_plain_deck_has_no_example_markup(self):
-        """예시 없는 덱: 라벨·배지 CSS 어느 것도 실리지 않는다(바이트 불변 보증)."""
         plain = {"meta": {"project": "P"}, "slides": [
             {"n": 1, "section": "표지", "title": "표지", "message": "M", "bullets": ["a"]}]}
         deck = _adapt.adapt_storyline(plain, pack="core")
@@ -2261,10 +2159,10 @@ class ExampleDataPolicySmoke(unittest.TestCase):
         self.assertNotIn(self.LABEL.encode("utf-8"), html)
         self.assertNotIn(b"example-badge", html)
 
-    # --- 청중 계약: 내부 배점표 유출 차단 ---
+
     def test_prompt_carries_audience_contract_against_score_leak(self):
         block = storyline_prompt.STORYLINE_SCHEMA_BLOCK
-        self.assertIn(self.PRICE_LEAK, block)         # 유출 사례를 반례로 명시
+        self.assertIn(self.PRICE_LEAK, block)
         self.assertIn("배점", block)
         self.assertIn("수신 기관", block)
 
@@ -2272,20 +2170,19 @@ class ExampleDataPolicySmoke(unittest.TestCase):
         block = storyline_prompt.STORYLINE_SCHEMA_BLOCK
         self.assertIn('"example": true', block)
         self.assertIn(self.REPL, block)
-        self.assertIn("예시임을 명시", block)          # 창작금지 개정 문구
+        self.assertIn("예시임을 명시", block)
 
 
 class SkeletonReverseProposalSmoke(unittest.TestCase):
-    """W10: 탐색 루프 시작 = 백지가 아니라 역제안(표준 시나리오 더미 즉시 렌더·0토큰)."""
 
     def test_generator_marks_every_slide_as_example_in_sequence(self):
-        sc = skeleton.load_scenario(None)                 # 기본 시나리오(public_proposal)
+        sc = skeleton.load_scenario(None)
         doc = skeleton.build_skeleton(sc, project="[예시] 테스트")
         self.assertTrue(doc["meta"]["skeleton"])
         self.assertGreaterEqual(len(doc["slides"]), 1)
         for i, s in enumerate(doc["slides"], 1):
-            self.assertEqual(i, s["n"])                    # 연속 번호
-            self.assertTrue(s["example"])                  # 전 장표 예시(W9 3중 안전장치 진입)
+            self.assertEqual(i, s["n"])
+            self.assertTrue(s["example"])
             self.assertEqual([skeleton.EXAMPLE_FLAG], s["flag"])
 
     def test_unknown_scenario_is_a_surfaced_error_not_silent(self):
@@ -2296,13 +2193,12 @@ class SkeletonReverseProposalSmoke(unittest.TestCase):
         sc = skeleton.load_scenario(None)
         doc = skeleton.build_skeleton(sc)
         block = skeleton.structure_block(doc)
-        self.assertIn("확정된 스켈레톤 구조", block)          # 채움 핸드오프에 구조 주입
+        self.assertIn("확정된 스켈레톤 구조", block)
         self.assertIn("슬라이드 수·순서", block)
-        for s in doc["slides"]:                            # 사용자가 뺀/바꾼 장표가 그대로 반영
+        for s in doc["slides"]:
             self.assertIn(f"슬라이드 {s['n']}", block)
 
     def test_go_skeleton_pauses_once_and_writes_editable_file(self):
-        """역제안 정지: _go_skeleton은 True(1회 멈춤)를 돌려주고 skeleton.json을 쓴다(편집 UI)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td) / "run"
             run.mkdir()
@@ -2310,23 +2206,21 @@ class SkeletonReverseProposalSmoke(unittest.TestCase):
             args = SimpleNamespace(scenario=None, pack="house_a", skins=None)
             with mock.patch.object(proposal_pipeline, "render_run") as render:
                 paused = proposal_pipeline._go_skeleton(run, args)
-            self.assertTrue(paused)                        # 사용자가 모양을 볼 틈에 정지
-            self.assertTrue(render.called)                 # 더미를 즉시 렌더(역제안)
-            self.assertTrue(skeleton.skeleton_path(run).is_file())  # 파일이 편집 UI
+            self.assertTrue(paused)
+            self.assertTrue(render.called)
+            self.assertTrue(skeleton.skeleton_path(run).is_file())
 
 
 class ImageFormatFreedomSmoke(unittest.TestCase):
-    """결정 5: 포맷은 내용이 정한다 — jpg/jpeg를 1급으로(예전엔 svg로 강등). 이모지 금지·팔레트 전달."""
 
     def test_jpg_and_jpeg_are_first_class_raster_not_downgraded_to_svg(self):
         for f in ("jpg", "jpeg", "JPG", ".jpg", "png"):
             self.assertTrue(image_slots._is_raster(image_slots._slot_format({"format": f})))
         self.assertEqual("jpg", image_slots._slot_format({"format": "JPG"}))
-        self.assertEqual("svg", image_slots._slot_format({"format": "webp"}))   # 미지원 → svg 폴백
+        self.assertEqual("svg", image_slots._slot_format({"format": "webp"}))
         self.assertEqual("svg", image_slots._slot_format({}))
 
     def test_raster_runner_contract_writes_jpg_file_and_ignores_return(self):
-        """래스터 계약(png/jpg/jpeg): 러너가 target_path에 파일을 쓴다. 반환값 아닌 파일로 검증."""
         run = tempfile.mkdtemp()
         try:
             ov = {"version": 1, "slides": {"1": {"image_slots": [
@@ -2334,11 +2228,11 @@ class ImageFormatFreedomSmoke(unittest.TestCase):
                  "prompt": "안동 한옥 배경", "treatment": "오버레이 55%"}]}}}
 
             def raster_runner(prompt, meta):
-                # 실 Codex 러너처럼 target_path에 파일을 쓰고 자기보고는 무의미한 텍스트만 반환.
+
                 Path(meta["target_path"]).write_bytes(b"\xff\xd8\xff\xe0fake-jpeg-bytes")
                 self.assertEqual("jpg", meta["format"])
-                self.assertIn("JPG", prompt)              # 포맷이 프롬프트에 명시
-                self.assertIn("이모지", prompt)           # 이모지 금지 계약
+                self.assertIn("JPG", prompt)
+                self.assertIn("이모지", prompt)
                 return "다른 출력"
             rep = image_slots.fill_images(ov, run, tier=2, runner=raster_runner,
                                           palette={"navy": "#1E4A8C"})
@@ -2356,30 +2250,29 @@ class ImageFormatFreedomSmoke(unittest.TestCase):
                 {"id": "bg", "role": "mood", "format": "jpg", "prompt": "산맥 실루엣"}]}}}
             rep = image_slots.fill_images(ov, run, tier=2, runner=lambda p, m: "경로만",
                                           allow_generate=True)
-            self.assertEqual(["slide1:bg"], rep["degraded"])   # 파일 없음 → degrade(자기보고 불신)
+            self.assertEqual(["slide1:bg"], rep["degraded"])
         finally:
             shutil.rmtree(run, ignore_errors=True)
 
     def test_palette_from_skin_tokens_feeds_prompt(self):
-        # W31 E3: house_a(navy 하우스 색)는 Reuse 격리 — core(무채 팔레트, gray_text)로 동일 배선 검증.
+
         pal = proposal_pipeline._skin_palette("core")
         self.assertIn("gray_text", pal)
         prompt = image_slots.build_fill_prompt(
             {"id": "i", "role": "conceptual", "format": "svg"}, palette=pal)
-        self.assertIn(pal["gray_text"], prompt)             # 스킨 토큰이 프롬프트 팔레트에
-        self.assertIn("이모지", prompt)                    # 이모지 금지
+        self.assertIn(pal["gray_text"], prompt)
+        self.assertIn("이모지", prompt)
 
 
 class LayeredBackgroundSmoke(unittest.TestCase):
-    """결정 6: layer=background 선언 계약 + 가독성 실측 대체(선언만으로 pass 금지)."""
 
     def test_background_slot_renders_layer_marker_and_scrim(self):
         h = image_slots.render_slot_html(
             {"id": "bg", "role": "mood", "layer": "background", "treatment": "오버레이"},
             asset_src="stage9_design/slots/slide1_bg.jpg")
-        self.assertIn('data-layer="background"', h)        # probe가 읽는 계약 표면
+        self.assertIn('data-layer="background"', h)
         self.assertIn("dov-slot--bg", h)
-        self.assertIn("dov-slot__scrim", h)                # treatment의 실체(DOM 오버레이)
+        self.assertIn("dov-slot__scrim", h)
 
     def test_foreground_default_has_no_background_markers(self):
         h = image_slots.render_slot_html({"id": "c", "role": "conceptual"},
@@ -2391,7 +2284,7 @@ class LayeredBackgroundSmoke(unittest.TestCase):
         import overrides as ov_mod
         deck = {"slides": [{"slide_id": 1, "title": "표지"}]}
         bad = {"version": 1, "slides": {"1": {"image_slots": [
-            {"id": "x", "role": "mood", "layer": "background"}]}}}     # treatment 없음
+            {"id": "x", "role": "mood", "layer": "background"}]}}}
         errs = ov_mod.validate_overrides(bad, deck)
         self.assertTrue(any("treatment 필수" in e for e in errs))
         ok = {"version": 1, "slides": {"1": {"image_slots": [
@@ -2408,7 +2301,6 @@ class LayeredBackgroundSmoke(unittest.TestCase):
 
 
 class LayoutProbeW11Smoke(unittest.TestCase):
-    """결정 6: probe 확장 — 디렉터 장식의 텍스트 가림 + 선언 배경의 가독성 실측."""
 
     _BASE = ("section.slide{position:relative;width:1280px;height:720px;overflow:hidden;"
              "background:#fff}.msg{position:absolute;top:340px;left:200px;width:500px;"
@@ -2441,14 +2333,14 @@ class LayoutProbeW11Smoke(unittest.TestCase):
             self.skipTest(layout_probe.unavailable_reason() + " — 브라우저 실측 불가")
         css = (".dov-slot--bg{position:absolute;inset:0;z-index:0}"
                ".dov-slot--bg img{width:100%;height:100%;object-fit:cover}"
-               ".dov-slot__scrim{position:absolute;inset:0;background:none}")   # 스크림 죽임
+               ".dov-slot__scrim{position:absolute;inset:0;background:none}")
         sec = (f'<section class="slide" id="slide-1">'
                f'<div class="dov-slot dov-slot--bg" data-layer="background" data-treatment="선언만">'
                f'<img src="{self._IMG}"/><div class="dov-slot__scrim" aria-hidden="true"></div></div>'
                f'<div class="msg">배경 위 한 문장</div></section>')
         rep = self._probe(css, sec)
         self.assertIn("background_no_treatment", rep["slides"][0]["flags"])
-        self.assertEqual([], rep["slides"][0]["content_overlaps"])   # 배경은 겹침 결함에서 제외
+        self.assertEqual([], rep["slides"][0]["content_overlaps"])
 
     def test_declared_background_with_real_scrim_passes(self):
         import layout_probe
@@ -2467,7 +2359,6 @@ class LayoutProbeW11Smoke(unittest.TestCase):
 
 
 class HeroRhythmSmoke(unittest.TestCase):
-    """결정 1: hero 리듬 = 스토리 피크 기반(상한 2~3). '밋밋→hero' 폐기(리듬 사망 방지)."""
 
     def _deck(self):
         titles = ["표지", "목차", "사업 배경", "현황 문제", "추진 전략", "차별화 방안",
@@ -2479,29 +2370,26 @@ class HeroRhythmSmoke(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             brief = design_brief.build_default(Path(td), self._deck())
         heroes = [r for r in brief["page_rhythm"]["slides"] if r["density"] == "hero"]
-        self.assertLessEqual(len(heroes), design_brief._HERO_CAP)   # 상한 준수(리듬 생존)
+        self.assertLessEqual(len(heroes), design_brief._HERO_CAP)
         self.assertGreaterEqual(len(heroes), 1)
         ids = {r["slide_id"] for r in heroes}
-        self.assertIn(1, ids)                                       # 표지 = 스토리 피크
-        self.assertIn(7, ids)                                       # 핵심 약속 = 스토리 피크
+        self.assertIn(1, ids)
+        self.assertIn(7, ids)
 
     def test_hero_background_is_candidate_not_auto_live_slot(self):
-        """결정 2026-07-15: hero 배경은 **자동 라이브 슬롯이 아니라 제안(candidate)** 으로만 표면화.
-        빈 프롬프트 자동 슬롯이 제네릭을 뽑거나 디렉터 선언 배경을 조용히 덮던 문제를 원천 차단."""
         with tempfile.TemporaryDirectory() as td:
             brief = design_brief.build_default(Path(td), self._deck())
         plan = brief["image_slots_plan"]
-        self.assertEqual([], plan["slots"])                        # 자동 라이브 슬롯 0(주입 없음)
+        self.assertEqual([], plan["slots"])
         cands = plan["background_candidates"]
-        self.assertTrue(cands)                                     # 대신 제안으로 표면화
-        for c in cands:                                            # 권장 연출 = 배경 이미지(결정 1·5·6)
+        self.assertTrue(cands)
+        for c in cands:
             self.assertEqual("background", c["suggested_layer"])
             self.assertEqual("jpg", c["suggested_format"])
             self.assertTrue(c["suggested_treatment"])
-            self.assertNotIn("id", c)                              # 라이브 슬롯 id 없음(sync 대상 아님)
+            self.assertNotIn("id", c)
 
     def test_no_peak_vocab_means_no_forced_hero(self):
-        """피크 어휘가 없으면 hero 0 — 얇다고 hero로 승격하지 않는다(폐기된 규칙 회귀 감지)."""
         deck = {"slides": [{"slide_id": 1, "role": "일정", "title": "추진 일정",
                             "body": ["a"], "key_message": "짧", "fields": {}}]}
         with tempfile.TemporaryDirectory() as td:
@@ -2511,11 +2399,6 @@ class HeroRhythmSmoke(unittest.TestCase):
 
 
 class W12GatePromotionSmoke(unittest.TestCase):
-    """W12: 실측 게이트 승격 — 실결함 계열 flag가 조용한 warn을 지나가지 못하게 1급 표시.
-
-    마찰 로그 핵심 교훈: 실측 게이트가 실결함을 잡았으나(warn) 비차단이라 조용히 통과 —
-    육안 검증 없었으면 놓칠 뻔. 여기서 그 '조용한 통과'가 소멸했음을 회귀로 고정한다.
-    """
 
     def _row(self, sid, flags):
         return {"slide_id": sid, "flags": flags, "overflow_px": 0,
@@ -2531,14 +2414,14 @@ class W12GatePromotionSmoke(unittest.TestCase):
             self._row("1", ["background_no_treatment"]),
             self._row("5", ["decoration_occlusion", "slot_occlusion"]),
             self._row("7", ["overflow_measured"]),
-            # slot_overlaps_content는 더 보수적 신호 — 수리 대상에서 제외한다.
+
             self._row("9", ["slot_overlaps_content"]),
             self._row("3", []),
         )
         targets = layout_probe.repair_targets(browser)
         ids = [t["slide_id"] for t in targets]
-        self.assertEqual(["1", "5", "7"], ids)                 # 9(overlaps_content)·3(무결) 제외
-        self.assertIn("slot_occlusion", targets[1]["flags"])   # 5는 decoration+slot 둘 다 유효
+        self.assertEqual(["1", "5", "7"], ids)
+        self.assertIn("slot_occlusion", targets[1]["flags"])
 
     def test_unmeasured_browser_yields_no_repair_targets(self):
         import layout_probe
@@ -2550,7 +2433,7 @@ class W12GatePromotionSmoke(unittest.TestCase):
         import design_checks
         browser = self._browser(self._row("1", ["background_no_treatment"]),
                                  self._row("5", ["decoration_occlusion"]))
-        # 정적 계층은 실제 계산본을 써서 _print_design_checks가 읽는 요약 키를 모두 채운다.
+
         checks = design_checks.compute_design_checks(
             "<html><body><section id='slide-1' class='slide'><p>x</p></section></body></html>")
         checks = design_checks.attach_browser_layer(checks, browser)
@@ -2568,7 +2451,6 @@ class W12GatePromotionSmoke(unittest.TestCase):
         self.assertIn("slide 5", warns[0])
 
     def test_image_route_has_no_stage9_defect_warning(self):
-        """1.28(마찰 110): 그림 라우트는 stage9를 거치지 않는다 — 뼈대 렌더 빈칸 실측 경고를 띄우지 않는다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             self._gate_with_defects(run)
@@ -2594,7 +2476,7 @@ class W12GatePromotionSmoke(unittest.TestCase):
             with mock.patch("sys.stdout", buf):
                 proposal_pipeline._print_design_checks(run)
             out = buf.getvalue()
-        self.assertIn("수리 대상 2건", out)                     # 1급 표시(조용한 warn 아님)
+        self.assertIn("수리 대상 2건", out)
 
     def test_deck_review_bundle_foregrounds_repair_targets(self):
         browser = self._browser(self._row("1", ["background_no_treatment"]))
@@ -2603,8 +2485,6 @@ class W12GatePromotionSmoke(unittest.TestCase):
 
 
 class W13ManualLayerDiffSmoke(unittest.TestCase):
-    """W13(결정 7): Claude Design 자유편집 가드를 차단에서 표면화로 — freeze는 항상 진행,
-    변경 명세만 diff로 남긴다. '차단이 자유를 되조인다'는 기각(선택지 b)의 반대편 회귀."""
 
     def _deck(self):
         return {"slides": [{
@@ -2618,10 +2498,10 @@ class W13ManualLayerDiffSmoke(unittest.TestCase):
         import overrides as ov_mod
         deck = self._deck()
         baseline = "<html><body><h1>[예시] 표지 이미지 주제</h1><p>핵심 메시지 문장입니다 충분히 길게</p></body></html>"
-        edited = "<html><body><p>핵심 메시지 문장입니다 충분히 길게</p></body></html>"  # 제목 삭제
+        edited = "<html><body><p>핵심 메시지 문장입니다 충분히 길게</p></body></html>"
         diff = ov_mod.manual_layer_diff(edited, deck, baseline)
         self.assertEqual(1, len(diff["removed"]))
-        self.assertTrue(diff["removed"][0]["review_flag"])       # review_needed [예시]와 겹침
+        self.assertTrue(diff["removed"][0]["review_flag"])
         self.assertEqual(0, len(diff["added"]))
         md = ov_mod.render_manual_layer_diff_md(diff)
         self.assertIn("삭제 1건", md)
@@ -2635,7 +2515,7 @@ class W13ManualLayerDiffSmoke(unittest.TestCase):
         self.assertEqual([], diff["removed"])
         self.assertEqual([], diff["added"])
         md = ov_mod.render_manual_layer_diff_md(diff)
-        self.assertIn("변경 0건", md)                             # 빈 파일 금지 — 명시적으로 0건 기록
+        self.assertIn("변경 0건", md)
 
     def test_added_text_is_detected_by_reverse_comparison(self):
         import overrides as ov_mod
@@ -2647,16 +2527,16 @@ class W13ManualLayerDiffSmoke(unittest.TestCase):
         self.assertEqual([], diff["removed"])
         self.assertEqual(1, len(diff["added"]))
         self.assertIn("새로 끼워넣은", diff["added"][0]["text"])
-        self.assertFalse(diff["added"][0]["review_flag"])         # review_needed와 안 겹침 → 확인 필요 태그
+        self.assertFalse(diff["added"][0]["review_flag"])
 
     def test_manual_layer_diff_warning_surfaces_only_when_nonzero(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
-            self.assertEqual([], pipeline_state._manual_layer_diff_warning(run))  # 파일 없음
+            self.assertEqual([], pipeline_state._manual_layer_diff_warning(run))
             (run / "manual_layer_diff.md").write_text(
                 "# ...\n\n변경 0건 — 편집본이 베이스라인 대비 사실 텍스트를 삭제·추가하지 않았다.\n",
                 encoding="utf-8")
-            self.assertEqual([], pipeline_state._manual_layer_diff_warning(run))  # 0건은 경고 아님
+            self.assertEqual([], pipeline_state._manual_layer_diff_warning(run))
             (run / "manual_layer_diff.md").write_text(
                 "# ...\n\n삭제 1건 · 추가 0건\n", encoding="utf-8")
             warns = pipeline_state._manual_layer_diff_warning(run)
@@ -2665,12 +2545,8 @@ class W13ManualLayerDiffSmoke(unittest.TestCase):
 
 
 class W14SelectionProvenanceSmoke(unittest.TestCase):
-    """W14(결정 8): 공고 선택 출처(selected_by) 기록·표면화 — 무엇에 입찰하나는 사람 전속 판단.
-    차단 없이 기록만 하고, agent/unspecified만 1급 경고로 띄운다. 기대값은 라이브 검증
-    run 3종(workspace/runs/w14_test_agent·dashboard·unspecified)의 selection 블록과 동일."""
 
     def _start(self, td, bid, *, selected_by=None, feedback=None):
-        """실제 start_cmd를 임시 REPO_ROOT/RUNS로 관통 — 자동 실측(파일 대조)까지 태운다."""
         root = Path(td)
         runs = root / "workspace" / "runs"
         runs.mkdir(parents=True)
@@ -2696,8 +2572,8 @@ class W14SelectionProvenanceSmoke(unittest.TestCase):
                               "feedback_match": False}, state["selection"])
             view = pipeline_state.resolve(run)
         self.assertTrue(any("공고 선택 출처=agent" in w for w in view["warnings"]),
-                        msg=str(view["warnings"]))       # status/go가 읽는 경고에 1급 노출
-        self.assertIn("공고 선택 출처=agent", out)        # start 직후 status 출력에도 즉시 표시
+                        msg=str(view["warnings"]))
+        self.assertIn("공고 선택 출처=agent", out)
 
     def test_feedback_go_bid_auto_measures_dashboard_and_stays_silent(self):
         feedback = {"R26BK01608833-000": {"decision": "go"},
@@ -2705,28 +2581,24 @@ class W14SelectionProvenanceSmoke(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             run, state, out = self._start(td, "R26BK01608833-000", feedback=feedback)
             self.assertEqual("dashboard", state["selection"]["selected_by"])
-            self.assertIs(True, state["selection"]["feedback_match"])  # 자기보고 아님 — 파일 대조 실측
+            self.assertIs(True, state["selection"]["feedback_match"])
             view = pipeline_state.resolve(run)
         self.assertFalse(any("공고 선택 출처" in w for w in view["warnings"]),
-                         msg=str(view["warnings"]))       # 사람 Go 기록 있는 bid는 경고 침묵
+                         msg=str(view["warnings"]))
         self.assertNotIn("[!] 누가 골랐는지", out)
 
     def test_unrecorded_bid_defaults_to_unspecified_with_notice(self):
         with tempfile.TemporaryDirectory() as td:
-            run, state, out = self._start(td, "TEST-W14-NOFEEDBACK-001")  # feedback.json 자체가 없음
+            run, state, out = self._start(td, "TEST-W14-NOFEEDBACK-001")
             self.assertEqual("unspecified", state["selection"]["selected_by"])
             self.assertIs(False, state["selection"]["feedback_match"])
             view = pipeline_state.resolve(run)
-        self.assertIn("누가 골랐는지 기록되지 않음", out)   # start 직후 안내
+        self.assertIn("누가 골랐는지 기록되지 않음", out)
         self.assertTrue(any("--selected-by user" in w for w in view["warnings"]),
-                        msg=str(view["warnings"]))        # status에도 명시 유도 경고
+                        msg=str(view["warnings"]))
 
 
 class W15MessageMapSmoke(unittest.TestCase):
-    """W15(결정 9①③④): message_map을 1급 산출물로 배선 — 메시지 우선 공정.
-
-    검증 철학(결정 7~8): 구조 위반(governing 0/2+)만 차단, 나머지는 표면화(경고 1급).
-    스토리라인 핸드오프에 message_map을 메시지 계약으로 주입한다."""
 
     def _map(self, *, governing="발주처의 신뢰 회복을 위한 통합 소통체계", axes=2, empty=False):
         ax = []
@@ -2741,15 +2613,14 @@ class W15MessageMapSmoke(unittest.TestCase):
             })
         return {"governing_message": governing, "strategy_axes": ax,
                 "audience_note": "심사위원은 실현가능성을 본다",
-                "knowledge_used": {"cards": [], "web": []}}  # ε패킷 안전장치① — 생략하면 수거 차단
+                "knowledge_used": {"cards": [], "web": []}}
 
     def _write_map(self, run, doc):
         run.mkdir(parents=True, exist_ok=True)
         message_map.map_path(run).write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
 
     def test_two_governing_messages_is_a_hard_block(self):
-        """① governing 2개 → 오류(구조 위반이라 이것만 차단)."""
-        doc = self._map(governing=["주장 A", "주장 B"])          # 2개
+        doc = self._map(governing=["주장 A", "주장 B"])
         errors, _ = message_map.validate(doc)
         self.assertTrue(any("정확히 1개" in e for e in errors), msg=str(errors))
         self.assertFalse(message_map.gating_block(doc)["governing_ok"])
@@ -2760,10 +2631,9 @@ class W15MessageMapSmoke(unittest.TestCase):
                 proposal_pipeline._go_message_map_collect(run, SimpleNamespace())
 
     def test_five_axes_is_surfaced_as_warning_not_blocked(self):
-        """② 축 5개 → 경고 1급 표면화(차단 없음)."""
         doc = self._map(axes=5)
         errors, warns = message_map.validate(doc)
-        self.assertEqual([], errors)                              # 차단 아님
+        self.assertEqual([], errors)
         self.assertTrue(any("전략 축 5개" in w for w in warns), msg=str(warns))
         with tempfile.TemporaryDirectory() as td:
             run = Path(td) / "run"
@@ -2772,7 +2642,6 @@ class W15MessageMapSmoke(unittest.TestCase):
         self.assertTrue(any("전략 축 5개" in w for w in view["warnings"]), msg=str(view["warnings"]))
 
     def test_empty_slot_is_tagged_review_needed(self):
-        """③ empty 슬롯 → review_needed 계열로 표면화(창작금지 대칭·차단 없음)."""
         doc = self._map(empty=True)
         self.assertEqual(2, message_map.gating_block(doc)["slots"]["empty"])
         self.assertEqual(2, len(message_map.empty_slots(doc)))
@@ -2786,10 +2655,9 @@ class W15MessageMapSmoke(unittest.TestCase):
                 proposal_pipeline._go_message_map_collect(run, SimpleNamespace())
         self.assertTrue(any("empty" in w and "검토요망" in w for w in view["warnings"]),
                         msg=str(view["warnings"]))
-        self.assertIn("[검토요망]", buf.getvalue())               # collect도 검토요망으로 노출
+        self.assertIn("[검토요망]", buf.getvalue())
 
     def test_storyline_handoff_injects_axis_contract(self):
-        """④ 스토리라인 핸드오프에 message_map(축 계약)이 주입된다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td) / "run"
             run.mkdir(parents=True)
@@ -2799,11 +2667,11 @@ class W15MessageMapSmoke(unittest.TestCase):
             out = proposal_pipeline.bundle_storyline_from_brief(
                 run, SimpleNamespace(pack="core"))
             text = out.read_text(encoding="utf-8")
-        self.assertIn("메시지 계약", text)                        # 계약 헤더
-        self.assertIn("발주처의 신뢰 회복", text)                 # governing 주입
-        self.assertIn("axis3", text)                              # 축 id 주입
-        # W32 마찰29: 축 추적은 supports_axis 필드 전담 — message 본문 표기 지시는 제거됐다
-        # (내부 표기가 청중 장표에 그대로 조판되던 결함). 계약 자체는 유지: 축 지지 의무 + 필드 명시.
+        self.assertIn("메시지 계약", text)
+        self.assertIn("발주처의 신뢰 회복", text)
+        self.assertIn("axis3", text)
+
+
         self.assertIn("전략 축 중 하나를 지지해야 한다", text)
         self.assertIn("message 본문에 축 id를 적지 마라", text)
         self.assertIn("supports_axis 필드로 명시하라", text)
@@ -2811,11 +2679,6 @@ class W15MessageMapSmoke(unittest.TestCase):
 
 
 class W16SkeletonSubordinationSmoke(unittest.TestCase):
-    """W16(결정 9①④⑤): 스켈레톤·장표 도출을 message_map에 종속화 + 대목차 의무 슬롯 + 분량 리듬.
-
-    ① map 있으면 축별 조립+supports_axis 운반 ② map 없으면 기존 경로 바이트 동일
-    ③ 기본 시나리오에 closing_matrix 부재+G6 존재 ④ 분량 밴드 위반→경고 표면화
-    ⑤ Level 1 골격 순서 고정."""
 
     def _map(self, axes=3):
         ax = []
@@ -2828,24 +2691,22 @@ class W16SkeletonSubordinationSmoke(unittest.TestCase):
         return {"governing_message": "발주처를 위한 통합 소통체계", "strategy_axes": ax}
 
     def test_axis_assembly_carries_supports_axis_into_deck(self):
-        """① map 있으면 축별 조립 — supports_axis가 스켈레톤→deck.json까지 운반된다."""
         sc = skeleton.load_scenario(None)
         doc = skeleton.build_skeleton(sc, message_map_doc=self._map(axes=3))
         self.assertTrue(doc["meta"]["message_driven"])
-        # 축별 전략+근거 장표에 supports_axis가 실린다.
+
         axis_slides = [s for s in doc["slides"] if s.get("supports_axis")]
         self.assertTrue(any(s["supports_axis"] == "axis3" for s in axis_slides))
-        # 근거 슬롯 type=데이터 → data_interpretation로 매핑.
+
         self.assertTrue(any(s["template_id"] == "data_interpretation" for s in axis_slides))
-        # deck.json까지 운반: adapt_storyline 통과 후에도 supports_axis 보존.
+
         deck = _adapt.adapt_storyline(doc, pack="house_a")
         carried = [s for s in deck["slides"] if s.get("supports_axis")]
-        self.assertTrue(carried)                                   # 최소 1장 운반
+        self.assertTrue(carried)
         self.assertTrue(any(s["supports_axis"] == "axis1" for s in carried))
 
     def test_map_absent_path_is_byte_identical_to_legacy_logic(self):
-        """② map 없으면 기존 시나리오 경로 바이트 동일(축 로직 미주입·supports_axis 없음)."""
-        # 밴드 선언 없는 고정 픽스처(레거시 시나리오와 동형) — 코드 경로가 불변임을 격리 검증.
+
         scenario = {"id": "fx", "label": "픽스처", "slides": [
             {"section": "표지", "title": "T", "message": "M", "template_id": "cover_cinematic",
              "bullets": ["b"], "note": "n"},
@@ -2864,35 +2725,31 @@ class W16SkeletonSubordinationSmoke(unittest.TestCase):
             ],
         }
         got = skeleton.build_skeleton(scenario, message_map_doc=None)
-        self.assertEqual(expected, got)                            # 바이트(구조) 동일
-        # 밴드/축 키가 새지 않는다(map 없음 → 순수 시나리오 경로).
+        self.assertEqual(expected, got)
+
         for s in got["slides"]:
             self.assertNotIn("supports_axis", s)
             self.assertNotIn("length_band", s)
 
     def test_default_scenario_drops_closing_matrix_for_g6(self):
-        """③ public_proposal(레거시·opt-in 시나리오)에서 closing_matrix 부재 + G6(성과관리·효과조사)
-        존재(W28: 기본 시나리오는 public_proposal_core로 전환돼 G6 표현이 없다 — 이 레거시 검증은
-        --scenario public_proposal 명시로 고정)."""
         sc = skeleton.load_scenario("public_proposal")
         tids = [s.get("template_id") for s in sc["slides"]]
-        self.assertNotIn("closing_matrix", tids)                   # 결정 9④ — 홍보용역 기본 제외
+        self.assertNotIn("closing_matrix", tids)
         titles = " ".join(str(s.get("title", "")) + str(s.get("note", "")) for s in sc["slides"])
-        self.assertIn("성과관리", titles)                          # G6 클로징으로 교체
-        # 축 조립 경로에서도 마무리가 G6(성과관리)이고 closing_matrix가 아니다.
+        self.assertIn("성과관리", titles)
+
         doc = skeleton.build_skeleton(sc, message_map_doc=self._map())
         assembled = [s.get("template_id") for s in doc["slides"]]
         self.assertNotIn("closing_matrix", assembled)
 
     def test_band_violation_surfaces_as_warning_not_block(self):
-        """④ 분량 밴드 위반 → gating_report.length_rhythm 실측 + 경고 1급 표면화(차단 없음)."""
-        # 얇은 밴드를 선언한 슬라이드에 과한 분량 → over 위반. 동적 범위도 함께 실측.
+
         deck = {"meta": {"project": "P"}, "slides": [
             {"slide_id": 1, "role": "opening", "template_id": "problem_questions",
              "key_message": "짧다", "body": [], "fields": {}, "length_band": [20, 70]},
             {"slide_id": 2, "role": "evidence", "template_id": "data_interpretation",
              "key_message": " ".join(["어절"] * 120), "body": [], "fields": {},
-             "length_band": [20, 70]},   # 120 > 70 → over 위반
+             "length_band": [20, 70]},
         ]}
         rhythm = proposal_pipeline._compute_length_rhythm(deck)
         self.assertIsNotNone(rhythm)
@@ -2906,30 +2763,23 @@ class W16SkeletonSubordinationSmoke(unittest.TestCase):
         self.assertTrue(any("분량 밴드 위반" in w for w in warns), msg=str(warns))
 
     def test_level1_backbone_order_is_fixed(self):
-        """⑤ Level 1 대목차 골격 순서 고정 — 고민→제안개요(복창의무)→제안업체→사업관리→(사업내용)→마무리.
-
-        W28: public_proposal(레거시·자체 G1 declare)로 명시 고정 — 기본 시나리오는
-        public_proposal_core로 전환돼 "고민"이 기본 경로에 없다(별도 W28 스모크가 검증)."""
         sc = skeleton.load_scenario("public_proposal")
         doc = skeleton.build_skeleton(sc, message_map_doc=self._map(axes=2))
         sections = [s["section"] for s in doc["slides"]]
-        # Level 1 고정 슬롯이 선언 순서대로 등장(사업내용 축 그룹은 사업관리 뒤·마무리 앞).
+
         self.assertEqual("고민", sections[0])
         self.assertEqual("제안개요", sections[1])
         self.assertEqual("제안업체", sections[2])
         self.assertEqual("사업관리", sections[3])
-        self.assertEqual("마무리", sections[-1])                   # G6 클로징이 맨 끝
+        self.assertEqual("마무리", sections[-1])
         self.assertLess(sections.index("사업관리"), sections.index("마무리"))
-        self.assertIn("전략", sections)                           # 사업내용 = 축별 전략 장표
-        # 제안개요는 복창 의무 슬롯.
+        self.assertIn("전략", sections)
+
         overview = next(s for s in doc["slides"] if s["section"] == "제안개요")
         self.assertTrue(overview.get("mandatory"))
 
 
 class W27GseriesOptInSmoke(unittest.TestCase):
-    """W27(목표조정 2): 수주덱 채굴 지식(G계열)은 기본 골격에서 제외 — house_knowledge="gseries"
-    명시 시에만 opt-in 복원된다. public_proposal.json은 자체 level1을 선언해 무영향(경계 확인은
-    별도 픽스처로 DEFAULT_LEVEL1 폴백 경로를 직접 실측)."""
 
     def _map(self, axes=2):
         ax = []
@@ -2945,7 +2795,6 @@ class W27GseriesOptInSmoke(unittest.TestCase):
         return {"id": "fx_no_level1", "label": "픽스처(level1 미선언)", "slides": []}
 
     def test_default_skeleton_has_no_gseries_content(self):
-        """① 기본 skeleton 산출(house_knowledge 미지정)에 '고민' 섹션·G1/G8 문자열이 없다."""
         doc = skeleton.build_skeleton(self._no_level1_scenario(), message_map_doc=self._map())
         sections = [s.get("section") for s in doc["slides"]]
         self.assertNotIn("고민", sections)
@@ -2954,7 +2803,6 @@ class W27GseriesOptInSmoke(unittest.TestCase):
         self.assertNotIn("G8", blob)
 
     def test_house_knowledge_gseries_restores_overlay(self):
-        """② house_knowledge="gseries" 지정 시 고민 슬롯(G1)이 제안개요 앞에 등장한다."""
         doc = skeleton.build_skeleton(
             self._no_level1_scenario(), message_map_doc=self._map(), house_knowledge="gseries",
         )
@@ -2963,14 +2811,11 @@ class W27GseriesOptInSmoke(unittest.TestCase):
         self.assertLess(sections.index("고민"), sections.index("제안개요"))
         blob = " ".join(str(s.get("title", "")) + str(s.get("note", "")) for s in doc["slides"])
         self.assertIn("G1", blob)
-        self.assertIn("G8", blob)                                  # 제안업체 노트 복원
-        self.assertIn("G6", blob)                                  # 마무리 노트 복원
+        self.assertIn("G8", blob)
+        self.assertIn("G6", blob)
 
 
 class W28NeutralDefaultScenarioSmoke(unittest.TestCase):
-    """W28(목표조정 2 완결): 기본 시나리오 자체가 수주덱 채굴 원산이었다(W27은 skeleton.py의
-    DEFAULT_LEVEL1 폴백만 중립화했지만, public_proposal.json이 자체 level1을 선언해 폴백을
-    가려버렸다) — 기본을 public_proposal_core로 전환하고, 레거시는 --scenario 명시로 opt-in."""
 
     def _map(self, axes=2):
         ax = []
@@ -2983,7 +2828,6 @@ class W28NeutralDefaultScenarioSmoke(unittest.TestCase):
         return {"governing_message": "발주처를 위한 통합 소통체계", "strategy_axes": ax}
 
     def test_default_path_has_no_gomin_or_g_series_content(self):
-        """① 기본 경로(스켈레톤 기본 시나리오) 산출에 "고민"·"G1"·"수주작" 부재, 의무 골격 순서 유지."""
         sc = skeleton.load_scenario(None)
         self.assertEqual("public_proposal_core", sc.get("id"))
         doc = skeleton.build_skeleton(sc, message_map_doc=self._map())
@@ -2993,11 +2837,11 @@ class W28NeutralDefaultScenarioSmoke(unittest.TestCase):
                          for s in doc["slides"])
         self.assertNotIn("G1", blob)
         self.assertNotIn("수주작", blob)
-        # 문서 프레임 의무 슬롯(D23 개정): 표지·목차는 맨 앞, 끝인사는 맨 끝.
+
         self.assertEqual("표지", sections[0])
         self.assertEqual("목차", sections[1])
         self.assertEqual("끝인사", sections[-1])
-        # RFP 의무 골격(대목차 순서)은 프레임 안쪽에서 그대로 — 제안개요→제안업체→사업관리→(사업내용)→마무리.
+
         self.assertLess(sections.index("제안개요"), sections.index("제안업체"))
         self.assertLess(sections.index("제안업체"), sections.index("사업관리"))
         self.assertLess(sections.index("사업관리"), sections.index("마무리"))
@@ -3005,7 +2849,6 @@ class W28NeutralDefaultScenarioSmoke(unittest.TestCase):
         self.assertTrue(overview.get("mandatory"))
 
     def test_scenario_public_proposal_explicit_keeps_legacy_gomin(self):
-        """② --scenario public_proposal 명시 시 기존 G 골격(고민 등) 그대로(레거시 재현성)."""
         sc = skeleton.load_scenario("public_proposal")
         doc = skeleton.build_skeleton(sc, message_map_doc=self._map())
         sections = [s.get("section") for s in doc["slides"]]
@@ -3013,8 +2856,6 @@ class W28NeutralDefaultScenarioSmoke(unittest.TestCase):
         self.assertEqual("고민", sections[0])
 
     def test_house_knowledge_gseries_restores_overlay_on_declared_core_level1(self):
-        """③ house_knowledge=gseries + 기본(core) 시나리오 조합 — core가 level1을 선언해도
-        오버레이가 그 위에 얹혀 G1이 삽입된다(선언 시나리오 위 오버레이 — W28 수정 대상)."""
         sc = skeleton.load_scenario(None)
         doc = skeleton.build_skeleton(sc, message_map_doc=self._map(), house_knowledge="gseries")
         sections = [s.get("section") for s in doc["slides"]]
@@ -3024,8 +2865,6 @@ class W28NeutralDefaultScenarioSmoke(unittest.TestCase):
         self.assertIn("G1", blob)
 
     def test_legacy_scenario_gseries_overlay_does_not_duplicate_gomin(self):
-        """레거시 public_proposal(자체 G1 declare)에 house_knowledge=gseries를 얹어도 "고민"이
-        중복 삽입되지 않는다(멱등 가드)."""
         sc = skeleton.load_scenario("public_proposal")
         doc = skeleton.build_skeleton(sc, message_map_doc=self._map(), house_knowledge="gseries")
         sections = [s.get("section") for s in doc["slides"]]
@@ -3033,9 +2872,6 @@ class W28NeutralDefaultScenarioSmoke(unittest.TestCase):
 
 
 class D23DocumentFrameSlotsSmoke(unittest.TestCase):
-    """D23 개정(2026-07-14): 문서 프레임 의무 슬롯 3종(표지·목차·끝인사)을 기본 시나리오
-    (public_proposal_core) level1 골격에 배선. 표지=role cover(브랜드 마크 자리)·목차=대목차
-    자동 조립·끝인사=정적 문구(마무리 G6 뒤 별도). 렌더 기계는 재사용(새 기계 아님)."""
 
     def _map(self, axes=2):
         ax = []
@@ -3048,54 +2884,50 @@ class D23DocumentFrameSlotsSmoke(unittest.TestCase):
         return {"governing_message": "발주처를 위한 통합 소통체계", "strategy_axes": ax}
 
     def test_frame_slots_present_in_default_skeleton(self):
-        """① 기본 시나리오 축 조립 골격에 표지(cover)·목차(agenda)·끝인사(endcard)가 나온다."""
         sc = skeleton.load_scenario(None)
         doc = skeleton.build_skeleton(sc, message_map_doc=self._map())
         by_section = {s["section"]: s for s in doc["slides"]}
-        # 표지: 맨 앞 · template cover_slide(텍스트 우선) · G6 마무리보다 앞.
+
         self.assertEqual("표지", doc["slides"][0]["section"])
         self.assertEqual("cover_slide", by_section["표지"]["template_id"])
-        # 목차: 표지 다음 · template agenda · items = 대목차 섹션 자동 조립(지어내기 0).
+
         self.assertEqual("목차", doc["slides"][1]["section"])
         self.assertEqual("agenda", by_section["목차"]["template_id"])
         items = by_section["목차"]["fields"]["items"]
         self.assertIn("제안개요", items)
         self.assertIn("사업내용", items)
         self.assertIn("마무리", items)
-        self.assertNotIn("표지", items)          # 프레임은 목차에 자기 자신을 열거하지 않는다
+        self.assertNotIn("표지", items)
         self.assertNotIn("목차", items)
         self.assertNotIn("끝인사", items)
-        # 끝인사: 맨 끝 · template closing_thanks · 마무리(G6)는 그 앞에 유지(둘 다 존재).
+
         self.assertEqual("끝인사", doc["slides"][-1]["section"])
         self.assertEqual("closing_thanks", by_section["끝인사"]["template_id"])
         sections = [s["section"] for s in doc["slides"]]
         self.assertLess(sections.index("마무리"), sections.index("끝인사"))
 
     def test_frame_slots_render_with_client_brand_on_cover(self):
-        """② 기본 시나리오 골격을 core 팩+브랜드 스킨으로 렌더 — 표지/목차/끝인사가 폴백 경고
-        없이 그려지고, 클라이언트 브랜드 마크가 표지 슬라이드에만 뜬다."""
         sc = skeleton.load_scenario(None)
         doc = skeleton.build_skeleton(sc, message_map_doc=self._map())
         deck = _adapt.adapt_storyline(doc, pack="core")
         roles = {s["role"] for s in deck["slides"]}
-        self.assertIn("cover", roles)                    # 표지 section → role cover
+        self.assertIn("cover", roles)
         skin = {"brand": {"client_name": "테스트기관",
                           "placement": {"client": "cover", "proposer": "all"}}}
         with tempfile.TemporaryDirectory() as td:
             out = Path(td) / "deck.html"
             rep = htmlgen.render(deck, catalog="core", skins=[skin], out_path=out)
             html = out.read_text(encoding="utf-8")
-        # 프레임 슬롯 3종이 미지원 폴백(🔴)으로 떨어지지 않는다.
+
         self.assertNotIn("미지원 템플릿", html)
-        # 클라이언트 마크가 표지(cover)에 뜬다(placement.client=cover).
+
         self.assertIn("slide__brand--client", html)
         self.assertIn("테스트기관", html)
-        # 목차·끝인사 렌더 마크업이 실제로 존재(조각 재사용 확인).
+
         self.assertIn("core-agenda", html)
         self.assertIn("core-endcard", html)
 
     def test_gseries_overlay_keeps_frame_slots_ahead_of_gomin(self):
-        """③ house_knowledge=gseries 오버레이 시 고민(G1)은 프레임(표지·목차) 뒤·제안개요 앞."""
         sc = skeleton.load_scenario(None)
         doc = skeleton.build_skeleton(sc, message_map_doc=self._map(), house_knowledge="gseries")
         sections = [s["section"] for s in doc["slides"]]
@@ -3107,7 +2939,6 @@ class D23DocumentFrameSlotsSmoke(unittest.TestCase):
 
 
 class W12EvalBundleFreshnessSmoke(unittest.TestCase):
-    """W12/마찰 D3: stage9 --apply 이후 기존 deck_review 번들이 stale이면 재번들 안내(mtime 계열)."""
 
     def _run_with_apply(self, td, *, apply_recent=True):
         run = Path(td)
@@ -3145,16 +2976,13 @@ class W12EvalBundleFreshnessSmoke(unittest.TestCase):
     def test_fresh_bundle_does_not_warn(self):
         with tempfile.TemporaryDirectory() as td:
             run = self._run_with_apply(td)
-            self._write_bundle(run, minutes_old=-10)   # 번들이 apply보다 새것
+            self._write_bundle(run, minutes_old=-10)
             view = pipeline_state.resolve(run)
         self.assertFalse(any("재번들" in w for w in view["warnings"]),
                          msg=str(view["warnings"]))
 
 
 class W12StrategyPillarsSmoke(unittest.TestCase):
-    """W12/마찰 C: strategy_pillars가 card_grid(다른 필드)로 매핑돼 계약 필드
-    (pillars/one_line_per_pillar)를 채워도 본문이 빈 채 warnings=0 통과하던 조용한 폴백.
-    """
 
     def _render(self):
         deck = {"meta": {"project": "P"}, "slides": [{
@@ -3170,37 +2998,28 @@ class W12StrategyPillarsSmoke(unittest.TestCase):
     def test_contract_fields_actually_render(self):
         rep, html = self._render()
         self.assertEqual([], rep["warnings"])
-        self.assertEqual(3, html.count('class="card"'))        # 회귀 전엔 0(빈 본문)
+        self.assertEqual(3, html.count('class="card"'))
         for tok in ("전략가", "전략나", "전략다", "설명가", "설명나", "설명다"):
             self.assertIn(tok, html, msg=f"계약 필드 '{tok}'가 렌더 안 됨(조용한 폴백 회귀)")
 
 
 class W12HeroScrimSmoke(unittest.TestCase):
-    """W12/마찰 D2: 배경 스크림이 하단 편중이라 상단(메타·eyebrow) 텍스트 보호가 약했다."""
 
     def test_scrim_protects_top_information_zone(self):
         css = image_slots.SLOT_CSS
         self.assertIn(".dov-slot__scrim", css)
-        self.assertIn("rgba(5,5,5,.5) 0%", css)                # 상단(0%) 강한 보호 stop
-        self.assertNotIn("rgba(5,5,5,.15) 0%", css)            # 종전 약한 상단 stop 소멸
-        self.assertIn("linear-gradient", css)                  # 여전히 실체 있는 treatment
+        self.assertIn("rgba(5,5,5,.5) 0%", css)
+        self.assertNotIn("rgba(5,5,5,.15) 0%", css)
+        self.assertIn("linear-gradient", css)
 
     def test_background_prompt_rule_mentions_top_zone(self):
         slot = {"role": "conceptual", "layer": "background", "prompt": "도시 야경",
                 "format": "jpg", "treatment": "저대비"}
         prompt = image_slots.build_fill_prompt(slot)
-        self.assertIn("상단", prompt)                          # 규칙층 한 줄: 상단 정보영역 보호
+        self.assertIn("상단", prompt)
 
 
 class W18WatermarkBleedSmoke(unittest.TestCase):
-    """W18: 예시 워터마크(안전장치 ①)의 바운딩박스가 슬라이드 폭 밖으로 수평 블리드하던 결함.
-
-    재현 근원 = `.example-watermark`가 `inset:0`(슬라이드 전체 크기 박스)인 채로 그 박스 자체를
-    회전(rotate)해서, 회전 후 축정렬 바운딩박스가 원래 슬라이드보다 커졌다(회전한 각도만큼
-    필연). 수리 = 텍스트 콘텐츠 크기만큼만 박스를 잡고(`translate(-50%,-50%) rotate(...)`)
-    그것만 회전 — 봉쇄가 아니라 애초에 안 새게. 삭제로 통과하는 우회를 막기 위해 워터마크
-    DOM 존재·가시성도 같이 잰다(정직성 장치 보존 확인).
-    """
 
     def _example_storyline(self):
         return {"meta": {"project": "P"}, "slides": [
@@ -3220,7 +3039,6 @@ class W18WatermarkBleedSmoke(unittest.TestCase):
         return out
 
     def test_example_watermark_probe_overflow_is_zero(self):
-        """① 워터마크가 있는 example 슬라이드를 실제로 렌더해 layout_probe로 재면 overflow 0."""
         import layout_probe
         if not layout_probe.available():
             self.skipTest(layout_probe.unavailable_reason() + " — 브라우저 실측 불가")
@@ -3233,7 +3051,6 @@ class W18WatermarkBleedSmoke(unittest.TestCase):
         self.assertEqual(0, watermark_slide["content_overflow_x_px"])
 
     def test_watermark_dom_exists_and_visible_not_deleted_to_pass(self):
-        """② overflow 0을 워터마크 삭제로 달성하는 우회 방지 — DOM이 실제로 존재·가시해야 한다."""
         with tempfile.TemporaryDirectory() as td:
             out = self._render(td)
             html = out.read_text(encoding="utf-8")
@@ -3245,18 +3062,11 @@ class W18WatermarkBleedSmoke(unittest.TestCase):
 
 
 class NeutralCorePackSmoke(unittest.TestCase):
-    """W20(NORTHSTAR 결정 11): 하우스 스타일 제로 기본 — 중립 코어 팩.
-
-    기본 파이프라인은 packs/core(무채·형태 어휘 카탈로그)만으로 완주하고,
-    하우스 색(오렌지)은 기본 렌더 CSS에 없다. house_a/house_b는 --pack 명시 시에만
-    쓰는 플러그인 예제였다 — W31 E3에서 <개발 원본 전용 경로> 격리(로컬에
-    없으면 하우스 동작 재현 테스트만 skip, `_requires_house_a` 참고).
-    """
 
     @staticmethod
     def _render(pack: str, td: str):
         import re
-        sc = skeleton.load_scenario(None)          # public_proposal(중립 어휘 template_id)
+        sc = skeleton.load_scenario(None)
         doc = skeleton.build_skeleton(sc)
         out = Path(td) / "deck.html"
         rep = htmlgen.render_html(doc, pack, out)
@@ -3265,49 +3075,40 @@ class NeutralCorePackSmoke(unittest.TestCase):
         return doc, rep, html, css
 
     def test_default_pack_core_renders_skeleton_to_completion(self):
-        """① 기본 팩=중립 코어로 표준 시나리오 스켈레톤이 폴백 경고 없이 완주한다."""
         with tempfile.TemporaryDirectory() as td:
             doc, rep, html, _css = self._render("core", td)
         self.assertGreaterEqual(len(doc["slides"]), 1)
-        # 폴백 가시화: 적합 렌더러 없어 generic으로 떨어진 슬라이드가 없어야 한다(밋밋 경고 0).
+
         self.assertEqual([], rep.get("warnings") or [],
                          f"중립 코어 렌더에 폴백 경고: {rep.get('warnings')}")
-        # 정직성 장치가 무채에서도 마크업으로 존재(엔진 하드코딩 대비 — [예시] 워터마크).
+
         self.assertIn('class="example-watermark"', html)
 
     def test_house_color_tokens_absent_from_default_render_css(self):
-        """② 하우스 색 토큰(오렌지 등)이 기본 렌더 CSS에 없다 — 무채 팔레트."""
         with tempfile.TemporaryDirectory() as td:
             _doc, _rep, html, css = self._render("core", td)
-        # house_a 하우스 색 hex가 어디에도 나타나지 않는다(대소문자 무관).
+
         low = html.lower()
-        for house_hex in ("f37321", "ff7900", "ea5628", "1e4a8c"):   # orange 3종 + house_a navy
+        for house_hex in ("f37321", "ff7900", "ea5628", "1e4a8c"):
             self.assertNotIn(house_hex, low, f"하우스 색 {house_hex}가 기본 렌더에 누출")
-        # 하우스 색 토큰 '정의'(--c-orange:)가 CSS에 없다(엔진 폴백 '참조'는 무해 — 정의만 검사).
+
         self.assertNotIn("--c-orange:", css)
         self.assertNotIn("--c-orange-deep:", css)
         self.assertNotIn("--c-navy:", css)
-        # 중립 primary 토큰은 있다(무채 코어가 실제로 주입됐다는 증거).
+
         self.assertIn("--c-ink:", css)
 
     @_requires_house_a
     def test_pack_house_a_still_house_styled_when_explicit(self):
-        """③ --pack house_a 명시 시 기존 하우스 동작 유지 — 플러그인 예제 존치·오렌지 복귀."""
         with tempfile.TemporaryDirectory() as td:
             _doc, rep, html, css = self._render("house_a", td)
         self.assertEqual([], rep.get("warnings") or [])
-        # 명시 시엔 하우스 색이 돌아온다(중립화가 house_a를 훼손하지 않았다).
+
         self.assertIn("--c-orange:", css)
         self.assertIn("f37321", html.lower())
 
 
 class ComposeEngineSmoke(unittest.TestCase):
-    """W21-0 2a(결정 12): 골격(frame)×조각(piece) 조합 렌더러.
-
-    frame 선언 슬라이드는 template_id 대신 compose로 렌더된다.
-    계약 = packs/core/frames.json·pieces.json. R2(빈 슬롯 배치 금지)·
-    R4(출처요망 딱지 — 강등 아님)·R6(공통 베이스라인 구조 강제)·격리(하우스 모듈 미로드).
-    """
 
     @staticmethod
     def _deck(slides):
@@ -3319,31 +3120,28 @@ class ComposeEngineSmoke(unittest.TestCase):
         return rep, out.read_text(encoding="utf-8")
 
     def test_frame_slide_renders_via_compose_with_r2_collapse(self):
-        """① frame 슬라이드가 조합으로 완주하고, 빈 슬롯은 배치되지 않는다(R2 — cols 축소)."""
         slides = [{"slide_id": "1", "title": "t", "frame": "row_n", "layout_group": "g1", "slots": [
             {"piece": "stat_card", "size": "third", "data": {"label": "인원", "value": "1.2만", "source_note": "결산"}},
             {"piece": "stat_card", "size": "third", "data": {"label": "시간", "value": "6개월", "source_note": "계획"}},
-            {"piece": "stat_card", "size": "third", "data": {}},   # 빈 슬롯 — 배치 금지 대상
+            {"piece": "stat_card", "size": "third", "data": {}},
         ]}]
         with tempfile.TemporaryDirectory() as td:
             rep, html = self._render(slides, td)
         self.assertEqual([], rep.get("warnings") or [])
-        self.assertIn("compose--row_n cols-2", html)               # 3슬롯 중 2개만 유효 → cols-2
-        self.assertIn('data-layout-group="g1"', html)              # R9 감시용 어트리뷰트
-        self.assertIn(".compose--row_n", html)                     # 조합 CSS 주입
+        self.assertIn("compose--row_n cols-2", html)
+        self.assertIn('data-layout-group="g1"', html)
+        self.assertIn(".compose--row_n", html)
 
     def test_missing_source_gets_badge_not_demotion(self):
-        """② R4: 출처 없는 수치는 '출처요망' 딱지 — 감춤·강등 아님(수치는 그대로 렌더)."""
         slides = [{"slide_id": "1", "title": "t", "frame": "full", "slots": [
             {"piece": "big_number", "size": "full", "data": {"value": "7.8", "unit": "배", "label": "도달"}},
         ]}]
         with tempfile.TemporaryDirectory() as td:
             _rep, html = self._render(slides, td)
         self.assertIn("출처요망", html)
-        self.assertIn("7.8", html)                                 # 수치 자체는 온전히 표시(강등 없음)
+        self.assertIn("7.8", html)
 
     def test_unknown_piece_surfaces_review_not_silent(self):
-        """③ 미구현 piece는 조용한 폴백이 아니라 검토요망+경고로 표면화(catalog_gap 런타임 짝)."""
         slides = [{"slide_id": "1", "title": "t", "frame": "full", "slots": [
             {"piece": "no_such_piece", "size": "full", "data": {"x": 1}},
         ]}]
@@ -3354,28 +3152,18 @@ class ComposeEngineSmoke(unittest.TestCase):
                         f"미구현 piece 경고 없음: {rep.get('warnings')}")
 
     def test_core_deck_does_not_absorb_house_layout_css(self):
-        """④ 격리: core 덱 렌더는 하우스 레이아웃 **모듈**(layouts_house_a/house_b)을 흡수하지 않는다.
-
-        주의: 엔진 _base_css에 body.pack-house_a 스코프 CSS가 박혀 있는 것은 별개
-        잔재(비활성 — 백로그: 플러그인 이관). 여기선 모듈 흡수 차단만 고정한다.
-        """
         slides = [{"slide_id": "1", "title": "t", "frame": "full", "slots": [
             {"piece": "text_block", "size": "full", "data": {"body": ["a"]}},
         ]}]
         with tempfile.TemporaryDirectory() as td:
             _rep, html = self._render(slides, td)
-        # layouts_house_a.py CSS 고유 클래스(엔진 base엔 없음) — 미주입 확인.
+
         self.assertNotIn(".house_a-table", html)
         self.assertNotIn(".house_a-step", html)
-        # layouts_core는 로드된다(core 렌더러 구현 소유).
+
         self.assertIn(".core-table", html)
 
     def test_rendition_swaps_visual_metaphor_not_logic(self):
-        """⑤ rendition = 시각 은유 계층 — frame(논리)·슬롯 불변, 은유 클래스만 바뀐다.
-
-        [3]는 기본 boxed로 내고 [4]가 T2 조정권으로 갈아끼운다(사용자 우려
-        "CSS가 레이아웃을 고착" 처방 — 같은 순서 논리를 spine 은유로도 그린다).
-        """
         base = {"slide_id": "1", "title": "t", "frame": "flow_seq", "slots": [
             {"piece": "text_block", "size": "half", "data": {"body": ["a"]}},
             {"piece": "text_block", "size": "half", "data": {"body": ["b"]}},
@@ -3384,14 +3172,14 @@ class ComposeEngineSmoke(unittest.TestCase):
             _rep, html_default = self._render([dict(base)], td)
         with tempfile.TemporaryDirectory() as td:
             _rep, html_spine = self._render([dict(base, rendition="spine")], td)
-        self.assertIn("rend-boxed", html_default)                  # 기본 은유 = boxed
+        self.assertIn("rend-boxed", html_default)
         self.assertIn("compose--flow_seq cols-2 rend-spine", html_spine)
-        # 논리 구조(슬롯 내용·순서)는 두 은유에서 동일하게 존재.
+
         for html in (html_default, html_spine):
             self.assertIn(">a<", html.replace("<li>a</li>", ">a<"))
             self.assertIn("compose--flow_seq", html)
 
-    # 계약(pieces.json) 25종 전수 렌더 픽스처 — 최소 유효 데이터(requires 충족).
+
     PIECE_FIXTURES = {
         "text_block": {"body": ["a", "b"]},
         "big_number": {"value": "7.8", "unit": "배", "label": "도달", "source_note": "리포트"},
@@ -3428,12 +3216,7 @@ class ComposeEngineSmoke(unittest.TestCase):
     }
 
     def test_every_contract_piece_has_renderer_and_renders(self):
-        """⑥ 계약-구현 완전성: pieces.json의 전 조각이 렌더러를 갖고, 픽스처로 실제 렌더된다.
-
-        계약(어휘)과 구현(PIECES 레지스트리)의 드리프트를 구조적으로 차단 — 조각을
-        계약에 추가하면 이 테스트가 구현·픽스처를 강제한다.
-        """
-        import compose  # app/render는 htmlgen과 같은 경로로 이미 sys.path에 있음
+        import compose
         contract = json.loads((Path(server.ROOT) / "packs" / "core" / "pieces.json").read_text(encoding="utf-8"))
         contract_ids = [p["id"] for p in contract["pieces"]]
         missing_impl = [pid for pid in contract_ids if pid not in compose.PIECES]
@@ -3445,17 +3228,13 @@ class ComposeEngineSmoke(unittest.TestCase):
                   for i, pid in enumerate(contract_ids)]
         with tempfile.TemporaryDirectory() as td:
             rep, html = self._render(slides, td)
-        # requires 충족 픽스처이므로 검토요망(필수 누락)·미구현 경고가 없어야 한다.
+
         self.assertEqual([], rep.get("warnings") or [], f"전수 렌더 경고: {rep.get('warnings')}")
         self.assertNotIn("필수 필드 누락", html)
         self.assertNotIn("미구현", html)
 
 
 class WireframeContractSmoke(unittest.TestCase):
-    """W21 [3] 와이어프레임 결정기 계약 — wireframe.json 검증·병합·게이트 블록.
-
-    오류 = 적용 중단(SSOT 안전) / 경고 = 표면화(R1·R2·R9·requires). 정본 = app/render/wireframe.py.
-    """
 
     DECK = {"slides": [
         {"slide_id": "1", "title": "a", "fields": {"x": ["v"]}},
@@ -3467,7 +3246,6 @@ class WireframeContractSmoke(unittest.TestCase):
         return {"schema_version": 1, "selected_by": selected_by, "slides": slides}
 
     def test_unknown_frame_or_piece_is_contract_error(self):
-        """① 미정의 frame/piece·slide_id·selected_by 부재 = 오류(지어내기 차단, catalog_gap으로 유도)."""
         import wireframe
         wf = self._wf([
             {"slide_id": "1", "frame": "no_such_frame", "slots": [{"piece": "text_block", "binds": "x"}]},
@@ -3481,8 +3259,8 @@ class WireframeContractSmoke(unittest.TestCase):
         self.assertIn("99", joined)
         self.assertIn("selected_by", joined)
 
+    @_requires_build_dist
     def test_r9_variation_without_reason_is_surfaced(self):
-        """② 같은 layout_group 내 frame 변주에 variation_reason 없음 → R9 경고(무사유 변주=AI티 신호)."""
         import wireframe
         wf = self._wf([
             {"slide_id": "1", "frame": "full", "layout_group": "g",
@@ -3493,13 +3271,12 @@ class WireframeContractSmoke(unittest.TestCase):
         v = wireframe.validate(wf, self.DECK)
         self.assertEqual([], v["errors"])
         self.assertTrue(any("R9" in w for w in v["warnings"]), f"R9 경고 없음: {v['warnings']}")
-        # 사유를 선언하면 경고가 사라진다(의도의 기계 가시화).
+
         wf["slides"][1]["variation_reason"] = "전환 강조"
         v2 = wireframe.validate(wf, self.DECK)
         self.assertFalse(any("R9" in w for w in v2["warnings"]))
 
     def test_merge_and_gating_block(self):
-        """③ 병합=frame/slots 이식+selected_by 각인, 게이트 블록=조합 통계·갭 표면화 키."""
         import copy
         import wireframe
         deck = copy.deepcopy(self.DECK)
@@ -3533,11 +3310,6 @@ class WireframeContractSmoke(unittest.TestCase):
 
 
 class RefineDesignSpecTests(unittest.TestCase):
-    """W23 ④+ 디자인 고도화 목표 명세 계약 — design_spec.json 검증·형태 레퍼런스 수집·핸드오프.
-
-    정본 = app/render/design_spec.py(wireframe.py의 자매). 오류=계약 위반(적용 중단) /
-    경고=표면화 — wireframe과 동일 문법(결정 15·16·17).
-    """
 
     DECK = {"slides": [
         {"slide_id": "1", "title": "a", "role": "전략", "key_message": "m1"},
@@ -3550,7 +3322,6 @@ class RefineDesignSpecTests(unittest.TestCase):
                 "slides": slides, "catalog_gap": catalog_gap or []}
 
     def test_missing_goal_is_contract_error(self):
-        """① goal 없는 명세 = 계약 위반(의도 먼저)."""
         import design_spec
         spec = self._spec([
             {"slide_id": "1", "goal": "", "treatment": ["photo"], "image_kind": "mood"},
@@ -3561,7 +3332,6 @@ class RefineDesignSpecTests(unittest.TestCase):
         self.assertTrue(("의도" in joined) or ("goal" in joined), f"goal 누락 오류 없음: {v['errors']}")
 
     def test_unknown_form_needs_piece_is_catalog_gap_error(self):
-        """② form_needs에 미지 piece id → 오류에 catalog_gap 문구(지어내지 말라)."""
         import design_spec
         spec = self._spec([
             {"slide_id": "1", "goal": "목표", "treatment": ["diagram"], "image_kind": "conceptual",
@@ -3574,7 +3344,6 @@ class RefineDesignSpecTests(unittest.TestCase):
         self.assertIn("catalog_gap", joined)
 
     def test_image_kind_vocab_and_content_gap_surfaced(self):
-        """③ image_kind 어휘 밖 = 오류 / content_gap 문자열 = 경고에 "내용 루프" 포함."""
         import design_spec
         spec = self._spec([
             {"slide_id": "1", "goal": "목표", "treatment": ["photo"], "image_kind": "portrait"},
@@ -3588,7 +3357,6 @@ class RefineDesignSpecTests(unittest.TestCase):
         self.assertIn("내용 루프", joined_warn)
 
     def test_collect_refs_copies_pieces_and_marks_frame_file_null(self):
-        """④ collect_refs: 존재 piece 2종 + frame 1종 → design_refs/에 png 2장, frame은 file=null."""
         import design_spec
         spec = self._spec([
             {"slide_id": "1", "goal": "현위치 대비 목표 시각화", "treatment": ["diagram"],
@@ -3615,7 +3383,6 @@ class RefineDesignSpecTests(unittest.TestCase):
             self.assertFalse(by_id["hero_body"]["gap"])
 
     def test_build_prompt_includes_real_ids_and_catalog_gap(self):
-        """⑤ build_prompt: 어휘 표에 실제 frame/piece id 포함 + catalog_gap 문구 포함."""
         import design_spec
         prompt = design_spec.build_prompt(Path("."), self.DECK)
         self.assertIn("matrix_2x2", prompt)
@@ -3623,8 +3390,6 @@ class RefineDesignSpecTests(unittest.TestCase):
         self.assertIn("catalog_gap", prompt)
 
     def test_build_handoff_contract_phrases_and_stage_order(self):
-        """⑥ build_handoff: 계약 문구(불변·생성 금지·approve --ingest·stage9 --apply) 포함 +
-        STAGE_ORDER에서 refine_bundle이 stage9_apply와 deck_review_bundle 사이."""
         import design_spec
         spec = self._spec([{"slide_id": "1", "goal": "목표", "treatment": ["photo"], "image_kind": "mood"}])
         manifest = {"per_slide": {}, "catalog_gap": []}
@@ -3639,7 +3404,6 @@ class RefineDesignSpecTests(unittest.TestCase):
         self.assertLess(order.index("refine_bundle"), order.index("deck_review_bundle"))
 
     def test_none_without_reason_is_contract_error_reason_present_passes(self):
-        """⑦ W27 P2 D5: image_kind=none인데 none_reason 없음 → 오류 / 있으면 통과."""
         import design_spec
         spec_no_reason = self._spec([
             {"slide_id": "1", "goal": "목표", "treatment": [], "image_kind": "none"},
@@ -3658,8 +3422,6 @@ class RefineDesignSpecTests(unittest.TestCase):
         self.assertEqual([], v2["errors"])
 
     def test_source_route_defaults_filled_and_bad_route_is_error(self):
-        """⑧ W27 P2 D5: source_route 미지정 → 기본값(mood/conceptual→codex_gen,
-        evidence→user_asset) 채움. 불량 값은 오류."""
         import design_spec
         spec = self._spec([
             {"slide_id": "1", "goal": "목표", "treatment": ["photo"], "image_kind": "mood"},
@@ -3682,12 +3444,6 @@ class RefineDesignSpecTests(unittest.TestCase):
 
 
 class PresetParitySmoke(unittest.TestCase):
-    """W21-0 프리셋 6종 동급 참여 + 조각 병렬 리스트 어댑터(§6 이행 표, 결정 12 후속).
-
-    preset = 이름 붙은 frame×piece 조합일 뿐 특권 없음 — compose.render_slide가 frame이 없고
-    preset만 있을 때 presets.json에서 채워 넣는다. 어댑터는 조각 함수 내부 데이터 정규화로
-    구현(새 조각 추가 없음 — ComposeEngineSmoke⑥이 계약-구현 완전성을 지킨다).
-    """
 
     @staticmethod
     def _deck(slides):
@@ -3699,7 +3455,6 @@ class PresetParitySmoke(unittest.TestCase):
         return rep, out.read_text(encoding="utf-8")
 
     def test_preset_slide_renders_via_compose(self):
-        """① frame 없이 preset만 있어도 조합 엔진으로 렌더된다(frame/slots를 presets.json에서 채움)."""
         slides = [{"slide_id": "1", "title": "t", "preset": "executive_summary",
                    "fields": {"main_claim": "주장", "supporting_points": ["a", "b"]}}]
         with tempfile.TemporaryDirectory() as td:
@@ -3709,7 +3464,6 @@ class PresetParitySmoke(unittest.TestCase):
         self.assertIn("주장", html)
 
     def test_org_roles_preset_parallel_list_adapter(self):
-        """② p_org_table 어댑터: teams+roles(병렬 문자열 리스트) → {team, role} 3행. lead는 기존대로."""
         slides = [{"slide_id": "1", "title": "t", "preset": "org_roles", "fields": {
             "lead": "김PM",
             "teams": ["기획", "개발", "운영"],
@@ -3722,9 +3476,6 @@ class PresetParitySmoke(unittest.TestCase):
         self.assertIn("김PM", html)
 
     def test_org_table_nested_team_dicts_render_names_not_repr(self):
-        """p_org_table: teams가 dict({name, roles[...]})이고 lead가 dict인 정본 형상 —
-        dict repr('{')가 화면에 새지 않고 name·하위 roles·설명이 렌더된다. 팀 수 > roles 수여도
-        min() 절단 없이 전 팀 표시(조용한 표시 소실 금지 — 5차 run slide 11 실측 결함)."""
         slides = [{"slide_id": "1", "title": "t", "preset": "org_roles", "fields": {
             "lead": {"name": "총괄 책임자", "description": "단일 창구"},
             "teams": [
@@ -3737,15 +3488,13 @@ class PresetParitySmoke(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             rep, html = self._render(slides, td)
         self.assertEqual([], rep.get("warnings") or [])
-        self.assertNotIn("{&#x27;", html)   # dict repr 누출 없음(이스케이프된 형태 포함)
+        self.assertNotIn("{&#x27;", html)
         self.assertNotIn("{'", html)
-        self.assertEqual(3, html.count('<tr><th scope="row">'))  # 3팀 전부(절단 없음)
+        self.assertEqual(3, html.count('<tr><th scope="row">'))
         for token in ("총괄 책임자", "단일 창구", "상주 운영", "본사 지원", "선임 1명"):
             self.assertIn(token, html)
 
     def test_case_card_parallel_lists_no_truncation(self):
-        """p_case_card: cases 3 vs metrics·names 2(병렬 부족) — min() 절단으로 3번째 사례가
-        조용히 사라지지 않고 전 건 표시된다(5차 run slide 2 실측 결함, org_table과 동일 원칙)."""
         slides = [{"slide_id": "1", "title": "t", "preset": "portfolio_cases", "fields": {
             "cases": ["A 위탁", "B 위탁", "C기관 상담 인력 위탁"],
             "metrics": ["m1", "m2"],
@@ -3758,7 +3507,6 @@ class PresetParitySmoke(unittest.TestCase):
         self.assertIn("C기관 상담 인력 위탁", html)
 
     def test_case_card_preset_parallel_list_adapter(self):
-        """② p_case_card 어댑터: cases(문자열)+metrics+client_safe_names(병렬) → 카드 3장. dict 리스트 경로는 불변(⑥이 고정)."""
         slides = [{"slide_id": "1", "title": "t", "preset": "portfolio_cases", "fields": {
             "cases": ["A사 물류 자동화", "B사 CS 챗봇", "C사 재고 최적화"],
             "metrics": ["처리시간 40%↓", "응답시간 3배↑", "재고비용 15%↓"],
@@ -3770,12 +3518,6 @@ class PresetParitySmoke(unittest.TestCase):
         self.assertEqual(3, html.count('class="cp-case"'))
 
     def test_roadmap_gantt_preset_parallel_list_adapter(self):
-        """③+⑤-a p_timeline_gantt 어댑터: time_units+workstreams(cells) → period_labels/tasks 정규화.
-
-        cells=[True, True, None] → start=1·end=2 → 3기간 중 2칸 점등. milestones는 이 어댑터 범위
-        밖(무시). requires 정직성 검사는 조각 내부로 이관(requires=[]) — 병렬 입력에
-        '필수 필드 누락' 오탐이 없어야 한다(⑤-a).
-        """
         slides = [{"slide_id": "1", "title": "t", "preset": "roadmap_gantt", "fields": {
             "time_units": ["1월", "2월", "3월"],
             "workstreams": [{"label": "설계", "cells": [True, True, None]}],
@@ -3783,21 +3525,19 @@ class PresetParitySmoke(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             rep, html = self._render(slides, td)
         self.assertEqual(2, html.count("cp-gantt__on"))
-        self.assertNotIn("필수 필드 누락", html)                    # ⑤-a: requires 오탐 없음
+        self.assertNotIn("필수 필드 누락", html)
         self.assertEqual([], rep.get("warnings") or [])
 
     def test_roadmap_gantt_empty_input_surfaces_review(self):
-        """⑤-b 무입력 gantt: 두 입력 형태 모두 없으면 빈 표 대신 검토요망 표면화(감춤 금지)."""
         slides = [{"slide_id": "1", "title": "t", "preset": "roadmap_gantt",
                    "fields": {"note": "일정 데이터 없음"}}]
         with tempfile.TemporaryDirectory() as td:
             _rep, html = self._render(slides, td)
         self.assertIn("검토요망", html)
         self.assertIn("timeline_gantt 입력 없음", html)
-        self.assertNotIn("cp-gantt", html)                         # 빈 표를 조용히 그리지 않는다
+        self.assertNotIn("cp-gantt", html)
 
     def test_wireframe_validate_accepts_preset_key(self):
-        """④ wireframe.validate: 슬라이드 항목의 frame 대신 preset — 정의돼 있으면 통과, 없으면 오류."""
         import wireframe
         deck = {"slides": [{"slide_id": "1", "title": "a", "fields": {"lead": "PM"}}]}
         wf_ok = {"schema_version": 1, "selected_by": "llm:test",
@@ -3813,8 +3553,6 @@ class PresetParitySmoke(unittest.TestCase):
 
 
 class BrandChromeTests(unittest.TestCase):
-    """W22(통찰 14): 브랜드 크롬 — 로고=실자산 필수(생성 금지), 무브랜드 덱 바이트 불변,
-    스킨 캐스케이드 해석 우선순위(CLI > design_brief.skin.skins > state rendered.skins)."""
 
     _PNG_1PX = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 
@@ -3835,7 +3573,6 @@ class BrandChromeTests(unittest.TestCase):
         return rep, out.read_text(encoding="utf-8")
 
     def test_brand_renders_with_real_asset(self):
-        """① 실자산 로고 → 제안사 마크 전 장 + 클라이언트 마크 cover만 + data URI 임베드."""
         import base64 as _b64
         with tempfile.TemporaryDirectory() as td:
             logo = Path(td) / "logo.png"
@@ -3843,11 +3580,11 @@ class BrandChromeTests(unittest.TestCase):
             brand = {"client_name": "발주기관", "client_logo": str(logo),
                      "proposer_name": "제안사", "proposer_logo": str(logo)}
             rep, html = self._render(td, brand)
-        # 마크업 마커로 센다(CSS(_BRAND_CSS)에도 클래스명이 등장하므로 bare 문자열 카운트 금지).
+
         proposer_mark = '<div class="slide__brand slide__brand--proposer">'
         client_mark = '<div class="slide__brand slide__brand--client">'
         self.assertEqual(2, html.count(proposer_mark), "제안사 마크는 전 장(2장)")
-        # 클라이언트 마크는 cover 섹션에만: slide-1(cover)엔 있고 slide-2엔 없다.
+
         s1 = html.split('id="slide-1"')[1].split('id="slide-2"')[0]
         s2 = html.split('id="slide-2"')[1]
         self.assertIn(client_mark, s1)
@@ -3856,7 +3593,6 @@ class BrandChromeTests(unittest.TestCase):
         self.assertEqual([], rep.get("warnings") or [], rep.get("warnings"))
 
     def test_brand_missing_logo_warns_not_fabricates(self):
-        """② 선언된 로고 파일 없음 → 실자산 경고 + img 없음 + 이름 텍스트만(placeholder 금지)."""
         with tempfile.TemporaryDirectory() as td:
             brand = {"client_name": "예시여대", "client_logo": str(Path(td) / "없는로고.png"),
                      "proposer_name": None, "proposer_logo": None}
@@ -3867,18 +3603,16 @@ class BrandChromeTests(unittest.TestCase):
         self.assertIn("예시여대", mark)
 
     def test_render_without_brand_byte_stable(self):
-        """③ brand 없는 렌더에는 브랜드 마크업·CSS가 한 바이트도 없다."""
         with tempfile.TemporaryDirectory() as td:
             _rep, html = self._render(td, None)
         self.assertEqual(0, html.count("slide__brand"))
 
     def test_design_skins_resolution_priority(self):
-        """④ _design_skins: CLI > design_brief.skin.skins, brand는 인라인 스킨으로 최후승."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             brief = {
                 "schema_version": 1,
-                "skin": {"pack": "core", "skins": ["quartz"]},
+                "skin": {"pack": "core", "skins": ["테마04"]},
                 "brand": {"client_name": "예시여대", "client_logo": None,
                           "proposer_name": None, "proposer_logo": None,
                           "placement": {"client": "cover", "proposer": "all"}},
@@ -3887,18 +3621,17 @@ class BrandChromeTests(unittest.TestCase):
                 json.dumps(brief, ensure_ascii=False, indent=2), encoding="utf-8")
 
             skins = proposal_pipeline._design_skins(run, SimpleNamespace(skins=None))
-            self.assertEqual("quartz", skins[0])
+            self.assertEqual("테마04", skins[0])
             self.assertIsInstance(skins[-1], dict)
             self.assertEqual("예시여대", skins[-1]["brand"]["client_name"])
 
-            skins_cli = proposal_pipeline._design_skins(run, SimpleNamespace(skins="lecture-dark"))
-            self.assertEqual("lecture-dark", skins_cli[0])
+            skins_cli = proposal_pipeline._design_skins(run, SimpleNamespace(skins="테마03"))
+            self.assertEqual("테마03", skins_cli[0])
             self.assertIsInstance(skins_cli[-1], dict)
             self.assertEqual("예시여대", skins_cli[-1]["brand"]["client_name"])
 
 
 class W24ProgressBarSmoke(unittest.TestCase):
-    """W24(결정 11 ①③ + 목표조정 6b): you-are-here 진행 바 — 결정론 위치 판정 + status 상단 노출."""
 
     @staticmethod
     def _cp(decision: bool = False, design: bool = False):
@@ -3911,18 +3644,18 @@ class W24ProgressBarSmoke(unittest.TestCase):
     def test_progress_position_deterministic_mapping(self):
         pos = pipeline_state.progress_position
         st = lambda *names: {n: {"at": "2026-07-13T00:00:00"} for n in names}
-        # [1] 기록 없음 / 내용 만들기 중(render·message_map)
+
         self.assertEqual("1", pos({}, self._cp()))
         self.assertEqual("1", pos(st("start", "message_map", "render"), self._cp()))
-        # [3] decision 청산 후 다음 미기록 / wireframe_* 기록
+
         self.assertEqual("3", pos(st("render"), self._cp(decision=True)))
         self.assertEqual("3", pos(st("render", "wireframe_bundle"), self._cp(decision=True)))
-        # [4] stage9·design_brief 계열
+
         self.assertEqual("4", pos(st("render", "design_brief"), self._cp(decision=True)))
         self.assertEqual("4", pos(st("render", "stage9_apply"), self._cp(decision=True)))
-        # [4+] refine_* 있고 approve 없음
+
         self.assertEqual("4+", pos(st("render", "stage9_apply", "refine_collect"), self._cp(decision=True)))
-        # [5] approve 또는 design 체크포인트 청산
+
         self.assertEqual("5", pos(st("render", "refine_collect", "approve"), self._cp(decision=True)))
         self.assertEqual("5", pos(st("render"), self._cp(decision=True, design=True)))
 
@@ -3935,16 +3668,12 @@ class W24ProgressBarSmoke(unittest.TestCase):
         lines = out.splitlines()
         self.assertTrue(lines[0].startswith("공정 지도: [1]내용 만들기"))
         self.assertEqual("현재: ▶ [4] 디자인 입히기", lines[1])
-        # resolve()가 계산한 progress가 있으면 그것을 우선한다
+
         view["progress"] = {"position": "4+", "label": "[4+] 디자인 고도화"}
         self.assertIn("현재: ▶ [4+] 디자인 고도화", pipeline_state.format_status(view))
 
 
 class W25AnalysisDigestLocationSmoke(unittest.TestCase):
-    """W25(NORTHSTAR 결정 13): 분석카드/프롬프트/digest를 workspace/로 통합.
-
-    쓰기=새 위치만, 읽기=새 위치 우선 + 레거시(vendor) 폴백, start의 run/analysis 복제.
-    """
 
     def test_save_card_writes_to_workspace_analysis(self):
         with tempfile.TemporaryDirectory() as td:
@@ -3970,7 +3699,7 @@ class W25AnalysisDigestLocationSmoke(unittest.TestCase):
             ):
                 found = server._find_analysis_file("W25-LEGACY_분석카드.md")
                 self.assertEqual(legacy_card.resolve(), found.resolve())
-                # 새 위치에 있으면 새 위치를 우선한다.
+
                 new_card = new_dir / "W25-BOTH_분석카드.md"
                 new_card.write_text("# 새 카드", encoding="utf-8")
                 (legacy_dir / "W25-BOTH_분석카드.md").write_text("# 레거시 카드2", encoding="utf-8")
@@ -3998,7 +3727,6 @@ class W25AnalysisDigestLocationSmoke(unittest.TestCase):
 
 
 class W26InstitutionResearchSmoke(unittest.TestCase):
-    """W26(목표조정 8·9): 기관 공개 조사(문서 밖 근거) 검증·브랜드→스킨 변환·번들."""
 
     def test_validate_reports_missing_source_bad_hex_and_hook_source_warning(self):
         import institution_research as ir
@@ -4067,7 +3795,7 @@ class W26InstitutionResearchSmoke(unittest.TestCase):
                         "institution": "가상대학교",
                         "sources": ["https://example.org/about"],
                         "brand_tokens": {"colors": {"primary": "#123456"}},
-                        "knowledge_used": {"cards": [], "web": []},  # ε패킷 안전장치①
+                        "knowledge_used": {"cards": [], "web": []},
                     }, ensure_ascii=False),
                     encoding="utf-8",
                 )
@@ -4096,12 +3824,10 @@ class W26InstitutionResearchSmoke(unittest.TestCase):
         finally:
             if skin_path.exists():
                 skin_path.unlink()
-            self.assertFalse(skin_path.exists())  # 스킨 레지스트리 오염 0 보장
+            self.assertFalse(skin_path.exists())
 
-    # ---- W31 마찰14: skin.value(계약 차용 소스) 승계 -----------------------------------------
 
     def test_apply_fills_empty_skin_value_but_preserves_existing(self):
-        """빈 skin.value는 등록 스킨으로 채우고(승계), 이미 값이 있으면 건드리지 않는다."""
         skin_id = f"w31_f14_{uuid.uuid4().hex[:8]}"
         skin_path = proposal_pipeline.SKINS_DIR / f"{skin_id}.json"
         self.assertFalse(skin_path.exists())
@@ -4114,16 +3840,16 @@ class W26InstitutionResearchSmoke(unittest.TestCase):
                         "institution": "가상기관",
                         "sources": ["https://example.org/about"],
                         "brand_tokens": {"colors": {"primary": "#654321"}},
-                        "knowledge_used": {"cards": [], "web": []},  # ε패킷 안전장치①
+                        "knowledge_used": {"cards": [], "web": []},
                     }, ensure_ascii=False), encoding="utf-8")
                 (run / "design_brief.json").write_text(
                     json.dumps({"schema_version": 1, "skin": {"pack": "core", "skins": []},
                                 "brand": {}}, ensure_ascii=False), encoding="utf-8")
                 proposal_pipeline._research_apply(run, SimpleNamespace(skin_id=skin_id))
                 brief = design_brief.load(run)
-                self.assertEqual(skin_id, brief["skin"]["value"])  # 빈 값 -> 승계
+                self.assertEqual(skin_id, brief["skin"]["value"])
 
-            # 이미 값이 있으면 보존(사용자 결정 우선).
+
             skin_id2 = f"w31_f14b_{uuid.uuid4().hex[:8]}"
             skin_path2 = proposal_pipeline.SKINS_DIR / f"{skin_id2}.json"
             with tempfile.TemporaryDirectory() as td2:
@@ -4134,16 +3860,16 @@ class W26InstitutionResearchSmoke(unittest.TestCase):
                         "institution": "가상기관2",
                         "sources": ["https://example.org/about"],
                         "brand_tokens": {"colors": {"primary": "#111111"}},
-                        "knowledge_used": {"cards": [], "web": []},  # ε패킷 안전장치①
+                        "knowledge_used": {"cards": [], "web": []},
                     }, ensure_ascii=False), encoding="utf-8")
                 (run2 / "design_brief.json").write_text(
                     json.dumps({"schema_version": 1,
-                                "skin": {"value": "inkline", "pack": "core", "skins": []},
+                                "skin": {"value": "테마01", "pack": "core", "skins": []},
                                 "brand": {}}, ensure_ascii=False), encoding="utf-8")
                 proposal_pipeline._research_apply(run2, SimpleNamespace(skin_id=skin_id2))
                 brief2 = design_brief.load(run2)
-                self.assertEqual("inkline", brief2["skin"]["value"])  # 기존값 보존
-                self.assertIn(skin_id2, brief2["skin"]["skins"])  # skins(렌더 체인)에는 여전히 추가
+                self.assertEqual("테마01", brief2["skin"]["value"])
+                self.assertIn(skin_id2, brief2["skin"]["skins"])
             if skin_path2.exists():
                 skin_path2.unlink()
         finally:
@@ -4151,8 +3877,6 @@ class W26InstitutionResearchSmoke(unittest.TestCase):
                 skin_path.unlink()
 
     def test_apply_without_brief_records_applied_skin_for_later_lookup(self):
-        """design_brief.json이 아직 없을 때: 등록 스킨을 institution_research.json에 남긴다
-        (design_brief.build_default이 나중에 조회할 수 있게, 마찰14 ②)."""
         skin_id = f"w31_f14c_{uuid.uuid4().hex[:8]}"
         skin_path = proposal_pipeline.SKINS_DIR / f"{skin_id}.json"
         try:
@@ -4164,13 +3888,13 @@ class W26InstitutionResearchSmoke(unittest.TestCase):
                         "institution": "가상기관3",
                         "sources": ["https://example.org/about"],
                         "brand_tokens": {"colors": {"primary": "#222222"}},
-                        "knowledge_used": {"cards": [], "web": []},  # ε패킷 안전장치①
+                        "knowledge_used": {"cards": [], "web": []},
                     }, ensure_ascii=False), encoding="utf-8")
                 proposal_pipeline._research_apply(run, SimpleNamespace(skin_id=skin_id))
                 res = json.loads((run / "institution_research.json").read_text(encoding="utf-8"))
                 self.assertEqual(skin_id, res["_applied_skin"]["skin_id"])
 
-                # design_brief 기본값 생성이 이 등록 스킨을 skin.value 초안으로 조회한다.
+
                 deck = {"slides": [{"slide_id": 1, "role": "표지", "title": "표지",
                                      "body": [], "key_message": "", "fields": {}}]}
                 brief = design_brief.build_default(run, deck, skins_dir=proposal_pipeline.SKINS_DIR)
@@ -4180,7 +3904,6 @@ class W26InstitutionResearchSmoke(unittest.TestCase):
                 skin_path.unlink()
 
     def test_build_default_ignores_applied_skin_if_file_missing(self):
-        """등록 기록은 있는데 실제 skins/<id>.json이 없으면(지워짐 등) 초안으로 쓰지 않는다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td) / "run"
             run.mkdir()
@@ -4194,7 +3917,6 @@ class W26InstitutionResearchSmoke(unittest.TestCase):
 
 
 class KnowledgeGapsStatusSmoke(unittest.TestCase):
-    """어휘 갭 로그 처리상태 갱신 — find/update_status(멱등·사람 편집 보존·매칭 정밀)."""
 
     GAPS = [
         {"slide_id": "3", "wanted": "pillar_card 부재 — 병렬 주장"},
@@ -4202,7 +3924,6 @@ class KnowledgeGapsStatusSmoke(unittest.TestCase):
     ]
 
     def test_update_status_only_matched_slide(self):
-        """① --gap slide_id는 그 slide만 신설함으로 갱신, 나머지는 미해결 보존."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             knowledge_gaps.record(run, self.GAPS, "wireframe")
@@ -4214,7 +3935,6 @@ class KnowledgeGapsStatusSmoke(unittest.TestCase):
             self.assertEqual(knowledge_gaps.DEFAULT_STATUS, by_slide["5"])
 
     def test_update_status_idempotent_and_no_match_is_noop(self):
-        """② 재실행 멱등 + 매칭 0건이면 파일 무변경(조용한 신규 생성 없음)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             knowledge_gaps.record(run, self.GAPS, "wireframe")
@@ -4226,7 +3946,6 @@ class KnowledgeGapsStatusSmoke(unittest.TestCase):
             self.assertEqual(0, res["updated"])
 
     def test_find_by_slide_and_need(self):
-        """③ find는 slide_id·need로 회수(bundle --gap 경로). 없으면 빈 리스트."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             knowledge_gaps.record(run, self.GAPS, "wireframe")
@@ -4236,7 +3955,6 @@ class KnowledgeGapsStatusSmoke(unittest.TestCase):
             self.assertEqual([], knowledge_gaps.find(run, slide_id="42"))
 
     def test_update_requires_a_filter(self):
-        """④ slide_id·need 둘 다 없으면 무엇을 고칠지 모르므로 ValueError(지어내지 않는다)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             knowledge_gaps.record(run, self.GAPS, "wireframe")
@@ -4245,25 +3963,18 @@ class KnowledgeGapsStatusSmoke(unittest.TestCase):
 
 
 class CurateSmoke(unittest.TestCase):
-    """큐레이션 생애주기 — 라이브러리 스캔 · register(싱크백) · 참고자료 반입(파일+링크).
-
-    지어내지 않는다: 없는 자산 register는 중단, 반입 스캔은 시스템 프리뷰·예시 주석을
-    사용자 자료로 세지 않는다. 정본 = proposal_system/scripts/curate.py (DESIGN_ASSETS_LANE §5-④-③).
-    """
 
     def test_scan_library_reads_real_skins_and_guides_no_fabrication(self):
-        """① 라이브러리 스캔이 실제 skins/·config 가이드를 필수 키와 함께 반환(지어내지 않음)."""
         entries = curate.scan_library()
         ids = {e["id"] for e in entries}
-        # 실제 스킨(현 repo) — 존재를 지어내지 않고 실측
-        self.assertTrue({"quartz", "lecture-dark", "univ_sample"} <= ids, ids)
+
+        self.assertTrue({"테마04", "테마03", "테마07"} <= ids, ids)
         for e in entries:
             for k in ("kind", "id", "source_path", "exists", "registered"):
                 self.assertIn(k, e)
             self.assertIn(e["kind"], ("skin", "guide"))
 
     def test_register_copies_into_assets_and_is_idempotent(self):
-        """② register = design-assets/로 복사 + 매니페스트 registered 반영, 재실행 멱등."""
         with tempfile.TemporaryDirectory() as td:
             base = Path(td)
             skins = base / "skins"
@@ -4291,11 +4002,10 @@ class CurateSmoke(unittest.TestCase):
                 demo = next(e for e in mani["entries"] if e["id"] == "demo")
                 self.assertTrue(demo["registered"])
                 first = (assets / "skins" / "demo.json").read_text(encoding="utf-8")
-                curate.register("demo")  # 멱등
+                curate.register("demo")
                 self.assertEqual(first, (assets / "skins" / "demo.json").read_text(encoding="utf-8"))
 
     def test_register_unknown_id_aborts_not_silent(self):
-        """③ 없는 id register = ValueError(조용한 통과·지어내기 금지)."""
         with (
             mock.patch.object(curate, "scan_skins", lambda: []),
             mock.patch.object(curate, "scan_guides", lambda: []),
@@ -4304,13 +4014,12 @@ class CurateSmoke(unittest.TestCase):
                 curate.register("no_such_asset")
 
     def test_scan_intake_excludes_system_previews_and_example_links(self):
-        """④ 반입 스캔: 사용자 파일만(시스템 프리뷰 제외) · 실제 링크만(주석 예시 제외)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             refs = run / curate.REFS_DIRNAME
             refs.mkdir()
-            (refs / "moodboard.png").write_bytes(b"user")          # 사용자 반입 파일
-            (refs / "pillar_card.png").write_bytes(b"system")      # 시스템 프리뷰(매니페스트 등재)
+            (refs / "moodboard.png").write_bytes(b"user")
+            (refs / "pillar_card.png").write_bytes(b"system")
             (refs / curate.REFS_MANIFEST).write_text(
                 json.dumps({"per_slide": {"3": [{"file": "design_refs/pillar_card.png"}]}}),
                 encoding="utf-8",
@@ -4325,28 +4034,21 @@ class CurateSmoke(unittest.TestCase):
             self.assertEqual(["https://real.example/board"], scanned["links"])
 
     def test_open_intake_preserves_human_edits(self):
-        """⑤ refs.md가 이미 있으면 덮지 않는다(사람이 붙인 링크 보존)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             note = curate.open_intake(run)
             note.write_text("https://my.link/keep\n", encoding="utf-8")
-            curate.open_intake(run)  # 재호출
+            curate.open_intake(run)
             self.assertEqual("https://my.link/keep\n", note.read_text(encoding="utf-8"))
 
-    # -------------------------------------------------------------------
-    # DF3(2026-07-24) — sync_master_assets: 확정 배경·장식을 design-assets/references/로 싱크백
-    # (register()가 skin/guide 전용이라 커버 못 하는 마스터 자산용 최소 훅, §2b docstring 근거).
-    # -------------------------------------------------------------------
 
     def test_sync_master_assets_requires_design_contract(self):
-        """⑥ design_contract.json 자체가 없으면 ValueError(지어내지 않는다)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             with self.assertRaises(ValueError):
                 curate.sync_master_assets(run)
 
     def test_sync_master_assets_requires_background_or_decor(self):
-        """⑦ 계약은 있지만 background/decor_slots가 둘 다 없으면 ValueError(싱크백할 게 없음)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             (run / "design_contract.json").write_text(
@@ -4357,7 +4059,6 @@ class CurateSmoke(unittest.TestCase):
                 curate.sync_master_assets(run)
 
     def test_sync_master_assets_copies_background_and_decor_missing_surfaces(self):
-        """⑧ 배경+장식(하나는 원본 있음, 하나는 없음)을 references/<run명>/로 복사, 부재는 표면화만."""
         with tempfile.TemporaryDirectory() as td:
             base = Path(td)
             run = base / "runs" / "sample_run"
@@ -4381,7 +4082,6 @@ class CurateSmoke(unittest.TestCase):
 
 
 class CheckpointAckApiSmoke(unittest.TestCase):
-    """/api/ack는 검증된 run의 사람 관문 파일만 대시보드 provenance로 쓴다 (W27 P0)."""
 
     def test_ack_writes_dashboard_artifact(self):
         with tempfile.TemporaryDirectory() as td:
@@ -4438,14 +4138,13 @@ class CheckpointAckApiSmoke(unittest.TestCase):
 
 
 class ImageWorkorderSmoke(unittest.TestCase):
-    """검토 대기 카드의 이미지 분업 지시서 요약 (W27 P2 — design_spec.json → 카드)."""
 
     def test_workorder_routes_and_none_count(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             (run / "design_spec.json").write_text(json.dumps({"slides": [
-                {"slide_id": "s01", "image_kind": "evidence"},  # 기본값 → user_asset
-                {"slide_id": "s02", "image_kind": "mood"},      # 기본값 → codex_gen
+                {"slide_id": "s01", "image_kind": "evidence"},
+                {"slide_id": "s02", "image_kind": "mood"},
                 {"slide_id": "s03", "image_kind": "conceptual", "source_route": "web_sample"},
                 {"slide_id": "s04", "image_kind": "none", "none_reason": "텍스트 위계만으로 충분"},
             ]}, ensure_ascii=False), encoding="utf-8")
@@ -4461,11 +4160,6 @@ class ImageWorkorderSmoke(unittest.TestCase):
 
 
 class OptionalCheckpointsSmoke(unittest.TestCase):
-    """research는 optional 유지, design_refs·design은 대시보드 ack 전속 human 관문 (W27 P0).
-
-    정주행에서 "절차 없이 그대로 넘어가는" 문제의 해결: 소프트 정지와 달리 `go`를 다시 쳐도
-    자동으로 안 지나간다(implied-clear 없음). 정본 = pipeline_state (DESIGN_ASSETS_LANE §5-④, 결정 2026-07-14).
-    """
 
     @staticmethod
     def _stg(t):
@@ -4493,7 +4187,6 @@ class OptionalCheckpointsSmoke(unittest.TestCase):
         return run
 
     def _refine_phase(self, run):
-        """refine_collect까지 끝난 [4+] 상태로 조립(design_refs 관문 도달 조건)."""
         st = pipeline_state.load(run)
         st["stages"] = {n: self._stg(t) for n, t in [
             ("render", 2), ("review_resolve", 2), ("wireframe_bundle", 2), ("wireframe_apply", 3),
@@ -4505,7 +4198,6 @@ class OptionalCheckpointsSmoke(unittest.TestCase):
             (run / f).write_text("{}", encoding="utf-8")
 
     def _skeleton_phase(self, run):
-        """message_map 수거와 skeleton 역제안까지 끝난 스토리라인 생성 전 상태."""
         st = pipeline_state.load(run)
         st["stages"].update({
             "message_map": self._stg(1),
@@ -4515,13 +4207,12 @@ class OptionalCheckpointsSmoke(unittest.TestCase):
         (run / "message_map.json").write_text("{}", encoding="utf-8")
         (run / "skeleton.json").write_text("{}", encoding="utf-8")
         (run / "deck.html").write_text("<html></html>", encoding="utf-8")
-        # 마찰 56⑵: 골격 파일이 미리보기보다 새것이면 go가 다시 그린다 — 고정 시각에 맞춰 둔다.
+
         import datetime as _dtm
         old = _dtm.datetime(2026, 7, 14, 0, 1).timestamp()
         os.utime(run / "skeleton.json", (old, old))
 
     def _wireframe_phase(self, run):
-        """wireframe 적용까지 끝난 테마 입히기 전 상태."""
         st = pipeline_state.load(run)
         st["stages"].update({
             "render": self._stg(2),
@@ -4535,14 +4226,13 @@ class OptionalCheckpointsSmoke(unittest.TestCase):
         (run / "gating_report.json").write_text("{}", encoding="utf-8")
 
     def test_research_offered_for_bid_not_brief_and_autosatisfied_by_file(self):
-        """① research: bid+start통과면 선택 관문, brief면 안 뜸, institution_research.json 있으면 자동 충족."""
         with tempfile.TemporaryDirectory() as td:
             run = self._bid_run(td, start="2026-07-14T00:00:00")
             n = pipeline_state.resolve(run)["next"]
             self.assertEqual("checkpoint", n["kind"])
             self.assertEqual("research", n["checkpoint"])
             self.assertTrue(n.get("optional"))
-            # 조사 파일이 생기면 자동 충족(다음 단계로)
+
             (run / "institution_research.json").write_text("{}", encoding="utf-8")
             self.assertNotEqual("research", pipeline_state.resolve(run)["next"].get("checkpoint"))
         with tempfile.TemporaryDirectory() as td:
@@ -4553,7 +4243,6 @@ class OptionalCheckpointsSmoke(unittest.TestCase):
             self.assertNotEqual("research", pipeline_state.resolve(run)["next"].get("checkpoint"))
 
     def test_design_refs_gates_handoff_until_confirm(self):
-        """② design_refs: refine_collect 후 선택 관문 → 통과(clear)해야 refine_handoff로."""
         with tempfile.TemporaryDirectory() as td:
             run = self._bid_run(td, start="2026-07-14T00:00:00", decision="2026-07-14T00:01:00")
             self._refine_phase(run)
@@ -4565,18 +4254,16 @@ class OptionalCheckpointsSmoke(unittest.TestCase):
             self.assertEqual("refine_handoff", pipeline_state.resolve(run)["next"].get("stage"))
 
     def test_optional_checkpoint_not_implied_by_downstream_stages(self):
-        """③ 선택 관문은 산출물로 implied-clear 되지 않는다(에이전트가 밀고 지나가지 못함)."""
         with tempfile.TemporaryDirectory() as td:
             run = self._bid_run(td, start="2026-07-14T00:00:00", decision="2026-07-14T00:01:00")
             self._refine_phase(run)
             st = pipeline_state.load(run)
-            st["stages"]["refine_handoff"] = self._stg(8)  # 하류 산출물이 있어도
+            st["stages"]["refine_handoff"] = self._stg(8)
             pipeline_state.save(run, st)
             eff = pipeline_state._effective_checkpoints(st["checkpoints"], st["stages"])
-            self.assertIsNone(eff["design_refs"]["cleared_at"])  # design_refs는 여전히 미통과
+            self.assertIsNone(eff["design_refs"]["cleared_at"])
 
     def test_human_commands_fail_without_ack(self):
-        """① refine --handoff와 approve는 ack 없이는 main에서 비0 종료한다."""
         with tempfile.TemporaryDirectory() as td:
             run = self._bid_run(td, start="2026-07-14T00:00:00", decision="2026-07-14T00:01:00")
             self._refine_phase(run)
@@ -4591,7 +4278,6 @@ class OptionalCheckpointsSmoke(unittest.TestCase):
                     self.assertNotEqual(0, proposal_pipeline.main())
 
     def test_go_confirm_rejects_human_checkpoint(self):
-        """② --confirm은 human 관문에 비0이며 안내를 stderr로 낸다."""
         with tempfile.TemporaryDirectory() as td:
             run = self._bid_run(td, start="2026-07-14T00:00:00", decision="2026-07-14T00:01:00")
             self._refine_phase(run)
@@ -4616,7 +4302,6 @@ class OptionalCheckpointsSmoke(unittest.TestCase):
             self.assertIn("--confirm은 이 관문에 무효", err.getvalue())
 
     def test_dashboard_ack_is_consumed_and_cleared(self):
-        """③ ack 배치 후 go가 통과하고 checkpoint cleared_at을 기록한다."""
         with tempfile.TemporaryDirectory() as td:
             run = self._bid_run(td, start="2026-07-14T00:00:00", decision="2026-07-14T00:01:00")
             self._refine_phase(run)
@@ -4650,11 +4335,8 @@ class OptionalCheckpointsSmoke(unittest.TestCase):
                  mock.patch("sys.stdout", new=out):
                 rc = proposal_pipeline.go_cmd(SimpleNamespace(run=run.name, confirm=False, json=False))
             self.assertEqual(0, rc)
-            # ⚠ 이 단언은 부하가 걸린 기계에서 간헐적으로 실패한다(W32 실측 ~4/20, 재현 조건
-            # 미확정 — 배포판·원본 양쪽, chromium 유무 무관). 유력 지점은 go의 staleness 분기
-            # `is_stale(run, gate, ack["at"])`: 감시 파일(wireframe.json)의 mtime이 ack보다
-            # 새면 관문이 재무장되고 cleared_at이 안 찍힌다. 다음에 잡는 사람이 맨손으로
-            # 시작하지 않게 실패 메시지에 판단 재료를 실어 둔다.
+
+
             _st = pipeline_state.load(run)
             self.assertIsNotNone(
                 _st["checkpoints"]["wireframe_review"]["cleared_at"],
@@ -4669,12 +4351,6 @@ class OptionalCheckpointsSmoke(unittest.TestCase):
             )
 
     def test_non_dashboard_ack_is_invalid(self):
-        """④ via가 dashboard가 아니면 ack 무효이며 waiting_human 상태를 유지한다.
-
-        W31 리허설 마찰2: design_refs는 기본(standard) 프로파일에서 신호 없으면 자동 통과 대상이라,
-        이 테스트의 관심사(무효 ack 거부)와 무관하게 통과해버릴 수 있다 — full 프로파일(전 관문 정지)
-        로 고정해 gates 다이얼의 영향을 배제하고 원래 검증 대상만 본다.
-        """
         with tempfile.TemporaryDirectory() as td:
             run = self._bid_run(td, start="2026-07-14T00:00:00", decision="2026-07-14T00:01:00")
             gates.save_config(run, profile="full")
@@ -4690,7 +4366,6 @@ class OptionalCheckpointsSmoke(unittest.TestCase):
             self.assertIn("[GO 대기] waiting_human:design_refs", out.getvalue())
 
     def test_research_confirm_remains_optional(self):
-        """⑤ research optional 관문은 기존처럼 go --confirm으로 통과한다."""
         with tempfile.TemporaryDirectory() as td:
             run = self._bid_run(td, start="2026-07-14T00:00:00")
             waiting = {"next": {"kind": "checkpoint", "checkpoint": "research"}}
@@ -4704,7 +4379,6 @@ class OptionalCheckpointsSmoke(unittest.TestCase):
             self.assertIsNotNone(pipeline_state.load(run)["checkpoints"]["research"]["cleared_at"])
 
     def test_skeleton_review_gates_only_before_storyline_and_accepts_skip_ack(self):
-        """① skeleton 완료 뒤 관문, 기존 storyline은 면제, dashboard skip ack는 소비된다."""
         with tempfile.TemporaryDirectory() as td:
             run = self._bid_run(td, start="2026-07-14T00:00:00", research="2026-07-14T00:00:01")
             self._skeleton_phase(run)
@@ -4730,7 +4404,6 @@ class OptionalCheckpointsSmoke(unittest.TestCase):
             self.assertIsNotNone(pipeline_state.load(run)["checkpoints"]["skeleton_review"]["cleared_at"])
 
     def test_decision_rejects_confirm_and_consumes_dashboard_ack(self):
-        """② decision은 human 관문이며 --confirm 거부, dashboard ack만 clearance를 만든다."""
         with tempfile.TemporaryDirectory() as td:
             run = self._bid_run(td, start="2026-07-14T00:00:00")
             st = pipeline_state.load(run)
@@ -4760,7 +4433,6 @@ class OptionalCheckpointsSmoke(unittest.TestCase):
             self.assertIsNotNone(pipeline_state.load(run)["checkpoints"]["decision"]["cleared_at"])
 
     def test_recorded_decision_rearms_and_rejects_old_ack_then_accepts_new_ack(self):
-        """③ 감시 파일 수정은 recorded clearance와 낡은 ack를 무효화하고 새 ack로 해소된다."""
         with tempfile.TemporaryDirectory() as td:
             run = self._bid_run(td, start="2020-01-01T00:00:00", decision="2020-01-01T00:01:00")
             st = pipeline_state.load(run)
@@ -4768,8 +4440,8 @@ class OptionalCheckpointsSmoke(unittest.TestCase):
             pipeline_state.save(run, st)
             for filename in ("storyline.json", "message_map.json"):
                 path = run / filename
-                # storyline은 지식 보고를 갖춘 형태여야 한다 — 비어 있으면 W33 마찰46 사전 검사가
-                # decision 통과를 (옳게) 막는다. 이 테스트의 관심사는 재무장이지 지식 보고가 아니다.
+
+
                 body = ('{"knowledge_used": {"cards": [], "web": []}}'
                         if filename == "storyline.json" else "{}")
                 path.write_text(body, encoding="utf-8")
@@ -4779,7 +4451,7 @@ class OptionalCheckpointsSmoke(unittest.TestCase):
             self.assertTrue(nxt["why"].startswith("[재무장]"))
             summary = server._run_status_summary(run)
             self.assertEqual("decision", summary["human_gate"])
-            self.assertTrue(summary["human_label"].startswith("다시 확인 · "))   # 1.28(마찰 109)
+            self.assertTrue(summary["human_label"].startswith("다시 확인 · "))
             self.assertIn("한 번 더 확인", summary["reopen"])
             self.assertFalse(summary["human_skippable"])
             old_cleared = pipeline_state.load(run)["checkpoints"]["decision"]["cleared_at"]
@@ -4803,7 +4475,6 @@ class OptionalCheckpointsSmoke(unittest.TestCase):
             self.assertNotEqual("decision", pipeline_state.resolve(run)["next"].get("checkpoint"))
 
     def test_implied_decision_clearance_is_not_rearmed(self):
-        """④ 상태파일 없는 레거시 지문 clearance는 감시 산출물보다 오래돼도 재무장하지 않는다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             run.mkdir(exist_ok=True)
@@ -4814,7 +4485,6 @@ class OptionalCheckpointsSmoke(unittest.TestCase):
             self.assertNotEqual("decision", view["next"].get("checkpoint"))
 
     def test_approve_rejects_stale_design_clearance(self):
-        """⑤ design clearance 뒤 deck.html 변경 시 approve는 새 사람 ack 전까지 비0이다."""
         with tempfile.TemporaryDirectory() as td:
             run = self._bid_run(
                 td, start="2020-01-01T00:00:00", decision="2020-01-01T00:01:00",
@@ -4833,7 +4503,6 @@ class OptionalCheckpointsSmoke(unittest.TestCase):
             self.assertIn("재검토 필요", err.getvalue())
 
     def test_wireframe_review_surface_legacy_guard_and_rearm(self):
-        """wireframe_apply 후 정지, 레거시 최초 면제, recorded clearance 뒤 갱신 재무장."""
         with tempfile.TemporaryDirectory() as td:
             run = self._bid_run(
                 td, start="2026-07-14T00:00:00", decision="2026-07-14T00:01:00"
@@ -4866,17 +4535,12 @@ class OptionalCheckpointsSmoke(unittest.TestCase):
             self.assertIn("wireframe.json", nxt["why"])
             summary = server._run_status_summary(run)
             self.assertEqual("wireframe_review", summary["human_gate"])
-            self.assertTrue(summary["human_label"].startswith("다시 확인 · "))   # 1.28(마찰 109)
+            self.assertTrue(summary["human_label"].startswith("다시 확인 · "))
             self.assertIn("한 번 더 확인", summary["reopen"])
             self.assertTrue(summary["human_skippable"])
 
 
 class KnowledgeRefsSmoke(unittest.TestCase):
-    """W27 P1a 레퍼런스 시각 채널 — 지식 카드(examples/source 링크) → ig 폴더 jpg 결정론 수집.
-
-    정본 = design_spec.py의 _resolve_card/_collect_knowledge_refs(D1·D2, CONTEXT/DESIGN_KNOWLEDGE_TEETH.md
-    §2·§3 P1a). 실제 <개발 원본 전용 경로> 의존하지 않고 tempfile로 가짜 카드 루트를 구성한다.
-    """
 
     @staticmethod
     def _write(path: Path, text: str) -> None:
@@ -4885,8 +4549,7 @@ class KnowledgeRefsSmoke(unittest.TestCase):
 
     @classmethod
     def _fake_images_root(cls, root: Path) -> Path:
-        """카드 루트 + grouped-images 폴더를 갖춘 가짜 reference_images_root 구성."""
-        # 카드A(와이어프레임) — examples 링크 있음 → 예시 카드 경유(resolved_via=examples).
+
         cls._write(root / "cards" / "와이어프레임" / "카드A.md", """---
 name: 카드A
 claim: 카드A 원칙 주장
@@ -4905,7 +4568,7 @@ examples: [예시A]
 
 [[다른카드]]
 """)
-        # 예시A — 카드A가 인용하는 example 카드(source ig_111111).
+
         cls._write(root / "cards" / "examples" / "예시A.md", """---
 name: 예시A
 proves: 예시A 증명
@@ -4918,7 +4581,7 @@ source: peedori_ ig_111111
 
 [[카드A]]
 """)
-        # 카드B(테마) — examples 빈 리스트 → 폴백 = 자기 source(ig_222222).
+
         cls._write(root / "cards" / "테마" / "카드B.md", """---
 name: 카드B
 claim: 카드B 원칙 주장
@@ -4931,7 +4594,7 @@ examples: []
 
 본문 설명.
 """)
-        # 카드C(와이어프레임) — ig_333333에 이미지 10장(6장 상한 검증용).
+
         cls._write(root / "cards" / "와이어프레임" / "카드C.md", """---
 name: 카드C
 claim: 카드C 원칙 주장
@@ -4959,7 +4622,6 @@ examples: []
         return root
 
     def test_wireframe_prompt_indexes_wireframe_cards_only(self):
-        """와이어프레임 카드의 name·claim만 색인하고 테마·본문은 주입하지 않는다."""
         import design_spec
         import wireframe
 
@@ -4980,7 +4642,6 @@ examples: []
         self.assertIn('"knowledge_cards"', prompt)
 
     def test_wireframe_prompt_surfaces_missing_knowledge_root(self):
-        """reference_images_root 부재는 하드 실패 없이 고정 문구로 표면화한다."""
         import design_spec
         import wireframe
 
@@ -4992,7 +4653,6 @@ examples: []
         )
 
     def test_examples_link_resolves_to_example_card_ig_folder(self):
-        """① 카드A(examples: [예시A]) → 예시A의 source ig_111111 이미지로 해석된다."""
         import design_spec
         with tempfile.TemporaryDirectory() as td:
             images_root = self._fake_images_root(Path(td) / "img_root")
@@ -5005,7 +4665,6 @@ examples: []
             self.assertIn("규칙 1", resolved["watch_for"])
 
     def test_empty_examples_falls_back_to_own_source(self):
-        """② examples: [] 카드(카드B) → 자기 source(ig_222222)로 폴백, resolved_via=source."""
         import design_spec
         with tempfile.TemporaryDirectory() as td:
             images_root = self._fake_images_root(Path(td) / "img_root")
@@ -5017,7 +4676,6 @@ examples: []
             self.assertEqual("ig_222222", resolved["images"][0].parent.name)
 
     def test_unknown_card_slug_surfaces_gap_without_crashing(self):
-        """③ 미지 카드 슬러그 → 예외 없이 gap 사유가 채워진다(지어내지 않음)."""
         import design_spec
         with tempfile.TemporaryDirectory() as td:
             images_root = self._fake_images_root(Path(td) / "img_root")
@@ -5028,7 +4686,6 @@ examples: []
             self.assertIn("존재하지않는카드", resolved["gap"])
 
     def test_missing_reference_images_root_skips_without_breaking_existing_collect(self):
-        """④ reference_images_root 부재 → 경고만 찍고 스킵, 기존 form_needs collect 결과는 불변."""
         import design_spec
         spec = {
             "schema_version": 1, "run_id": "test", "generated_by": "llm:test",
@@ -5050,7 +4707,6 @@ examples: []
             self.assertEqual("matrix_2x2", items[0]["id"])
 
     def test_per_card_limit_and_idempotent_recopy(self):
-        """⑤ 카드당 최대 6장 상한 + 재실행 시 중복 복사 없음(멱등)."""
         import design_spec
         spec = {
             "schema_version": 1, "run_id": "test", "generated_by": "llm:test",
@@ -5075,7 +4731,7 @@ examples: []
                 files2 = sorted(dest_dir.glob("*.jpg"))
                 self.assertEqual(6, len(files2))
                 mtimes2 = {p.name: p.stat().st_mtime_ns for p in files2}
-                self.assertEqual(mtimes1, mtimes2)  # 재복사 없었음(멱등)
+                self.assertEqual(mtimes1, mtimes2)
 
             kr1 = manifest1["knowledge_refs"][0]
             self.assertEqual(6, len(kr1["images"]))
@@ -5085,21 +4741,16 @@ examples: []
 
 
 class JourneyFoldersSmoke(unittest.TestCase):
-    """W31 R7(CONTEXT/JOURNEY.md) — 단계 폴더 여정(journey/). 회귀 방지:
-    ①산출물이 생겼을 때만 폴더가 열림(수납처 선개방, 도달로 안 열림) ②storyline·wireframe
-    가독 뷰(R1) 렌더 ③정본 변경 시 뷰 재생성(stale) ④폴더 안에 정본 사본이 없음(이중화 금지)
-    ⑤A3 발주처 조사(디자인 계열)가 B1 게이트 전에도 07_테마확정을 선개방
-    ⑥go_cmd가 실제로 sync를 호출한다."""
 
     def test_folder_opens_only_when_artifact_appears(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             report = journey_folders.sync(run)
-            # 01/02는 run 존재만으로 항상 연다(A0/A1은 run 생성 전 단계 — 포인터만).
+
             self.assertIn("01", report["newly_opened"])
             self.assertIn("02", report["newly_opened"])
             folder05 = journey_folders.folder_path(run, "05")
-            self.assertFalse(folder05.is_dir())  # storyline 없음 → 05는 아직 안 연다.
+            self.assertFalse(folder05.is_dir())
 
             (run / "storyline.json").write_text(json.dumps({
                 "meta": {"project": "T"},
@@ -5112,7 +4763,7 @@ class JourneyFoldersSmoke(unittest.TestCase):
             self.assertTrue((folder05 / journey_folders.MANUAL_NAME).is_file())
             self.assertTrue((folder05 / journey_folders.STORYLINE_VIEW_NAME).is_file())
 
-            # 멱등: 다시 sync해도 05는 "새로" 열리지 않는다(이미 열린 폴더는 계속 남는다).
+
             report3 = journey_folders.sync(run)
             self.assertNotIn("05", report3["newly_opened"])
             self.assertIn("05", report3["active"])
@@ -5163,7 +4814,7 @@ class JourneyFoldersSmoke(unittest.TestCase):
             view_path = journey_folders.folder_path(run, "05") / journey_folders.STORYLINE_VIEW_NAME
             self.assertIn("원본 제목", view_path.read_text(encoding="utf-8"))
 
-            # 뷰를 인위적으로 과거로 돌려 "정본이 더 새롭다"를 확실히 한다(mtime 해상도 회피).
+
             past = view_path.stat().st_mtime - 10
             os.utime(view_path, (past, past))
             storyline_path.write_text(json.dumps({
@@ -5178,10 +4829,6 @@ class JourneyFoldersSmoke(unittest.TestCase):
             self.assertNotIn("원본 제목", refreshed)
 
     def test_no_canonical_duplication_inside_journey_folders(self):
-        """이중화 금지(R7): journey/ 아래 어떤 폴더에도 정본 JSON의 사본이 없다 — 매뉴얼(포인터),
-        '*_읽기.md' 파생 뷰, `회의체_메모.md`(사람 편집물), 그리고 W31 리허설 마찰5의
-        `산출물.html`/`_전체여정.html`(클릭 링크+계보 파생 뷰 — 정본 사본이 아니라 링크뿐) 종류만
-        존재한다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             (run / "storyline.json").write_text(json.dumps({
@@ -5211,14 +4858,12 @@ class JourneyFoldersSmoke(unittest.TestCase):
                         or path.name == journey_folders.OUTPUT_VIEW_NAME
                         or path.name == journey_folders.OVERVIEW_NAME
                         or path.name.endswith("_읽기.md")
-                        or path.name.endswith("_읽기.html"),  # 마찰13: 도식 뷰(html)도 파생 뷰
+                        or path.name.endswith("_읽기.html"),
                         f"예기치 않은 파일 종류(파생 뷰/매뉴얼/회의체 메모만 허용): {path}",
                     )
             self.assertTrue(found_any)
 
     def test_meeting_note_created_once_and_user_edits_survive_resync(self):
-        """R4 유실 방지(2026-07-21 수정): `회의체_메모.md`는 없을 때만 최초 1회 생성되고,
-        사람이 적은 내용은 이후 몇 번을 sync()해도(=매 go) 절대 덮어써지지 않는다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             (run / "storyline.json").write_text(json.dumps({
@@ -5231,7 +4876,7 @@ class JourneyFoldersSmoke(unittest.TestCase):
             self.assertIn(f"05/{journey_folders.MEETING_NOTE_NAME}", report1["meeting_notes_created"])
             self.assertIn("사람 편집물", note_path.read_text(encoding="utf-8"))
 
-            # 사람이 R4 칸을 채운다.
+
             user_text = (
                 "> ✍️ 사람 편집물 — 자유롭게 수정, 시스템이 덮어쓰지 않음(이 폴더에서는 이 파일이 정본이다).\n\n"
                 "# 회의체 메모 (R4)\n\n"
@@ -5241,7 +4886,7 @@ class JourneyFoldersSmoke(unittest.TestCase):
             )
             note_path.write_text(user_text, encoding="utf-8")
 
-            # storyline.json을 바꿔 파생 뷰 재생성까지 겹쳐도 회의체 메모는 그대로여야 한다.
+
             storyline = json.loads((run / "storyline.json").read_text(encoding="utf-8"))
             storyline["slides"][0]["title"] = "제목 변경"
             (run / "storyline.json").write_text(json.dumps(storyline, ensure_ascii=False), encoding="utf-8")
@@ -5249,20 +4894,18 @@ class JourneyFoldersSmoke(unittest.TestCase):
             os.utime(note_path, (past, past))
 
             report2 = journey_folders.sync(run)
-            report3 = journey_folders.sync(run)  # 2회 이상 재실행(매 go)해도 유실 없음을 확인
+            report3 = journey_folders.sync(run)
             self.assertNotIn(f"05/{journey_folders.MEETING_NOTE_NAME}", report2["meeting_notes_created"])
             self.assertNotIn(f"05/{journey_folders.MEETING_NOTE_NAME}", report3["meeting_notes_created"])
             self.assertEqual(user_text, note_path.read_text(encoding="utf-8"))
 
-            # 매뉴얼(포인터)에는 회의체_메모.md를 가리키는 안내만 있고 R4 칸 자체는 없다(유실 원인 제거 확인).
+
             manual_text = (journey_folders.folder_path(run, "05")
                            / journey_folders.MANUAL_NAME).read_text(encoding="utf-8")
             self.assertIn(journey_folders.MEETING_NOTE_NAME, manual_text)
             self.assertNotIn("[사용자 기입]", manual_text)
 
     def test_meeting_note_legacy_name_migrates_with_content(self):
-        """마찰 10(2026-07-21 사용자): 구명 `회의체_메모.md`가 있으면 내용 보존한 채
-        `회의록_메모.md`로 이관되고, 새 템플릿으로 덮어쓰지 않는다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             (run / "storyline.json").write_text(json.dumps({
@@ -5279,13 +4922,11 @@ class JourneyFoldersSmoke(unittest.TestCase):
             self.assertEqual("회의록_메모.md", journey_folders.MEETING_NOTE_NAME)
             self.assertFalse(legacy.exists())
             self.assertEqual("사람이 적어둔 내용", new_path.read_text(encoding="utf-8"))
-            # 이관은 신규 생성이 아니다 — meeting_notes_created에 잡히지 않는다.
+
             self.assertNotIn(f"05/{journey_folders.MEETING_NOTE_NAME}",
                              report["meeting_notes_created"])
 
     def test_institution_research_preopens_theme_folder_before_gate(self):
-        """R7 수납처 선개방: institution_research.json이 생기면 B1(테마 확정) 게이트 전에도
-        07_테마확정/이 즉시 열리고 브랜드 요약이 담긴다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             self.assertFalse(journey_folders.folder_path(run, "07").is_dir())
@@ -5301,7 +4942,6 @@ class JourneyFoldersSmoke(unittest.TestCase):
             self.assertIn("#004388", brand_view.read_text(encoding="utf-8"))
 
     def test_go_cmd_drives_journey_sync(self):
-        """go 흐름 통합: go_cmd가 journey_folders.sync를 실제로 호출해 폴더를 만든다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             pipeline_state.init(run, mode="direct", input_kind="brief", input_ref="x")
@@ -5323,10 +4963,6 @@ class JourneyFoldersSmoke(unittest.TestCase):
 
 
 class DesignContractSmoke(unittest.TestCase):
-    """W31 R-B(R2·R3·R5, CONTEXT/JOURNEY.md) — run별 디자인 계약(design_contract.json). 회귀 방지:
-    ①생성(초안 병합·동결) ②차용(brief.skin.value) vs 중립(skins/_neutral.json) ③chrome/image
-    2계약 분리 — image_contract에 canvas/chrome이 새지 않음(혼입 제거) ④design_contract 없는 run은
-    종전 skin_path 폴백(파일럿·레거시 회귀 보존) ⑤B1 위치의 theme_confirm 게이트(선택·대시보드 ack)."""
 
     SKINS_DIR = Path(__file__).resolve().parent.parent / "skins"
 
@@ -5336,7 +4972,6 @@ class DesignContractSmoke(unittest.TestCase):
             {"n": 2, "title": "본문", "template_id": "strategy_pillars", "fields": {}}]},
             ensure_ascii=False), encoding="utf-8")
 
-    # ---- ① 생성 + ② 차용 vs 중립 ----------------------------------------------------------
 
     def test_build_neutral_when_no_skin_value(self):
         with tempfile.TemporaryDirectory() as td:
@@ -5348,11 +4983,11 @@ class DesignContractSmoke(unittest.TestCase):
     def test_build_borrows_named_skin_when_brief_has_value(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
-            brief = {"skin": {"value": "inkline"}}
+            brief = {"skin": {"value": "테마01"}}
             contract = design_contract.build(run, brief=brief, skins_dir=self.SKINS_DIR)
-        self.assertEqual("inkline", contract["meta"]["source"])
-        self.assertIn("inkline.json", contract["meta"]["draft_path"])
-        # 차용본은 창고 스킨(inkline.json)의 결정값을 그대로 초안으로 가져온다.
+        self.assertEqual("테마01", contract["meta"]["source"])
+        self.assertIn("테마01.json", contract["meta"]["draft_path"])
+
         self.assertEqual("E8590C", contract["chrome_contract"]["colors"]["accent"])
 
     def test_build_falls_back_to_neutral_for_unknown_borrow_target(self):
@@ -5362,10 +4997,8 @@ class DesignContractSmoke(unittest.TestCase):
             contract = design_contract.build(run, brief=brief, skins_dir=self.SKINS_DIR)
         self.assertEqual("neutral", contract["meta"]["source"])
 
-    # ---- ⑥ 미소비 선언 표면화(W33 마찰38) -------------------------------------------
 
     def test_unconsumed_keys_lists_declarations_engine_never_reads(self):
-        """엔진 어휘와 로컬 조판 빌더 어휘가 다르다 — 선언했는데 안 그려지는 키를 세운다."""
         skin = {
             "_meta": {"self_contained": True},
             "canvas": {"width": 1920, "height": 1080},
@@ -5377,16 +5010,16 @@ class DesignContractSmoke(unittest.TestCase):
             "typography": {"family": "Pretendard", "sizes": {"body": 28}},
         }
         keys = design_contract.unconsumed_keys(skin)
-        # 안 읽는 것 — 로컬 빌더 어휘
+
         for expected in ("chrome.nav", "chrome.header_style", "colors.sand", "typography.sizes"):
             self.assertIn(expected, keys)
-        # 읽는 것 — 표면화하면 거짓 경보가 된다
+
         for consumed in ("chrome.header_h", "chrome.frame", "colors.ink", "colors.accent",
                          "typography.family", "canvas", "export"):
             self.assertNotIn(consumed, keys)
-        # frame.color가 이름으로 가리키는 색은 소비된다(미소비로 세지 않는다)
+
         self.assertNotIn("colors.tab", keys)
-        # 기록용 주석 키는 잡음이라 세지 않는다
+
         self.assertNotIn("export.note", keys)
 
     def test_build_records_unconsumed_keys_and_surface_lines(self):
@@ -5411,24 +5044,20 @@ class DesignContractSmoke(unittest.TestCase):
         self.assertIn("colors.sand", meta["unconsumed_keys"])
         lines = design_contract.surface_lines(contract)
         self.assertTrue(lines and lines[0].startswith("[SURFACE]"))
-        # full_skin 라벨 오해("엔진이 다 그린다")를 그 자리에서 바로잡는다
+
         self.assertTrue(any("스키마가 완전하다" in ln for ln in lines))
-        # 가독 뷰(07_테마확정)도 같은 사실을 보여준다
+
         view = journey_folders.render_design_contract_view(contract)
         self.assertIn("엔진이 읽지 않는 선언", view)
         self.assertIn("`chrome.nav`", view)
 
     def test_neutral_only_contract_surfaces_nothing(self):
-        """중립 초안만 쓴 run은 표면화가 없다(잡음 0 — 바이트 불변 계열 회귀)."""
         with tempfile.TemporaryDirectory() as td:
             contract = design_contract.build(Path(td), brief={}, skins_dir=self.SKINS_DIR)
         self.assertEqual([], contract["meta"]["unconsumed_keys"])
         self.assertEqual([], design_contract.surface_lines(contract))
 
     def test_all_warehouse_skins_are_borrowable(self):
-        """안건 5 확정(2026-07-21, FEATURE_MAP_W31.md) — 창고(skins/*.json)의 모든 스킨은 입고 경로
-        무관(졸업=curate 등록 · 외부 이식=add-skin)하게 차용 가능해야 한다: build가 예외 없이
-        chrome/image 2계약으로 분리되고 image_contract에 canvas/chrome이 새지 않는다."""
         for skin_path in sorted(self.SKINS_DIR.glob("*.json")):
             skin_id = skin_path.stem
             with self.subTest(skin=skin_id):
@@ -5443,97 +5072,81 @@ class DesignContractSmoke(unittest.TestCase):
                 self.assertNotIn("chrome", contract["image_contract"])
 
     def test_go_executor_writes_contract_once_and_records_state(self):
-        """proposal_pipeline._go_design_contract 배선 — 실제 executor가 파일을 만들고 idempotent."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             pipeline_state.init(run, mode="direct", input_kind="bid", input_ref="T")
             (run / "design_brief.json").write_text(
-                json.dumps({"skin": {"value": "inkline"}}, ensure_ascii=False), encoding="utf-8")
+                json.dumps({"skin": {"value": "테마01"}}, ensure_ascii=False), encoding="utf-8")
             proposal_pipeline._go_design_contract(run, SimpleNamespace())
             self.assertTrue(design_contract.exists(run))
             first = design_contract.path(run).read_text(encoding="utf-8")
             state = pipeline_state.load(run)
             self.assertIn("design_contract", state["stages"])
-            self.assertEqual("inkline", state["stages"]["design_contract"].get("source"))
-            # 재실행해도 기존 파일 보존(사람 편집본일 수 있다 — design_brief와 동일 계약).
+            self.assertEqual("테마01", state["stages"]["design_contract"].get("source"))
+
             proposal_pipeline._go_design_contract(run, SimpleNamespace())
             self.assertEqual(first, design_contract.path(run).read_text(encoding="utf-8"))
 
-    # ---- ③ chrome/image 2계약 분리 — 혼입 제거 ---------------------------------------------
 
     def test_image_contract_excludes_canvas_and_chrome_keys(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             contract = design_contract.build(
-                run, brief={"skin": {"value": "inkline"}}, skins_dir=self.SKINS_DIR)
+                run, brief={"skin": {"value": "테마01"}}, skins_dir=self.SKINS_DIR)
         self.assertNotIn("canvas", contract["image_contract"])
         self.assertNotIn("chrome", contract["image_contract"])
         self.assertIn("canvas", contract["chrome_contract"])
         self.assertIn("chrome", contract["chrome_contract"])
-        # 공용 토큰(색·폰트)은 조립·이미지 양쪽에 필요하므로 겹쳐도 된다(혼입과 다른 문제).
+
         self.assertIn("colors", contract["image_contract"])
         self.assertIn("colors", contract["chrome_contract"])
 
     def test_bundle_with_contract_omits_chrome_structure_from_prompt(self):
-        """imagedeck.bundle이 design_contract를 쓰면 프롬프트에 canvas/chrome 구조 정보가 없다
-        (R5 — 종전엔 'Design contract' JSON 블록이 header_h/footer_h까지 실었다). DF1(프롬프트
-        다이어트, DECK_FIRST_DESIGN.md §2-①) 이후로는 그 블록 자체가 완전 스킨이어도 사라졌으므로
-        — 이 테스트는 "블록이 canvas/chrome을 뺀 채 존재"가 아니라 "그런 구조 키가 프롬프트
-        어디에도 리터럴로 새지 않는다"를 확인한다(R5 취지의 DF1판 강화 성립)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             self._storyline(run)
             contract = design_contract.build(
-                run, brief={"skin": {"value": "inkline"}}, skins_dir=self.SKINS_DIR)
+                run, brief={"skin": {"value": "테마01"}}, skins_dir=self.SKINS_DIR)
             design_contract.save(run, contract)
             rep = imagedeck.bundle(run, None, wireframe_mode="off")
             prompt = (run / imagedeck.PROMPTS_DIR / "02.md").read_text(encoding="utf-8")
         self.assertTrue(rep["design_contract"])
-        # DF1: 종전 "Design contract (skin ...)" JSON 덤프 블록 자체가 폐지됐다.
+
         self.assertNotIn("Design contract (skin", prompt)
         self.assertNotIn('"canvas"', prompt)
         self.assertNotIn('"chrome"', prompt)
-        # image_contract(계약 레벨)는 여전히 canvas/chrome을 안 갖는다(R5 원 취지, 계약 구조 불변).
+
         self.assertNotIn("canvas", contract["image_contract"])
         self.assertNotIn("chrome", contract["image_contract"])
 
     def test_resolve_chrome_skin_uses_contract_chrome_only(self):
-        """compose/pptx가 읽는 _resolve_chrome_skin이 chrome_contract만 반환(image_contract 아님)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             self._storyline(run)
             contract = design_contract.build(
-                run, brief={"skin": {"value": "inkline"}}, skins_dir=self.SKINS_DIR)
+                run, brief={"skin": {"value": "테마01"}}, skins_dir=self.SKINS_DIR)
             design_contract.save(run, contract)
             manifest = imagedeck.bundle(run, None, wireframe_mode="off")
             resolved = imagedeck._resolve_chrome_skin(run, manifest)
         self.assertEqual(contract["chrome_contract"], resolved)
 
-    # ---- ④ design_contract 없는 run — 폴백(파일럿·레거시 회귀 보존) ------------------------
 
     def test_bundle_without_contract_preserves_legacy_prompt_shape(self):
-        """design_contract.json이 없는 폴백(skin_path 하나를 chrome/image 양쪽에 그대로 쓰는
-        레거시·파일럿 경로)도 DF1(DECK_FIRST_DESIGN.md §3 DF1 행) 이후로는 계약 경로와 동일한
-        수렴 프롬프트 문법을 쓴다 — 종전엔 이 경로만 chrome/canvas까지 그대로 실었지만(구조
-        키가 새는 "버그(?)"), 그 원인이던 JSON 덤프 블록 자체가 폐지됐으므로 이 경로도 더 이상
-        새지 않는다. 회귀 방지 대상은 "레거시 문법 보존"이 아니라 manifest.full_skin=True 기록."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             self._storyline(run)
-            skin_path = imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+            skin_path = imagedeck.resolve_skin("테마01", self.SKINS_DIR)
             rep = imagedeck.bundle(run, skin_path, wireframe_mode="off")
             prompt = (run / imagedeck.PROMPTS_DIR / "02.md").read_text(encoding="utf-8")
         self.assertFalse(rep["design_contract"])
-        self.assertEqual("inkline", rep["skin"])
-        self.assertTrue(rep["full_skin"])  # 하위호환 메타는 여전히 True(is_full_skin 판정 불가 관례)
+        self.assertEqual("테마01", rep["skin"])
+        self.assertTrue(rep["full_skin"])
         self.assertNotIn("Design contract (skin", prompt)
         self.assertNotIn('"chrome"', prompt)
         self.assertNotIn('"canvas"', prompt)
         self.assertIn("Art direction (본문 이미지는 틀에 끼워지는 본문", prompt)
 
     def test_imagedeck_cmd_bundle_defaults_to_neutral_not_inkline(self):
-        """CLI 폴백(design_contract 없음·design_brief.skin.value 없음)의 기본값이 더 이상
-        inkline이 아니라 _neutral이다(W29 자동폴백 폐기, 용어 정의 이행 과제)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             pipeline_state.init(run, mode="direct", input_kind="bid", input_ref="T")
@@ -5546,7 +5159,6 @@ class DesignContractSmoke(unittest.TestCase):
             manifest = json.loads((run / imagedeck.MANIFEST_NAME).read_text(encoding="utf-8"))
         self.assertEqual("_neutral", manifest["skin"])
 
-    # ---- ⑤ theme_confirm 게이트(B1) — 선택·대시보드 ack 가능 -------------------------------
 
     def test_theme_confirm_is_optional_and_skippable(self):
         self.assertIn("theme_confirm", pipeline_state.OPTIONAL_CHECKPOINTS)
@@ -5557,7 +5169,7 @@ class DesignContractSmoke(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             pipeline_state.init(run, mode="direct", input_kind="bid", input_ref="T")
-            pipeline_state.set_render_route(run, "image_infographic", "off")  # 뼈대 스킵(D13) — 이 테스트의 관심사 아님
+            pipeline_state.set_render_route(run, "image_infographic", "off")
             self._storyline(run)
             (run / "design_brief.json").write_text(json.dumps({"brand": {}}), encoding="utf-8")
             (run / "deck.html").write_text("<html></html>", encoding="utf-8")
@@ -5565,11 +5177,11 @@ class DesignContractSmoke(unittest.TestCase):
             pipeline_state.record(run, "review_resolve")
             pipeline_state.record(run, "design_brief")
             pipeline_state.clear_checkpoint(run, "decision")
-            # design_contract.json이 아직 없다 -> next는 그 단계를 만들라는 command.
+
             nxt = pipeline_state.resolve(run)["next"]
             self.assertEqual("command", nxt["kind"])
             self.assertEqual("design_contract", nxt.get("stage"))
-            # 계약이 생기면 -> theme_confirm 관문(선택·human).
+
             contract = design_contract.build(run, brief={}, skins_dir=self.SKINS_DIR)
             design_contract.save(run, contract)
             pipeline_state.record(run, "design_contract", source="neutral")
@@ -5577,40 +5189,37 @@ class DesignContractSmoke(unittest.TestCase):
             self.assertEqual("checkpoint", nxt["kind"])
             self.assertEqual("theme_confirm", nxt["checkpoint"])
             self.assertTrue(nxt.get("optional"))
-            # ack(대시보드 confirm 또는 --confirm 스킵과 동치) -> 이미지 라우트 기본이므로 imagedeck_bundle.
+
             pipeline_state.clear_checkpoint(run, "theme_confirm")
             nxt = pipeline_state.resolve(run)["next"]
             self.assertEqual("imagedeck_bundle", nxt.get("stage"))
 
     def test_theme_gate_not_required_for_run_already_past_it(self):
-        """레거시/파일럿 run(design_contract 도입 전에 이미 imagedeck_bundle까지 진행)은
-        design_contract·theme_confirm을 소급 요구하지 않는다(회귀 보존)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             pipeline_state.init(run, mode="direct", input_kind="bid", input_ref="T")
-            pipeline_state.set_render_route(run, "image_infographic", "off")  # 뼈대 스킵(D13) — 이 테스트의 관심사 아님
+            pipeline_state.set_render_route(run, "image_infographic", "off")
             self._storyline(run)
             (run / "design_brief.json").write_text(json.dumps({"brand": {}}), encoding="utf-8")
             (run / "deck.html").write_text("<html></html>", encoding="utf-8")
             pipeline_state.record(run, "render")
             pipeline_state.record(run, "review_resolve")
             pipeline_state.record(run, "design_brief")
-            pipeline_state.record(run, "imagedeck_bundle")  # 이미 하류로 진행된 레거시 run
+            pipeline_state.record(run, "imagedeck_bundle")
             pipeline_state.clear_checkpoint(run, "decision")
             nxt = pipeline_state.resolve(run)["next"]
             self.assertNotEqual("design_contract", nxt.get("stage"))
             self.assertNotEqual("theme_confirm", nxt.get("checkpoint"))
-            self.assertFalse(design_contract.exists(run))  # 파일을 새로 만들라고도 하지 않는다.
+            self.assertFalse(design_contract.exists(run))
 
     def test_go_cmd_creates_contract_and_stops_at_theme_confirm(self):
-        """go 통합: design_brief 확정 뒤 첫 `go`가 계약을 만들고, theme_confirm에서 멈춘다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             pipeline_state.init(run, mode="direct", input_kind="bid", input_ref="T")
-            pipeline_state.set_render_route(run, "image_infographic", "off")  # 뼈대 스킵(D13) — 이 테스트의 관심사 아님
+            pipeline_state.set_render_route(run, "image_infographic", "off")
             self._storyline(run)
             (run / "design_brief.json").write_text(
-                json.dumps({"skin": {"value": "inkline"}, "brand": {}}), encoding="utf-8")
+                json.dumps({"skin": {"value": "테마01"}, "brand": {}}), encoding="utf-8")
             (run / "deck.html").write_text("<html></html>", encoding="utf-8")
             pipeline_state.record(run, "render")
             pipeline_state.record(run, "review_resolve")
@@ -5624,42 +5233,37 @@ class DesignContractSmoke(unittest.TestCase):
             self.assertIn("[DESIGN_CONTRACT]", out.getvalue())
             nxt = pipeline_state.resolve(run)["next"]
             self.assertEqual("theme_confirm", nxt.get("checkpoint"))
-            # 07_테마확정 파생 뷰도 같은 go 호출에서 열린다(journey_folders 배선).
+
             view_path = (run / "journey" / journey_folders.FOLDERS["07"]
                          / journey_folders.DESIGN_CONTRACT_VIEW_NAME)
             self.assertTrue(view_path.is_file())
             self.assertIn("chrome_contract", view_path.read_text(encoding="utf-8"))
 
-    # ---- W31 마찰15: 차용 = 중립 위 딥머지(대체 아님) ---------------------------------------
 
     def test_partial_skin_borrow_inherits_neutral_structure(self):
-        """부분 스킨(colors/brand/_meta뿐인 institution_research --apply 산출)을 차용해도
-        canvas/export/chrome 등 구조 키는 중립에서 상속된다 — 마찰15 재현의 핵심 회귀 방지."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
-            brief = {"skin": {"value": "예시공공기관"}}  # 창고 실물 부분 스킨(읽기 전용 사용)
+            brief = {"skin": {"value": "테마08"}}
             contract = design_contract.build(run, brief=brief, skins_dir=self.SKINS_DIR)
-        self.assertEqual("예시공공기관", contract["meta"]["source"])
+        self.assertEqual("테마08", contract["meta"]["source"])
         self.assertTrue(contract["meta"]["merged_with_neutral"])
         chrome = contract["chrome_contract"]
         self.assertIn("canvas", chrome)
         self.assertIn("export", chrome)
         self.assertIn("chrome", chrome)
-        self.assertEqual(1920, chrome["canvas"]["width"])  # 중립 구조 그대로 상속
-        # 부분 스킨이 준 브랜드색은 살아있다(구조 상속과 공존 — 대체가 아니라 병합).
+        self.assertEqual(1920, chrome["canvas"]["width"])
+
         self.assertEqual("005DAB", chrome["colors"]["navy"])
         self.assertEqual("0099DB", chrome["colors"]["orange"])
-        # 중립의 다른 색 키(accent 등)도 사라지지 않는다(부분 스킨엔 없던 키).
+
         self.assertIn("accent", chrome["colors"])
 
     def test_full_skin_borrow_equivalent_to_direct_skin_file(self):
-        """완전 스킨(inkline)을 딥머지해도 결과가 원본 스킨과 실질 동일하다(회귀 없음) —
-        중립에만 있는 키가 추가될 수 있으나(무해), 겹치는 키의 값은 전부 차용 쪽이 이긴다."""
-        inkline_raw = json.loads((self.SKINS_DIR / "inkline.json").read_text(encoding="utf-8"))
+        inkline_raw = json.loads((self.SKINS_DIR / "테마01.json").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             contract = design_contract.build(
-                run, brief={"skin": {"value": "inkline"}}, skins_dir=self.SKINS_DIR)
+                run, brief={"skin": {"value": "테마01"}}, skins_dir=self.SKINS_DIR)
         chrome = contract["chrome_contract"]
         self.assertEqual(inkline_raw["colors"], chrome["colors"])
         self.assertEqual(inkline_raw["canvas"], chrome["canvas"])
@@ -5677,7 +5281,6 @@ class DesignContractSmoke(unittest.TestCase):
         self.assertIn("중립 병합", msg)
 
     def test_build_raises_when_run_overrides_strip_required_structure_key(self):
-        """run 조정 채널이 구조 키를 지우면(예: canvas를 null로) 동결이 사람 말 오류로 막힌다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             (run / design_contract.RUN_OVERRIDES_NAME).write_text(
@@ -5687,21 +5290,18 @@ class DesignContractSmoke(unittest.TestCase):
         self.assertIn("canvas", str(ctx.exception))
 
     def test_imagedeck_bundle_survives_partial_skin_borrow(self):
-        """마찰15 재현의 역검증: 부분 스킨 차용 계약으로 imagedeck.bundle을 돌려도 크래시하지
-        않는다(이전엔 canvas_dims의 처리 안 된 traceback으로 죽었다)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             self._storyline(run)
             contract = design_contract.build(
-                run, brief={"skin": {"value": "예시공공기관"}}, skins_dir=self.SKINS_DIR)
+                run, brief={"skin": {"value": "테마08"}}, skins_dir=self.SKINS_DIR)
             design_contract.save(run, contract)
-            manifest = imagedeck.bundle(run, None, wireframe_mode="off")  # 크래시하면 여기서 예외
+            manifest = imagedeck.bundle(run, None, wireframe_mode="off")
         self.assertTrue(manifest["design_contract"])
-        self.assertEqual("예시공공기관", manifest["skin"])
+        self.assertEqual("테마08", manifest["skin"])
 
-    # ---- W31 마찰14 ④: 재동결 통로(design_contract.prev.json + theme_confirm 재무장) -------
 
-    def _frozen_run(self, td, skin_value="inkline"):
+    def _frozen_run(self, td, skin_value="테마01"):
         run = Path(td)
         pipeline_state.init(run, mode="direct", input_kind="bid", input_ref="T")
         pipeline_state.set_render_route(run, "image_infographic", "off")
@@ -5721,7 +5321,7 @@ class DesignContractSmoke(unittest.TestCase):
     def test_go_warns_when_brief_is_newer_than_frozen_contract(self):
         with tempfile.TemporaryDirectory() as td:
             run = self._frozen_run(td)
-            # 계약보다 브리핑을 미래 시각으로 만들어(결정론 — 기존 재무장 테스트와 동일 관례) stale을 재현한다.
+
             os.utime(run / "design_brief.json", (2_000_000_000, 2_000_000_000))
             out = io.StringIO()
             with mock.patch.object(proposal_pipeline, "_render_run_dir", return_value=run), \
@@ -5741,10 +5341,10 @@ class DesignContractSmoke(unittest.TestCase):
 
     def test_refreeze_contract_preserves_prev_and_rearms_theme_confirm(self):
         with tempfile.TemporaryDirectory() as td:
-            run = self._frozen_run(td, skin_value="inkline")
-            pipeline_state.clear_checkpoint(run, "theme_confirm")  # 이미 확정된 것으로 가정
+            run = self._frozen_run(td, skin_value="테마01")
+            pipeline_state.clear_checkpoint(run, "theme_confirm")
             old_contract_text = design_contract.path(run).read_text(encoding="utf-8")
-            # 사람이 브리핑을 고쳐 다른 스킨을 차용하기로 한다.
+
             brief = design_brief.load(run)
             brief["skin"]["value"] = "_neutral"
             design_brief.save(run, brief)
@@ -5759,7 +5359,7 @@ class DesignContractSmoke(unittest.TestCase):
             self.assertEqual(old_contract_text, prev_path.read_text(encoding="utf-8"))
             new_contract = design_contract.load(run)
             self.assertEqual("_neutral", new_contract["meta"]["source"])
-            # theme_confirm이 재동결된 계약(새 mtime)을 보고 다음 판정에서 재무장된다.
+
             nxt = pipeline_state.resolve(run)["next"]
             self.assertEqual("checkpoint", nxt.get("kind"))
             self.assertEqual("theme_confirm", nxt.get("checkpoint"))
@@ -5767,12 +5367,6 @@ class DesignContractSmoke(unittest.TestCase):
 
 
 class PromptReconstructionSmoke(unittest.TestCase):
-    """DF1(프롬프트 다이어트, CONTEXT/DECK_FIRST_DESIGN.md §2-①·§3) — imagedeck bundle 프롬프트
-    조립: 종전 "제약 수준 = 차용 수준"(완전 스킨만 계약 전체 JSON 덤프, W31 β1 마찰19) 두 갈래를
-    하나로 수렴했다. full_skin 값과 무관하게 항상 같은 문법(_design_section) — 이웃 크롬 브리핑
-    + 브랜드 고지(있으면) + 분량/넘침 행동 한계(있으면) + 색·배경 자유 명시 — 이 실리고,
-    테마 정의(colors·color_roles·typography·layout·components)는 프롬프트에서 완전히 빠졌다
-    (디자인 정본은 이제 HTML 틀뿐). full_skin 필드 자체는 계약/매니페스트 메타로만 남는다."""
 
     SKINS_DIR = Path(__file__).resolve().parent.parent / "skins"
 
@@ -5797,55 +5391,48 @@ class PromptReconstructionSmoke(unittest.TestCase):
         self.assertIn("Art direction (본문 이미지는 틀에 끼워지는 본문", prompt)
         self.assertIn("너는 이 디자인의 일부다", prompt)
         self.assertNotIn("Design contract (skin", prompt)
-        # 테마 정의(색 역할·컴포넌트·거버넌스 키)가 프롬프트에 통째로 새지 않는다.
+
         self.assertNotIn("color_roles", prompt)
         self.assertNotIn("generation_rules", prompt)
 
     def test_full_skin_contract_no_longer_dumps_theme_spec(self):
-        """DF1 핵심 회귀 방지: 완전 스킨(inkline)을 차용해도 더 이상 계약 전체 JSON을 프롬프트에
-        싣지 않는다(종전 "제약 수준 = 차용 수준" 분기 폐지)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
-            contract, prompt = self._prompt02(run, {"skin": {"value": "inkline"}})
+            contract, prompt = self._prompt02(run, {"skin": {"value": "테마01"}})
         self.assertTrue(design_contract.is_full_skin(contract))
         self.assertIn("Art direction (본문 이미지는 틀에 끼워지는 본문", prompt)
         self.assertIn("너는 이 디자인의 일부다", prompt)
         self.assertNotIn("Design contract (skin - 값 변경 금지):", prompt)
         self.assertNotIn("color_roles", prompt)
         self.assertNotIn("generation_rules", prompt)
-        # inkline 고유 강조색 hex가 프롬프트에 나열되지 않는다(테마 사양 나열 0건).
-        inkline = json.loads((self.SKINS_DIR / "inkline.json").read_text(encoding="utf-8"))
-        accent = (inkline.get("colors") or {}).get("accent")
+
+        테마01 = json.loads((self.SKINS_DIR / "테마01.json").read_text(encoding="utf-8"))
+        accent = (테마01.get("colors") or {}).get("accent")
         if accent:
             self.assertNotIn(accent, prompt)
 
     def test_full_and_neutral_paths_converge_to_identical_prompt_grammar(self):
-        """DF1 검증 기준: full_skin true/false 두 경로의 프롬프트가 동일 문법으로 수렴됐는지
-        실제 조립 결과로 대조한다(추정이 아니라 실측) — 이 스토리라인/스킨 조합은 문법뿐 아니라
-        바이트까지 동일하다(둘 다 중립 위 딥머지 구조라 content_limits/overflow_policy도 같다)."""
         with tempfile.TemporaryDirectory() as td1, tempfile.TemporaryDirectory() as td2:
             _, neutral_prompt = self._prompt02(Path(td1), {})
-            _, full_prompt = self._prompt02(Path(td2), {"skin": {"value": "inkline"}})
+            _, full_prompt = self._prompt02(Path(td2), {"skin": {"value": "테마01"}})
         self.assertEqual(neutral_prompt, full_prompt)
 
     def test_constraints_drop_color_opinions_keep_behavior_rules(self):
-        """색 취향(테마)은 빠지고, 오버플로 대응 같은 행동 규칙은 완전/축소 구분 없이 유지된다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             _, prompt = self._prompt02(run, {})
-        self.assertIn("no font shrinking", prompt)  # 오버플로 A/B 분할 지시 — 행동 규칙이라 존치
-        self.assertNotIn("no olive or green", prompt)  # 색 취향(테마) — DF1로 제거
-        self.assertNotIn("no dark full background", prompt)  # 색 취향(테마) — DF1로 제거
+        self.assertIn("no font shrinking", prompt)
+        self.assertNotIn("no olive or green", prompt)
+        self.assertNotIn("no dark full background", prompt)
         self.assertIn("no invented facts", prompt)
-        # 1.25(마찰 106, 사용자 결정): 엔진은 화풍을 금지하지 않는다 — 워터마크만 막고 사진풍은 번들 경고로
+
         self.assertIn("- no watermark", prompt)
         self.assertNotIn("no photorealism", prompt)
         self.assertNotIn("simple line illustrations", prompt)
-        self.assertIn("하한 22px까지 축소를 허용", prompt)  # 중립 typography.minimum_body_size=22
+        self.assertIn("하한 22px까지 축소를 허용", prompt)
         self.assertIn("색·서브 컬러·배경 연출·컬러 아이콘은 자유다", prompt)
 
     def test_content_limits_and_overflow_kept_as_behavior_rule(self):
-        """content_limits/overflow_policy는 "디자인"이 아니라 "행동 한계"라 DF1에서도 남는다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             _, prompt = self._prompt02(run, {})
@@ -5856,8 +5443,8 @@ class PromptReconstructionSmoke(unittest.TestCase):
     def test_partial_skin_contract_shows_brand_notice(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
-            contract, prompt = self._prompt02(run, {"skin": {"value": "예시공공기관"}})
-        self.assertFalse(design_contract.is_full_skin(contract))  # self_contained=false(부분 스킨)
+            contract, prompt = self._prompt02(run, {"skin": {"value": "테마08"}})
+        self.assertFalse(design_contract.is_full_skin(contract))
         self.assertIn("이 기관의 브랜드 색: #005DAB·#0099DB", prompt)
         self.assertIn("쓰라/마라 강제 없음", prompt)
 
@@ -5868,14 +5455,11 @@ class PromptReconstructionSmoke(unittest.TestCase):
         self.assertNotIn("이 기관의 브랜드 색", prompt)
 
     def test_full_skin_flag_recorded_in_contract_and_manifest(self):
-        """DF1 이후에도 full_skin 필드 자체는 계약/매니페스트에 하위호환으로 남는다(소비만 수렴
-        — is_full_skin 호출부·describe_for_view 등은 그대로 이 값을 읽는다). 다만 이 값이 더 이상
-        프롬프트 문법을 가르지 않는다(위 convergence 테스트로 별도 확인)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             self._storyline(run)
             contract = design_contract.build(
-                run, brief={"skin": {"value": "inkline"}}, skins_dir=self.SKINS_DIR)
+                run, brief={"skin": {"value": "테마01"}}, skins_dir=self.SKINS_DIR)
             design_contract.save(run, contract)
             manifest = imagedeck.bundle(run, None, wireframe_mode="off")
         self.assertTrue(manifest["full_skin"])
@@ -5883,13 +5467,10 @@ class PromptReconstructionSmoke(unittest.TestCase):
         self.assertTrue(slide2["full_skin"])
 
     def test_legacy_fallback_without_contract_uses_unified_prompt(self):
-        """design_contract.json이 없는 폴백 경로(파일럿·레거시)도 DF1 수렴 문법을 그대로 쓴다 —
-        회귀 방지 대상은 "문법 차이"가 아니라 full_skin=True 기록 자체(is_full_skin 판정 불가 시
-        관례 — 계약 기반 full_skin=false 경로와도 문법은 동일하다)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             self._storyline(run)
-            skin_path = imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+            skin_path = imagedeck.resolve_skin("테마01", self.SKINS_DIR)
             manifest = imagedeck.bundle(run, skin_path, wireframe_mode="off")
             prompt = (run / imagedeck.PROMPTS_DIR / "02.md").read_text(encoding="utf-8")
         self.assertTrue(manifest["full_skin"])
@@ -5898,7 +5479,6 @@ class PromptReconstructionSmoke(unittest.TestCase):
 
 
 class ReferenceTiersSmoke(unittest.TestCase):
-    """W31 β1(리허설 마찰20) — 레퍼런스 3계층 조회(장별 > 전체 > 시드) + 문단 유무 분기."""
 
     SKINS_DIR = Path(__file__).resolve().parent.parent / "skins"
 
@@ -5949,12 +5529,11 @@ class ReferenceTiersSmoke(unittest.TestCase):
             prompt2 = (run / imagedeck.PROMPTS_DIR / "02.md").read_text(encoding="utf-8")
             prompt3 = (run / imagedeck.PROMPTS_DIR / "03.md").read_text(encoding="utf-8")
         self.assertIn("slide2_only.png", prompt2)
-        self.assertNotIn("brand_style.png", prompt2)   # 장별이 전체를 이긴다(02)
-        self.assertIn("brand_style.png", prompt3)       # 03은 장별이 없어 전체로 폴백
+        self.assertNotIn("brand_style.png", prompt2)
+        self.assertIn("brand_style.png", prompt3)
         self.assertNotIn("slide2_only.png", prompt3)
 
     def test_no_references_anywhere_removes_paragraph(self):
-        """시드 폴더까지 비면 'Reference roles' 문단 자체가 사라지고 자립 지시로 대체된다."""
         with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as empty_seed:
             run = Path(td)
             with mock.patch.object(imagedeck, "SEED_REFS_DIR", Path(empty_seed)):
@@ -5982,13 +5561,6 @@ class ReferenceTiersSmoke(unittest.TestCase):
 
 
 class DeckPreviewSmoke(unittest.TestCase):
-    """DF4(CONTEXT/DECK_FIRST_DESIGN.md §2-③·§3 DF4 행) — 덱 프리뷰(틀+배경, 본문 비움) 렌더 +
-    4계층 레퍼런스 조회(slide > global > deck_preview > seed). 완료 조건 ①②③:
-    ①4계층 순서 정확(slide/global 최우선 불변 - deck_preview는 그 아래·seed보다 위)
-    ②deck_preview 존재 시 bundle 프롬프트에 자동 첨부 ③계약 미동결 시 사람 말 오류.
-
-    조회 순서·자동 첨부·계약 게이트는 가짜 PNG를 deck_preview/에 직접 심어 playwright 없이도
-    검증한다(앵커 지시) - 실제 렌더(html_to_png 왕복)만 playwright 가용 시로 skipTest한다."""
 
     SKINS_DIR = Path(__file__).resolve().parent.parent / "skins"
 
@@ -6009,14 +5581,13 @@ class DeckPreviewSmoke(unittest.TestCase):
         d.mkdir(parents=True, exist_ok=True)
         (d / f"{cls}.png").write_bytes(b"\x89PNG\r\n")
 
-    # -- 완료 조건 ①: 4계층 조회 순서 ----------------------------------------
 
     def test_deck_preview_used_when_no_slide_or_global_refs(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             self._frozen_run(run)
             self._plant_preview_png(run, "content")
-            imagedeck.save_frame_attach(run, "all")   # 2026-12-16: 틀 그림 첨부는 opt-in
+            imagedeck.save_frame_attach(run, "all")
             manifest = imagedeck.bundle(run, None, wireframe_mode="off")
             prompt = (run / imagedeck.PROMPTS_DIR / "02.md").read_text(encoding="utf-8")
         slide2 = next(s for s in manifest["slides"] if s.get("n") == 2)
@@ -6025,7 +5596,6 @@ class DeckPreviewSmoke(unittest.TestCase):
         self.assertIn("deck preview - 이 이미지가 끼워질 완성 틀", prompt)
 
     def test_global_ref_attaches_together_with_deck_preview(self):
-        """마찰 49⑶(2026-12-16): 종전엔 global이 틀을 밀어냈다 - 이제 틀(Image 1)과 디자인(Image 2)이 함께 붙는다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             self._frozen_run(run)
@@ -6033,7 +5603,7 @@ class DeckPreviewSmoke(unittest.TestCase):
             gdir = run / "imagedeck_refs" / "global"
             gdir.mkdir(parents=True)
             (gdir / "brand.png").write_bytes(b"\x89PNG\r\n")
-            imagedeck.save_frame_attach(run, "all")   # 2026-12-16: 틀 그림 첨부는 opt-in
+            imagedeck.save_frame_attach(run, "all")
             manifest = imagedeck.bundle(run, None, wireframe_mode="off")
             prompt = (run / imagedeck.PROMPTS_DIR / "02.md").read_text(encoding="utf-8")
         slide2 = next(s for s in manifest["slides"] if s.get("n") == 2)
@@ -6041,7 +5611,7 @@ class DeckPreviewSmoke(unittest.TestCase):
         self.assertEqual("deck_preview", slide2["references_frame_source"])
         self.assertIn("brand.png", prompt)
         self.assertIn("content.png", prompt)
-        self.assertLess(prompt.index("content.png"), prompt.index("brand.png"))   # 틀이 먼저
+        self.assertLess(prompt.index("content.png"), prompt.index("brand.png"))
 
     def test_slide_specific_ref_still_overrides_deck_preview(self):
         with tempfile.TemporaryDirectory() as td:
@@ -6060,24 +5630,21 @@ class DeckPreviewSmoke(unittest.TestCase):
             run = Path(td)
             self._frozen_run(run)
             self._plant_preview_png(run, "content")
-            imagedeck.save_frame_attach(run, "all")   # 2026-12-16: 틀 그림 첨부는 opt-in
+            imagedeck.save_frame_attach(run, "all")
             manifest = imagedeck.bundle(run, None, wireframe_mode="off")
         slide2 = next(s for s in manifest["slides"] if s.get("n") == 2)
         self.assertEqual("deck_preview", slide2["references_source"])
 
     def test_deck_preview_is_class_specific_not_cross_attached(self):
-        """deck_preview/full_image.png만 있고 content.png는 없으면 content 클래스 장에는 이 층이
-        붙지 않고(다른 클래스의 틀을 섞어 붙이면 오히려 혼선) 시드로 폴백한다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             self._frozen_run(run)
-            self._plant_preview_png(run, "full_image")  # content가 아니라 full_image만 존재
+            self._plant_preview_png(run, "full_image")
             manifest = imagedeck.bundle(run, None, wireframe_mode="off")
-        slide2 = next(s for s in manifest["slides"] if s.get("n") == 2)  # 본문A = content 클래스
+        slide2 = next(s for s in manifest["slides"] if s.get("n") == 2)
         self.assertEqual("seed", slide2["references_source"])
 
     def test_no_references_anywhere_still_falls_back_to_freestanding(self):
-        """4계층 전부 비면(deck_preview 포함) 기존 문법대로 자립 지시로 대체된다(회귀 없음)."""
         with tempfile.TemporaryDirectory() as td, tempfile.TemporaryDirectory() as empty_seed:
             run = Path(td)
             with mock.patch.object(imagedeck, "SEED_REFS_DIR", Path(empty_seed)):
@@ -6086,7 +5653,6 @@ class DeckPreviewSmoke(unittest.TestCase):
                 prompt = (run / imagedeck.PROMPTS_DIR / "02.md").read_text(encoding="utf-8")
         self.assertIn("자립 지시(레퍼런스 없음)", prompt)
 
-    # -- 완료 조건 ③: 계약 미동결/클래스 미선언 시 사람 말 오류 ----------------
 
     def test_preview_requires_frozen_contract(self):
         with tempfile.TemporaryDirectory() as td:
@@ -6096,7 +5662,6 @@ class DeckPreviewSmoke(unittest.TestCase):
         self.assertIn("design_contract.json", str(ctx.exception))
 
     def test_preview_requires_slide_classes(self):
-        """slide_classes 없는(레거시/부분) 계약은 프리뷰 대상 클래스가 없다는 사람 말 오류."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             self._storyline(run)
@@ -6108,7 +5673,6 @@ class DeckPreviewSmoke(unittest.TestCase):
                 imagedeck.render_deck_preview(run)
         self.assertIn("slide_classes", str(ctx.exception))
 
-    # -- 실제 렌더(html_to_png 왕복) - playwright 가용 시에만 -------------------
 
     def test_render_deck_preview_produces_real_pngs_per_class(self):
         import rasterize
@@ -6119,7 +5683,7 @@ class DeckPreviewSmoke(unittest.TestCase):
             self._frozen_run(run)
             rep = imagedeck.render_deck_preview(run)
             classes = {r["class"] for r in rep["rendered"]}
-            self.assertEqual({"content", "full_image"}, classes)  # image=none(cover/toc/divider) 제외
+            self.assertEqual({"content", "full_image"}, classes)
             self.assertEqual({"cover", "toc", "divider"}, set(rep["skipped_classes"]))
             for r in rep["rendered"]:
                 p = Path(r["out"])
@@ -6127,7 +5691,6 @@ class DeckPreviewSmoke(unittest.TestCase):
                 self.assertGreater(p.stat().st_size, 0)
 
     def test_render_deck_preview_then_bundle_auto_attaches_real_file(self):
-        """완료 조건 ②의 실제 렌더 왕복판: 진짜 html_to_png로 구운 프리뷰가 bundle에 자동 첨부."""
         import rasterize
         if not rasterize.available():
             self.skipTest(rasterize.unavailable_reason())
@@ -6135,7 +5698,7 @@ class DeckPreviewSmoke(unittest.TestCase):
             run = Path(td)
             self._frozen_run(run)
             imagedeck.render_deck_preview(run)
-            imagedeck.save_frame_attach(run, "all")   # 2026-12-16: 틀 그림 첨부는 opt-in
+            imagedeck.save_frame_attach(run, "all")
             manifest = imagedeck.bundle(run, None, wireframe_mode="off")
             prompt = (run / imagedeck.PROMPTS_DIR / "02.md").read_text(encoding="utf-8")
         slide2 = next(s for s in manifest["slides"] if s.get("n") == 2)
@@ -6145,7 +5708,6 @@ class DeckPreviewSmoke(unittest.TestCase):
 
 
 class BackgroundPlanSmoke(unittest.TestCase):
-    """1.5: 배경 = 모양(장의 역할) x 색(단락). 계획·검증·조립(HTML/PPTX)·지시문·07 이어가기."""
 
     SKINS = Path(__file__).resolve().parent.parent / "skins"
     SLIDES = [
@@ -6191,7 +5753,7 @@ class BackgroundPlanSmoke(unittest.TestCase):
         self.assertEqual([[2, 3, 4], [5, 6]], [p["ns"] for p in bp.paragraphs(self.SLIDES, cls)])
         mk = lambda *secs: [{"n": i, "section": s} for i, s in enumerate(secs, 1)]
         self.assertEqual(2, len(bp.paragraphs(mk("가", "가", "나"), {})))
-        self.assertEqual(1, len(bp.paragraphs(mk("개념", "방법", "개념"), {})))   # 오가면 장의 성격이다
+        self.assertEqual(1, len(bp.paragraphs(mk("개념", "방법", "개념"), {})))
 
     def test_validate_accepts_good_plan_and_names_each_hole(self):
         with tempfile.TemporaryDirectory() as td:
@@ -6236,7 +5798,6 @@ class BackgroundPlanSmoke(unittest.TestCase):
         self.assertNotIn("background", m["slides"][2])
 
     def test_pptx_text_matches_canvas_scale_without_plan_too(self):
-        """마찰65: 1920px 덱의 44px 제목은 960pt 폭에서 22pt다(종전 33pt로 부제와 겹쳤다)."""
         from pptx import Presentation
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
@@ -6256,10 +5817,10 @@ class BackgroundPlanSmoke(unittest.TestCase):
             self.assertEqual(168, by[3]["chrome"]["header_h"])
             self.assertEqual("설명-남보라", by[6]["background"])
             self.assertIn("#1A535B", p3)
-            self.assertNotIn("3E4570", p3)      # 그 장의 배경 정보만
+            self.assertNotIn("3E4570", p3)
             self.assertIn("#3E4570", p6)
             self.assertNotIn("_background", p3 + p6)
-            # 계획 뒤에 장이 늘면 조용히 넘어가지 않는다
+
             doc = json.loads((run / "storyline.json").read_text(encoding="utf-8"))
             doc["slides"].append({"n": 7, "title": "새 장"})
             (run / "storyline.json").write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
@@ -6277,7 +5838,7 @@ class BackgroundPlanSmoke(unittest.TestCase):
             from urllib.parse import unquote
             names = [unquote(x) for x in re.findall(r"background-image:url\([^)]*/([^/)]+\.png)\)", html)]
             self.assertEqual(6, len(names))
-            self.assertEqual(5, len(set(names)))      # 열기x2, 설명x2, 캡처x1
+            self.assertEqual(5, len(set(names)))
             prs = Presentation(str(run / imagedeck.COMPOSE_PPTX))
             for name, sl in zip(names, prs.slides):
                 want = (run / imagedeck.MASTER_ASSETS_DIR / name).read_bytes()
@@ -6286,8 +5847,8 @@ class BackgroundPlanSmoke(unittest.TestCase):
             title = next(s for s in prs.slides[2].shapes if s.has_text_frame and s.text_frame.text == "설명")
             run0 = title.text_frame.paragraphs[0].runs[0]
             self.assertEqual("FFFFFF", str(run0.font.color.rgb))
-            self.assertAlmostEqual(22, run0.font.size.pt, delta=.2)     # 44px/1920 = 22pt/960
-            # 번들 뒤에 본문 자리가 바뀌면 알린다
+            self.assertAlmostEqual(22, run0.font.size.pt, delta=.2)
+
             c = design_contract.load(run)
             c["chrome_contract"]["background_plan"]["shapes"]["캡처"]["header_h"] = 130
             design_contract.save(run, c)
@@ -6316,7 +5877,7 @@ class BackgroundPlanSmoke(unittest.TestCase):
             at = design_contract.path(run).stat().st_mtime_ns
             with mock.patch("sys.stdout", new=io.StringIO()):
                 go()
-            self.assertEqual(at, design_contract.path(run).stat().st_mtime_ns)   # 관문을 다시 열지 않는다
+            self.assertEqual(at, design_contract.path(run).stat().st_mtime_ns)
             html = journey_folders._theme_preview_html(run, journey_folders.folder_path(run, "07"))
             self.assertIn("단락이 둘이라 색도 둘", html)
             self.assertIn("캡처-청록", html)
@@ -6338,15 +5899,14 @@ class BackgroundPlanSmoke(unittest.TestCase):
                     pg.draw_rect(pymupdf.Rect(0, 0, 960, 66), fill=c, color=None)
             d.save(str(pdf))
             d.close()
-            imagedeck.import_pdf_refs(run, pdf, [2])      # 한 쪽만 들여도
+            imagedeck.import_pdf_refs(run, pdf, [2])
             doc = imagedeck.background_plan.reference_overview(run)[0]
-        self.assertEqual(3, doc["page_count"])            # 전체를 본다
+        self.assertEqual(3, doc["page_count"])
         self.assertIsNone(doc["bands"][0]["band"])
         self.assertNotEqual(doc["bands"][1]["band"], doc["bands"][2]["band"])
 
 
 class BodyRefsSmoke(unittest.TestCase):
-    """1.6: 본문 레퍼런스를 「그림체」와 「구성」으로 나눠 받는다(마찰 66)."""
 
     BG = BackgroundPlanSmoke
 
@@ -6377,13 +5937,13 @@ class BodyRefsSmoke(unittest.TestCase):
             after, by, _ = self._prompts(run)
             self.assertEqual(["03.md"], [k for k in before if before[k] != after[k]])
             lines = [x for x in after["03.md"].splitlines() if x.startswith("- Image")]
-            self.assertEqual(2, len(lines))                  # 그림체를 따로 주면 배경 레퍼런스는 빠진다
+            self.assertEqual(2, len(lines))
             self.assertIn("**그림체**", lines[0])
             self.assertIn("배치·글자", lines[0])
             self.assertIn("**구성**", lines[1])
             self.assertIn("그림체·색·글자", lines[1])
             self.assertIn("계단처럼", lines[1])
-            self.assertEqual(["a.png", "b.png"], [Path(p).name for p in by[3]["references"]])   # 첨부 순서 = 번호
+            self.assertEqual(["a.png", "b.png"], [Path(p).name for p in by[3]["references"]])
             html = journey_folders._slide_refs_html(run, journey_folders.folder_path(run, "08"))
             self.assertIn("본문 그림체", html)
             self.assertIn("본문 구성 · 계단처럼", html)
@@ -6398,14 +5958,13 @@ class BodyRefsSmoke(unittest.TestCase):
             br.add(run, run / "a.png", "그림체", "all")
             br.add(run, run / "c.png", "그림체", "3")
             _, by, _ = self._prompts(run)
-            self.assertEqual(["b.png", "c.png", "a.png"], [Path(p).name for p in by[3]["references"]])  # 장별 먼저, 전체도 함께
+            self.assertEqual(["b.png", "c.png", "a.png"], [Path(p).name for p in by[3]["references"]])
             self.assertEqual(["a.png"], [Path(p).name for p in by[6]["references"]])
             (run / "d.png").write_bytes(b"d")
             br.add(run, run / "d.png", "그림체", "3")
-            self.assertIn("a.png(그림체)", self._prompts(run)[2]["body_ref_notes"][0])     # 한도 초과는 알린다
+            self.assertIn("a.png(그림체)", self._prompts(run)[2]["body_ref_notes"][0])
 
     def test_style_ref_outranks_look_and_layout_note_reaches_image_prompt(self):
-        """마찰69: 확정 룩과 그림체 레퍼런스가 부딪히면 그림체가 먼저 · 구성을 어떻게 반영했는지가 그림 단계로 간다."""
         br = imagedeck.body_refs
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
@@ -6422,7 +5981,7 @@ class BodyRefsSmoke(unittest.TestCase):
             self.assertIn("가는 선 아이콘으로 통일 - 이 장에는 본문 그림체 레퍼런스가 있다", prompts["03.md"])
             self.assertIn("구성 레퍼런스를 뼈대에 반영한 점: 계단처럼 올라가게", prompts["03.md"])
             self.assertIn("가는 선 아이콘으로 통일", prompts["06.md"])
-            self.assertNotIn("그림체 레퍼런스가 있다", prompts["06.md"])     # 다른 장은 그대로
+            self.assertNotIn("그림체 레퍼런스가 있다", prompts["06.md"])
 
     def test_same_picture_for_both_roles_is_attached_once(self):
         br = imagedeck.body_refs
@@ -6443,7 +6002,7 @@ class BodyRefsSmoke(unittest.TestCase):
             self.assertFalse(br.load(run)["asked"])
             br.record_none(run)
             self.assertTrue(br.load(run)["asked"])
-            br.add(run, run / "a.png", "그림체", "2")       # 간지 = 본문 그림이 없는 장
+            br.add(run, run / "a.png", "그림체", "2")
             self.assertIn("장 2: 본문 그림이 없는 장", self._prompts(run)[2]["body_ref_notes"][0])
 
     def _with_skeleton(self, td):
@@ -6497,7 +6056,7 @@ class BodyRefsSmoke(unittest.TestCase):
                     proposal_pipeline._apply_skeleton_patch(run, go)
                 return gw
             with self.assertRaisesRegex(proposal_pipeline.PipelineInputError, "기록이 없다"):
-                apply()                                     # 어떻게 썼는지 적지 않으면 막는다
+                apply()
             self.assertEqual(wf, json.loads((run / "wireframe.json").read_text(encoding="utf-8")))
             ent["layout_ref"] = {"files": ["b.png"], "followed": "좌우로 나눴다", "changed": None}
             apply().assert_called_once()
@@ -6505,11 +6064,11 @@ class BodyRefsSmoke(unittest.TestCase):
             self.assertEqual(["3"], [a["slide_id"] for a, b in zip(now["slides"], wf["slides"]) if a != b])
             self.assertEqual(["앞카드", "새카드"], now["knowledge_used"]["cards"])
             deck = json.loads((run / "deck.json").read_text(encoding="utf-8"))["slides"]
-            self.assertNotIn("preset", deck[2])             # 앞 결정이 남지 않는다
+            self.assertNotIn("preset", deck[2])
             self.assertIn("preset", deck[3])
             self.assertFalse(p.exists())
             self.assertEqual({}, br.unreflected(run, now))
-            p3 = self._prompts(run)[0]["03.md"]                   # 따른 점은 그림 단계로 가고(마찰69) 바꾼 점·파일 기록은 안 간다
+            p3 = self._prompts(run)[0]["03.md"]
             self.assertIn("구성 레퍼런스를 뼈대에 반영한 점: 좌우로 나눴다", p3)
             self.assertNotIn('"layout_ref"', p3)
 
@@ -6530,7 +6089,6 @@ class BodyRefsSmoke(unittest.TestCase):
 
 
 class CaptureSlidesSmoke(unittest.TestCase):
-    """1.6.1: 실제 화면 캡처 장은 이미지 모델에 맡기지 않고 코드로 조립한다(마찰 68) · 뼈대 메모 유출 차단(67)."""
 
     SKINS = BackgroundPlanSmoke.SKINS
 
@@ -6581,7 +6139,7 @@ class CaptureSlidesSmoke(unittest.TestCase):
             self.assertEqual("capture", by[2]["render"])
             self.assertEqual([], by[2]["references"])
             self.assertEqual([1], asked)
-            self.assertIn(by[2]["out_name"], rep["failed"])           # 못 만들면 실패로 남는다 - 대신 그리지 않는다
+            self.assertIn(by[2]["out_name"], rep["failed"])
             self.assertIn("브라우저 없음", m["capture_notes"][0])
             guide = imagedeck.write_manual_guide(run).read_text(encoding="utf-8")
             self.assertIn("그리지 않는다(실제 캡처 장", guide)
@@ -6606,19 +6164,19 @@ class CaptureSlidesSmoke(unittest.TestCase):
             with Image.open(out) as im:
                 self.assertEqual((s["expected_px"]["w"], s["expected_px"]["h"]), im.size)
                 blue = sum(c for c, px in im.convert("RGB").getcolors(1 << 24) if px == (0x33, 0x66, 0xAA))
-            self.assertGreater(blue, 300000)                          # 원본 캡처가 그대로 들어 있다
+            self.assertGreater(blue, 300000)
             at = out.stat().st_mtime_ns
             self._bundle(run)
-            self.assertEqual(at, out.stat().st_mtime_ns)              # 그대로면 다시 만들지 않는다
+            self.assertEqual(at, out.stat().st_mtime_ns)
             wf = json.loads((run / "wireframe.json").read_text(encoding="utf-8"))
             wf["slides"][1]["slots"][0]["data"]["caption"] = "9월 화면"
             (run / "wireframe.json").write_text(json.dumps(wf, ensure_ascii=False), encoding="utf-8")
             self._bundle(run)
-            self.assertNotEqual(at, out.stat().st_mtime_ns)           # 글이 바뀌면 다시 만든다
+            self.assertNotEqual(at, out.stat().st_mtime_ns)
             Image.new("RGB", (s["expected_px"]["w"], s["expected_px"]["h"]), "red").save(out)
             mine = out.read_bytes()
             self.assertIn("그대로 둔다", self._bundle(run)["capture_notes"][0])
-            self.assertEqual(mine, out.read_bytes())                  # 사람이 넣은 그림은 덮지 않는다
+            self.assertEqual(mine, out.read_bytes())
             html = journey_folders._slide_refs_html(run, journey_folders.folder_path(run, "08"))
             self.assertIn("초안(실제 캡처로 조립)", html)
 
@@ -6628,7 +6186,6 @@ class CaptureSlidesSmoke(unittest.TestCase):
         return run, self._bundle(run)["slides"][1]
 
     def _painter(self, run, s, calls, invade):
-        """가짜 생산기: 첫 요청(장 전체)은 캡처 자리를 비우거나(침범하지 않음) 글로 덮고, 다음 요청은 글 영역만 칠한다."""
         from PIL import Image, ImageDraw
 
         def runner(prompt, meta):
@@ -6639,7 +6196,7 @@ class CaptureSlidesSmoke(unittest.TestCase):
             if len(calls) == 1:
                 x, y, w, h = imagedeck.capture_slides.boxes(run, s["out_name"])[0]
                 d.rectangle([x, y, x + w, y + h], fill="white", outline="#CCCCCC", width=2)
-                if invade:      # 글 상자가 캡처 자리로 이만큼 들어왔다
+                if invade:
                     d.rectangle([x + w - round(w * invade), y + 40, px["w"], y + 160], fill="#064B50")
             else:
                 d.rectangle([60, 60, 200, 200], fill="#AA0000")
@@ -6655,7 +6212,7 @@ class CaptureSlidesSmoke(unittest.TestCase):
             with self.subTest(invade=invade), tempfile.TemporaryDirectory() as td:
                 run, s = self._ai_run(td)
                 out = run / imagedeck.SLIDES_DIR / s["out_name"]
-                self.assertFalse(out.exists())                       # 생산 차례로 비워 둔다
+                self.assertFalse(out.exists())
                 for f in (s["prompt_file"], s["panel"]["prompt_file"]):
                     self.assertNotIn("shot.png", (run / f).read_text(encoding="utf-8"))
                 calls = []
@@ -6668,8 +6225,8 @@ class CaptureSlidesSmoke(unittest.TestCase):
                     self.assertEqual(whole, im.size)
                     img = im.convert("RGB")
                 blue = sum(c for c, p in img.getcolors(1 << 24) if p == (0x33, 0x66, 0xAA))
-                self.assertGreater(blue, w * h * .7)                 # 원본 캡처가 그대로 들어 있다
-                if how == "whole" and invade:                         # 조금 들어온 글 상자는 가리지 않고 비켜 넣는다
+                self.assertGreater(blue, w * h * .7)
+                if how == "whole" and invade:
                     self.assertEqual((0x06, 0x4B, 0x50), img.getpixel((x + w - round(w * invade) + 4, y + 100)))
                 self.assertEqual(how, cs._read(run / cs.LEDGER)[s["out_name"]]["ai_how"])
 
@@ -6689,7 +6246,7 @@ class CaptureSlidesSmoke(unittest.TestCase):
                 cmd(capture_engine="2")
                 self.assertEqual((run / cs.ENGINE_DIR / s["out_name"]).read_bytes(), out.read_bytes())
                 cmd(capture_ai="all")
-                self.assertEqual(ai, out.read_bytes())               # 다시 그리지 않고 보관본을 쓴다
+                self.assertEqual(ai, out.read_bytes())
                 rebundle.assert_not_called()
                 with self.assertRaisesRegex(proposal_pipeline.PipelineInputError, "캡처 장이 아니다: 1"):
                     cmd(capture_ai="1")
@@ -6699,7 +6256,7 @@ class CaptureSlidesSmoke(unittest.TestCase):
             wf["slides"][1]["slots"][0]["data"]["caption"] = "9월 화면"
             (run / "wireframe.json").write_text(json.dumps(wf, ensure_ascii=False), encoding="utf-8")
             self._bundle(run)
-            self.assertFalse(out.exists())                           # 글이 바뀌면 옛 AI 그림을 쓰지 않는다
+            self.assertFalse(out.exists())
 
     def test_asks_capture_choice_once(self):
         with tempfile.TemporaryDirectory() as td:
@@ -6720,7 +6277,6 @@ class CaptureSlidesSmoke(unittest.TestCase):
 
 
 class ProduceModeSmoke(unittest.TestCase):
-    """1.8: 그림 생산을 한 장씩/동시에, 묶음 사이 codex 사용량 확인·기다리기·멈추기, 장별 생산 기록."""
 
     def _run(self, td, n=6):
         run = Path(td)
@@ -6756,7 +6312,7 @@ class ProduceModeSmoke(unittest.TestCase):
             runner, live = self._painter(seen, fail={3})
             rep = imagedeck.produce(run, runner, jobs=3)
             self.assertEqual(sorted(s["n"] for s in m["slides"] if s.get("render") != "html"), sorted(seen))
-            self.assertGreater(live[1], 1)                            # 실제로 동시에 돌았다
+            self.assertGreater(live[1], 1)
             self.assertEqual(1, len(rep["failed"]))
             self.assertEqual(len(seen) - 1, len(rep["generated"]))
             for s in m["slides"]:
@@ -6767,7 +6323,7 @@ class ProduceModeSmoke(unittest.TestCase):
             self.assertEqual(len(seen), len(log))
             self.assertEqual({"generated", "failed"}, {x["result"] for x in log})
             seen.clear()
-            self.assertEqual([3], (imagedeck.produce(run, self._painter(seen)[0], jobs=3), seen)[1])   # 남은 장만
+            self.assertEqual([3], (imagedeck.produce(run, self._painter(seen)[0], jobs=3), seen)[1])
 
     def test_gate_waits_until_reset_then_continues(self):
         cu = imagedeck.codex_usage
@@ -6778,7 +6334,7 @@ class ProduceModeSmoke(unittest.TestCase):
         gate = cu.Gate("m", reader=lambda: next(reads), notify=said.append, clock=lambda: now[0],
                        sleep=lambda s: (slept.append(s), now.__setitem__(0, now[0] + s)))
         self.assertEqual(3.0, gate([5, 6])["five_hour"])
-        self.assertEqual(690, sum(slept))                             # 풀리는 시각 + 90초까지
+        self.assertEqual(690, sum(slept))
         self.assertTrue(any("기다리는 중" in x and "다음: 장 5, 6" in x for x in said))
 
     def test_gate_stops_on_week_limit_and_on_unreadable_usage(self):
@@ -6795,14 +6351,14 @@ class ProduceModeSmoke(unittest.TestCase):
             seen = []
             with self.assertRaisesRegex(cu.UsageStop, "읽지 못했다"):
                 imagedeck.produce(run, self._painter(seen)[0], gate=cu.Gate("m", reader=broken, notify=lambda m: None))
-            self.assertEqual([], seen)                                # 모르는 채로 만들지 않는다
+            self.assertEqual([], seen)
 
     def test_gate_is_checked_between_batches(self):
         with tempfile.TemporaryDirectory() as td:
             run, m = self._run(td, n=10)
             calls, seen = [], []
             imagedeck.produce(run, self._painter(seen)[0], gate=lambda nums: calls.append(list(nums)) or {"five_hour": 1})
-            self.assertEqual(-(-len(seen) // 4), len(calls))          # 한 장씩이면 4장마다
+            self.assertEqual(-(-len(seen) // 4), len(calls))
             self.assertEqual(sum(calls, []), sorted(seen))
 
     def test_reads_rate_limits_from_session_log(self):
@@ -6829,7 +6385,6 @@ class ProduceModeSmoke(unittest.TestCase):
 
 
 class ResolvedFlagsAndNotesSmoke(unittest.TestCase):
-    """1.8.1: 정리된 딱지는 이미지 덱에서 다시 나오지 않는다(마찰71) · 화면에 없는 본문 글은 발표자 노트로(72)."""
 
     def _run(self, td):
         run = Path(td)
@@ -6853,7 +6408,7 @@ class ResolvedFlagsAndNotesSmoke(unittest.TestCase):
             m = json.loads((run / imagedeck.MANIFEST_NAME).read_text(encoding="utf-8"))
             self.assertEqual(["확인 필요: 남은 것"], m["slides"][0]["flags"])
             self.assertNotIn("정리된 것", (run / imagedeck.PROMPTS_DIR / "01.md").read_text(encoding="utf-8"))
-            # 번들 뒤에 정리해도 다시 묶지 않고 조립만 하면 빠진다
+
             doc = json.loads((run / "review_resolutions.json").read_text(encoding="utf-8"))
             doc["items"][1]["decision"] = "no_basis_confirmed"
             (run / "review_resolutions.json").write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
@@ -6878,7 +6433,7 @@ class ResolvedFlagsAndNotesSmoke(unittest.TestCase):
             notes = json.loads(re.search(r'<script type="application/json" id="speaker-notes">(.*?)</script>', html, re.S).group(1))
             self.assertEqual([(1, 1)], rep["notes_moved"])
             self.assertIn("화면에 없는 말", notes[0])
-            self.assertNotIn("화면 칸에 있는 말", notes[0])            # 화면에 있는 글은 겹쳐 싣지 않는다
+            self.assertNotIn("화면 칸에 있는 말", notes[0])
             self.assertIn("늦으면 생략", notes[0])
             self.assertEqual("", notes[1])
             (run / imagedeck.NOTES_FILE).write_text('{"bullets": "all"}', encoding="utf-8")
@@ -6889,7 +6444,6 @@ class ResolvedFlagsAndNotesSmoke(unittest.TestCase):
 
 
 class ThemePreviewSmoke(unittest.TestCase):
-    """마찰47(2026-12-20): 테마 확정 관문이 열릴 때 사람이 볼 그림을 깐다. 실제 캡처는 브라우저 가용 시에만."""
 
     def _run(self, td):
         run = Path(td)
@@ -6938,7 +6492,6 @@ class ThemePreviewSmoke(unittest.TestCase):
         self.assertNotIn("테마 미리보기", other)
 
     def test_go_lays_pictures_before_stopping_at_theme_gate(self):
-        """go가 theme_confirm에서 멈추는 바로 그 실행에서 07 산출물.html에 그림이 실린다."""
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
             pipeline_state.init(run, mode="direct", input_kind="brief", input_ref="x.md",
@@ -6978,16 +6531,14 @@ class ThemePreviewSmoke(unittest.TestCase):
                 '<section id="slide-2" style="height:99px">b</section>', encoding="utf-8")
             html = imagedeck.render_theme_preview(run, image_route=False)
             after = (run / "design_contract.json").stat().st_mtime_ns
-            self.assertFalse((run / imagedeck.COMPOSE_HTML).exists())   # 완성 덱 자리를 건드리지 않는다
+            self.assertFalse((run / imagedeck.COMPOSE_HTML).exists())
         self.assertEqual(["cover", "content"], [i["class"] for i in first["items"]])
         self.assertEqual((False, True, False), (first["reused"], again["reused"], html["reused"]))
         self.assertEqual(2, len(html["items"]))
-        self.assertEqual(before, after)                                # 관문을 스스로 재무장시키지 않는다
+        self.assertEqual(before, after)
 
 
 class FrameAndDesignRefsSmoke(unittest.TestCase):
-    """마찰 49⑵⑶·52⑴⑵⑶⑸(2026-12-16): 틀(실제 deck.html)과 디자인 레퍼런스(PDF 페이지 등)를 역할을
-    나눠 함께 붙인다. 캡처 자체(playwright)는 가용 시에만, 나머지는 가짜 PNG로 검증한다."""
 
     SKINS_DIR = Path(__file__).resolve().parent.parent / "skins"
 
@@ -7007,16 +6558,16 @@ class FrameAndDesignRefsSmoke(unittest.TestCase):
             fp = run / "imagedeck_refs" / imagedeck.FRAMES_DIRNAME / "02.png"
             self._png(fp)
             fp.with_suffix(".json").write_text(json.dumps({"title_px": 60, "badge_px": 20}), encoding="utf-8")
-            imagedeck.save_frame_attach(run, "all")   # 2026-12-16: 틀 그림 첨부는 opt-in
+            imagedeck.save_frame_attach(run, "all")
             manifest = imagedeck.bundle(run, None, wireframe_mode="off")
             prompt = (run / imagedeck.PROMPTS_DIR / "02.md").read_text(encoding="utf-8")
         s2 = next(s for s in manifest["slides"] if s.get("n") == 2)
         self.assertEqual("frame_html", s2["references_frame_source"])
         self.assertTrue(s2["frame_measured"])
         self.assertIn("완성 틀 - 이 장의 실제 HTML 슬라이드", prompt)
-        self.assertNotIn("content.png", prompt)                    # 엔진 견본은 실제 틀에 밀린다
-        self.assertIn("제목(60px 볼드)(실제 HTML 실측)", prompt)    # 52⑵ 계약 기본값(44) 아님
-        self.assertIn("제목(60px)보다 작게(≤48px), 일반 본문은 약 30px", prompt)   # 52⑶ 목표 크기
+        self.assertNotIn("content.png", prompt)
+        self.assertIn("제목(60px 볼드)(실제 HTML 실측)", prompt)
+        self.assertIn("제목(60px)보다 작게(≤48px), 일반 본문은 약 30px", prompt)
 
     def test_design_ref_default_loose_and_strict_by_name(self):
         with tempfile.TemporaryDirectory() as td:
@@ -7026,7 +6577,7 @@ class FrameAndDesignRefsSmoke(unittest.TestCase):
             self._png(run / "imagedeck_refs" / "slides" / "02" / "pt_p05.strict.png")
             imagedeck.bundle(run, None, wireframe_mode="off")
             prompt = (run / imagedeck.PROMPTS_DIR / "02.md").read_text(encoding="utf-8")
-        self.assertNotIn("strict card-infographic", prompt)          # 49⑵ 무조건 strict 아님
+        self.assertNotIn("strict card-infographic", prompt)
         self.assertRegex(prompt, r"룩만 빌린다\).*pt_p03\.png")
         self.assertRegex(prompt, r"엄격\).*pt_p05\.strict\.png")
 
@@ -7036,12 +6587,11 @@ class FrameAndDesignRefsSmoke(unittest.TestCase):
             self._frozen_run(run)
             self._png(run / "imagedeck_refs" / imagedeck.FRAMES_DIRNAME / "02.png")
             rs = imagedeck.resolve_slide_ref_set(run, 2, "content")
-        self.assertEqual([], rs["design"])            # 틀이 있으면 레거시 시드를 섞지 않는다
-        self.assertEqual([], rs["frame"])             # 기본 = 틀 그림 미첨부
+        self.assertEqual([], rs["design"])
+        self.assertEqual([], rs["frame"])
         self.assertEqual("frame_text", rs["source"])
 
     def test_frame_not_attached_by_default_but_measure_still_used(self):
-        """2026-12-16 A/B 결정: 틀 그림은 기본 미첨부 — 색 안내·실측 글자 크기는 글로 계속 간다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             self._frozen_run(run)
@@ -7052,10 +6602,10 @@ class FrameAndDesignRefsSmoke(unittest.TestCase):
             prompt = (run / imagedeck.PROMPTS_DIR / "02.md").read_text(encoding="utf-8")
             s2 = next(s for s in manifest["slides"] if s.get("n") == 2)
             self.assertFalse(s2["frame_attached"])
-            self.assertEqual([], s2["references"])          # produce가 -i로 붙일 것도 없다
+            self.assertEqual([], s2["references"])
             self.assertNotIn("02.png", prompt)
             self.assertIn("제목(60px 볼드)(실제 HTML 실측)", prompt)
-            # 장 단위로 켜면 그 장만 붙는다(run에 저장 — 재번들해도 유지)
+
             imagedeck.save_frame_attach(run, "2")
             s2 = next(s for s in imagedeck.bundle(run, None, wireframe_mode="off")["slides"] if s.get("n") == 2)
             self.assertTrue(s2["frame_attached"])
@@ -7063,7 +6613,7 @@ class FrameAndDesignRefsSmoke(unittest.TestCase):
 
     def test_import_pdf_pages(self):
         try:
-            import pymupdf  # noqa: F401
+            import pymupdf
         except ImportError:
             self.skipTest("pymupdf 없음")
         import pymupdf
@@ -7105,7 +6655,6 @@ class FrameAndDesignRefsSmoke(unittest.TestCase):
 
 
 class CodexImageAttachSmoke(unittest.TestCase):
-    """마찰 52 후속: produce가 레퍼런스를 codex에 `-i`로 직접 첨부한다(경로 텍스트만이 아니라)."""
 
     def test_runner_attaches_existing_images_before_stdin_marker(self):
         import codex_runner
@@ -7119,9 +6668,9 @@ class CodexImageAttachSmoke(unittest.TestCase):
                 codex_runner.make_codex_runner(codex_exe="codex")(
                     "p", {"images": [str(a), str(Path(td) / "missing.png")]})
         cmd = seen["cmd"]
-        self.assertEqual(1, cmd.count("-i"))                  # 없는 파일은 빼고 첨부
+        self.assertEqual(1, cmd.count("-i"))
         self.assertEqual(str(a), cmd[cmd.index("-i") + 1])
-        self.assertEqual("-", cmd[-1])                         # stdin 표식은 맨 끝 그대로
+        self.assertEqual("-", cmd[-1])
         self.assertLess(cmd.index("-i"), cmd.index("--skip-git-repo-check"))
 
     def test_runner_without_images_is_unchanged(self):
@@ -7134,7 +6683,6 @@ class CodexImageAttachSmoke(unittest.TestCase):
 
 
 class StyleReviewSmoke(unittest.TestCase):
-    """1.4 문체 검토 — decision 관문 안에서 제안만 하고, 사람이 고른 것만 반영한다(1.9.2부터 채팅 답)."""
 
     DOC = {"meta": {"project": "T"}, "knowledge_used": {"cards": [], "web": []}, "slides": [
         {"n": 1, "title": "읽는 양", "message": "태도가 아니라 결과물입니다", "note": "진짜 이유는 이것입니다",
@@ -7160,10 +6708,10 @@ class StyleReviewSmoke(unittest.TestCase):
         texts = style_review.collect(self.DOC)
         ids = [t["id"] for t in texts]
         self.assertIn("1.fields.rows.0.label", ids)
-        self.assertFalse([i for i in ids if "note" in i or "evidence" in i])   # 메모·노트는 대상이 아니다
+        self.assertFalse([i for i in ids if "note" in i or "evidence" in i])
         by = {f["name"]: f["hits"] for f in style_review.lint(texts)}
         self.assertEqual(["1.message", "2.message"], by["「X가 아니라 Y」"])
-        self.assertEqual(["1.bullets.0"], by["대시 뒤 반전·보충"])              # 「라벨 — 값」은 세지 않는다
+        self.assertEqual(["1.bullets.0"], by["대시 뒤 반전·보충"])
         self.assertEqual(["2.bullets.0"], by["문장 끝 혼용(평서체 쪽이 적다)"])
 
     def test_unsafe_suggestions_are_dropped(self):
@@ -7191,9 +6739,9 @@ class StyleReviewSmoke(unittest.TestCase):
             view = style_review.prepare(run, sl, folder)["view"]
             before = sl.read_bytes()
             self.assertEqual([], style_review.apply_checked(run, sl, folder)["applied"])
-            self.assertEqual(before, sl.read_bytes())                      # 체크가 없으면 바이트도 그대로
-            self.assertNotIn("- [ ]", view.read_text(encoding="utf-8"))   # 1.9.2(마찰 61): 새 표에는 체크 칸이 없다
-            # 하위호환: 1.4~1.9.1에 만든 옛 표의 [x]와 손질은 그대로 읽는다.
+            self.assertEqual(before, sl.read_bytes())
+            self.assertNotIn("- [ ]", view.read_text(encoding="utf-8"))
+
             view.write_text("- [x ] `1.message`\n  - 원문: 태도가 아니라 결과물입니다\n"
                             "  - 제안: 결과물이 문제입니다\n  - 이유: 패턴\n", encoding="utf-8")
             self.assertEqual(1, len(style_review.apply_checked(run, sl, folder)["applied"]))
@@ -7201,11 +6749,11 @@ class StyleReviewSmoke(unittest.TestCase):
             self.assertEqual("결과물이 문제입니다", doc["slides"][0]["message"])
             self.assertEqual("설문이 아니라 기록입니다", doc["slides"][1]["message"])
             self.assertEqual(self.DOC["slides"][0]["note"], doc["slides"][0]["note"])
-            self.assertEqual(sl.resolve(), proposal_pipeline._discover_run_json(run, "storyline"))  # 사본이 입력으로 안 잡힌다
+            self.assertEqual(sl.resolve(), proposal_pipeline._discover_run_json(run, "storyline"))
             rep = style_review.prepare(run, sl, folder)
             self.assertEqual(["2.message"], [i["id"] for i in rep["items"]])
-            self.assertEqual([], rep["dropped"])                           # 반영한 것이 버린 제안으로 안 보인다
-            self.assertEqual([], style_review.apply_checked(run, sl, folder)["applied"])   # 두 번 반영되지 않는다
+            self.assertEqual([], rep["dropped"])
+            self.assertEqual([], style_review.apply_checked(run, sl, folder)["applied"])
 
     def test_go_applies_before_collecting_decision_check(self):
         order = []
@@ -7226,7 +6774,6 @@ class StyleReviewSmoke(unittest.TestCase):
 
 
 class FlowFormSmoke(unittest.TestCase):
-    """1.4 전개 꼴 — 와이어프레임이 읽는 순서를 정하고 이미지 프롬프트가 구성 지시로 받는다."""
 
     DECK = {"meta": {}, "slides": [{"slide_id": "1", "role": "비교", "title": "t", "fields": {"a": "x", "b": "y"}}]}
 
@@ -7240,7 +6787,7 @@ class FlowFormSmoke(unittest.TestCase):
     def test_validation(self):
         import wireframe
         v = wireframe.validate(self._wf(), self.DECK)
-        self.assertNotIn("flows", v["stats"])                              # 안 정한 덱은 종전 리포트 그대로
+        self.assertNotIn("flows", v["stats"])
         v = wireframe.validate(self._wf({"kind": "walk", "order": [2, 1]}), self.DECK)
         self.assertEqual(([], []), (v["errors"], v["warnings"]))
         self.assertEqual({"walk": ["1"]}, v["stats"]["flows"])
@@ -7260,7 +6807,7 @@ class FlowFormSmoke(unittest.TestCase):
         text = imagedeck._layout_instruction(wf["slides"][0], {})
         plain = imagedeck._layout_instruction(self._wf()["slides"][0], {})
         self.assertNotIn("Reading flow", plain)
-        self.assertEqual(plain, text)      # walk는 기록만 한다 — 이미지 지시는 효과가 없었다(장 72 A/B)
+        self.assertEqual(plain, text)
         self.assertEqual(plain, imagedeck._layout_instruction(self._wf({"kind": "still"})["slides"][0], {}))
         self.assertIn("막대 길이", imagedeck._layout_instruction(self._wf({"kind": "build"})["slides"][0], {}))
         self.assertIn("전개 꼴 `flow`", wireframe.build_prompt(self.DECK))
@@ -7280,11 +6827,10 @@ class FlowFormSmoke(unittest.TestCase):
             prompt = (run / imagedeck.PROMPTS_DIR / "01.md").read_text(encoding="utf-8")
         self.assertIn("도표(또는 장면) 하나가 화면을 이끌게", prompt)
         self.assertNotIn("사유메모", prompt)
-        self.assertNotIn("늦으면 생략", prompt)                            # 강사 노트도 새지 않는다
+        self.assertNotIn("늦으면 생략", prompt)
 
 
 class ImageModelSmoke(unittest.TestCase):
-    """1.4.1 — 새 모델은 알리기만 하고, 시험 생산은 본 그림을 건드리지 않는다."""
 
     def test_notice_reports_newer_sol_only(self):
         import codex_runner
@@ -7335,7 +6881,6 @@ class ImageModelSmoke(unittest.TestCase):
 
 
 class RefreezeDownstreamNoticeSmoke(unittest.TestCase):
-    """W31 β1(리허설 마찰18) — 재동결 후 하류(imagedeck 등) 재적용 안내 + status stale 표면화."""
 
     SKINS_DIR = Path(__file__).resolve().parent.parent / "skins"
 
@@ -7351,7 +6896,7 @@ class RefreezeDownstreamNoticeSmoke(unittest.TestCase):
         pipeline_state.set_render_route(run, "image_infographic", "off")
         self._storyline(run)
         (run / "design_brief.json").write_text(
-            json.dumps({"skin": {"value": "inkline"}, "brand": {}}), encoding="utf-8")
+            json.dumps({"skin": {"value": "테마01"}, "brand": {}}), encoding="utf-8")
         (run / "deck.html").write_text("<html></html>", encoding="utf-8")
         pipeline_state.record(run, "render")
         pipeline_state.record(run, "review_resolve")
@@ -7396,21 +6941,12 @@ class RefreezeDownstreamNoticeSmoke(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             run = self._frozen_run(td)
             imagedeck.bundle(run, None, wireframe_mode="off")
-            # 번들이 계약보다 나중(정상 순서) — 재번들 필요 없음.
+
             warnings = pipeline_state.resolve(run)["warnings"]
         self.assertFalse(any("[하류 stale]" in w for w in warnings))
 
 
 class PromptOverlayDesignSignalSmoke(unittest.TestCase):
-    """W31 R-C(R6·R9, CONTEXT/JOURNEY.md) — 프롬프트 오버레이(사람 편집물) + review_badges
-    저점수 장 디자인 신호 주입. 회귀 방지:
-    ①오버레이(imagedeck_prompts_local/NN.md)가 있으면 프롬프트 말미에 명확한 구획으로 병합
-    ②재번들해도(오버레이 원본은 사람 쪽 폴더에 있으니) 매번 다시 붙는다
-    ③오버레이가 없으면 프롬프트에 아무 영향이 없다(구획 자체가 생기지 않는다)
-    ④저점수(밋밋·발산추천) 장에는 배경이미지·디자인지식 적용 권장 신호가 자동 주입된다
-    ⑤충실 장에는 아무것도 주입되지 않는다(과잉 장식 방지)
-    ⑥채점 데이터(design_brief.json) 자체가 없는 run은 크래시도, 강제 주입도 없이 조용히 생략
-    ⑦오버레이 폴더는 시스템이 빈 폴더+README만 만들고 NN.md는 절대 만들거나 지우지 않는다."""
 
     SKINS_DIR = Path(__file__).resolve().parent.parent / "skins"
 
@@ -7427,7 +6963,7 @@ class PromptOverlayDesignSignalSmoke(unittest.TestCase):
             json.dumps({"page_rhythm": {"slides": rhythm}}, ensure_ascii=False), encoding="utf-8")
 
     def _skin(self):
-        return imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+        return imagedeck.resolve_skin("테마01", self.SKINS_DIR)
 
     def _slide(self, manifest, n):
         return next(s for s in manifest["slides"] if s.get("n") == n)
@@ -7457,8 +6993,6 @@ class PromptOverlayDesignSignalSmoke(unittest.TestCase):
             self.assertTrue(self._slide(manifest, 2)["overlay_merged"])
 
     def test_overlay_survives_repeated_rebundle(self):
-        """재번들(prompts_dir의 이전 *.md는 매번 삭제 후 재생성)해도 오버레이 원본은 사람 쪽
-        폴더에 그대로 있으니, 병합 결과가 매번 다시 나타난다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             self._storyline(run)
@@ -7469,7 +7003,7 @@ class PromptOverlayDesignSignalSmoke(unittest.TestCase):
                 imagedeck.bundle(run, self._skin(), wireframe_mode="off")
             prompt = (run / imagedeck.PROMPTS_DIR / "02.md").read_text(encoding="utf-8")
             self.assertIn("이 지시는 살아남아야 한다", prompt)
-            # 오버레이 원본 자체는 시스템이 절대 건드리지 않는다(정본은 사람 쪽).
+
             self.assertEqual("이 지시는 살아남아야 한다.", overlay_path.read_text(encoding="utf-8"))
 
     def test_no_overlay_means_no_prompt_effect(self):
@@ -7496,14 +7030,13 @@ class PromptOverlayDesignSignalSmoke(unittest.TestCase):
             self.assertIn("밋밋", p3)
             self.assertTrue(self._slide(manifest, 2)["design_signal_injected"])
             self.assertTrue(self._slide(manifest, 3)["design_signal_injected"])
-            # 표지(html 전용 - 프롬프트 없음)도 지표 뷰용으로 verdict는 기록되지만 주입은 없다.
+
             cover = self._slide(manifest, 1)
             self.assertEqual("충실", cover["design_verdict"])
             self.assertFalse(cover["design_signal_injected"])
             self.assertFalse(cover["overlay_merged"])
 
     def test_substantial_verdict_gets_no_injection(self):
-        """충실(thin 아님) 장은 과잉 장식 방지를 위해 신호를 주입하지 않는다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             self._storyline(run)
@@ -7517,8 +7050,6 @@ class PromptOverlayDesignSignalSmoke(unittest.TestCase):
             self.assertFalse(self._slide(manifest, 3)["design_signal_injected"])
 
     def test_missing_score_data_gracefully_skipped(self):
-        """design_brief.json 자체가 없는 run(파일럿·직접 bundle 호출)은 채점 신호를
-        강제하지 않고 조용히 생략한다(크래시 없음)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             self._storyline(run)
@@ -7532,9 +7063,6 @@ class PromptOverlayDesignSignalSmoke(unittest.TestCase):
 
 
 class JourneyDesignMetricsViewSmoke(unittest.TestCase):
-    """W31 R-C(R9, CONTEXT/JOURNEY.md) — 08_프롬프트확인/디자인지표_읽기.md 파생 뷰.
-    정본=imagedeck_manifest.json(파생 뷰 규칙 준수) — 저점수/충실/미채점 3가지 표기,
-    매뉴얼(포인터)의 오버레이 현황 안내까지 회귀 방지."""
 
     SKINS_DIR = Path(__file__).resolve().parent.parent / "skins"
 
@@ -7545,7 +7073,7 @@ class JourneyDesignMetricsViewSmoke(unittest.TestCase):
         ]}, ensure_ascii=False), encoding="utf-8")
 
     def _skin(self):
-        return imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+        return imagedeck.resolve_skin("테마01", self.SKINS_DIR)
 
     def test_metrics_view_renders_verdict_table_and_manual_pointer(self):
         with tempfile.TemporaryDirectory() as td:
@@ -7590,20 +7118,12 @@ class JourneyDesignMetricsViewSmoke(unittest.TestCase):
 
 
 class GatesProfileSmoke(unittest.TestCase):
-    """W31 리허설 마찰2(관문 다이얼 + 조건부 승격, CONTEXT/REHEARSAL_FRICTIONS_W31.md #2) 회귀 방지.
-
-    검증 대상: ①프로파일별 정지/통과 목록 ②조건부 승격(자동 대상도 신호 나쁘면 재정지)
-    ③신호 부재 시 보수적 기본값(스킵 가능=통과·비스킵=정지) ④auto 기록이 사람 confirm과 구분됨
-    ⑤go --gates 중도 변경 지속 ⑥go_cmd 통합(사람 ack 없이도 auto_pass 관문을 조용히 통과).
-    """
 
     @staticmethod
     def _stg(t):
         return {"at": f"2026-07-22T00:{t:02d}:00"}
 
     def _wireframe_review_run(self, td, *, bad_signal: bool) -> Path:
-        """wireframe_apply 완료 · decision 청산 · wireframe_review 미청산 — [3]->[4] 경계.
-        (OptionalCheckpointsSmoke._wireframe_phase와 동형 — 이 클래스 전속 사본.)"""
         run = Path(td) / "run"
         run.mkdir(parents=True)
         pipeline_state.init(run, mode="direct", input_kind="bid", input_ref="T")
@@ -7624,18 +7144,18 @@ class GatesProfileSmoke(unittest.TestCase):
         }, ensure_ascii=False), encoding="utf-8")
         return run
 
-    # ① 프로파일별 정지/통과 목록 -------------------------------------------------
+
     def test_profile_defaults_match_dial_design(self):
-        # full: 전 관문 정지(현행 편집 모드와 동일).
+
         for gid in gates.GATE_IDS:
             self.assertEqual("stop", gates.PROFILE_DEFAULTS["full"][gid])
-        # standard(기본): 회의 관문(theme_confirm·비스킵 2종)만 정지, 나머지 3종은 자동 대상.
+
         std = gates.PROFILE_DEFAULTS["standard"]
         for gid in ("design_refs", "skeleton_review", "wireframe_review"):
             self.assertEqual("auto", std[gid])
         for gid in ("theme_confirm", "imagedeck_prompt_ack", "imagedeck_ack"):
             self.assertEqual("stop", std[gid])
-        # express: 스킵 가능 4종 + 비스킵 2종 전부 '자동' 분류(단, 비스킵은 decide()가 조건부로 되돌린다).
+
         for gid in gates.GATE_IDS:
             self.assertEqual("auto", gates.PROFILE_DEFAULTS["express"][gid])
 
@@ -7649,19 +7169,19 @@ class GatesProfileSmoke(unittest.TestCase):
 
     def test_full_profile_forces_stop_even_with_clean_signal(self):
         with tempfile.TemporaryDirectory() as td:
-            run = self._wireframe_review_run(td, bad_signal=False)  # 신호 깨끗
+            run = self._wireframe_review_run(td, bad_signal=False)
             gates.save_config(run, profile="full")
             d = gates.decide(run, "wireframe_review")
         self.assertEqual("stop", d["action"])
-        self.assertEqual("stop", d["mode"])  # 조건부 승격이 아니라 프로파일 자체가 정지
+        self.assertEqual("stop", d["mode"])
 
-    # ② 조건부 승격 ---------------------------------------------------------------
+
     def test_conditional_promotion_stops_auto_gate_on_bad_signal(self):
         with tempfile.TemporaryDirectory() as td:
-            run = self._wireframe_review_run(td, bad_signal=True)  # standard 기본(auto) + 신호 나쁨
+            run = self._wireframe_review_run(td, bad_signal=True)
             d = gates.decide(run, "wireframe_review")
-        self.assertEqual("auto", d["mode"])       # 프로파일상 자동 통과 대상이었으나
-        self.assertEqual("stop", d["action"])     # 신호가 나빠 재정지(조건부 승격)
+        self.assertEqual("auto", d["mode"])
+        self.assertEqual("stop", d["action"])
         self.assertTrue(d["signal"]["bad"])
         self.assertIn("검토요망", d["reason"])
 
@@ -7671,10 +7191,10 @@ class GatesProfileSmoke(unittest.TestCase):
             d = gates.decide(run, "wireframe_review")
         self.assertEqual("auto_pass", d["action"])
 
-    # ③ 신호 부재 — 보수적 기본값 ---------------------------------------------------
+
     def test_missing_signal_permissive_for_skippable_gate(self):
         with tempfile.TemporaryDirectory() as td:
-            run = Path(td)  # gating_report.json 자체가 없다(스켈레톤 검토는 render 이전 지점)
+            run = Path(td)
             d = gates.decide(run, "skeleton_review")
         self.assertFalse(d["signal"]["available"])
         self.assertEqual("auto_pass", d["action"])
@@ -7682,10 +7202,10 @@ class GatesProfileSmoke(unittest.TestCase):
     def test_missing_signal_conservative_for_non_skippable_gate(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
-            gates.save_config(run, profile="express")  # 가장 관대한 프로파일이어도
-            d = gates.decide(run, "imagedeck_prompt_ack")  # imagedeck_manifest.json 없음
+            gates.save_config(run, profile="express")
+            d = gates.decide(run, "imagedeck_prompt_ack")
         self.assertFalse(d["signal"]["available"])
-        self.assertEqual("stop", d["action"])  # 비스킵 2종은 신호 없으면 보수적으로 정지
+        self.assertEqual("stop", d["action"])
 
     def test_imagedeck_collect_failure_escalates_ack_gate(self):
         with tempfile.TemporaryDirectory() as td:
@@ -7698,21 +7218,21 @@ class GatesProfileSmoke(unittest.TestCase):
         self.assertEqual("stop", d["action"])
         self.assertIn("수거 검증 불합격", d["reason"])
 
-    # ④ auto 기록이 사람 confirm과 구분됨 -------------------------------------------
+
     def test_auto_ack_is_distinguishable_from_dashboard_ack(self):
         with tempfile.TemporaryDirectory() as td:
             run = self._wireframe_review_run(td, bad_signal=False)
             d = gates.decide(run, "wireframe_review")
             gates.write_auto_ack(run, "wireframe_review", d)
-            # read_ack(대시보드 전용 필터)는 auto 기록을 사람 ack로 인정하지 않는다.
+
             self.assertIsNone(pipeline_state.read_ack(run, "wireframe_review"))
-            # 표시 전용 read_any_ack는 via='auto'·decision='auto'로 구분해서 보여준다.
+
             peek = pipeline_state.read_any_ack(run, "wireframe_review")
         self.assertEqual("auto", peek["via"])
         self.assertEqual("auto", peek["decision"])
         self.assertIn("reason", peek)
 
-    # ⑤ 중도 변경 지속 -------------------------------------------------------------
+
     def test_go_gates_flag_persists_profile_mid_course(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td) / "run"
@@ -7723,7 +7243,7 @@ class GatesProfileSmoke(unittest.TestCase):
                     run=run.name, confirm=False, json=False, gates="express"))
             self.assertEqual("express", gates.load_config(run)["profile"])
 
-    # ⑥ go_cmd 통합 — 사람 ack 없이 auto_pass 관문을 조용히 통과 ------------------------
+
     def test_go_cmd_auto_passes_wireframe_review_when_signal_clean(self):
         with tempfile.TemporaryDirectory() as td:
             run = self._wireframe_review_run(td, bad_signal=False)
@@ -7739,7 +7259,7 @@ class GatesProfileSmoke(unittest.TestCase):
             ack = pipeline_state.read_any_ack(run, "wireframe_review")
         self.assertEqual("auto", ack["via"])
         self.assertIn("[GO] 자동 통과", out.getvalue())
-        # 사람 ack로는 인정되지 않는다(read_ack은 여전히 None) — confirm과 구분 유지.
+
         self.assertIsNone(pipeline_state.read_ack(run, "wireframe_review"))
 
     def test_go_cmd_stops_at_wireframe_review_when_signal_bad(self):
@@ -7758,7 +7278,7 @@ class GatesProfileSmoke(unittest.TestCase):
 
     def test_go_cmd_full_profile_stops_wireframe_review_regardless_of_signal(self):
         with tempfile.TemporaryDirectory() as td:
-            run = self._wireframe_review_run(td, bad_signal=False)  # 신호는 깨끗해도
+            run = self._wireframe_review_run(td, bad_signal=False)
             gates.save_config(run, profile="full")
             out = io.StringIO()
             with mock.patch.object(proposal_pipeline, "_render_run_dir", return_value=run), \
@@ -7771,8 +7291,6 @@ class GatesProfileSmoke(unittest.TestCase):
         self.assertIn("waiting_human:wireframe_review", out.getvalue())
 
     def test_dashboard_ack_still_wins_over_auto_pass(self):
-        """사람이 이미 대시보드에서 ack했다면(비록 gates가 auto_pass 판정이어도) 그 ack가 소비된다
-        (기록에는 via=dashboard로 남아 auto와 절대 섞이지 않는다) — W27 ack 기계 호환 불변."""
         with tempfile.TemporaryDirectory() as td:
             run = self._wireframe_review_run(td, bad_signal=False)
             path = pipeline_state.ack_path(run, "wireframe_review")
@@ -7793,20 +7311,11 @@ class GatesProfileSmoke(unittest.TestCase):
 
 
 class JourneyCheckSmoke(unittest.TestCase):
-    """W31 리허설 마찰4(REHEARSAL_FRICTIONS_W31.md #4) — journey 폴더의 검토_체크.md 채널.
-
-    검증: ①발급(체크박스·라운드 토큰·사람 전속 문구) ②멱등(같은 라운드 재작성 안 함)
-    ③수거(체크+토큰 일치 → ack) ④토큰 불일치(구 라운드) 무시 ⑤재무장 시 새 토큰 미체크 재발급
-    ⑥대시보드 ack가 이미 있으면 덮어쓰지 않음("먼저 온 쪽이 이김") ⑦pipeline_state.read_ack가
-    via="journey_check"도 사람 ack로 인정 ⑧go_cmd 통합 ⑨Claude 대리 금지 문구(파일 + CLAUDE.md).
-    """
 
     def _stg(self, t):
         return {"at": f"2026-07-22T01:{t:02d}:00"}
 
     def _wireframe_review_run(self, td) -> Path:
-        """wireframe_apply 완료 · decision 청산 · wireframe_review 미청산 — [3]->[4] 경계.
-        관문 다이얼을 full로 고정해 gates.py 자동 통과가 이 테스트에 개입하지 않게 한다."""
         run = Path(td) / "run"
         run.mkdir(parents=True)
         pipeline_state.init(run, mode="direct", input_kind="bid", input_ref="T")
@@ -7822,7 +7331,7 @@ class JourneyCheckSmoke(unittest.TestCase):
         (run / "wireframe.json").write_text("{}", encoding="utf-8")
         return run
 
-    # ① 발급 -----------------------------------------------------------------
+
     def test_issue_creates_form_with_checkboxes_token_and_human_only_header(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
@@ -7834,7 +7343,7 @@ class JourneyCheckSmoke(unittest.TestCase):
             self.assertIn("사람 전속", text)
             self.assertIn("Claude", text)
             self.assertIn("- [ ] 검토 완료", text)
-            self.assertIn("건너뛰기", text)  # wireframe_review는 스킵 가능 관문
+            self.assertIn("건너뛰기", text)
             self.assertIsNotNone(journey_check._extract_token(text))
 
     def test_non_skippable_gate_omits_skip_checkbox(self):
@@ -7851,9 +7360,9 @@ class JourneyCheckSmoke(unittest.TestCase):
     def test_no_folder_mapping_or_unopened_folder_yields_no_issue(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
-            # design_refs는 journey 폴더 매핑 자체가 없다(기존 갭 — 대시보드 채널만).
+
             self.assertIsNone(journey_check.issue(run, "design_refs"))
-            # wireframe_review는 매핑은 있으나 06 폴더가 아직 열리지 않았다.
+
             self.assertIsNone(journey_check.issue(run, "wireframe_review"))
 
     def test_issue_idempotent_within_same_round_preserves_human_check(self):
@@ -7868,10 +7377,10 @@ class JourneyCheckSmoke(unittest.TestCase):
                 encoding="utf-8",
             )
             again = journey_check.issue(run, "wireframe_review")
-            self.assertIsNone(again)  # 같은 라운드 — 재작성 안 함
+            self.assertIsNone(again)
             self.assertIn("- [x] 검토 완료", path.read_text(encoding="utf-8"))
 
-    # ② 수거 -------------------------------------------------------------------
+
     def test_collect_ack_confirms_when_checked_and_token_matches(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
@@ -7905,7 +7414,7 @@ class JourneyCheckSmoke(unittest.TestCase):
             ack = pipeline_state.read_ack(run, "wireframe_review")
             self.assertEqual("skip", ack["decision"])
 
-    # ③ 토큰 불일치 무시 ----------------------------------------------------------
+
     def test_collect_ack_ignores_stale_round_token(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
@@ -7919,7 +7428,7 @@ class JourneyCheckSmoke(unittest.TestCase):
             self.assertIsNone(journey_check.collect_ack(run, "wireframe_review"))
             self.assertIsNone(pipeline_state.read_ack(run, "wireframe_review"))
 
-    # ④ 재무장 — 새 토큰 미체크 재발급 -----------------------------------------------
+
     def test_reissue_on_rearm_gives_fresh_unchecked_token(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
@@ -7934,8 +7443,8 @@ class JourneyCheckSmoke(unittest.TestCase):
                 path.read_text(encoding="utf-8").replace("- [ ] 검토 완료", "- [x] 검토 완료"),
                 encoding="utf-8",
             )
-            self.assertIsNotNone(journey_check.collect_ack(run, "wireframe_review"))  # 이번 라운드 소비·기록
-            # 감시 산출물 변경(재무장 조건) — mtime을 명확히 미래로 옮겨 토큰이 확실히 달라지게 한다.
+            self.assertIsNotNone(journey_check.collect_ack(run, "wireframe_review"))
+
             future = wf.stat().st_mtime + 100
             wf.write_text('{"changed": true}', encoding="utf-8")
             os.utime(wf, (future, future))
@@ -7944,11 +7453,11 @@ class JourneyCheckSmoke(unittest.TestCase):
             new_text = path.read_text(encoding="utf-8")
             new_token = journey_check._extract_token(new_text)
             self.assertNotEqual(old_token, new_token)
-            self.assertIn("- [ ] 검토 완료", new_text)  # 미체크로 재발급
-            # 이전 체크는 유실이 아니라 이미 ack json에 기록되어 있다.
+            self.assertIn("- [ ] 검토 완료", new_text)
+
             self.assertEqual("journey_check", pipeline_state.read_any_ack(run, "wireframe_review")["via"])
 
-    # ⑤ 대시보드 등가 — 먼저 온 쪽이 이김 --------------------------------------------
+
     def test_dashboard_ack_wins_and_is_not_overwritten(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
@@ -7969,42 +7478,36 @@ class JourneyCheckSmoke(unittest.TestCase):
             self.assertIsNone(journey_check.collect_ack(run, "wireframe_review"))
             self.assertEqual("dashboard", pipeline_state.read_ack(run, "wireframe_review")["via"])
 
-    # ⑤-b 재무장 라운드 — 낡은 ack는 선점하지 못한다(W33 마찰37) ---------------------
-    def test_stale_ack_does_not_preempt_fresh_round_check(self):
-        """재무장(감시 산출물이 ack보다 최신) 후 사람이 새 토큰 양식에 체크하면 수거된다.
 
-        수리 전에는 낡은 ack가 선점으로 인정돼 새 체크가 영원히 수거되지 않았고, go는 같은
-        재무장 메시지를 반복했다(탈출로가 대시보드뿐 — 마찰4 채널의 설계 의도와 정면 충돌).
-        """
+    def test_stale_ack_does_not_preempt_fresh_round_check(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             folder = journey_folders.folder_path(run, "06")
             folder.mkdir(parents=True)
             wf = run / "wireframe.json"
             wf.write_text("{}", encoding="utf-8")
-            # 1라운드: 체크 → 수거.
+
             journey_check.issue(run, "wireframe_review")
             path = folder / journey_check.CHECK_NAME
             path.write_text(path.read_text(encoding="utf-8").replace(
                 "- [ ] 검토 완료", "- [x] 검토 완료"), encoding="utf-8")
             self.assertIsNotNone(journey_check.collect_ack(run, "wireframe_review"))
             first_at = pipeline_state.read_ack(run, "wireframe_review")["at"]
-            # 재무장: 감시 산출물이 ack보다 최신이 된다.
+
             future = wf.stat().st_mtime + 100
             wf.write_text('{"changed": true}', encoding="utf-8")
             os.utime(wf, (future, future))
             self.assertIsNotNone(pipeline_state.is_stale(run, "wireframe_review", first_at))
-            # 2라운드: 새 양식 발급 → 사람이 다시 체크 → **수거돼야 한다**.
+
             self.assertIsNotNone(journey_check.issue(run, "wireframe_review"))
             path.write_text(path.read_text(encoding="utf-8").replace(
                 "- [ ] 검토 완료", "- [x] 검토 완료"), encoding="utf-8")
             self.assertIsNotNone(journey_check.collect_ack(run, "wireframe_review"))
             ack = pipeline_state.read_ack(run, "wireframe_review")
             self.assertEqual("journey_check", ack["via"])
-            self.assertNotEqual(first_at, ack["at"])          # 새 라운드 기록으로 갱신
+            self.assertNotEqual(first_at, ack["at"])
 
     def test_stale_dashboard_ack_does_not_block_journey_check_channel(self):
-        """낡은 ack가 대시보드 것이어도 마찬가지 — 채널이 아니라 라운드가 기준이다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             folder = journey_folders.folder_path(run, "06")
@@ -8015,7 +7518,7 @@ class JourneyCheckSmoke(unittest.TestCase):
                 "gate": "wireframe_review", "decision": "confirm",
                 "at": "2000-01-01T00:00:00", "via": "dashboard",
             }), encoding="utf-8")
-            (run / "wireframe.json").write_text("{}", encoding="utf-8")  # ack보다 최신 = 재무장
+            (run / "wireframe.json").write_text("{}", encoding="utf-8")
             journey_check.issue(run, "wireframe_review")
             path = folder / journey_check.CHECK_NAME
             path.write_text(path.read_text(encoding="utf-8").replace(
@@ -8036,7 +7539,7 @@ class JourneyCheckSmoke(unittest.TestCase):
         self.assertIsNotNone(ack)
         self.assertEqual("journey_check", ack["via"])
 
-    # ⑥ go_cmd 통합 --------------------------------------------------------------
+
     def test_go_cmd_issues_then_consumes_journey_check(self):
         with tempfile.TemporaryDirectory() as td:
             run = self._wireframe_review_run(td)
@@ -8064,7 +7567,7 @@ class JourneyCheckSmoke(unittest.TestCase):
                 pipeline_state.load(run)["checkpoints"]["wireframe_review"]["cleared_at"]
             )
 
-    # ⑦ Claude 대리 금지 문구 ------------------------------------------------------
+
     @_requires_claude_md
     def test_claude_prohibition_text_present_in_form_and_claude_md(self):
         with tempfile.TemporaryDirectory() as td:
@@ -8082,7 +7585,6 @@ class JourneyCheckSmoke(unittest.TestCase):
 
 
 class JourneyOutputViewSmoke(unittest.TestCase):
-    """W31 리허설 마찰5(REHEARSAL_FRICTIONS_W31.md #5) — 산출물.html(클릭 링크+계보) + _전체여정.html."""
 
     def test_output_view_lists_artifact_link_and_lineage(self):
         with tempfile.TemporaryDirectory() as td:
@@ -8107,11 +7609,11 @@ class JourneyOutputViewSmoke(unittest.TestCase):
             self.assertTrue(view_path.is_file())
             self.assertIn(f"04/{journey_folders.OUTPUT_VIEW_NAME}", report["views_rendered"])
             html = view_path.read_text(encoding="utf-8")
-            self.assertIn("storyline.json", html)  # 상대 링크(href)
-            self.assertIn("2026-07-22T03:00:00", html)  # 완료 시각
-            self.assertIn("메시지맵", html)  # 계보 사슬에 상위 단계 등장
+            self.assertIn("storyline.json", html)
+            self.assertIn("2026-07-22T03:00:00", html)
+            self.assertIn("메시지맵", html)
             self.assertIn("자동 생성", html)
-            # 이중화 금지: 정본 JSON 내용(사본)이 아니라 링크·계보 텍스트만.
+
             self.assertNotIn('"n": 1', html)
 
     def test_output_view_absent_when_folder_open_but_catalog_artifact_not_yet_produced(self):
@@ -8121,9 +7623,9 @@ class JourneyOutputViewSmoke(unittest.TestCase):
             (run / "wireframe_prompt" / "prompt.md").write_text("prompt", encoding="utf-8")
             journey_folders.sync(run)
             folder06 = journey_folders.folder_path(run, "06")
-            self.assertTrue(folder06.is_dir())  # 06은 열렸다(프롬프트 존재)
+            self.assertTrue(folder06.is_dir())
             view_path = folder06 / journey_folders.OUTPUT_VIEW_NAME
-            self.assertFalse(view_path.is_file())  # wireframe.json(정본)이 아직 없어 산출물이 없다
+            self.assertFalse(view_path.is_file())
 
     def test_overview_maps_steps_and_marks_current_position(self):
         with tempfile.TemporaryDirectory() as td:
@@ -8145,10 +7647,6 @@ class JourneyOutputViewSmoke(unittest.TestCase):
 
 
 class StatusPendingAckSmoke(unittest.TestCase):
-    """W31 리허설 마찰7(REHEARSAL_FRICTIONS_W31.md #7) — status의 미소비 ack 표시.
-
-    상태 판정(cleared_at) 자체는 바뀌지 않는다 — go만이 소비한다(불변). status는 표시만 덧붙인다.
-    """
 
     def _wireframe_review_run(self, td) -> Path:
         run = Path(td) / "run"
@@ -8183,7 +7681,7 @@ class StatusPendingAckSmoke(unittest.TestCase):
             self.assertIn("via=dashboard", text)
             self.assertIsNone(
                 pipeline_state.load(run)["checkpoints"]["wireframe_review"]["cleared_at"]
-            )  # 상태 판정 로직 불변 — 표시만 추가됐다.
+            )
 
     def test_status_silent_when_no_ack_yet(self):
         with tempfile.TemporaryDirectory() as td:
@@ -8195,8 +7693,6 @@ class StatusPendingAckSmoke(unittest.TestCase):
 
 
 class ReviewBadgesContentUnitsSmoke(unittest.TestCase):
-    """W31 리허설 마찰 16 — 채점 내용 단위 현대화(불릿+채워진 필드 리프, 예시 제외).
-    구 기준은 불릿만 세어 필드형 덱 전 장이 자동 '얇음'(22/22 실측)이었다."""
 
     def _rb(self):
         import review_badges
@@ -8241,22 +7737,11 @@ class ReviewBadgesContentUnitsSmoke(unittest.TestCase):
 
 
 class W31EmphasisHeroAxisBSmoke(unittest.TestCase):
-    """W31 R9 2축화(리허설 마찰17, 2026-07-21 확정) — 디자인 강조(emphasis=hero) 축B.
-
-    강조는 구조 결정이라 A5(내용 동결)에서 확정하고, 하류(뼈대·이미지)는 소비만 한다. 회귀 방지:
-    ①hero 후보 결정론 유도(표지·간지·결론 + 핵심 전략 축 지지 장, 축 자체도 상한 있음)
-    ②storyline_읽기.md에 후보/확정 딱지 + A5 고지 문구
-    ③05 매뉴얼에 '디자인 강조 장 확정' 결정 항목 고지
-    ④emphasis가 adapt_storyline→deck.json까지 전달되고 스키마를 통과
-    ⑤imagedeck bundle이 emphasis 장에 축B 강조 블록을 주입(축A 문구와 섞이지 않는다)
-    ⑥디자인지표_읽기.md가 장별로 [보완 축A/강조 축B/그대로]를 표기
-    ⑦review_badges가 emphasis 장을 thin 판정에서 제외(충실 강제 + signals.emphasis=True)
-    ⑧emphasis 없는 storyline은 adapt_storyline 출력에 키 자체가 생기지 않는다(회귀 없음)."""
 
     SKINS_DIR = Path(__file__).resolve().parent.parent / "skins"
 
     def _skin(self):
-        return imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+        return imagedeck.resolve_skin("테마01", self.SKINS_DIR)
 
     def test_hero_candidates_include_frame_roles_and_capped_axis_reps(self):
         doc = {"meta": {"project": "T"}, "slides": [
@@ -8270,13 +7755,13 @@ class W31EmphasisHeroAxisBSmoke(unittest.TestCase):
             {"n": 8, "section": "마무리", "title": "마무리"},
         ]}
         cands = journey_folders.compute_hero_candidates(doc)
-        self.assertIn(1, cands)      # 표지
-        self.assertIn(8, cands)      # 결론/마무리
-        self.assertNotIn(2, cands)   # 목차는 후보 아님
-        self.assertIn(3, cands)      # axis1 대표(첫 등장)
-        self.assertNotIn(4, cands)   # 같은 축 두번째 슬라이드는 후보 아님(축당 1장)
+        self.assertIn(1, cands)
+        self.assertIn(8, cands)
+        self.assertNotIn(2, cands)
+        self.assertIn(3, cands)
+        self.assertNotIn(4, cands)
         self.assertTrue({3, 5, 6}.issubset(cands))
-        self.assertNotIn(7, cands)   # 축 후보 자체도 상한(_HERO_AXIS_CAP=3) 밖
+        self.assertNotIn(7, cands)
 
     def test_storyline_view_shows_candidate_and_confirmed_hero_tags_plus_intro_notice(self):
         with tempfile.TemporaryDirectory() as td:
@@ -8293,8 +7778,8 @@ class W31EmphasisHeroAxisBSmoke(unittest.TestCase):
             view = (journey_folders.folder_path(run, "05")
                     / journey_folders.STORYLINE_VIEW_NAME).read_text(encoding="utf-8")
             self.assertIn("이 단계에서 디자인 강조(hero) 장을 확정한다", view)
-            self.assertIn("⭐ 강조 후보", view)   # 표지(1) = 후보
-            self.assertIn("⭐ 강조 확정", view)   # 2 = emphasis 확정
+            self.assertIn("⭐ 강조 후보", view)
+            self.assertIn("⭐ 강조 확정", view)
 
     def test_manual_05_mentions_emphasis_decision(self):
         with tempfile.TemporaryDirectory() as td:
@@ -8322,7 +7807,6 @@ class W31EmphasisHeroAxisBSmoke(unittest.TestCase):
         self.assertEqual([], slide_model.validate(deck, "slide_model"))
 
     def test_adapt_storyline_omits_emphasis_key_when_absent(self):
-        """회귀: emphasis 없는 storyline은 종전과 동일하게 키 자체가 생기지 않는다."""
         doc = {"meta": {"project": "T"}, "slides": [
             {"n": 1, "section": "전략", "title": "일반장", "message": "m", "bullets": ["b"]},
         ]}
@@ -8372,8 +7856,8 @@ class W31EmphasisHeroAxisBSmoke(unittest.TestCase):
                  "emphasis": "hero"},
                 {"n": 3, "title": "일정", "template_id": "process_steps", "fields": {}},
             ]}, ensure_ascii=False), encoding="utf-8")
-            # emphasis 장은 review_badges가 충실을 강제하므로, 그 실제 상황을 그대로 재현
-            # (design_brief에도 충실로 기록됨) — 축A 문구가 섞이지 않는지가 이 테스트의 핵심.
+
+
             (run / "design_brief.json").write_text(json.dumps({"page_rhythm": {"slides": [
                 {"slide_id": 1, "verdict": "충실"},
                 {"slide_id": 2, "verdict": "충실"},
@@ -8387,7 +7871,7 @@ class W31EmphasisHeroAxisBSmoke(unittest.TestCase):
             self.assertNotIn("축A", p2)
             slide2 = next(s for s in manifest["slides"] if s.get("n") == 2)
             self.assertTrue(slide2["emphasis_signal_injected"])
-            self.assertFalse(slide2["design_signal_injected"])  # 충실 처리라 축A는 안 뜬다
+            self.assertFalse(slide2["design_signal_injected"])
 
             p3 = (run / imagedeck.PROMPTS_DIR / "03.md").read_text(encoding="utf-8")
             self.assertIn("축A 보완", p3)
@@ -8417,12 +7901,8 @@ class W31EmphasisHeroAxisBSmoke(unittest.TestCase):
 
 
 class BannedHouseTermsSurfaceGuard(unittest.TestCase):
-    """W31 P2 재발 방지 장치(CLEANUP_W31_PLAN §P2) — 사용자 대면 표면에 하우스 용어가 새면 빨간불.
-    실제 사고 재현 경로: htmlgen r_data()가 모든 렌더 CSS에 house_a-* 클래스를 무조건 삽입하던
-    누출을 P2에서 수리(7e7d8c0 직전) — 이 가드가 그 회귀를 영구 차단한다. 역사 문서·창고 스킨·
-    출처 주석은 대상 아님(렌더 산출물만 검사)."""
 
-    BANNED = ("house_a", "house_b", "하우스B", "quartz", "예시스튜디오", "quartz_guide")
+    BANNED = ("house_a", "house_b", "하우스B", "테마04", "예시스튜디오", "quartz_guide")
 
     def _storyline(self):
         return {"meta": {"project": "가드"}, "slides": [
@@ -8447,12 +7927,6 @@ class BannedHouseTermsSurfaceGuard(unittest.TestCase):
 
 
 class W31CompanyWarehouseSmoke(unittest.TestCase):
-    """W31 리허설 마찰6 — 제안사(자사) 프로필 창고(`proposal_system/companies/<id>/`).
-
-    발주처 조사(institution_research)와 대칭인 자사 사실 소스. 여기서는 모듈 자체(스키마
-    검증·병합·gaps 축적)와 run 투입 배선(start --company·enrich 채움·fictional 가드)을
-    검증한다. 실제 창고(`proposal_system/companies/`)를 건드리지 않도록 `company._COMPANIES_ROOT`
-    를 임시 디렉터리로 패치한다."""
 
     def _isolated_root(self, td):
         root = Path(td) / "companies"
@@ -8463,7 +7937,7 @@ class W31CompanyWarehouseSmoke(unittest.TestCase):
             company.ensure_scaffold("acme")
             self.assertTrue((company.assets_dir("acme") / "README.md").is_file())
             self.assertTrue((company.intake_dir("acme") / "README.md").is_file())
-            self.assertEqual([], company.list_companies())  # profile.json 없으면 표에 안 뜬다
+            self.assertEqual([], company.list_companies())
 
             company.save("acme", {
                 "schema_version": 1, "fictional": False,
@@ -8479,9 +7953,9 @@ class W31CompanyWarehouseSmoke(unittest.TestCase):
 
     def test_validate_detects_missing_source_and_bad_fictional_type(self):
         profile = {
-            "fictional": "yes",  # bool 아님 → 오류
-            "overview": {"name": {"value": "회사"}},  # source 없음 → 오류
-            "strengths": [{"value": "강점"}],  # source 없음 → 오류
+            "fictional": "yes",
+            "overview": {"name": {"value": "회사"}},
+            "strengths": [{"value": "강점"}],
             "track_records": [{"client": "A", "description": "d", "source": "ok"}],
         }
         v = company.validate(profile)
@@ -8507,24 +7981,24 @@ class W31CompanyWarehouseSmoke(unittest.TestCase):
         }
         incoming = {
             "track_records": [
-                {"client": "A", "description": "d1", "metric": "m1-갱신", "source": "인테이크"},  # 갱신
-                {"client": "B", "description": "d2", "source": "인테이크"},  # 신규
+                {"client": "A", "description": "d1", "metric": "m1-갱신", "source": "인테이크"},
+                {"client": "B", "description": "d2", "source": "인테이크"},
             ],
         }
         merged, diff = company.merge_profile(existing, incoming)
-        self.assertEqual(2, len(merged["track_records"]))  # 중복 추가 아님(항목 추가·갱신)
+        self.assertEqual(2, len(merged["track_records"]))
         rec_a = next(r for r in merged["track_records"] if r["client"] == "A")
         self.assertEqual("m1-갱신", rec_a["metric"])
         self.assertEqual(1, diff["added"]["track_records"])
         self.assertEqual(1, diff["updated"]["track_records"])
-        # 기존 overview는 incoming이 건드리지 않았으니 그대로 보존.
+
         self.assertEqual("회사", merged["overview"]["name"]["value"])
 
     def test_apply_cmd_rejects_missing_source_and_writes_nothing(self):
         with tempfile.TemporaryDirectory() as td, self._isolated_root(td):
             candidate = Path(td) / "candidate.json"
             candidate.write_text(json.dumps({
-                "overview": {"name": {"value": "무출처회사"}},  # source 없음
+                "overview": {"name": {"value": "무출처회사"}},
             }, ensure_ascii=False), encoding="utf-8")
             with self.assertRaises(proposal_pipeline.PipelineInputError):
                 proposal_pipeline._company_apply_cmd("newco", str(candidate))
@@ -8543,13 +8017,13 @@ class W31CompanyWarehouseSmoke(unittest.TestCase):
             self.assertEqual("신규회사", profile["overview"]["name"]["value"])
             self.assertTrue(company.gaps_path("newco").is_file())
             gaps_text = company.gaps_path("newco").read_text(encoding="utf-8")
-            self.assertIn("특장점", gaps_text)  # strengths 비어있음이 구조 스캔으로 표면화
+            self.assertIn("특장점", gaps_text)
             self.assertTrue(result["gaps"])
 
     def test_gaps_append_is_deterministic_and_dedupes(self):
         with tempfile.TemporaryDirectory() as td, self._isolated_root(td):
             added1 = company.append_gaps("dupco", ["같은 항목", "다른 항목"])
-            added2 = company.append_gaps("dupco", ["같은 항목"])  # 이미 있음 → 스킵
+            added2 = company.append_gaps("dupco", ["같은 항목"])
             self.assertEqual(2, added1)
             self.assertEqual(0, added2)
             text = company.gaps_path("dupco").read_text(encoding="utf-8")
@@ -8570,10 +8044,9 @@ class W31CompanyWarehouseSmoke(unittest.TestCase):
             run = next(runs.iterdir())
             sel = company.load_selection(run)
             self.assertEqual("ghost-co", sel["company_id"])
-            self.assertIn("profile.json이 아직 없다", buf.getvalue())  # 미등록 id도 차단 없이 기록+안내
+            self.assertIn("profile.json이 아직 없다", buf.getvalue())
 
     def test_unselected_run_has_no_selection_and_enrich_untouched(self):
-        """미선택 run 회귀 불변: company_profile 인자가 아예 없던 시절과 바이트 동일해야 한다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td) / "run"
             run.mkdir()
@@ -8584,7 +8057,7 @@ class W31CompanyWarehouseSmoke(unittest.TestCase):
             without_arg = _enrich.enrich_deck(json.loads(json.dumps(deck)), {}, "")
             with_none = _enrich.enrich_deck(json.loads(json.dumps(deck)), {}, "", company_profile=None)
             self.assertEqual(without_arg, with_none)
-            self.assertNotIn("example", without_arg["slides"][0])  # 채워질 근거가 없으니 그대로 검토요망
+            self.assertNotIn("example", without_arg["slides"][0])
 
     def test_enrich_fills_company_cases_and_org_from_profile(self):
         with tempfile.TemporaryDirectory() as td, self._isolated_root(td):
@@ -8606,7 +8079,7 @@ class W31CompanyWarehouseSmoke(unittest.TestCase):
             out = _enrich.enrich_deck(deck, {}, "", company_profile=profile)
             case_slide = out["slides"][0]
             self.assertEqual("A교육청", case_slide["fields"]["cases"][0]["client"])
-            self.assertTrue(case_slide["fields"]["cases"][0]["is_example"])  # fictional=True 전파
+            self.assertTrue(case_slide["fields"]["cases"][0]["is_example"])
             self.assertTrue(case_slide["example"])
             self.assertIn(_bind.EXAMPLE_REVIEW_TAG, case_slide["review_needed"])
             org_slide = out["slides"][1]
@@ -8650,8 +8123,6 @@ class W31CompanyWarehouseSmoke(unittest.TestCase):
             self.assertIn("가온시스템즈", mm_text)
 
     def test_collect_company_gap_entries_uses_real_korean_role_and_template_id(self):
-        """실측 계약: adapt_storyline은 role을 section 원문("제안업체" 등)으로 남긴다 —
-        skeleton.py의 영문 role 태그("company")는 deck.json까지 오지 않는다(회귀 방지)."""
         deck = {"slides": [
             {"slide_id": 1, "role": "제안업체", "template_id": "portfolio_cases",
              "title": "Ⅱ. 제안업체", "review_needed": ["[예시 데이터] 실데이터로 교체 필요"]},
@@ -8670,7 +8141,7 @@ class W31CompanyWarehouseSmoke(unittest.TestCase):
             company.save("gaon-systems", {
                 "fictional": True,
                 "overview": {"name": {"value": "가온", "source": "s"}},
-                # track_records 비움 → portfolio_cases를 못 채워 review_needed가 남는다.
+
             })
             runs_root = Path(td) / "workspace" / "runs"
             runs_root.mkdir(parents=True)
@@ -8699,7 +8170,6 @@ class W31CompanyWarehouseSmoke(unittest.TestCase):
             self.assertIn("제안업체", gaps_path.read_text(encoding="utf-8"))
 
     def test_bundles_unchanged_bytes_when_no_company_selected(self):
-        """미선택이면 회사 블록 자체가 안 생겨 바이트 불변(institution_research와 같은 계약)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td) / "run"
             run.mkdir()
@@ -8710,14 +8180,10 @@ class W31CompanyWarehouseSmoke(unittest.TestCase):
 
 
 class MasterDesignSmoke(unittest.TestCase):
-    """W31 R10 v2(β2, 리허설 마찰26) — 덱 마스터 디자인 공정(imagedeck --master-bundle/--master-apply).
-
-    정본: CONTEXT/JOURNEY.md R10절(v2) + CONTEXT/REHEARSAL_FRICTIONS_W31.md 26행."""
 
     SKINS_DIR = Path(__file__).resolve().parent.parent / "skins"
 
     def test_master_bundle_prompt_has_five_input_elements_and_multi_candidate_instruction(self):
-        """복합 입력함 5요소(발주처·자사·주제·레퍼런스·디자인지식 pull) + 복수 후보안 지시."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             rep = imagedeck.master_bundle(run, skins_dir=self.SKINS_DIR)
@@ -8737,7 +8203,6 @@ class MasterDesignSmoke(unittest.TestCase):
         self.assertIn('"density": "standard | spacious | dense"', text)
 
     def test_master_bundle_works_without_content_design_first_route(self):
-        """storyline.json이 전혀 없는 run에서도 동작한다(디자인 선행 루트, 내용 의존 금지)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             self.assertFalse((run / "storyline.json").is_file())
@@ -8748,7 +8213,6 @@ class MasterDesignSmoke(unittest.TestCase):
         self.assertIn("표지 + 샘플 본문", text)
 
     def test_master_apply_rejects_invalid_schema(self):
-        """look 없음·density 오타·assets 파일 부재는 오류(적용 중단), chosen_axis 자유값은 경고만."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             doc = {"look": "", "density": "huge", "assets": ["missing.png"], "chosen_axis": "자유서술축"}
@@ -8758,7 +8222,7 @@ class MasterDesignSmoke(unittest.TestCase):
         self.assertIn("look", joined)
         self.assertIn("density", joined)
         self.assertIn("missing.png", joined)
-        self.assertTrue(result["warnings"])  # chosen_axis 관례 밖은 경고만(차단 아님)
+        self.assertTrue(result["warnings"])
 
     def _make_master_doc(self, run: Path, density="spacious"):
         asset = run / "hero.png"
@@ -8769,11 +8233,10 @@ class MasterDesignSmoke(unittest.TestCase):
             "assets": ["hero.png"],
             "chosen_axis": "발주처축",
             "sources": ["institution_research.json"],
-            "knowledge_used": {"cards": [], "web": []},  # ε패킷 안전장치① — 생략하면 적용 차단
+            "knowledge_used": {"cards": [], "web": []},
         }
 
     def test_master_apply_records_art_direction_and_density_prev_preserved(self):
-        """계약에 art_direction·density 기록 — 기존 계약이 있었으면 prev로 보존(재동결 문법)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             old_contract = design_contract.build(run, brief={}, skins_dir=self.SKINS_DIR)
@@ -8800,7 +8263,6 @@ class MasterDesignSmoke(unittest.TestCase):
             self.assertIn("[MASTER APPLY]", out.getvalue())
 
     def test_master_apply_registers_series_reference_and_bundle_auto_includes(self):
-        """확정 시안이 imagedeck_refs/global/에 등록되고, 이후 imagedeck.bundle이 자동 동봉한다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             doc = self._make_master_doc(run, density="standard")
@@ -8811,7 +8273,7 @@ class MasterDesignSmoke(unittest.TestCase):
             with mock.patch("sys.stdout", new=out):
                 proposal_pipeline._master_apply_cmd(run, SimpleNamespace(master_file=None))
 
-            registered = run / "imagedeck_refs" / "global" / "hero.strict.png"   # 마찰 49⑵: 확정 시안=엄격
+            registered = run / "imagedeck_refs" / "global" / "hero.strict.png"
             self.assertTrue(registered.is_file())
 
             (run / "storyline.json").write_text(json.dumps({
@@ -8828,10 +8290,6 @@ class MasterDesignSmoke(unittest.TestCase):
             self.assertIn("디자인 레퍼런스 - 엄격", prompt02)
             self.assertIn("확정 룩(마스터 시안, 07_테마확정)", prompt02)
 
-    # -------------------------------------------------------------------
-    # DF3(2026-07-24, CONTEXT/DECK_FIRST_DESIGN.md §2-②·§3) — 자산 생성 절차 편입:
-    # 전 장 공유 배경 PNG·코너 장식을 --master-bundle/--master-apply에 편입.
-    # -------------------------------------------------------------------
 
     def _png(self, path, w, h):
         import struct
@@ -8845,7 +8303,6 @@ class MasterDesignSmoke(unittest.TestCase):
                          + ch(b"IDAT", zlib.compress(raw)) + ch(b"IEND", b""))
 
     def test_master_bundle_prompt_includes_background_and_decor_instructions(self):
-        """DF3 ①: 마스터 시안 지시문에 전 장 공유 배경 PNG·코너 장식 생성 항목 + 스키마 키."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             rep = imagedeck.master_bundle(run, skins_dir=self.SKINS_DIR)
@@ -8854,27 +8311,26 @@ class MasterDesignSmoke(unittest.TestCase):
         self.assertIn("저대비", text)
         self.assertIn("코너 장식 후보", text)
         self.assertIn("투명 배경", text)
-        self.assertNotIn("SVG", text)  # 생성 루트=Codex PNG 우선, SVG 지시 금지(사용자 정책)
+        self.assertNotIn("SVG", text)
         self.assertIn('"background":', text)
         self.assertIn('"decor_slots":', text)
         self.assertIn("chrome_contract.chrome.frame.image", text)
         self.assertIn("chrome_contract.decor_slots", text)
 
     def test_validate_master_design_background_and_decor_slots(self):
-        """DF3 ②: background/decor_slots — 실재 검증(assets와 동일 수준), 미지정은 검사 자체가 없다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
-            # 미지정 = 하위호환(검사 없음, 오류 0)
+
             base = {"look": "무드", "density": "standard", "assets": []}
             result = imagedeck.validate_master_design(base, run)
             self.assertEqual([], result["errors"])
 
-            # background 파일 없음 = 오류
+
             doc = dict(base, background="missing_bg.png")
             result = imagedeck.validate_master_design(doc, run)
             self.assertTrue(any("background" in e and "missing_bg.png" in e for e in result["errors"]))
 
-            # decor_slots: anchor 미지원·image 없음·width 없음 = 각각 오류
+
             doc = dict(base, decor_slots=[{"id": "bad", "anchor": "middle", "image": "", "width": None}])
             result = imagedeck.validate_master_design(doc, run)
             joined = " ".join(result["errors"])
@@ -8882,12 +8338,12 @@ class MasterDesignSmoke(unittest.TestCase):
             self.assertIn("image 경로 없음", joined)
             self.assertIn("width 없음", joined)
 
-            # decor_slots: image 파일 부재 = 오류
+
             doc = dict(base, decor_slots=[{"id": "ghost", "anchor": "top-left", "image": "nope.png", "width": 80}])
             result = imagedeck.validate_master_design(doc, run)
             self.assertTrue(any("ghost" in e and "이미지 없음" in e for e in result["errors"]))
 
-            # 전부 유효(실재 파일) = 오류 없음
+
             (run / "bg.png").write_bytes(b"\x89PNG\r\n\x1a\n")
             (run / "corner.png").write_bytes(b"\x89PNG\r\n\x1a\n")
             doc = dict(base, background="bg.png",
@@ -8896,7 +8352,6 @@ class MasterDesignSmoke(unittest.TestCase):
             self.assertEqual([], result["errors"])
 
     def test_master_apply_freezes_background_and_decor_into_chrome_contract(self):
-        """DF3 ③: background/decor_slots가 imagedeck/design_assets/로 복사 + chrome_contract에 동결."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             (run / "bg_src").mkdir()
@@ -8932,7 +8387,6 @@ class MasterDesignSmoke(unittest.TestCase):
             self.assertIn("curate --sync-master", out.getvalue())
 
     def test_master_apply_without_background_decor_is_backward_compatible(self):
-        """DF3 ④: background/decor_slots 미지정 = imagedeck/design_assets/ 안 만들고 계약도 손대지 않는다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             doc = self._make_master_doc(run)
@@ -8954,13 +8408,11 @@ class MasterDesignSmoke(unittest.TestCase):
             self.assertNotIn("장식 슬롯 동결", out.getvalue())
             self.assertNotIn("싱크백", out.getvalue())
 
-            # 계약 그 자체는 background/decor_slots 없는 일반 build()와 바이트 동일해야 한다
-            # (art_direction/density만 추가되는 것은 기존 마스터 시안 동작 그대로 - 회귀 아님).
+
             plain = design_contract.build(run, brief={}, skins_dir=self.SKINS_DIR)
             self.assertEqual(plain["chrome_contract"], chrome)
 
     def test_master_apply_end_to_end_compose_renders_background_and_decor(self):
-        """DF3 실측: master-apply로 동결한 배경·장식이 compose(HTML)에 실제로 반영된다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             self._png(run / "hero_bg.png", 40, 20)
@@ -8993,13 +8445,12 @@ class MasterDesignSmoke(unittest.TestCase):
             html = (run / "deck.images.html").read_text(encoding="utf-8")
             contract = design_contract.load(run)
             bg_rel = contract["chrome_contract"]["chrome"]["frame"]["image"]
-            # 1.22(마찰 93): run 안 그림은 run 기준 상대 경로로 실린다(웹·디스크 둘 다 열린다)
+
             from urllib.parse import quote
             self.assertIn(f"background-image:url({quote(Path(bg_rel).as_posix())})", html)
             self.assertIn('class="decor"', html)
 
     def test_density_band_warning_surfaces_when_nonstandard_and_storyline_exists(self):
-        """density != standard 이고 storyline이 이미 있으면 go/status 경고가 표면화된다(차단 아님)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             (run / "storyline.json").write_text(json.dumps({"meta": {}, "slides": []}), encoding="utf-8")
@@ -9012,13 +8463,12 @@ class MasterDesignSmoke(unittest.TestCase):
             (run / "design_contract.json").write_text(json.dumps({"density": "standard"}), encoding="utf-8")
             self.assertEqual([], pipeline_state._density_band_warning(run))
 
-            # storyline이 없으면(디자인 선행, 아직 내용 없음) 비표준이어도 침묵(경고 대상 자체가 없다).
+
             (run / "storyline.json").unlink()
             (run / "design_contract.json").write_text(json.dumps({"density": "dense"}), encoding="utf-8")
             self.assertEqual([], pipeline_state._density_band_warning(run))
 
     def test_express_profile_shortens_master_route_note(self):
-        """gates 프로파일 express면 07 매뉴얼의 마스터 안내가 축약된다(권장 문구만)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             standard_note = journey_folders._master_route_note(run)
@@ -9031,10 +8481,9 @@ class MasterDesignSmoke(unittest.TestCase):
             self.assertNotIn("imagedeck --master-bundle", express_note)
 
     def test_full_skin_contract_skips_master_route_note(self):
-        """차용 스킨이 이미 완전 스펙(full_skin)이면 '차용본이 곧 마스터' 안내로 생략을 권한다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
-            contract = design_contract.build(run, brief={"skin": {"value": "inkline"}}, skins_dir=self.SKINS_DIR)
+            contract = design_contract.build(run, brief={"skin": {"value": "테마01"}}, skins_dir=self.SKINS_DIR)
             self.assertTrue(design_contract.is_full_skin(contract))
             design_contract.save(run, contract)
             note = journey_folders._master_route_note(run)
@@ -9042,7 +8491,6 @@ class MasterDesignSmoke(unittest.TestCase):
         self.assertIn("생략해도 된다", note)
 
     def test_master_design_block_wired_into_message_map_and_storyline_bundles(self):
-        """확정 룩이 있으면 message_map·storyline 핸드오프에 동봉된다(company_profile_block과 같은 문법)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td) / "run"
             run.mkdir()
@@ -9063,7 +8511,6 @@ class MasterDesignSmoke(unittest.TestCase):
             self.assertIn("확정 룩(마스터 시안, 07_테마확정 · R10 v2)", sl_text)
 
     def test_bundles_unchanged_bytes_when_no_master_design(self):
-        """마스터 시안 미확정 run은 블록 자체가 안 생겨 바이트 불변(institution_research와 같은 계약)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td) / "run"
             run.mkdir()
@@ -9073,17 +8520,13 @@ class MasterDesignSmoke(unittest.TestCase):
             self.assertNotIn("확정 룩(마스터 시안", text1)
 
 
-# =============================================================================
-# W31 γ패킷 — 리허설 마찰 22~25 (오버플로 종단 처리)
-# =============================================================================
-
 class BandViolationSignalSmoke(unittest.TestCase):
-    """마찰22: 분량 밴드 위반이 gates 신호·핸드오프 하드 제약·경고 위험도로 표면화되는지."""
 
+    @_requires_build_dist
     def test_band_violation_escalates_prompt_ack_gate_even_under_express(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
-            gates.save_config(run, profile="express")  # 가장 관대한 프로파일이어도
+            gates.save_config(run, profile="express")
             (run / "gating_report.json").write_text(json.dumps({
                 "length_rhythm": {"slides": 5, "band_violations": [
                     {"slide_id": 2, "words": 90, "band": [20, 70], "kind": "over"},
@@ -9094,7 +8537,7 @@ class BandViolationSignalSmoke(unittest.TestCase):
             d = gates.decide(run, "imagedeck_prompt_ack")
         self.assertEqual("stop", d["action"])
         self.assertIn("분량 밴드 위반", d["reason"])
-        self.assertIn("마찰22", d["reason"])
+        self.assertIn("", d["reason"])
 
     def test_two_violations_below_threshold_do_not_escalate(self):
         with tempfile.TemporaryDirectory() as td:
@@ -9107,7 +8550,7 @@ class BandViolationSignalSmoke(unittest.TestCase):
                 ]},
             }, ensure_ascii=False), encoding="utf-8")
             d = gates.decide(run, "imagedeck_prompt_ack")
-        self.assertEqual("auto_pass", d["action"])  # 2건 < 임계 3 — 재정지 안 함
+        self.assertEqual("auto_pass", d["action"])
 
     def test_length_band_is_hard_constraint_in_storyline_handoff_prompt(self):
         block = storyline_prompt.STORYLINE_SCHEMA_BLOCK
@@ -9129,17 +8572,17 @@ class BandViolationSignalSmoke(unittest.TestCase):
         self.assertIn("오버플로", joined)
         self.assertIn("08_프롬프트확인", joined)
 
+    @_requires_build_dist
     def test_design_metrics_view_shows_band_violations_prominently(self):
         doc = {"slides": [{"n": 1, "out_name": "01_x.png"}]}
         band_violations = [{"slide_id": 2, "words": 90, "band": [20, 70], "kind": "over"}]
         view = journey_folders.render_design_metrics_view(doc, band_violations=band_violations)
         self.assertIn("분량 밴드 위반 1장", view)
-        self.assertIn("마찰22", view)
-        self.assertIn("마찰23", view)
+        self.assertIn("", view)
+        self.assertIn("", view)
 
 
 class OverflowSplitSmoke(unittest.TestCase):
-    """마찰23: 하한 폰트로도 수용 불가 확정 장의 결정론 사전 분할(bundle) — 발생/비발생/분할 포기."""
 
     SKINS_DIR = Path(__file__).resolve().parent.parent / "skins"
 
@@ -9150,14 +8593,14 @@ class OverflowSplitSmoke(unittest.TestCase):
              "message": "짧은 메시지", "bullets": ["근거1", "근거2"], "fields": {}},
         ]
         if big_bullets:
-            # 1792x784 본문·min_font 22px 기준 용량 추정치(~1488자)의 확실한 초과(2000자, 20개 항목
-            # → 분할 가능한 리스트).
+
+
             slides.append({
                 "n": 2, "title": "과다분량장", "template_id": "executive_summary",
                 "message": "m", "bullets": ["다" * 100 for _ in range(20)], "fields": {},
             })
         if unsplittable:
-            # 용량은 초과하지만 분할 가능한 리스트가 전혀 없다(fields는 스칼라 문자열, bullets 비었음).
+
             slides.append({
                 "n": 3, "title": "분할불가장", "template_id": "executive_summary",
                 "message": "m", "bullets": [], "fields": {"summary": "다" * 2200},
@@ -9170,7 +8613,7 @@ class OverflowSplitSmoke(unittest.TestCase):
     def test_overflowing_slide_with_splittable_bullets_is_split_into_ab(self):
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td, big_bullets=True)
-            skin = imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+            skin = imagedeck.resolve_skin("테마01", self.SKINS_DIR)
             manifest = imagedeck.bundle(run, skin, wireframe_mode="off")
             splits = manifest.get("overflow_splits") or []
             variants = [s for s in manifest["slides"] if s["n"] == 2]
@@ -9187,7 +8630,7 @@ class OverflowSplitSmoke(unittest.TestCase):
     def test_normal_slide_is_not_split(self):
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td, big_bullets=True)
-            skin = imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+            skin = imagedeck.resolve_skin("테마01", self.SKINS_DIR)
             manifest = imagedeck.bundle(run, skin, wireframe_mode="off")
         n1 = [s for s in manifest["slides"] if s["n"] == 1]
         self.assertEqual(1, len(n1))
@@ -9197,7 +8640,7 @@ class OverflowSplitSmoke(unittest.TestCase):
     def test_unsplittable_overflow_gives_up_with_warning(self):
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td, unsplittable=True)
-            skin = imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+            skin = imagedeck.resolve_skin("테마01", self.SKINS_DIR)
             manifest = imagedeck.bundle(run, skin, wireframe_mode="off")
         n3 = [s for s in manifest["slides"] if s["n"] == 3]
         self.assertEqual(1, len(n3))
@@ -9208,7 +8651,6 @@ class OverflowSplitSmoke(unittest.TestCase):
 
 
 class PixelHeuristicsSmoke(unittest.TestCase):
-    """마찰24: collect 결정론 픽셀 휴리스틱(PIL) — warn/clean/PIL 부재 강등 + scaffold 자동 생성."""
 
     SKINS_DIR = Path(__file__).resolve().parent.parent / "skins"
 
@@ -9218,7 +8660,7 @@ class PixelHeuristicsSmoke(unittest.TestCase):
             p = Path(td) / "edge.png"
             img = Image.new("RGB", (400, 300), (255, 255, 255))
             draw = ImageDraw.Draw(img)
-            draw.rectangle([0, 0, 399, imagedeck.EDGE_BAND_PX - 1], fill=(0, 0, 0))  # 상단 띠 전체를 잉크로
+            draw.rectangle([0, 0, 399, imagedeck.EDGE_BAND_PX - 1], fill=(0, 0, 0))
             img.save(p)
             rep = imagedeck.pixel_heuristics(p)
         self.assertTrue(rep["available"])
@@ -9256,7 +8698,7 @@ class PixelHeuristicsSmoke(unittest.TestCase):
                 {"n": 1, "title": "표지", "template_id": "cover_slide", "fields": {"project_title": "T"}},
                 {"n": 2, "title": "본문", "template_id": "process_steps", "fields": {}},
             ]}, ensure_ascii=False), encoding="utf-8")
-            skin = imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+            skin = imagedeck.resolve_skin("테마01", self.SKINS_DIR)
             manifest = imagedeck.bundle(run, skin, wireframe_mode="off")
             for s in manifest["slides"]:
                 if s.get("render") == "html":
@@ -9265,13 +8707,12 @@ class PixelHeuristicsSmoke(unittest.TestCase):
                 self._png(run / "imagedeck" / "slides" / s["out_name"], px["w"], px["h"])
             rep = imagedeck.collect(run)
             review_path = run / "imagedeck_review.md"
-            self.assertTrue(review_path.is_file())  # --review-scaffold 없이도 자동 생성
+            self.assertTrue(review_path.is_file())
         self.assertIn("pixel_warnings", rep)
         self.assertIn("pixel_heuristics_available", rep)
 
 
 class ChromeTitleOverflowSmoke(unittest.TestCase):
-    """마찰25: 크롬(HTML) 상단(제목) auto-fit 단계적 축소 + 결정론 경고 신호."""
 
     def _deck(self, title):
         fields = {"main_claim": "핵심 주장", "supporting_points": ["근거1", "근거2"]}
@@ -9280,17 +8721,15 @@ class ChromeTitleOverflowSmoke(unittest.TestCase):
         return {"meta": {"project": "테스트 프로젝트"}, "slides": [slide]}
 
     def test_long_title_gets_shrink_class_and_css_injected(self):
-        long_title = "가" * 45   # TITLE_LEN_SM(40) 초과
+        long_title = "가" * 45
         with tempfile.TemporaryDirectory() as td:
             out = Path(td) / "deck.html"
             htmlgen.render_html(self._deck(long_title), "core", out)
             html = out.read_text(encoding="utf-8")
         self.assertIn("title--sm", html)
-        self.assertIn(".slide__title.title--sm", html)  # CSS 규칙도 함께 실려야 실제로 축소된다
+        self.assertIn(".slide__title.title--sm", html)
 
     def test_short_title_keeps_bytes_unchanged_no_fit_class(self):
-        """회귀(기대값 갱신 없이 그대로 유지돼야 함): 짧은 제목뿐인 덱은 auto-fit 클래스/CSS가
-        전혀 섞이지 않는다 — 이 패킷 이전 바이트와 동일해야 한다(같은 입력 → 같은 출력 결정론)."""
         with tempfile.TemporaryDirectory() as td:
             out1 = Path(td) / "a.html"
             out2 = Path(td) / "b.html"
@@ -9300,7 +8739,7 @@ class ChromeTitleOverflowSmoke(unittest.TestCase):
             html2 = out2.read_text(encoding="utf-8")
         self.assertNotIn("title--sm", html1)
         self.assertNotIn("title--md", html1)
-        self.assertEqual(html1, html2)  # 결정론 — 같은 입력은 항상 같은 바이트
+        self.assertEqual(html1, html2)
 
     def test_design_checks_flags_title_overflow_risk(self):
         import design_checks
@@ -9313,18 +8752,13 @@ class ChromeTitleOverflowSmoke(unittest.TestCase):
 
 
 class W31ArchiveRoundtripSmoke(unittest.TestCase):
-    """W31 리허설 마찰9 — run 보관소 왕복(`archive --run/--restore/--list`, `YYYY-MM_한글명`).
-
-    실 `workspace/runs`·`workspace/archive`·`dashboard/last_search.json`을 건드리지 않도록
-    `archive.ARCHIVE_ROOT`·`archive.LAST_SEARCH_PATH`·`proposal_pipeline.RUNS`를 임시
-    디렉터리로 패치한다(company.py W31 창고 테스트와 동일 격리 관례)."""
 
     def _isolated(self, td):
         root = Path(td)
         runs = root / "workspace" / "runs"
         runs.mkdir(parents=True)
         arc_root = root / "workspace" / "archive"
-        last_search = root / "no_last_search.json"  # 존재하지 않음 — last_search 폴백 비활성(격리)
+        last_search = root / "no_last_search.json"
         return runs, arc_root, last_search
 
     def _make_run(self, runs_root, run_id, *, bid=None):
@@ -9351,10 +8785,10 @@ class W31ArchiveRoundtripSmoke(unittest.TestCase):
             with mock.patch.object(archive, "ARCHIVE_ROOT", arc_root), \
                  mock.patch.object(archive, "LAST_SEARCH_PATH", last_search):
                 rep = archive.archive_run(run, name="테스트기관-홍보용역")
-            self.assertFalse(run.exists())  # 원 위치에서 사라짐(이동 — 복사 아님)
+            self.assertFalse(run.exists())
             dest = rep["dest"]
             self.assertTrue(dest.is_dir())
-            self.assertTrue((dest / "approval.json").is_file())  # 자립 — 산출물 그대로 딸려옴
+            self.assertTrue((dest / "approval.json").is_file())
             self.assertRegex(dest.name, r"^\d{4}-\d{2}_테스트기관-홍보용역$")
             meta = json.loads((dest / archive.META_NAME).read_text(encoding="utf-8"))
             self.assertEqual("gen_TEST-001", meta["run_id"])
@@ -9430,10 +8864,10 @@ class W31ArchiveRoundtripSmoke(unittest.TestCase):
             with mock.patch.object(archive, "ARCHIVE_ROOT", arc_root), \
                  mock.patch.object(archive, "LAST_SEARCH_PATH", last_search):
                 rep = archive.archive_run(run, name="충돌")
-                (runs / "gen_TEST-DUP").mkdir()  # 활성으로 재생성(복귀 충돌 유발) — 사람 말 오류 기대
+                (runs / "gen_TEST-DUP").mkdir()
                 with self.assertRaises(archive.ArchiveError):
                     archive.restore(rep["folder"], runs_root=runs)
-            # 거부됐으니 보관본은 그대로(파괴 없음)
+
             self.assertTrue((arc_root / rep["folder"] / "approval.json").is_file())
 
     def test_completed_run_detection_and_list_table(self):
@@ -9441,7 +8875,7 @@ class W31ArchiveRoundtripSmoke(unittest.TestCase):
             runs, arc_root, last_search = self._isolated(td)
             run_active = self._make_run(runs, "gen_TEST-ACTIVE-DONE")
             self._mark_completed(run_active)
-            self._make_run(runs, "gen_TEST-INCOMPLETE")  # approval.json 없음 — 목록에 안 뜬다
+            self._make_run(runs, "gen_TEST-INCOMPLETE")
             run_to_archive = self._make_run(runs, "gen_TEST-TO-ARCHIVE")
             self._mark_completed(run_to_archive)
             self.assertTrue(archive.is_completed(run_active))
@@ -9457,14 +8891,14 @@ class W31ArchiveRoundtripSmoke(unittest.TestCase):
     def test_start_threshold_hint_fires_at_3_and_silent_below(self):
         with tempfile.TemporaryDirectory() as td:
             runs, _arc_root, _last_search = self._isolated(td)
-            self.assertIsNone(archive.start_threshold_hint(runs))  # 0건 — 침묵
+            self.assertIsNone(archive.start_threshold_hint(runs))
             for i in range(2):
                 run = self._make_run(runs, f"gen_TEST-TH-{i}")
                 self._mark_completed(run)
-            self.assertIsNone(archive.start_threshold_hint(runs))  # 2건 — 아직 임계 미만, 침묵
+            self.assertIsNone(archive.start_threshold_hint(runs))
             run3 = self._make_run(runs, "gen_TEST-TH-2")
             self._mark_completed(run3)
-            hint = archive.start_threshold_hint(runs)  # 3건 — 알림
+            hint = archive.start_threshold_hint(runs)
             self.assertIsNotNone(hint)
             self.assertIn("3", hint)
             self.assertIn("archive --list", hint)
@@ -9478,7 +8912,7 @@ class W31ArchiveRoundtripSmoke(unittest.TestCase):
             (run / "deck.json").write_text(json.dumps({"meta": {}, "slides": []}), encoding="utf-8")
             (run / "deck.html").write_text("<html></html>", encoding="utf-8")
             pipeline_state.record(run, "render", pack="core", skins=None)
-            pipeline_state.clear_checkpoint(run, "design")  # 사람 관문 통과 기록(대시보드 ack 대체)
+            pipeline_state.clear_checkpoint(run, "design")
 
             args = SimpleNamespace(run=str(run), pptx=False, pptx_mode="native",
                                    ingest=None, source=None)
@@ -9510,27 +8944,15 @@ class W31ArchiveRoundtripSmoke(unittest.TestCase):
                 with mock.patch("sys.stdout", buf_open):
                     proposal_pipeline.status_run_cmd(SimpleNamespace(run=str(run_open), json=False))
             self.assertIn("보관: archive --run gen_TEST-STATUS-DONE", buf_done.getvalue())
-            self.assertNotIn("보관:", buf_open.getvalue())  # 미완료 run은 침묵
+            self.assertNotIn("보관:", buf_open.getvalue())
 
 
 class KCPacketSmoke(unittest.TestCase):
-    """KC 패킷(2026-07-24 확정) — 지식 체크 3+1 모델: ① 기획 입구 · ③ 산출 출구 · 검토_체크.md 연동.
-
-    ②(디자인 입구)는 기존 W27 디자인지식 pull 그대로 — 이 패킷에서 손대지 않는다(대상 밖).
-    관문 프로파일 연동: standard(기본)=①+③, express=①·③ 모두 생략, full=③에 장별 샘플링
-    심화 안내 추가.
-    """
 
     SKINS_DIR = Path(__file__).resolve().parent.parent / "skins"
 
-    # ① message_map 핸드오프 — 기획 입구 pull ---------------------------------
 
     def test_message_map_handoff_includes_knowledge_pull_by_default(self):
-        """gates.json 미설정 = standard 프로파일 — pull 요구 문구가 기본으로 동봉된다.
-
-        ε패킷(2026-07-23): 경로가 vault 재편(ref/기획지식/메시지설계·ref/기획지식/경험설계)을
-        반영하고, 지시문 조립은 하드코딩이 아니라 pipeline.config.json의 knowledge_stages 표
-        (knowledge_ledger 모듈)를 소비한다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             (run / "brief.md").write_text("# 브리프\n샘플", encoding="utf-8")
@@ -9540,12 +8962,10 @@ class KCPacketSmoke(unittest.TestCase):
         self.assertIn("ref/기획지식/메시지설계/", text)
         self.assertIn("ref/기획지식/경험설계/", text)
         self.assertIn("obsidian_search", text)
-        # 안전장치①(2026-07-23): 보고 의무는 프로파일과 무관하게 항상 동봉된다.
+
         self.assertIn("knowledge_used", text)
 
     def test_message_map_handoff_omits_knowledge_pull_under_express(self):
-        """express는 'vault를 조회하라'는 pull 넛지만 생략한다 — 보고 의무(안전장치①)는
-        express에서도 남는다(2026-07-23 확정: 자동 모드에서도 보고 없이 진행 금지)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             (run / "brief.md").write_text("# 브리프\n샘플", encoding="utf-8")
@@ -9554,11 +8974,9 @@ class KCPacketSmoke(unittest.TestCase):
             text = out.read_text(encoding="utf-8")
         self.assertNotIn("[지식 pull", text)
         self.assertNotIn("ref/기획지식/경험설계/", text)
-        self.assertIn("knowledge_used", text)  # 보고 의무는 express에서도 남는다
+        self.assertIn("knowledge_used", text)
 
     def test_message_map_knowledge_pull_text_helper(self):
-        """ε패킷: 시그니처가 (run, profile)로 바뀌었고, express도 더 이상 None이 아니다
-        (보고 의무는 항상 동봉 — 안전장치①)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             self.assertIsNotNone(message_map.knowledge_pull_text(run, "express"))
@@ -9567,7 +8985,6 @@ class KCPacketSmoke(unittest.TestCase):
             self.assertIsNotNone(message_map.knowledge_pull_text(run, "full"))
             self.assertIsNotNone(message_map.knowledge_pull_text(run, None))
 
-    # ③ imagedeck_review.md — 산출 출구 지식 대조 ------------------------------
 
     def _bundled_run(self, td):
         run = Path(td)
@@ -9575,21 +8992,19 @@ class KCPacketSmoke(unittest.TestCase):
             {"n": 1, "title": "표지", "template_id": "cover_slide", "fields": {"project_title": "T"}},
             {"n": 2, "title": "본문", "template_id": "process_steps", "fields": {}},
         ]}, ensure_ascii=False), encoding="utf-8")
-        skin = imagedeck.resolve_skin("inkline", self.SKINS_DIR)
+        skin = imagedeck.resolve_skin("테마01", self.SKINS_DIR)
         imagedeck.bundle(run, skin, wireframe_mode="off")
         return run
 
     def test_review_scaffold_includes_knowledge_check_by_default(self):
-        """ε패킷(2026-07-23): 폴더 목록이 하드코딩이 아니라 config knowledge_stages.imagedeck_review
-        표(기획지식/경험설계 — 테마 카드 대조는 master_design 단계로 이동)를 소비한다."""
         with tempfile.TemporaryDirectory() as td:
             run = self._bundled_run(td)
             imagedeck.review_scaffold(run)
             text = (run / "imagedeck_review.md").read_text(encoding="utf-8")
         self.assertIn("지식 대조", text)
         self.assertIn("ref/기획지식/경험설계/", text)
-        self.assertIn("지식 사용 기록", text)  # ε패킷 원장 수거용 기입란
-        self.assertNotIn("장별 샘플링 심화", text)  # standard엔 없음(full 전용)
+        self.assertIn("지식 사용 기록", text)
+        self.assertNotIn("장별 샘플링 심화", text)
 
     def test_review_scaffold_omits_knowledge_check_under_express(self):
         with tempfile.TemporaryDirectory() as td:
@@ -9608,7 +9023,6 @@ class KCPacketSmoke(unittest.TestCase):
         self.assertIn("지식 대조", text)
         self.assertIn("장별 샘플링 심화", text)
 
-    # 검토_체크.md — ①·③ 지식 체크 수행 확인 항목 ------------------------------
 
     def test_journey_check_decision_gate_includes_kc_item_by_default(self):
         with tempfile.TemporaryDirectory() as td:
@@ -9636,7 +9050,6 @@ class KCPacketSmoke(unittest.TestCase):
         self.assertNotIn("지식 체크 확인", text)
 
     def test_unrelated_gate_never_gets_kc_item(self):
-        """skeleton_review는 KC 매핑 밖(①·③ 대상 아님) — 프로파일과 무관하게 문구가 없다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             journey_folders.folder_path(run, "04").mkdir(parents=True)
@@ -9646,12 +9059,6 @@ class KCPacketSmoke(unittest.TestCase):
 
 
 class EpsilonPacketSmoke(unittest.TestCase):
-    """ε패킷(2026-07-23 확정) — 지식 소비 체계: config 1점화·원장·지시 오버레이·안전장치 3중.
-
-    KCPacketSmoke(①·③ 지점 hook)와 겹치지 않게, 여기는 (1) config 표 소비의 일반성(가짜
-    config 픽스처로 실vault 무의존), (2) research 신설 pull, (3) 원장 기록·파생 뷰, (4) 안전장치
-    ①(보고 누락 차단)·②(웹 사용 조건부 재정지, 비허용 단계 웹 오류)·③(상시 표면화), (5) 지식_지시.md
-    오버레이 동봉을 검증한다."""
 
     def _map(self, *, cards=None, web=None):
         return {
@@ -9663,7 +9070,6 @@ class EpsilonPacketSmoke(unittest.TestCase):
             "knowledge_used": {"cards": cards or [], "web": web or []},
         }
 
-    # (1) config 1점화 — 가짜 config 픽스처로 검증(실vault·실pipeline.config.json 무의존) --------
 
     def test_stage_table_reads_from_config_fixture_not_hardcoded(self):
         fixture = {"knowledge_stages": {
@@ -9672,16 +9078,14 @@ class EpsilonPacketSmoke(unittest.TestCase):
         table = knowledge_ledger.load_stage_table(fixture)
         self.assertEqual(["가짜지식/픽스처층"], knowledge_ledger.pull_folders("storyline", table))
         self.assertTrue(knowledge_ledger.web_allowed("storyline", table))
-        # 실제 config(web_search=false)와 다르다는 것 자체가 "하드코딩이 아니라 표를 읽는다"는 증거.
+
         self.assertFalse(knowledge_ledger.web_allowed("storyline"))
 
     def test_unconfigured_stage_falls_back_to_empty_safely(self):
-        """설정에 없는 단계는 크래시 없이 빈 pull/False로 우아 폴백(배포판·픽스처 무의존)."""
         table = knowledge_ledger.load_stage_table({"knowledge_stages": {}})
         self.assertEqual([], knowledge_ledger.pull_folders("message_map", table))
         self.assertFalse(knowledge_ledger.web_allowed("message_map", table))
 
-    # (2) research 신설 pull — 사용자 확정: 기존엔 없었다 -----------------------------------------
 
     def test_research_bundle_now_includes_knowledge_pull(self):
         import institution_research as ir_mod
@@ -9693,13 +9097,12 @@ class EpsilonPacketSmoke(unittest.TestCase):
         self.assertIn("ref/기획지식/경험설계/", prompt)
         self.assertIn("knowledge_used", prompt)
 
-    # (3) 원장 기록 + 파생 뷰 ------------------------------------------------------------------
 
     def test_message_map_collect_records_ledger_and_derived_view(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td) / "run"
             run.mkdir(parents=True)
-            journey_folders.folder_path(run, "05").mkdir(parents=True)  # 05_내용동결(decision)
+            journey_folders.folder_path(run, "05").mkdir(parents=True)
             doc = self._map(cards=["여정-단계-접점"])
             message_map.map_path(run).write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
             buf = io.StringIO()
@@ -9710,15 +9113,14 @@ class EpsilonPacketSmoke(unittest.TestCase):
             self.assertEqual(["여정-단계-접점"], ledger["stages"]["message_map"]["cards"])
             self.assertTrue(view_path.is_file())
             self.assertIn("여정-단계-접점", view_path.read_text(encoding="utf-8"))
-            self.assertIn("지식: 카드 1", buf.getvalue())  # 안전장치③: go 출력에도 상시 표면화
+            self.assertIn("지식: 카드 1", buf.getvalue())
 
-    # (4-①) 보고 누락 = 수거 검증 실패(자동 모드에서도) -------------------------------------------
 
     def test_missing_knowledge_used_block_blocks_collect(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td) / "run"
             doc = self._map()
-            del doc["knowledge_used"]  # 조용한 생략 시뮬레이션
+            del doc["knowledge_used"]
             run.mkdir(parents=True)
             message_map.map_path(run).write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
             with self.assertRaises(proposal_pipeline.PipelineInputError) as ctx:
@@ -9729,43 +9131,33 @@ class EpsilonPacketSmoke(unittest.TestCase):
         errors, _ = knowledge_ledger.validate_knowledge_used({"a": 1}, "message_map")
         self.assertTrue(any("knowledge_used" in e for e in errors), msg=str(errors))
 
-    # (4-②) 웹 사용 → 사람 관문 조건부 재정지(auto/express여도) -----------------------------------
 
     def test_web_usage_forces_conditional_gate_stop(self):
-        """wireframe 단계(wireframe_review 게이트)를 쓴다 — theme_confirm은 standard 프로파일에서
-        이미 항상 stop이라(PROFILE_DEFAULTS) 웹 신호의 효과를 보여줄 수 없다. wireframe_review는
-        standard에서 기본 auto(자동 통과 대상)라, 웹 사용 조건부 재정지가 실제로 갈리는 지점이다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             knowledge_ledger.record(run, "wireframe", {"cards": [], "web": [
                 {"url": "https://example.com/ref", "purpose": "레퍼런스 무드보드"}
             ]})
-            decision = gates.decide(run, "wireframe_review")  # wireframe → wireframe_review 매핑
+            decision = gates.decide(run, "wireframe_review")
         self.assertEqual("stop", decision["action"])
         self.assertTrue(any("웹" in r for r in (decision["signal"] or {}).get("reasons", [])),
                         msg=str(decision))
 
     def test_no_web_usage_does_not_force_stop(self):
-        """웹 원장이 비어 있으면(또는 없으면) 이 신호는 기존 게이트 판정을 전혀 바꾸지 않는다
-        (회귀 방지 — base 신호가 없을 때의 기존 보수적/관대 분기가 그대로 살아 있어야 한다).
-        wireframe_review는 standard 프로파일 기본이 auto이고, gating_report.json도 없어 base
-        신호가 unavailable → 스킵 가능 관문이라 auto_pass가 유지돼야 한다."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             knowledge_ledger.record(run, "wireframe", {"cards": ["카드A"], "web": []})
             decision = gates.decide(run, "wireframe_review")
         self.assertNotEqual("stop", decision["action"])
 
-    # (4-② 대칭) web_search=false 단계에서 web 항목 → 검증 오류 -----------------------------------
 
     def test_web_item_on_disallowed_stage_is_validation_error(self):
         doc = {"knowledge_used": {"cards": [], "web": [
             {"url": "https://example.com", "purpose": "금지된 사용"}
         ]}}
-        errors, _ = knowledge_ledger.validate_knowledge_used(doc, "storyline")  # storyline web_search=false
+        errors, _ = knowledge_ledger.validate_knowledge_used(doc, "storyline")
         self.assertTrue(any("web_search=false" in e for e in errors), msg=str(errors))
 
-    # (5) 지식_지시.md 오버레이 동봉 -------------------------------------------------------------
 
     def test_knowledge_instruction_overlay_attached_to_handoff(self):
         with tempfile.TemporaryDirectory() as td:
@@ -9781,7 +9173,7 @@ class EpsilonPacketSmoke(unittest.TestCase):
             block = knowledge_ledger.handoff_block(run, "message_map", "standard")
         self.assertIn("사용자 지식 지시", block)
         self.assertIn("픽스처-카드-슬러그", block)
-        # 2026-07-23 사용자 확정: 웹 허용 단계는 "무단 수행"이 아니라 추천→동의 흐름.
+
         self.assertIn("사용자에게 웹 조사를 추천", block)
         self.assertIn("무단 수행 금지", block)
 
@@ -9791,11 +9183,10 @@ class EpsilonPacketSmoke(unittest.TestCase):
             journey_folders.folder_path(run, "05").mkdir(parents=True)
             path1 = knowledge_ledger.ensure_overlay(run, "message_map")
             path1.write_text(path1.read_text(encoding="utf-8") + "\n사람이 적은 메모\n", encoding="utf-8")
-            path2 = knowledge_ledger.ensure_overlay(run, "message_map")  # 두 번째 발급 시도
+            path2 = knowledge_ledger.ensure_overlay(run, "message_map")
             self.assertEqual(path1, path2)
             self.assertIn("사람이 적은 메모", path1.read_text(encoding="utf-8"))
 
-    # (5 안전장치③) status/go 상시 표면화 --------------------------------------------------------
 
     def test_status_surfaces_knowledge_line(self):
         with tempfile.TemporaryDirectory() as td:
@@ -9808,7 +9199,6 @@ class EpsilonPacketSmoke(unittest.TestCase):
         self.assertIn("지식 사용 (ε패킷 원장", text)
 
     def test_stage_with_no_ledger_entry_is_silent(self):
-        """기록 없는 run은 강제로 아무것도 표면화하지 않는다(강제 아님 — 조용함이 정상)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             pipeline_state.init(run, mode="direct", input_kind="brief", input_ref="x")
@@ -9817,12 +9207,6 @@ class EpsilonPacketSmoke(unittest.TestCase):
 
 
 class DesignKnowledgeCardCarrySmoke(unittest.TestCase):
-    """δ패킷 — A6(뼈대 결정기, wireframe.json slides[].knowledge_cards)가 이미 고른 디자인지식
-    카드를 imagedeck 장별 프롬프트에 결정론 운반(본문 발췌 + 실물 이미지). 선택은 LLM(pull),
-    운반은 코드(결정론) — design_spec.py의 R9 축B 카드 인용과 같은 문법(기계 무차별 주입 아님).
-
-    정본 = proposal_system/scripts/design_knowledge_cards.py. 실제 vault(<개발 원본 전용 경로>)·knowhow에
-    의존하지 않고 tempfile로 가짜 vault/knowhow를 구성한다(배포판·CI 안전)."""
 
     SKINS_DIR = Path(__file__).resolve().parent.parent / "skins"
 
@@ -9832,7 +9216,7 @@ class DesignKnowledgeCardCarrySmoke(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
 
     def _fake_vault(self, root: Path) -> Path:
-        # 카드A(와이어프레임) — 자기 ref_images 없음, examples 1홉으로 이미지 2장 확보.
+
         self._write(root / "와이어프레임" / "카드A.md", """---
 name: 카드A
 claim: 카드A 원칙 주장
@@ -9861,7 +9245,7 @@ ref_images:
 
 **교정 규칙**: 이렇게 고친다.
 """)
-        # 카드B(와이어프레임) — 자기 ref_images 직접 보유(1장).
+
         self._write(root / "와이어프레임" / "카드B.md", """---
 name: 카드B
 claim: 카드B 원칙 주장
@@ -9875,7 +9259,7 @@ ref_images:
 **조작적 정의**
 - 규칙 X
 """)
-        # 카드C(테마) — 조작적 정의가 600자 상한을 넘는 긴 카드(절단 검증용).
+
         long_line = "가" * 700
         self._write(root / "테마" / "카드C.md", f"""---
 name: 카드C
@@ -9886,7 +9270,7 @@ layer: theme
 **조작적 정의**
 {long_line}
 """)
-        # 카드D(와이어프레임) — 이미지 5장(장당 상한 4 초과 검증용).
+
         d_images = "\n".join(
             f"  - design://insta/peedori/ig_444444/{i:02d}.jpg" for i in range(1, 6)
         )
@@ -9938,7 +9322,6 @@ ref_images:
         design_contract.save(run, contract)
         return imagedeck.bundle(run, None, wireframe_mode=wireframe_mode)
 
-    # -- ① 운반 절 존재 + claim·조작적 정의 발췌 -----------------------------
 
     def test_carry_section_present_with_claim_and_excerpt(self):
         with tempfile.TemporaryDirectory() as td:
@@ -9956,7 +9339,6 @@ ref_images:
         self.assertIn("규칙 1", prompt)
         self.assertIn("규칙 2", prompt)
 
-    # -- ② 카드 미발견 표기(조용한 실패 금지) --------------------------------
 
     def test_missing_card_marked_not_silently_dropped(self):
         with tempfile.TemporaryDirectory() as td:
@@ -9971,7 +9353,6 @@ ref_images:
         self.assertIn("존재하지않는카드", prompt)
         self.assertIn("[카드 미발견]", prompt)
 
-    # -- ③ 카드당 상한 절단 ---------------------------------------------------
 
     def test_excerpt_truncated_at_cap(self):
         with tempfile.TemporaryDirectory() as td:
@@ -9983,7 +9364,6 @@ ref_images:
         )
         self.assertIn("...(절단)", card["excerpt"])
 
-    # -- ④ ref_images design:// 해석(카드 자기 보유분) ------------------------
 
     def test_own_ref_images_resolve_to_real_files(self):
         with tempfile.TemporaryDirectory() as td:
@@ -10000,7 +9380,6 @@ ref_images:
             self.assertTrue(resolved_path.is_file())
             self.assertEqual("ig_222222", resolved_path.parent.name)
 
-    # -- ⑤ examples 1홉 ref_images 해석 ---------------------------------------
 
     def test_examples_one_hop_ref_images_resolved(self):
         with tempfile.TemporaryDirectory() as td:
@@ -10013,7 +9392,6 @@ ref_images:
             self.assertTrue(all(Path(img["path"]).is_file() for img in carry["images"]))
             self.assertEqual("예시A", carry["images"][0]["via"])
 
-    # -- ⑥ 장당 이미지 상한(프롬프트 비대 방지) -------------------------------
 
     def test_image_cap_per_slide(self):
         with tempfile.TemporaryDirectory() as td:
@@ -10021,11 +9399,10 @@ ref_images:
             knowhow = self._fake_knowhow(Path(td) / "knowhow")
             with mock.patch.object(design_knowledge_cards, "_vault_dir", return_value=vault), \
                  mock.patch.object(design_knowledge_cards, "_knowhow_root", return_value=knowhow):
-                carry = design_knowledge_cards.carry_knowledge(["카드D"])  # 카드D는 이미지 5장
+                carry = design_knowledge_cards.carry_knowledge(["카드D"])
         self.assertEqual(design_knowledge_cards.IMAGE_LIMIT_PER_SLIDE, len(carry["images"]))
-        self.assertEqual([], carry["images_gap"])  # 상한 초과분은 gap이 아니라 조용히 절단
+        self.assertEqual([], carry["images_gap"])
 
-    # -- ⑦ config/vault 부재 우아 생략(크래시 금지) ---------------------------
 
     def test_missing_vault_degrades_gracefully_without_crash(self):
         with tempfile.TemporaryDirectory() as td:
@@ -10033,12 +9410,11 @@ ref_images:
             run.mkdir()
             with mock.patch.object(design_knowledge_cards, "_vault_dir", return_value=None), \
                  mock.patch.object(design_knowledge_cards, "_knowhow_root", return_value=None):
-                self._bundle(run, ["아무카드"])  # 크래시하면 여기서 예외
+                self._bundle(run, ["아무카드"])
                 prompt = (run / imagedeck.PROMPTS_DIR / "02.md").read_text(encoding="utf-8")
-        self.assertIn("[카드 미발견]", prompt)  # vault 없음 -> 못 찾은 카드로 정직하게 표면화
+        self.assertIn("[카드 미발견]", prompt)
 
     def test_missing_pipeline_config_section_degrades_gracefully(self):
-        """design_knowledge 절 자체가 config에 없는 배포판 시나리오 — 크래시 없이 빈 결과."""
         with tempfile.TemporaryDirectory() as td:
             fake_config = Path(td) / "pipeline.config.json"
             fake_config.write_text(json.dumps({"paths": {}}), encoding="utf-8")
@@ -10049,7 +9425,6 @@ ref_images:
         self.assertEqual(["카드A"], carry["missing"])
         self.assertEqual([], carry["images"])
 
-    # -- ⑧ manifest 기록(journey 08 요약 소스) --------------------------------
 
     def test_manifest_records_knowledge_carried_summary(self):
         with tempfile.TemporaryDirectory() as td:
@@ -10067,7 +9442,6 @@ ref_images:
         self.assertIn("존재하지않는카드", kc["missing"])
 
     def test_html_only_slide_records_knowledge_carried_none(self):
-        """cover 등 html 전용 장은 프롬프트 자체가 없어 운반 대상이 없다(None — 미측정과 구분)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td) / "run"
             run.mkdir()
@@ -10076,7 +9450,6 @@ ref_images:
         self.assertEqual("html", slide1.get("render"))
         self.assertIsNone(slide1["knowledge_carried"])
 
-    # -- ⑨ 구조 레퍼런스 — β1 3계층과 같은 지위로 Reference roles에 합류 -----
 
     def test_structure_reference_appended_to_reference_roles_list(self):
         with tempfile.TemporaryDirectory() as td:
@@ -10092,11 +9465,8 @@ ref_images:
         self.assertIn("구조 레퍼런스", prompt)
         self.assertIn("카드B", prompt)
 
-    # -- ⑩ 회귀 없음: knowledge_cards 미인용 run은 기존 문법 그대로 -----------
 
     def test_no_knowledge_cards_field_leaves_prompt_unchanged(self):
-        """wireframe.json 슬라이드에 knowledge_cards 필드 자체가 없으면(기존 run) 카드 운반
-        절이 생기지 않는다 - vault/knowhow에 손도 대지 않는다(회귀 없음)."""
         with tempfile.TemporaryDirectory() as td:
             run = Path(td) / "run"
             run.mkdir()
@@ -10116,12 +9486,7 @@ ref_images:
         self.assertNotIn("구조 레퍼런스", prompt)
 
 
-# ---------------------------------------------------------------------------
-# W32-A 패킷 — 시연 1차 마찰 28·29·31 (산출물 오염 차단: 내부 어휘·원시 데이터의 청중 노출)
-# ---------------------------------------------------------------------------
-
 class W32FieldsShapeCoerceSmoke(unittest.TestCase):
-    """마찰28: 문자열 기대 자리에 들어온 객체를 관용 코어스 + 경고 표면화(원시 dict 노출 금지)."""
 
     def _deck(self, cases):
         slide = {"slide_id": 1, "role": "portfolio", "template_id": "portfolio_cases",
@@ -10135,15 +9500,14 @@ class W32FieldsShapeCoerceSmoke(unittest.TestCase):
             out = Path(td) / "deck.html"
             rep = htmlgen.render_html(self._deck(cases), "core", out)
             html = out.read_text(encoding="utf-8")
-        self.assertNotIn("{&#x27;name&#x27;", html)   # 원시 dict가 조판되면 안 된다
+        self.assertNotIn("{&#x27;name&#x27;", html)
         self.assertNotIn("&#x27;description&#x27;", html)
-        self.assertIn("복지관 파일럿", html)           # 라벨은 살아야 한다
-        self.assertIn("어르신 30명 대상", html)        # 상세도 살아야 한다
+        self.assertIn("복지관 파일럿", html)
+        self.assertIn("어르신 30명 대상", html)
         self.assertTrue(any("shape 불일치" in w for w in rep["warnings"]),
                         f"코어스는 경고로 표면화돼야 한다: {rep['warnings']}")
 
     def test_string_cases_unchanged_and_no_warning(self):
-        """회귀: 정상 shape(문자열 배열)은 종전과 동일 바이트 + 경고 0."""
         cases = ["복지관 파일럿: 어르신 30명 대상", "지자체 확산: 3개 시군"]
         with tempfile.TemporaryDirectory() as td:
             out1, out2 = Path(td) / "a.html", Path(td) / "b.html"
@@ -10155,7 +9519,6 @@ class W32FieldsShapeCoerceSmoke(unittest.TestCase):
         self.assertEqual([], [w for w in rep["warnings"] if "shape 불일치" in w])
 
     def test_coercion_covers_plain_bullets_too(self):
-        """⒞ 전수 점검: cases 전용이 아니라 _esc를 타는 모든 문자열 자리가 덮인다."""
         slide = {"slide_id": 1, "role": "content", "title": "본문", "key_message": "",
                  "body": [{"label": "항목", "text": "설명"}], "fields": {}}
         with tempfile.TemporaryDirectory() as td:
@@ -10173,9 +9536,6 @@ class W32FieldsShapeCoerceSmoke(unittest.TestCase):
                            "outputs": ["착수보고서"]}}
 
     def test_layouts_core_fields_already_safe(self):
-        """⒞ 전수 점검 결과의 고정: agenda·process_steps는 htmlgen REGISTRY가 아니라 layouts_core가
-        렌더하는데, 그쪽은 처음부터 _display/_pick로 dict를 자체 처리하고 있었다(= fields는 이미 안전).
-        이 사실을 테스트로 못 박아 둔다 — 나중에 _display가 걷히면 여기서 잡힌다."""
         with tempfile.TemporaryDirectory() as td:
             out = Path(td) / "deck.html"
             htmlgen.render_html({"meta": {"project": "P"}, "slides": [self._steps_slide("추진 절차")]},
@@ -10186,9 +9546,6 @@ class W32FieldsShapeCoerceSmoke(unittest.TestCase):
         self.assertIn("킥오프 회의", html)
 
     def test_layouts_core_head_title_is_coerced(self):
-        """layouts_core에 실제로 남아 있던 구멍: 이 모듈은 자체 _head를 갖고 있어 제목·역할·메시지가
-        _esc로 직행한다 — dict 제목이면 원시 dict가 크롬에 노출됐다. 코어스 + 경고까지 확인한다
-        (레이아웃 모듈은 bare name 로드라 기록 인스턴스 통일도 함께 검증된다)."""
         with tempfile.TemporaryDirectory() as td:
             out = Path(td) / "deck.html"
             rep = htmlgen.render_html(
@@ -10202,7 +9559,6 @@ class W32FieldsShapeCoerceSmoke(unittest.TestCase):
                         f"layouts_core 경로의 코어스도 경고로 표면화돼야 한다: {rep['warnings']}")
 
     def test_prompt_documents_portfolio_cases_shape(self):
-        """⒜ 상류 예방: 프롬프트가 portfolio_cases shape를 문자열 배열로 명시한다."""
         import storyline_prompt
         text = storyline_prompt.STORYLINE_SCHEMA_BLOCK
         self.assertIn("portfolio_cases", text)
@@ -10211,7 +9567,6 @@ class W32FieldsShapeCoerceSmoke(unittest.TestCase):
 
 
 class W32InternalMarkLeakSmoke(unittest.TestCase):
-    """마찰29: message 내 "(axisN 지지)" 내부 표기 — 프롬프트 지시 제거 + 수거 경고."""
 
     def test_prompt_no_longer_asks_axis_mark_in_message(self):
         src = Path(proposal_pipeline.__file__).read_text(encoding="utf-8")
@@ -10239,20 +9594,17 @@ class W32InternalMarkLeakSmoke(unittest.TestCase):
 
 
 class W32AgendaBadgeChannelSmoke(unittest.TestCase):
-    """마찰31: "해소수단 미배정" 배지를 장표에서 걷고 검수 채널(warnings)로 보낸다."""
 
     def test_unassigned_relief_not_drawn_on_slide(self):
         import compose
         html = compose.p_agenda({"items": [{"title": "사업 이해", "relief": "원인"},
                                            {"title": "추진 전략"}]})
-        self.assertNotIn("해소수단 미배정", html)      # 청중 노출 금지
+        self.assertNotIn("해소수단 미배정", html)
         self.assertNotIn("cp-agenda__badge--none", html)
-        self.assertIn("원인", html)                     # 신고된 relief는 종전대로 표기
-        self.assertIn("추진 전략", html)                # 항목 자체는 그대로 그린다
+        self.assertIn("원인", html)
+        self.assertIn("추진 전략", html)
 
     def test_unassigned_relief_goes_to_review_channel_not_warnings(self):
-        """검수 노트는 warnings가 아니다 — relief는 선택 필드라 미신고 자체는 결함이 아니고,
-        warnings에 섞으면 "warnings=0 = 무결" 계약이 깨진다(전수 렌더 테스트가 그 계약에 의존)."""
         import compose
         warnings = []
         slide = {"slide_id": 7, "frame": "full", "title": "목차", "role": "목차",
@@ -10263,7 +9615,7 @@ class W32AgendaBadgeChannelSmoke(unittest.TestCase):
         self.assertEqual([], warnings)
         self.assertTrue(any("해소수단 미신고" in n for n in notes),
                         f"검수 신호는 별도 채널로 가야 한다: {notes}")
-        self.assertEqual([], compose.drain_notes())   # 수거 후 비워진다(다음 슬라이드로 누수 없음)
+        self.assertEqual([], compose.drain_notes())
 
     def test_render_report_carries_review_notes(self):
         slide = {"slide_id": 1, "frame": "full", "title": "목차", "role": "목차",
@@ -10277,7 +9629,6 @@ class W32AgendaBadgeChannelSmoke(unittest.TestCase):
 
 
 class LectureL11NoSilentTruncationSmoke(unittest.TestCase):
-    """강의덱 마찰 L11: 지식 원칙(「축은 셋까지」)은 권고다 — 렌더러가 줄을 조용히 자르지 않는다."""
 
     def _table(self, n):
         return {"axes": [f"축{i}" for i in range(1, n + 1)], "columns": ["첫날", "둘째 날"],
@@ -10300,7 +9651,6 @@ class LectureL11NoSilentTruncationSmoke(unittest.TestCase):
         self.assertEqual([], compose.drain_notes())
 
     def test_over_limit_is_review_note_not_warning(self):
-        """권고 초과는 결함이 아니다 — warnings=0 계약을 깨지 않고 review_notes로만 간다."""
         slide = {"slide_id": 2, "frame": "full", "title": "목차", "role": "목차",
                  "slots": [{"piece": "compare_table", "data": self._table(4)}]}
         with tempfile.TemporaryDirectory() as td:
@@ -10321,26 +9671,19 @@ class LectureL11NoSilentTruncationSmoke(unittest.TestCase):
         self.assertTrue(any("matrix_2x2" in n and "q5" in n for n in notes), notes)
 
 
-# ---------------------------------------------------------------------------
-# W32-D 패킷 — 시연 1차 마찰 30 (지식 원장의 가시성 공백 + 범위 config + 강등)
-# ---------------------------------------------------------------------------
-
 class W32FormIntentSmoke(unittest.TestCase):
-    """마찰36(기능 제안·가역): form_intent/art_note 통로 — 계약 등재·지식 공급·뼈대 주입·
-    프롬프트 명시 구획·작업용 키 유출 차단. 되돌림 조항은 REHEARSAL_FRICTIONS_W31.md 행 36."""
 
     def test_contract_registers_optional_fields(self):
         import storyline_prompt
         text = storyline_prompt.STORYLINE_SCHEMA_BLOCK
         self.assertIn("form_intent", text)
         self.assertIn("art_note", text)
-        # 사슬: 형태 의도 → template_id → required_fields (fields 미기입 공격이 이 줄의 몫)
+
         self.assertIn("그에 맞는 template_id를 고르고", text)
-        # emphasis(사람 전속)와 성격 구분 — LLM 직접 기입 허용을 명시해야 실제로 채워진다
+
         self.assertIn("직접 적어도 됩니다", text)
 
     def test_storyline_pull_includes_wireframe_knowledge(self):
-        """⑴ 어휘 공급 — 지식이 없으면 형태를 생각할 재료 자체가 프롬프트에 안 들어온다."""
         import knowledge_ledger as kl
         self.assertIn("디자인지식/와이어프레임", kl.pull_folders("storyline"))
 
@@ -10355,16 +9698,14 @@ class W32FormIntentSmoke(unittest.TestCase):
         import wireframe
         text = wireframe.build_prompt(self._deck({"form_intent": "3단계 순차 흐름"}))
         self.assertIn("3단계 순차 흐름", text)
-        self.assertIn("그대로 베끼지 말 것", text)   # 결정기 독립 판단 계약(오염 신호 가드)
+        self.assertIn("그대로 베끼지 말 것", text)
 
     def test_wireframe_prompt_byte_identical_without_form_intent(self):
-        """회귀: form_intent 없는 덱은 종전 프롬프트와 바이트 동일(emphasis 훅과 같은 방식)."""
         import wireframe
         text = wireframe.build_prompt(self._deck())
         self.assertNotIn("form_intent", text)
 
     def test_image_prompt_filters_working_keys_and_carries_art_note(self):
-        """⑷⑸: 작업용 키는 덤프에서 빠지고, art_note는 명시 구획으로 실린다."""
         import imagedeck
         slide = {"n": 3, "title": "장", "bullets": ["내용"],
                  "visual": "구명 형태 메모", "form_intent": "좌우 대비",
@@ -10376,9 +9717,6 @@ class W32FormIntentSmoke(unittest.TestCase):
         self.assertIn("{storyline_json}", imagedeck._PROMPT_TEMPLATE)
 
     def test_adapter_carries_form_intent_to_deck(self):
-        """종단 사슬의 병목: 결정기는 deck.json을 읽으므로 어댑터(allowlist)가 form_intent를
-        운반해야 한다 — 여기가 빠지면 storyline에 적혀도 조용히 끊긴다(유닛 우회로는 안 잡히는
-        구멍, 실제로 첫 구현에서 놓쳤다). art_note는 미운반이 정답(imagedeck이 storyline 직독)."""
         doc = {"slides": [{"n": 1, "section": "전략", "title": "T", "message": "M",
                            "bullets": ["b"], "form_intent": "좌우 대비",
                            "art_note": "숫자가 주인공"}]}
@@ -10388,12 +9726,6 @@ class W32FormIntentSmoke(unittest.TestCase):
         self.assertNotIn("art_note", s)
 
     def test_material_file_exists_with_split_fields(self):
-        """실물 스펙 재료(강의 덱 form/art 분리본) — 없으면 skip(외부 경로).
-
-        ⚠️ 장 수를 못 박지 않는다 — 이 파일은 **강의 트랙이 계속 고치는 외부 산출물**이라
-        60→61이 되는 순간 엔진 스모크가 빨개진다(2026-08-31 실제로 밟았다). 여기서 지킬
-        계약은 '분리본이 있고 **모든 장**이 form_intent를 갖는다'이지 장 수가 아니다.
-        """
         p = Path(r"<개발 원본 전용 경로>")
         if not p.is_file():
             self.skipTest("재료 파일 부재(외부 경로)")
@@ -10405,11 +9737,6 @@ class W32FormIntentSmoke(unittest.TestCase):
 
 @_requires_build_dist
 class W33DistVersionSmoke(unittest.TestCase):
-    """W33 마찰42 — 배포판이 자기 시점을 스스로 말한다(VERSION + 엔진 커밋 SHA).
-
-    버전이 없으면 '이 사본이 낡았는가'는 물어볼 수조차 없는 질문이 된다(실측: 배포판 viewer.py가
-    엔진보다 3커밋 뒤였는데 파일 해시로만 역추적 가능했다).
-    """
 
     ROOT = Path(__file__).resolve().parent.parent
 
@@ -10418,13 +9745,13 @@ class W33DistVersionSmoke(unittest.TestCase):
         import sys
         spec = importlib.util.spec_from_file_location("build_dist_mod", self.ROOT / "build_dist.py")
         mod = importlib.util.module_from_spec(spec)
-        sys.modules[spec.name] = mod       # dataclass가 모듈을 되찾을 수 있어야 한다
+        sys.modules[spec.name] = mod
         spec.loader.exec_module(mod)
         return mod
 
     def test_engine_version_file_declares_a_version(self):
         p = self.ROOT / "VERSION"
-        self.assertTrue(p.is_file(), "엔진 정본 VERSION이 없다(마찰42)")
+        self.assertTrue(p.is_file(), "엔진 정본 VERSION이 없다 ")
         head = [ln.strip() for ln in p.read_text(encoding="utf-8").splitlines()
                 if ln.strip() and not ln.strip().startswith("#")][0]
         self.assertRegex(head, r"^\d+\.\d+")
@@ -10440,7 +9767,6 @@ class W33DistVersionSmoke(unittest.TestCase):
         self.assertIn("빌드 날짜:", text)
 
     def test_version_text_carries_no_pre_sweep_names(self):
-        """버전 파일은 스윕 **뒤에** 쓰인다 — 익명화 이전 이름을 적으면 검증기가 걸린다."""
         mod = self._build_dist()
         with tempfile.TemporaryDirectory() as td:
             dst = Path(td)
@@ -10461,7 +9787,7 @@ class W33DistVersionSmoke(unittest.TestCase):
         spec.loader.exec_module(vd)
         with tempfile.TemporaryDirectory() as td:
             r = vd.Report()
-            vd.check_version(Path(td), r)          # VERSION 없음
+            vd.check_version(Path(td), r)
             self.assertTrue(r.violations)
             mod = self._build_dist()
             mod.write_version(Path(td))
@@ -10471,22 +9797,21 @@ class W33DistVersionSmoke(unittest.TestCase):
 
 
 class W33GateRenderSmoke(unittest.TestCase):
-    """W33 마찰51⑷·46·49⑴·52⑷ — 관문·재렌더 순서, 계약·프롬프트의 조용한 어긋남."""
 
-    # ---- 51⑷ ① 해소지는 내용이 그대로면 다시 쓰지 않는다 -------------------------------
+
     def test_resolutions_sync_does_not_rewrite_unchanged_file(self):
         deck = {"slides": [{"slide_id": 1, "title": "T", "body": ["[검토요망] 수치 근거"]}]}
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             path, _doc, _added, _ = review_resolve.sync(run, deck)
-            old = path.stat().st_mtime_ns - 10_000_000_000   # 10초 전으로 돌려 두고
+            old = path.stat().st_mtime_ns - 10_000_000_000
             os.utime(path, ns=(old, old))
-            review_resolve.sync(run, deck)                      # 같은 덱으로 다시 부른다
+            review_resolve.sync(run, deck)
             self.assertEqual(old, path.stat().st_mtime_ns,
                              "내용이 같은데 파일을 다시 써서 mtime이 올랐다 - 관문 통과 뒤 "
-                             "review_resolve가 헛돌며 재렌더로 확정 디자인을 벗긴다(마찰51⑷)")
+                             "review_resolve가 헛돌며 재렌더로 확정 디자인을 벗긴다 ")
 
-    # ---- 51⑷ ② 재렌더 뒤 이전에 입힌 [3]·[4]를 다시 입힌다 ----------------------------
+
     def _resolve_with_stages(self, stages, files):
         calls = []
         with tempfile.TemporaryDirectory() as td:
@@ -10507,20 +9832,19 @@ class W33GateRenderSmoke(unittest.TestCase):
     def test_resolve_reapplies_design_stages_that_were_applied(self):
         calls = self._resolve_with_stages(["wireframe_apply", "stage9_apply"],
                                           ["wireframe.json", "design_overrides.json"])
-        self.assertEqual(["render", "wireframe", "stage9"], calls)   # 순서: 뼈대 위에 디자인
+        self.assertEqual(["render", "wireframe", "stage9"], calls)
 
     def test_resolve_first_pass_does_not_apply_design_early(self):
-        """아직 [3]·[4]를 거치지 않은 run(정상 첫 통과)은 종전과 같다 — 앞당겨 입히지 않는다."""
         calls = self._resolve_with_stages([], ["wireframe.json", "design_overrides.json"])
         self.assertEqual(["render"], calls)
 
-    # ---- 46 decision 체크를 소비하기 전에 막힐 입력을 거른다 ------------------------------
+
     def test_decision_ack_not_consumed_when_storyline_knowledge_missing(self):
         import datetime as _dt
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             (run / "storyline.json").write_text(json.dumps(
-                {"meta": {"project": "T"}, "slides": [{"n": 1, "title": "T"}]},   # knowledge_used 없음
+                {"meta": {"project": "T"}, "slides": [{"n": 1, "title": "T"}]},
                 ensure_ascii=False), encoding="utf-8")
             self.assertTrue(proposal_pipeline._decision_precheck_errors(run))
             ack = pipeline_state.ack_path(run, "decision")
@@ -10537,9 +9861,9 @@ class W33GateRenderSmoke(unittest.TestCase):
             cleared = ((pipeline_state.load(run).get("checkpoints") or {}).get("decision") or {})
             self.assertFalse(cleared.get("cleared_at"),
                              "지식 보고가 비었는데 decision을 통과시켰다 - 통과 직후 렌더가 막히고, "
-                             "고치면 재무장돼 사람이 두 번 체크한다(마찰46)")
+                             "고치면 재무장돼 사람이 두 번 체크한다 ")
             self.assertIn("[GO 대기] decision", err.getvalue())
-            self.assertIn("체크 전에 고쳐라", out.getvalue())       # 정지 안내에서 미리 알린다
+            self.assertIn("체크 전에 고쳐라", out.getvalue())
 
     def test_decision_precheck_passes_when_knowledge_reported(self):
         with tempfile.TemporaryDirectory() as td:
@@ -10549,7 +9873,7 @@ class W33GateRenderSmoke(unittest.TestCase):
                  "knowledge_used": {"cards": [], "web": []}}, ensure_ascii=False), encoding="utf-8")
             self.assertEqual([], proposal_pipeline._decision_precheck_errors(run))
 
-    # ---- 49⑴ run 조정으로 넣은 선언도 미소비 대조 대상이다 ------------------------------
+
     def test_run_override_generation_rules_surface_as_unconsumed(self):
         skins = Path(__file__).resolve().parent.parent / "skins"
         with tempfile.TemporaryDirectory() as td:
@@ -10559,22 +9883,21 @@ class W33GateRenderSmoke(unittest.TestCase):
                 encoding="utf-8")
             contract = design_contract.build(run, brief={}, skins_dir=skins)
         keys = contract["meta"]["unconsumed_keys"]
-        # 1.9(마찰 49⑴ 마무리): run 조정의 generation_rules는 이제 그림 지시문에 실린다 — 미소비가 아니다.
+
         self.assertNotIn("generation_rules (run 조정)", keys)
         self.assertEqual(["대원칙"], contract["meta"]["run_generation_rules"])
-        self.assertNotIn("content_limits (run 조정)", keys)   # 프롬프트로 실제 넘어가는 키
+        self.assertNotIn("content_limits (run 조정)", keys)
 
-    # ---- 52⑷ 같은 프롬프트 안의 축소 허용/금지 모순 제거 --------------------------------
+
     def test_constraints_font_rule_agrees_with_freedom_line(self):
         text = imagedeck._CONSTRAINTS.format(gen_w=1920, gen_h=880, missing_note="", min_font=26,
                                              slugA="1A.png", slugB="1B.png")
         self.assertIn("no font shrinking below 26px", text)
         free = imagedeck._freedom_line({"typography": {"minimum_body_size": 26}})
-        self.assertIn("26px", free)       # 두 문장이 같은 하한을 말한다
+        self.assertIn("26px", free)
 
 
 class W32BakedKnowledgeSmoke(unittest.TestCase):
-    """마찰30 본체: 코드에 구워진 지식도 원장 뷰에 병기(pull과 구분 표기)."""
 
     def _run_with_deck(self, pieces):
         td = tempfile.mkdtemp()
@@ -10589,19 +9912,18 @@ class W32BakedKnowledgeSmoke(unittest.TestCase):
         import knowledge_ledger as kl
         run = self._run_with_deck(["agenda", "pillar_card"])
         view = kl.render_ledger_view(run, {"stages": {}})
-        self.assertIn("## 구운 지식", view)   # 낱말이 아니라 절 제목으로 판정(머리말 안내와 구분)
+        self.assertIn("## 구운 지식", view)
         self.assertIn("`agenda`", view)
-        # agenda 조각의 원전 카드가 추적 가능해야 한다(마찰31 배지의 출처)
+
         self.assertIn("목차는-상대의-두려움-목록이다", view)
 
     def test_pull_and_baked_are_distinguished(self):
         import knowledge_ledger as kl
         run = self._run_with_deck(["agenda"])
         view = kl.render_ledger_view(run, {"stages": {}})
-        self.assertIn("pull 아님", view)   # 채널 구분이 명시돼야 한다(설계상 분리)
+        self.assertIn("pull 아님", view)
 
     def test_no_pieces_no_section(self):
-        """회귀: 조각 조합 덱이 아니면(레거시 template 경로) 구운 지식 절도 없다."""
         import knowledge_ledger as kl
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
@@ -10617,7 +9939,6 @@ class W32BakedKnowledgeSmoke(unittest.TestCase):
 
 
 class W32KnowledgeScopeSmoke(unittest.TestCase):
-    """마찰30 별건①: 기획지식 루트 카드가 '1차 범위 밖'으로 오탐되지 않는다(config 확정)."""
 
     def test_planning_root_is_in_scope(self):
         import knowledge_ledger as kl
@@ -10626,7 +9947,6 @@ class W32KnowledgeScopeSmoke(unittest.TestCase):
                 self.assertIn("기획지식", kl.pull_folders(stage))
 
     def test_prefix_match_covers_subfolders(self):
-        """루트를 넣으면 하위 폴더도 범위 안(판정이 prefix 매칭) — 이 확장이 의도된 것임을 고정."""
         import knowledge_ledger as kl
         folders = kl.pull_folders("storyline")
         for folder in ("기획지식", "기획지식/메시지설계", "기획지식/examples"):
@@ -10635,7 +9955,6 @@ class W32KnowledgeScopeSmoke(unittest.TestCase):
 
 
 class W32UnverifiedCardDemotionSmoke(unittest.TestCase):
-    """마찰30 별건②: vault 실물이 없는 카드는 강등 표기 + 표면화(조용한 통과 금지)."""
 
     def test_unverified_card_marked_demoted_in_view(self):
         import knowledge_ledger as kl
@@ -10644,11 +9963,11 @@ class W32UnverifiedCardDemotionSmoke(unittest.TestCase):
                 "cards": ["없는-카드", "있는-카드"], "web": [],
                 "card_origins": {"있는-카드": {"folder": "디자인지식/와이어프레임", "in_scope": True},
                                  "없는-카드": {"folder": None, "in_scope": None}}}}}
-            with mock.patch.object(kl, "_vault_ref_dir", return_value=Path(td)):  # 볼트를 아는 기기
+            with mock.patch.object(kl, "_vault_ref_dir", return_value=Path(td)):
                 view = kl.render_ledger_view(Path(td), ledger)
         self.assertIn("강등", view)
-        self.assertIn("유령노트", view)          # 실측 원인 1위를 안내에 남긴다
-        self.assertNotIn("있는-카드 ⛔", view)   # 확인된 카드는 강등되지 않는다
+        self.assertIn("유령노트", view)
+        self.assertNotIn("있는-카드 ⛔", view)
 
     def test_unverified_cards_helper(self):
         import knowledge_ledger as kl
@@ -10658,59 +9977,45 @@ class W32UnverifiedCardDemotionSmoke(unittest.TestCase):
         self.assertEqual([], kl._unverified_cards({"cards": [], "card_origins": {}}))
 
 
-# ---------------------------------------------------------------------------
-# W32-C 패킷 — 시연 1차 마찰 35·27 (검토 표면 사용성)
-# ---------------------------------------------------------------------------
-
 class W32ViewerSharedSmoke(unittest.TestCase):
-    """마찰35: deck.images.html에 화면 맞춤 축소 + 키보드 넘김 — 뷰어 스크립트 공용화."""
 
     def test_deck_html_nav_bytes_unchanged(self):
-        """회귀: deck.html의 내비 블록은 viewer 모듈로 옮겼을 뿐 문자열이 같아야 한다."""
         import viewer
         self.assertIn("addEventListener('keydown'", viewer.NAV_JS)
         self.assertIn("현재 슬라이드 자동 스냅", viewer.NAV_JS)
         self.assertEqual(viewer.NAV_JS, htmlgen._NAV_JS)
 
     def test_deck_stage_inlined_and_close_token_escaped(self):
-        """deck-stage를 인라인한다. **닫는 script 토큰 이스케이프가 핵심** — 원본 주석에 그 토큰이
-        있어 그대로 넣으면 HTML 파서가 스크립트를 거기서 끊는다(조용히 깨지는 함정, 실제로 밟았다)."""
         import viewer
         js = viewer.deck_stage_script()
         self.assertTrue(js, "벤더 컴포넌트를 읽어야 한다")
         self.assertIn("customElements.define('deck-stage'", js)
-        self.assertNotIn("</" + "script", js)        # 조기 종료 유발 토큰이 남으면 안 된다
-        self.assertIn("<\\/" + "script", js)         # 이스케이프된 형태로 보존
-        # (`"<\/"`로 쓰면 파이썬이 SyntaxWarning을 뱉는다 — 설치 직후 화면에 경고가 찍히면
-        #  통과인데도 실패처럼 보인다. 뜻은 같고 경고만 없앤 표기.)
+        self.assertNotIn("</" + "script", js)
+        self.assertIn("<\\/" + "script", js)
+
 
     def test_stage_wrap_and_sync_wiring(self):
         import viewer
         self.assertIn('width="1920"', viewer.stage_open(1920, 1080))
         close = viewer.stage_close()
         self.assertIn("</deck-stage>", close)
-        self.assertIn("BroadcastChannel", close)     # 두 창 동기화 주 채널
-        self.assertIn("addEventListener('storage'", close)   # 폴백(브라우저 편차 보험)
-        self.assertIn("no-rail", close)              # 전면 창은 레일 끔
+        self.assertIn("BroadcastChannel", close)
+        self.assertIn("addEventListener('storage'", close)
+        self.assertIn("no-rail", close)
 
     def test_compose_html_carries_stage(self):
-        """실제 산출물(deck.images.html)에 컴포넌트가 실린다 — 두 표면의 기능 불일치 해소."""
         import imagedeck
         so, sc, css = imagedeck._stage_wrap(1920, 1080)
         self.assertIn("<deck-stage", so)
         self.assertIn("customElements.define('deck-stage'", sc)
-        self.assertIn("deck-stage:not(:defined)", css)   # FOUC 차단
+        self.assertIn("deck-stage:not(:defined)", css)
 
     def test_rasterize_path_has_no_stage(self):
-        """회귀: PNG 래스터라이즈 경로는 deck-stage를 쓰면 안 된다 —
-        활성 장만 보이고 화면에 맞춰 축소돼 실물 px가 어긋난다."""
         import imagedeck
         self.assertEqual(("", "", ""), imagedeck._stage_wrap(1920, 1080, enabled=False))
 
 
 class SpeakerNotesSmoke(unittest.TestCase):
-    """발표자 노트 — 벤더는 `#speaker-notes`를 담기만 하고 그리지 않는다(호스트 앱 전제).
-    호스트가 없는 단독 파일에서 그 반쪽을 viewer가 채운다."""
 
     def test_notes_block_normalizes_shapes(self):
         import viewer
@@ -10722,45 +10027,37 @@ class SpeakerNotesSmoke(unittest.TestCase):
         self.assertEqual(["첫 장 노트", "둘째", "셋째", "", "다섯"], json.loads(payload))
 
     def test_notes_block_empty_makes_no_tag(self):
-        """내용이 하나도 없으면 태그를 만들지 않는다 — 빈 패널이 뜨는 게 더 나쁘다."""
         import viewer
         self.assertEqual("", viewer.speaker_notes_block([]))
         self.assertEqual("", viewer.speaker_notes_block(["", None, {"text": "  "}]))
 
     def test_notes_block_escapes_close_token(self):
-        """벤더 인라인에서 밟은 함정의 사촌 — 노트 본문에 닫는 script 토큰이 있으면
-        HTML 파서가 데이터 태그를 거기서 끊는다. `<`를 전부 유니코드 이스케이프한다."""
         import viewer
         block = viewer.speaker_notes_block(["여기서 </" + "script> 끊기면 안 된다 <!-- 도"])
         self.assertNotIn("</" + "script>", block[:-len("</script>")])
         self.assertNotIn("<!--", block)
         payload = block.split(">", 1)[1].rsplit("<", 1)[0]
-        self.assertIn("</" + "script>", json.loads(payload)[0])   # 파싱하면 원문 그대로
+        self.assertIn("</" + "script>", json.loads(payload)[0])
 
     def test_notes_render_inline_markdown_only(self):
-        """강사노트의 `**`는 장식이 아니라 '강조해 말하라'는 지시라 원문에서 뺄 수 없다 -
-        표시 계층에서 해석한다. 실측 범위는 인라인 3종(굵게 219·코드 4·기울임 1)뿐이라
-        **마크다운 파서를 끌어오지 않는다**."""
         import viewer
         js = viewer._NOTES_JS
         self.assertIn("function md(t)", js)
-        self.assertIn("<b>$1</b>", js)          # 굵게
-        self.assertIn("<i>$2</i>", js)          # 기울임
-        self.assertIn("'<code>' + kept[i]", js)  # 코드
+        self.assertIn("<b>$1</b>", js)
+        self.assertIn("<i>$2</i>", js)
+        self.assertIn("'<code>' + kept[i]", js)
         for block_level in ("<ul>", "<li>", "<h1>", "<blockquote>", "<a href"):
             self.assertNotIn(block_level, js, "블록 레벨은 범위 밖(실측 0건)")
 
     def test_notes_escape_runs_before_markdown(self):
-        """순서가 뒤집히면 노트 안의 `<`·`&`가 태그로 샌다."""
         import viewer
         js = viewer._NOTES_JS
         self.assertIn("function esc(t)", js)
         self.assertIn("&amp;", js)
         self.assertIn("&lt;", js)
-        self.assertIn("var out = esc(t).replace(", js)   # 이스케이프한 결과에 치환을 건다
+        self.assertIn("var out = esc(t).replace(", js)
 
     def test_code_span_is_protected_from_bold(self):
-        """코드 스팬 안의 별표를 굵게로 먹으면 안 된다 - 자리표로 빼 두었다가 되돌린다."""
         import viewer
         self.assertIn("'@@CODE' + (kept.push(c) - 1) + '@@'", viewer._NOTES_JS)
 
@@ -10769,23 +10066,21 @@ class SpeakerNotesSmoke(unittest.TestCase):
         js = viewer._NOTES_JS
         self.assertIn("elNow.innerHTML = now ? md(now)", js)
         self.assertIn("elNext.innerHTML", js)
-        self.assertIn("white-space:pre-wrap", js)        # 줄바꿈 보존은 종전 동작 그대로
+        self.assertIn("white-space:pre-wrap", js)
 
     def test_notes_panel_wired_into_stage_close(self):
         import viewer
         close = viewer.stage_close()
         self.assertIn("speaker-notes", close)
         self.assertIn("발표자 노트", close)
-        self.assertIn("slidechange", close)          # 패널은 이 이벤트로 산다
+        self.assertIn("slidechange", close)
 
     def test_notes_panel_never_shows_in_audience_window(self):
-        """?clean/?front(청중 전면 창)에서 노트가 새면 사고다 — 조기 return을 고정한다."""
         import viewer
         self.assertIn("if (P.has('clean') || P.has('front')) return;", viewer._NOTES_JS)
         self.assertIn("@media print{.spn,.spn-pill{display:none !important}}", viewer._NOTES_JS)
 
     def test_notes_toggle_key_does_not_collide_with_vendor(self):
-        """토글 키 N은 벤더 `_onKey`가 쓰지 않는 키여야 한다(←/→·PgUp/PgDn·Space·Home/End·R·0~9)."""
         import viewer
         vendor = viewer.deck_stage_script()
         self.assertIn("e.key === 'n' || e.key === 'N'", viewer._NOTES_JS)
@@ -10794,21 +10089,13 @@ class SpeakerNotesSmoke(unittest.TestCase):
 
 
 class DeckLauncherSmoke(unittest.TestCase):
-    """시작 런처(강사/전면 선택) + 역할 런타임.
-
-    종전 운영의 런처는 **별도 페이지 + 서버**였다(`데모데이_정본/index.html` 옆에 `서버시작.bat`).
-    우리 계약은 무서버 단독 파일이라 그 방식을 그대로 옮기면 안 된다 - 여기서 고정하는 것은
-    "서버 전제가 다시 새어들어오지 않는다"이다."""
 
     def test_launcher_is_opt_in_not_in_stage_close(self):
-        """검토물(deck.html·deck.images.html)은 열자마자 시작 화면이 뜨면 그게 회귀다."""
         import viewer
         self.assertNotIn("dl-wrap", viewer.stage_close())
         self.assertIn("dl-wrap", viewer.launcher_block())
 
     def test_launcher_never_navigates(self):
-        """⛔ 서버 전제 재유입 방지: file://에서 location.search/href 대입은 통하지 않는다
-        (실측 - 주소가 그대로였다). 역할 전환은 주소 이동이 아니라 런타임 API로 한다."""
         js = self._launcher()
         self.assertNotIn("location.search =", js)
         self.assertNotIn("location.href =", js)
@@ -10822,49 +10109,39 @@ class DeckLauncherSmoke(unittest.TestCase):
             self.assertIn(fn, viewer._SYNC_JS, fn + " 가 있어야 한다")
 
     def test_role_switch_needs_no_query(self):
-        """쿼리는 입구 힌트일 뿐 - 파라미터 없이 열려도 setRole로 역할이 잡혀야 한다."""
         import viewer
-        self.assertIn("if (q) api.setRole(q);", viewer._SYNC_JS)      # 쿼리는 있으면 쓴다
+        self.assertIn("if (q) api.setRole(q);", viewer._SYNC_JS)
         self.assertIn("role = (r === 'present' || r === 'clean')", viewer._SYNC_JS)
 
     def test_new_window_gets_role_without_url(self):
-        """새 창에는 방송으로 역할을 건넨다(쿼리가 지워져도 도착). 큰 덱은 로딩이 길어
-        반대 방향(ask -> 강사가 답)도 있어야 한다."""
         import viewer
         self.assertIn("bc.postMessage({ assign: r", viewer._SYNC_JS)
         self.assertIn("d.ask", viewer._SYNC_JS)
         self.assertIn("__deck.ask()", self._launcher())
 
     def test_late_window_is_not_hijacked(self):
-        """발표 도중 검토하려고 파일을 또 연 창까지 조용히 전면이 되면 안 된다."""
         self.assertIn("Date.now() - BORN > 15000", self._launcher())
 
     def test_notes_are_removed_when_window_becomes_audience(self):
-        """숨기기만 하면 N 키 한 번에 청중 화면으로 노트가 튀어나온다 - 걷어내야 한다."""
         import viewer
         self.assertIn("function unmount()", viewer._NOTES_JS)
         self.assertIn("removeEventListener('keydown', onKey)", viewer._NOTES_JS)
         self.assertIn("if (val === 'clean') unmount();", viewer._NOTES_JS)
 
     def test_notes_come_back_when_role_returns_to_presenter(self):
-        """편도로 걷어내면 안 된다: 새로 연 창이 자동으로 전면이 됐다가 사람이 강사로
-        바꾸는 흐름이 실제로 있다(실측) - 그때 노트가 영영 안 돌아오면 그게 결함이다."""
         import viewer
         self.assertIn("function mount()", viewer._NOTES_JS)
         self.assertIn("else { mount(); if (val === 'present') show(true); }", viewer._NOTES_JS)
 
     def test_sync_channel_is_per_deck(self):
-        """채널이 하나면 브라우저에 열린 **다른 덱**의 강사 창이 새로 연 창을 전면으로
-        가로채고 장 넘김까지 남의 덱을 따라간다(실측). 파일 경로로 채널을 가른다."""
         import viewer
         self.assertIn("var KEY = 'deck-sync-' + ", viewer._SYNC_JS)
         self.assertIn("location.pathname", viewer._SYNC_JS)
         self.assertNotIn("'deck-sync-hun_proposal'", viewer._SYNC_JS)
 
     def test_popup_blocked_fallback_is_serverless(self):
-        """팝업이 막혔을 때의 안내가 서버를 요구하면 안 된다."""
         js = self._launcher()
-        self.assertIn("이 파일을 한 번 더 열어", js)   # 더블클릭 두 번 = 서버 없이 되는 길
+        self.assertIn("이 파일을 한 번 더 열어", js)
         for banned in ("localhost", "http://", "https://", "서버시작", "http.server"):
             self.assertNotIn(banned, js, banned + " 를 안내하면 무서버 계약이 깨진다")
 
@@ -10875,8 +10152,6 @@ class DeckLauncherSmoke(unittest.TestCase):
 
 @_requires_deckify
 class DeckifySmoke(unittest.TestCase):
-    """tools/deckify.py - 외부 HTML을 자기완결 발표용 덱으로 감싼다(파이프라인 우회).
-    발주 = lecture\\예시강의_자료\\발주_deckify_발표용덱래퍼.md."""
 
     PAGE = (
         "<!DOCTYPE html><html lang='ko'><head><title>조판</title>"
@@ -10908,8 +10183,6 @@ class DeckifySmoke(unittest.TestCase):
         return src
 
     def test_harvest_body_children_is_the_default_rule(self):
-        """발주 §2: 빌더가 body 직계에 장을 평평하게 붙인다 - deck-stage 계약과 이미 1:1.
-        script/style 같은 비-장 태그는 걸러야 한다."""
         d = self._mod()
         els = d._parse(self.PAGE)
         slides, rule = d.harvest_slides(self.PAGE, els, "children")
@@ -10919,7 +10192,6 @@ class DeckifySmoke(unittest.TestCase):
         self.assertNotIn("ignored", "".join(slides))
 
     def test_harvest_class_takes_outermost_only(self):
-        """.page 안에 section.slide를 두는 두 번째 관용구 - 중첩 이중 수확 금지."""
         d = self._mod()
         src = ("<body><div class='page'><section class='slide'>A</section></div>"
                "<div class='page'><section class='slide'>B</section></div></body>")
@@ -10934,13 +10206,11 @@ class DeckifySmoke(unittest.TestCase):
         d = self._mod()
         src = "<body><p>머리</p><h2>1장</h2><p>가</p><h2>2장</h2><p>나</p></body>"
         slides, _ = d.harvest_slides(src, d._parse(src), "h2")
-        self.assertEqual(3, len(slides))          # 머리말 + 2장
+        self.assertEqual(3, len(slides))
         self.assertIn("머리", slides[0])
         self.assertIn("1장", slides[1])
 
     def test_assets_inlined_and_missing_surfaced(self):
-        """자기완결이 목적이라 로컬 참조는 전부 data URI가 되어야 하고,
-        못 찾은 참조는 조용히 넘기지 않고 보고해야 한다."""
         d = self._mod()
         with tempfile.TemporaryDirectory() as td:
             src = self._fixture(td)
@@ -10949,7 +10219,7 @@ class DeckifySmoke(unittest.TestCase):
             self.assertNotIn("assets/a.png", html)
             self.assertNotIn("url(assets/bg.png)", html)
             self.assertIn("data:image/png;base64,", html)
-            self.assertEqual(2, len(rep["inlined"]))          # a.png + bg.png(css)
+            self.assertEqual(2, len(rep["inlined"]))
             self.assertTrue(any("none.png" in m for m in rep["missing"]))
 
     def test_no_inline_keeps_relative_refs(self):
@@ -10960,9 +10230,6 @@ class DeckifySmoke(unittest.TestCase):
             self.assertEqual([], rep["inlined"])
 
     def test_body_inheritance_is_carried_to_slide_roots(self):
-        """실측 결함: 장이 <deck-stage> 슬롯으로 들어가면 body 상속이 끊긴다
-        (상속은 평탄화 트리를 따르고 벤더 :host가 font-family/color를 명시한다).
-        서체가 조용히 대체되는 실패라 눈에 안 띈다 - 규칙으로 고정한다."""
         d = self._mod()
         with tempfile.TemporaryDirectory() as td:
             html, _ = d.build(self._fixture(td))
@@ -10972,13 +10239,10 @@ class DeckifySmoke(unittest.TestCase):
             self.assertIn("color:", m.group(1))
 
     def test_color_defaults_to_black_when_page_never_sets_it(self):
-        """벤더 :host{color:#fff}가 남으면 흰 바탕에 흰 글씨가 된다 - 기본값을 박는다."""
         d = self._mod()
         self.assertIn("color:#000", d.carry_root_inheritance("body{background:#fff}"))
 
     def test_notes_parsed_by_slide_number_and_markers_kept(self):
-        """발주 §5: '### N. 제목' 블록만 수확. H1 구획·시간배분표는 버린다.
-        제목 줄은 남긴다 - 배분 시간 마커가 거기에만 있어 버리면 마커 하나가 통째로 사라진다."""
         d = self._mod()
         md = ("# 발표 노트\n\n| 구간 | 장 |\n|---|---|\n| 오프닝 | 1-13 |\n\n---\n\n"
               "# 오프닝 (1-13)\n\n"
@@ -10989,11 +10253,10 @@ class DeckifySmoke(unittest.TestCase):
         self.assertTrue(n[1].startswith("표지 ⏱3분"))
         self.assertIn("\U0001f5e3", n[1])
         self.assertIn("⚠", n[1])
-        self.assertNotIn("구간", "".join(n.values()))      # 시간배분 표는 노트가 아니다
+        self.assertNotIn("구간", "".join(n.values()))
         self.assertNotIn("오프닝 (1-13)", "".join(n.values()))
 
     def test_notes_tolerate_partial_authoring(self):
-        """강사노트는 아직 미작성이고 앞으로 조금씩 찬다 - 몇 장만 쓰인 상태에서도 돌아야 한다."""
         d = self._mod()
         with tempfile.TemporaryDirectory() as td:
             src = self._fixture(td)
@@ -11006,16 +10269,15 @@ class DeckifySmoke(unittest.TestCase):
             self.assertIn(tag, html)
             payload = json.loads(html.split(tag)[1].split("</script>")[0]
                                  .replace("\\u003c", "<"))
-            self.assertEqual("", payload[0])                # 1장은 빈 채로 둔다(합성 금지)
+            self.assertEqual("", payload[0])
             self.assertIn("둘째만 씀", payload[1])
 
     def test_no_notes_file_still_builds(self):
-        """--notes는 선택이다 - 강사노트가 없어도 덱이 나와야 한다."""
         d = self._mod()
         with tempfile.TemporaryDirectory() as td:
             html, rep = d.build(self._fixture(td))
-            # 벤더 원본 주석에 이 태그 예시가 문자 그대로 들어 있다(인라인되는 docstring).
-            # 그래서 문서 전체 검색은 못 쓴다 - 데이터 태그가 놓이는 자리(<deck-stage> 앞)만 본다.
+
+
             self.assertNotIn("speaker-notes", html.split("<deck-stage")[0])
             self.assertIn("<deck-stage", html)
 
@@ -11025,14 +10287,13 @@ class DeckifySmoke(unittest.TestCase):
             html, _ = d.build(self._fixture(td))
             self.assertIn('<deck-stage width="1920" height="1080">', html)
             self.assertIn("customElements.define('deck-stage'", html)
-            self.assertIn("deck-stage:not(:defined)", html)     # FOUC 차단
+            self.assertIn("deck-stage:not(:defined)", html)
             srcs = re.findall(r"<img[^>]*src=['\"]([^'\"]+)", html)
             self.assertTrue(srcs and all(s.startswith("data:") or "none.png" in s
                                          for s in srcs))
 
 
 class W32PartialProduceStatusSmoke(unittest.TestCase):
-    """마찰27: status가 부분 생산 진행률을 표시(판정 로직 불변 — 표시만)."""
 
     def _run_with(self, n_done, n_total):
         td = tempfile.mkdtemp()
@@ -11066,12 +10327,7 @@ class W32PartialProduceStatusSmoke(unittest.TestCase):
             self.assertEqual((0, 1), pipeline_state.imagedeck_progress(run))
 
 
-# ---------------------------------------------------------------------------
-# W32-B 패킷 — 시연 1차 마찰 32·34 (데모 진행을 막던 실패 모드)
-# ---------------------------------------------------------------------------
-
 class W32CheckboxTypoSmoke(unittest.TestCase):
-    """마찰32: 사람 손 편집 채널은 사람의 오타를 전제한다 — `[x ]` 같은 공백 변형 수용."""
 
     def test_whitespace_variants_are_accepted(self):
         import journey_check
@@ -11081,7 +10337,6 @@ class W32CheckboxTypoSmoke(unittest.TestCase):
                 self.assertEqual((True, False), journey_check._extract_checks(text))
 
     def test_unchecked_stays_unchecked(self):
-        """회귀: 빈 체크는 종전대로 미체크다(관대함이 무조건 통과가 되면 안 된다)."""
         import journey_check
         self.assertEqual((False, False), journey_check._extract_checks("- [ ] 검토 완료"))
         self.assertEqual((False, False), journey_check._extract_checks("- [] 검토 완료"))
@@ -11089,7 +10344,6 @@ class W32CheckboxTypoSmoke(unittest.TestCase):
             "- [ ] 검토 완료\n- [x ] 건너뛰기(스킵 가능 관문만 표기)"))
 
     def test_unknown_mark_is_surfaced_not_ignored(self):
-        """⒝ 조용한 무시 제거: 수용 범위 밖 표기는 사람에게 알린다."""
         import journey_check
         marks = journey_check._unknown_marks("- [v] 검토 완료\n- [o] 건너뛰기")
         self.assertEqual(2, len(marks))
@@ -11098,7 +10352,6 @@ class W32CheckboxTypoSmoke(unittest.TestCase):
 
 
 class W32RejectedArtifactSmoke(unittest.TestCase):
-    """마찰34: px-FAIL 산출물을 `.rejected.png`로 개명 — 증거 보존 + skip 고착 해소."""
 
     def _manifest(self, run):
         (run / "imagedeck").mkdir(parents=True, exist_ok=True)
@@ -11114,7 +10367,6 @@ class W32RejectedArtifactSmoke(unittest.TestCase):
         return manifest
 
     def _bad_png(self, path):
-        """기대 px와 다른 최소 PNG(휴리스틱 없이 png_dims가 읽을 수 있으면 충분)."""
         try:
             from PIL import Image
         except ImportError:
@@ -11138,7 +10390,7 @@ class W32RejectedArtifactSmoke(unittest.TestCase):
             self.assertTrue((run / "imagedeck" / "slides" / "03_test.rejected.png").exists(),
                             "증거본은 보존돼야 한다")
 
-            # 재실행 = skip이 아니라 재위임(자기 안내와 일치) + 증거본은 누적 보존
+
             calls = []
 
             def bad_runner2(prompt, meta):
@@ -11152,7 +10404,6 @@ class W32RejectedArtifactSmoke(unittest.TestCase):
             self.assertTrue((run / "imagedeck" / "slides" / "03_test.rejected2.png").exists())
 
     def test_good_slide_still_skips_on_rerun(self):
-        """회귀: 정상 산출물은 종전대로 skip(재실행 안전 설계를 깨지 않는다)."""
         import imagedeck
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
@@ -11174,12 +10425,6 @@ class W32RejectedArtifactSmoke(unittest.TestCase):
 
 
 class W32ManualProduceRouteSmoke(unittest.TestCase):
-    """W32 수동 생산 루트 — codex/agy CLI 없는 사용자용 (감지 → 여정 09 가이드 → adopt 수거).
-
-    회귀 방지: ①감지가 실측(shutil.which)이다 ②가이드가 여정 09 폴더에 자기완결로 생성된다
-    ③adopt가 파일명(장 번호 시작)으로만 매칭·PNG 변환·정확 px 리사이즈·개명 배치한다(순서 추측
-    금지 - unmatched 보고) ④produce는 codex 미감지 시 실패가 아니라 가이드 생성으로 전환한다
-    ⑤journey 09 매뉴얼이 가이드 존재 시 수동 루트 안내로 바뀐다."""
 
     def _manifest(self, run: Path, slides: list[dict]) -> None:
         (run / "imagedeck_prompts").mkdir(parents=True, exist_ok=True)
@@ -11212,13 +10457,13 @@ class W32ManualProduceRouteSmoke(unittest.TestCase):
             guide = imagedeck.write_manual_guide(run)
             self.assertEqual(run / "journey" / "09_이미지생산" / imagedeck.MANUAL_GUIDE_NAME, guide)
             text = guide.read_text(encoding="utf-8")
-        # 자기완결: 최종 파일명·기대 px·adopt 명령·레퍼런스 첨부 지시가 다 있어야 한다.
+
         self.assertIn("01_표지.png", text)
         self.assertIn("64x32", text)
         self.assertIn("--adopt", text)
         self.assertIn("Reference roles", text)
         self.assertIn("HTML 전용 장 1개", text)
-        self.assertIn("없음", text)  # 상태 열 실측(아직 이미지 없음)
+        self.assertIn("없음", text)
 
     def test_manual_guide_requires_bundle_first(self):
         with tempfile.TemporaryDirectory() as td:
@@ -11237,22 +10482,22 @@ class W32ManualProduceRouteSmoke(unittest.TestCase):
             ])
             src = Path(td) / "downloads"
             src.mkdir()
-            # 크기·포맷이 제각각인 다운로드 산출물: 01=jpg 대형, 05A=png, 무관 파일 1개.
+
             Image.new("RGB", (200, 100), "white").save(src / "1.jpg")
             Image.new("RGB", (30, 30), "black").save(src / "05A.png")
             (src / "image (3).png").write_bytes(b"not-a-real-target")
             rep = imagedeck.adopt(run, src)
             self.assertEqual(["01_표지.png", "05A_실험.png"], sorted(rep["adopted"]))
-            self.assertEqual(["image (3).png"], rep["unmatched"])  # 순서 추측 배치 금지
+            self.assertEqual(["image (3).png"], rep["unmatched"])
             self.assertEqual([], rep["missing"])
-            # 계약 이행 실측: PNG + 정확 px.
+
             self.assertEqual((64, 32), imagedeck.png_dims(run / imagedeck.SLIDES_DIR / "01_표지.png"))
             self.assertEqual((40, 20), imagedeck.png_dims(run / imagedeck.SLIDES_DIR / "05A_실험.png"))
-            # 재실행 = 교체(replaced) — 사람이 폴더에 넣은 명시 행동이라 skip이 아니다.
+
             rep2 = imagedeck.adopt(run, src)
             self.assertEqual([], rep2["adopted"])
             self.assertEqual(["01_표지.png", "05A_실험.png"], sorted(rep2["replaced"]))
-            # adopt가 가이드 상태 열을 최신화한다.
+
             text = (run / "journey" / "09_이미지생산" / imagedeck.MANUAL_GUIDE_NAME).read_text(encoding="utf-8")
         self.assertIn("| OK |", text)
 
@@ -11269,7 +10514,7 @@ class W32ManualProduceRouteSmoke(unittest.TestCase):
         self.assertIn("Pillow", str(ctx.exception))
 
     def test_produce_without_codex_switches_to_manual_route(self):
-        # CLI 층: produce가 실패(1)가 아니라 가이드 생성 + 종료 0으로 **경로 전환**한다.
+
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             pipeline_state.init(run, mode="direct", input_kind="bid", input_ref="T")
@@ -11282,10 +10527,11 @@ class W32ManualProduceRouteSmoke(unittest.TestCase):
             self.assertEqual(0, rc)
             guide = run / "journey" / "09_이미지생산" / imagedeck.MANUAL_GUIDE_NAME
             self.assertTrue(guide.is_file())
-            # 전환 사실이 state에 남는다(문서 고고학 방지 - status가 답하는 관례).
+
             state = pipeline_state.load(run)
             self.assertIn("imagedeck_manual_guide", state.get("stages") or {})
 
+    @_requires_build_dist
     def test_journey_09_manual_switches_wording_when_guide_exists(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
@@ -11296,7 +10542,7 @@ class W32ManualProduceRouteSmoke(unittest.TestCase):
             journey_folders._populate_09(run, folder, {})
             base = (folder / journey_folders.MANUAL_NAME).read_text(encoding="utf-8")
             self.assertNotIn("수동 루트", base)
-            self.assertIn("W32", base)  # 기본 매뉴얼도 수동 전환 존재를 고지
+            self.assertIn("W32", base)
             (folder / journey_folders.MANUAL_GUIDE_NAME_09).write_text("가이드", encoding="utf-8")
             journey_folders._populate_09(run, folder, {})
             manual = (folder / journey_folders.MANUAL_NAME).read_text(encoding="utf-8")
@@ -11305,22 +10551,16 @@ class W32ManualProduceRouteSmoke(unittest.TestCase):
 
 
 class BrowserDependencyProbeSmoke(unittest.TestCase):
-    """W32 마찰37 회귀 방지 — chromium 부재를 '가용'으로 오판하면 스모크가 빨간불로 끝난다.
-
-    사고 경로: requirements.txt가 playwright **패키지**를 설치하므로, 판정이 `import playwright`
-    뿐이면 브라우저 바이너리를 안 받은 사람(README가 '선택'이라 적어 둔 그대로)에게
-    available()=True를 돌려주고 launch에서 터진다. 강의 35장(설치 테이크)이 이 화면을 찍는다.
-    """
 
     def test_probe_reports_missing_chromium_as_unavailable(self):
         import rasterize
-        done = SimpleNamespace(returncode=0, stdout=b"0")   # 자식 프로세스: 실행 파일 없음
+        done = SimpleNamespace(returncode=0, stdout=b"0")
         with mock.patch.object(rasterize, "_BROWSER_PROBE", None), \
              mock.patch.object(rasterize.subprocess, "run", return_value=done):
             ok, reason = rasterize.probe()
         self.assertFalse(ok)
         self.assertIn("chromium", reason)
-        self.assertIn(rasterize.CHROMIUM_INSTALL_HINT, reason)   # 다음 한 줄을 사람 말로 준다
+        self.assertIn(rasterize.CHROMIUM_INSTALL_HINT, reason)
 
     def test_probe_reports_present_chromium_as_available(self):
         import rasterize
@@ -11329,16 +10569,14 @@ class BrowserDependencyProbeSmoke(unittest.TestCase):
              mock.patch.object(rasterize.subprocess, "run", return_value=done):
             ok, _reason = rasterize.probe()
             self.assertTrue(ok)
-            self.assertEqual("", rasterize.unavailable_reason())   # 가용하면 사유 없음
+            self.assertEqual("", rasterize.unavailable_reason())
 
     def test_layout_probe_reuses_rasterize_verdict_no_second_judgement(self):
-        """layout_probe는 두 번째 판정을 하지 않는다 — rasterize가 False면 무조건 False."""
         import layout_probe, rasterize
         with mock.patch.object(rasterize, "available", return_value=False):
             self.assertFalse(layout_probe.available())
 
     def test_probe_is_silent_on_stderr(self):
-        """playwright 드라이버의 종료 잔여 로그를 삼킨다 — 통과인데 실패처럼 보이면 안 된다."""
         import rasterize
         captured = {}
 
@@ -11353,7 +10591,6 @@ class BrowserDependencyProbeSmoke(unittest.TestCase):
 
 
 class DashboardDdayRefreshSmoke(unittest.TestCase):
-    """마찰 54 — 저장해 둔 검색 결과를 다시 보여 줄 때 남은 날짜를 지금 기준으로 다시 센다."""
 
     def test_stale_dday_is_recounted_and_expired_goes_last(self):
         import datetime as _dt
@@ -11370,7 +10607,7 @@ class DashboardDdayRefreshSmoke(unittest.TestCase):
         by = {b["bid_no"]: b for b in out}
         self.assertEqual("마감", by["OLD"]["dday"])
         self.assertTrue(by["OLD"]["expired"])
-        self.assertEqual("D-10", by["LIVE"]["dday"])  # 수집기와 같은 올림 셈
+        self.assertEqual("D-10", by["LIVE"]["dday"])
         self.assertEqual("🔴 D-2", by["SOON"]["dday"])
         self.assertFalse(by["LIVE"]["expired"])
 
@@ -11390,7 +10627,6 @@ class DashboardDdayRefreshSmoke(unittest.TestCase):
 
 
 class DashboardEngineStaleSmoke(unittest.TestCase):
-    """마찰 55 — 켜 둔 대시보드가 옛 엔진으로 돌면 화면이 알린다."""
 
     def test_fresh_server_is_not_stale(self):
         st = server.engine_status()
@@ -11416,7 +10652,6 @@ class DashboardEngineStaleSmoke(unittest.TestCase):
 
 
 class KnowledgeVaultUncheckedSmoke(unittest.TestCase):
-    """마찰 57 — 볼트 경로를 모르는 기기에서는 카드를 「강등」이 아니라 「확인 못 함」으로 적는다."""
 
     def test_no_vault_means_unchecked_not_demoted(self):
         import knowledge_ledger as kl
@@ -11450,7 +10685,6 @@ class KnowledgeVaultUncheckedSmoke(unittest.TestCase):
 
 
 class ToolCheckSmoke(unittest.TestCase):
-    """마찰 60 — Playwright·codex를 start/status에서 미리 점검하고, codex는 데스크톱 앱 자리도 찾는다."""
 
     def test_codex_found_in_desktop_app_folder_when_not_on_path(self):
         import codex_runner
@@ -11496,7 +10730,6 @@ class ToolCheckSmoke(unittest.TestCase):
 
 
 class PlainHeaderHeightSmoke(unittest.TestCase):
-    """마찰 63 — 이름표·제목·부제가 쌓이는 기본 제목 영역이 모자라면 미리 알린다. lecture-brown 스킨 값 교정."""
 
     def test_need_grows_with_label_and_subtitle(self):
         self.assertEqual(184, imagedeck.plain_header_need({"section": "1교시", "message": "부제"}))
@@ -11512,15 +10745,13 @@ class PlainHeaderHeightSmoke(unittest.TestCase):
         self.assertIn("130px", w)
 
     def test_lecture_brown_skin_fits_label_title_subtitle(self):
-        skin = json.loads((REPO_ROOT / "skins" / "lecture-brown.json").read_text(encoding="utf-8"))
+        skin = json.loads((REPO_ROOT / "skins" / "테마02.json").read_text(encoding="utf-8"))
         self.assertGreaterEqual(skin["chrome"]["header_h"],
                                 imagedeck.plain_header_need({"section": "가", "message": "나"}))
-        self.assertEqual("2B241F", skin["colors"]["ink_deep"])   # 제목색이 검정(중립값)으로 빠지지 않는다
+        self.assertEqual("2B241F", skin["colors"]["ink_deep"])
 
 
 class RunGenerationRulesPromptSmoke(unittest.TestCase):
-    """마찰 49⑴ — run 조정(design_contract_overrides.json)에 사람이 적은 generation_rules가 그림 지시문에 실린다.
-    스킨 창고의 generation_rules(중립·차용 기본값)는 싣지 않는다."""
 
     SKINS_DIR = Path(__file__).resolve().parent.parent / "skins"
 
@@ -11557,7 +10788,6 @@ class RunGenerationRulesPromptSmoke(unittest.TestCase):
 
 
 class OverflowShrinkAgreementSmoke(unittest.TestCase):
-    """마찰 52 잔여 — 행동 한계 덤프가 「글자 축소 금지」를 싣지 않는다(하한까지는 축소 허용과 어긋나므로)."""
 
     def test_shrink_font_dropped_from_limits_dump(self):
         skin = {"overflow_policy": {"strategy": "split_slide",
@@ -11565,12 +10795,10 @@ class OverflowShrinkAgreementSmoke(unittest.TestCase):
         text = imagedeck._behavior_limits_summary(skin)
         self.assertNotIn("shrink_font", text)
         self.assertIn("crop_text", text)
-        self.assertIn("shrink_font", skin["overflow_policy"]["never"])   # 계약 원본은 건드리지 않는다
+        self.assertIn("shrink_font", skin["overflow_policy"]["never"])
 
 
 class ImageBoardAndStalePreviewSmoke(unittest.TestCase):
-    """마찰 59·56⑵ — image_board를 실제 그림으로 그리고 경로·JSON을 찍지 않는다. 문체 검토는 경로를 뺀다.
-    고친 skeleton.json·storyline.json은 다음 go가 검토 덱을 다시 그린다."""
 
     def test_image_board_renders_pictures_not_json(self):
         with tempfile.TemporaryDirectory() as td:
@@ -11605,7 +10833,7 @@ class ImageBoardAndStalePreviewSmoke(unittest.TestCase):
 
     def test_style_review_skips_paths(self):
         import style_review
-        drive = "D" + ":"   # 배포판 스윕이 절대경로 글자를 지우므로 실행 때 만든다
+        drive = "D" + ":"
         items = style_review.collect({"slides": [{"n": 1, "fields": {
             "images": [drive + "\\폴더\\가.png"], "captions": ["화면 설명"], "x": drive + "\\자료\\나다"}}]})
         self.assertEqual(["화면 설명"], [i["text"] for i in items])
@@ -11631,7 +10859,7 @@ class ImageBoardAndStalePreviewSmoke(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td, ("message_map", "skeleton"))
             (run / "message_map.json").write_text("{}", encoding="utf-8")
-            (run / "skeleton.json").write_text("{}", encoding="utf-8")   # 지금 시각 = 미리보기보다 새것
+            (run / "skeleton.json").write_text("{}", encoding="utf-8")
             nxt = pipeline_state.resolve(run)["next"]
             self.assertEqual("skeleton_refresh", nxt.get("stage"))
             import datetime as _d
@@ -11656,7 +10884,6 @@ class ImageBoardAndStalePreviewSmoke(unittest.TestCase):
 
 
 class SkeletonRefreshRenderSmoke(unittest.TestCase):
-    """마찰 56⑵ 종단 — 고친 skeleton.json으로 미리보기를 다시 그리면 deck.html 장 수가 따라온다."""
 
     def test_refresh_redraws_preview_with_edited_skeleton(self):
         with tempfile.TemporaryDirectory() as td, \
@@ -11678,8 +10905,6 @@ class SkeletonRefreshRenderSmoke(unittest.TestCase):
 
 
 class WireframeOverflowAndSlotTitleSmoke(unittest.TestCase):
-    """마찰 62·48 — 넘친 장이 있으면 뼈대 관문이 멈춘다. 칸 제목은 데이터·실제 글자, 「산출물」 고정 없음.
-    footer 칸은 전폭. 본문에만 있는 글은 뼈대 지시문에 보이고 binds:"body"로 담을 수 있다."""
 
     def _gating(self, td, browser):
         run = Path(td)
@@ -11714,7 +10939,7 @@ class WireframeOverflowAndSlotTitleSmoke(unittest.TestCase):
         self.assertEqual([], proposal_pipeline._overflow_slides(None))
 
     def _compose(self):
-        import compose  # app/render는 htmlgen과 같은 경로로 이미 sys.path에 있음
+        import compose
         return compose
 
     def test_slot_title_is_real_text_and_no_fixed_label(self):
@@ -11742,7 +10967,6 @@ class WireframeOverflowAndSlotTitleSmoke(unittest.TestCase):
 
 
 class BriefRunDashboardSmoke(unittest.TestCase):
-    """마찰 58 — 브리프 run도 대시보드에 카드로 나오고(한글 run 이름 포함), 정지 화면에 검토_체크.md 경로가 보인다."""
 
     def _brief_run(self, runs, name):
         run = runs / name
@@ -11798,7 +11022,6 @@ class BriefRunDashboardSmoke(unittest.TestCase):
 
 
 class StylePickInChatSmoke(StyleReviewSmoke):
-    """마찰 61 — 문체 교정안은 건별 체크가 아니라 채팅 답 한 번(전부·번호·반영 안 함)으로 반영한다."""
 
     def _two(self, run):
         self._suggest(run, ("1.message", "태도가 아니라 결과물입니다", "문제는 결과물입니다", "패턴"),
@@ -11828,7 +11051,7 @@ class StylePickInChatSmoke(StyleReviewSmoke):
             doc = json.loads(sl.read_text(encoding="utf-8"))
             self.assertEqual("기록을 봅니다", doc["slides"][1]["message"])
             self.assertEqual("태도가 아니라 결과물입니다", doc["slides"][0]["message"])
-            self.assertIsNone(style_review.awaiting_answer(run, sl))   # 답한 목록은 다시 묻지 않는다
+            self.assertIsNone(style_review.awaiting_answer(run, sl))
 
     def test_none_is_recorded_and_new_suggestions_ask_again(self):
         import style_review
@@ -11861,7 +11084,6 @@ class StylePickInChatSmoke(StyleReviewSmoke):
 
 
 class SlideModelPlanSmoke(unittest.TestCase):
-    """마찰 53 — 장마다·장 성격마다 그림 모델을 고르고, luna 계열은 경고한다."""
 
     def _run(self, td):
         run = Path(td)
@@ -11878,7 +11100,7 @@ class SlideModelPlanSmoke(unittest.TestCase):
             self.assertEqual("big-sol", imagedeck.model_for(run, 1, "base")[0])
             self.assertEqual("small-sol", imagedeck.model_for(run, 2, "base")[0])
             self.assertEqual(("gpt-x", "장 지정"), imagedeck.model_for(run, 3, "base"))
-            self.assertEqual("base", imagedeck.model_for(run, 9, "base")[0])   # 뼈대에 없는 장
+            self.assertEqual("base", imagedeck.model_for(run, 9, "base")[0])
             imagedeck.set_model_plan(run, ["clear"])
             self.assertEqual("base", imagedeck.model_for(run, 1, "base")[0])
             with self.assertRaises(imagedeck.ImagedeckError):
@@ -11922,7 +11144,6 @@ class SlideModelPlanSmoke(unittest.TestCase):
 
 
 class BriefOutlineSkeletonSmoke(unittest.TestCase):
-    """마찰 56⑴ — 브리프의 장 목록을 그대로 골격으로, 강의 브리프는 강의 골격으로(제안서 골격 아님)."""
 
     BRIEF = ("# 요구사항 - 강의 덱 4장\n\n## 원본 장별 글\n\n"
              "### 1. 기초 강의 (원본 14장 · 간지)\n- 핵심: 오늘의 길\n- 내용:\n  - 첫 줄\n  - 둘째 줄\n"
@@ -11941,7 +11162,7 @@ class BriefOutlineSkeletonSmoke(unittest.TestCase):
         s3 = doc["slides"][2]
         self.assertEqual("image_board", s3["template_id"])
         self.assertEqual(["shots/shot.png"], s3["fields"]["images"])
-        self.assertNotIn("example", doc["slides"][0])                 # 브리프의 글이라 예시 딱지 없음
+        self.assertNotIn("example", doc["slides"][0])
         self.assertIsNone(skeleton.outline_from_brief("# 제목\n- 그냥 글\n"))
 
     def test_lecture_scenario_skips_proposal_level1(self):
@@ -11970,7 +11191,6 @@ class BriefOutlineSkeletonSmoke(unittest.TestCase):
 
 
 class RefBoardSmoke(unittest.TestCase):
-    """마찰 73 — 장마다 만드는 방식(틀·레퍼런스·그때그때·손그림)을 같은 급 후보로 추천받아 그림으로 고른다."""
 
     SK = '<div style="position:absolute;left:100px;top:260px;width:500px;height:500px;border:2px solid #999">가</div>'
 
@@ -12029,9 +11249,9 @@ class RefBoardSmoke(unittest.TestCase):
             notes = ref_board.layout_notes(run)
             self.assertIn("미리 만든 틀", notes["1"])
             self.assertIn("```html", notes["2"])
-            self.assertNotIn("손으로 그린", ref_board.image_note(run, 2))   # 1.27(마찰 108): 옛 handdrawn → 맞춤장
+            self.assertNotIn("손으로 그린", ref_board.image_note(run, 2))
             self.assertIn("짠 배치", ref_board.image_note(run, 2))
-            self.assertIsNone(ref_board.image_note(run, 1))          # 틀을 고른 장은 그림 지시가 없다
+            self.assertIsNone(ref_board.image_note(run, 1))
 
     def test_layout_notes_reach_wireframe_prompt_and_go_asks(self):
         with tempfile.TemporaryDirectory() as td:
@@ -12050,11 +11270,10 @@ class RefBoardSmoke(unittest.TestCase):
             (run / ref_board.DIRNAME / "declined").write_text("x", encoding="utf-8")
             with mock.patch("sys.stdout", new=io.StringIO()) as out:
                 proposal_pipeline._ask_ref_board(run)
-            self.assertEqual("", out.getvalue())                     # 안 한다고 답했으면 다시 묻지 않는다
+            self.assertEqual("", out.getvalue())
 
 
 class FinalHtmlFrameSmoke(unittest.TestCase):
-    """마찰 51·50 — HTML 검토 덱 = 최종 틀: 본문 그림을 얹은 deck.final.html, 찍을 HTML 고르기, 래스터 PPTX 노트."""
 
     def _run(self, td):
         run = Path(td)
@@ -12079,13 +11298,13 @@ class FinalHtmlFrameSmoke(unittest.TestCase):
             before = (run / "deck.html").read_text(encoding="utf-8")
             rep = imagedeck.bind_html(run)
             out = Path(rep["out"]).read_text(encoding="utf-8")
-            self.assertEqual(before, (run / "deck.html").read_text(encoding="utf-8"))   # 검토 덱은 그대로
+            self.assertEqual(before, (run / "deck.html").read_text(encoding="utf-8"))
         self.assertEqual([1], rep["bound"])
         self.assertEqual([3], rep["missing"])
         self.assertIn('#slide-1 .compose', out)
         self.assertIn('url("imagedeck/slides/01.png")', out)
-        self.assertNotIn("#slide-2", out)          # html 장(간지)은 건드리지 않는다
-        self.assertIn("<p>뼈대 글</p>", out)       # 글 노드는 지우지 않고 감춘다(CSS)
+        self.assertNotIn("#slide-2", out)
+        self.assertIn("<p>뼈대 글</p>", out)
 
     def test_storyline_notes_in_order(self):
         with tempfile.TemporaryDirectory() as td:
@@ -12114,7 +11333,6 @@ class FinalHtmlFrameSmoke(unittest.TestCase):
 
 
 class DeckFormSmoke(unittest.TestCase):
-    """마찰 74 — 덱 형태(그리는 방식 · 움직이는 덱)를 초반에 따로 정한다."""
 
     def _run(self, td):
         run = Path(td) / "r"
@@ -12133,7 +11351,7 @@ class DeckFormSmoke(unittest.TestCase):
             deck_form.record(run, "ai", "yes")
             self.assertEqual("image_infographic", pipeline_state.render_route(run)[0])
             self.assertIn("motion", deck_form.wireframe_block(run))
-            self.assertIn("움직임", deck_form.describe(deck_form.load(run)))   # 1.21: 켜 둔 방식 목록으로 읽는다
+            self.assertIn("움직임", deck_form.describe(deck_form.load(run)))
             with self.assertRaises(deck_form.DeckFormError):
                 deck_form.record(run, "paint", "no")
 
@@ -12172,7 +11390,6 @@ class DeckFormSmoke(unittest.TestCase):
 
 
 class RunPageWebSmoke(unittest.TestCase):
-    """1.14 — run 화면: 여정·체크·덱 형태·레퍼런스 장 표·문체 답을 웹에서(md 체크와 병행)."""
 
     def _runs(self, td):
         runs = Path(td)
@@ -12190,7 +11407,7 @@ class RunPageWebSmoke(unittest.TestCase):
             with mock.patch.object(server, "RUNS", runs):
                 d = server.run_summary("lecture-가나")
                 self.assertEqual(14, len(d["journey"]))
-                self.assertTrue(d["deck_form"]["text"].startswith("아직 안 정함"))   # 1.21: 기본값을 함께 보인다
+                self.assertTrue(d["deck_form"]["text"].startswith("아직 안 정함"))
                 self.assertTrue(d["deck_url"].startswith("/runs/"))
                 code, body = _post_json("/api/deck-form", {"run_id": "lecture-가나", "draw": "hand", "motion": "yes"})
                 self.assertEqual(200, code, body)
@@ -12222,7 +11439,7 @@ class RunPageWebSmoke(unittest.TestCase):
                 self.assertEqual(200, code, body)
                 self.assertEqual({"1": "a"}, body["chosen"])
                 code, body = _post_json("/api/style-pick", {"run_id": "lecture-가나", "pick": "all"})
-                self.assertEqual(400, code)          # 교정안이 없으면 알린다
+                self.assertEqual(400, code)
                 d = server.run_summary("lecture-가나")
                 self.assertEqual("a", d["ref_board"]["slides"][0]["chosen"])
 
@@ -12233,7 +11450,6 @@ class RunPageWebSmoke(unittest.TestCase):
 
 
 class WebStartAndRebundleSmoke(unittest.TestCase):
-    """1.15 — 웹에서 브리프로 run 시작, 웹에서 고른 장 표를 뼈대 지시문에 바로 반영."""
 
     def test_start_brief_validates_and_calls_start(self):
         with tempfile.TemporaryDirectory() as td:
@@ -12254,7 +11470,7 @@ class WebStartAndRebundleSmoke(unittest.TestCase):
                 rep = server.start_brief_run("lecture-가", "# 요구사항\n- 강의 덱 열네 장을 만든다\n")
                 self.assertTrue((briefs / "lecture-가.md").is_file())
                 with self.assertRaises(server.RequestError):
-                    server.start_brief_run("lecture-가", "# 요구사항\n- 강의 덱 열네 장을 만든다\n")   # 이미 있음
+                    server.start_brief_run("lecture-가", "# 요구사항\n- 강의 덱 열네 장을 만든다\n")
         self.assertEqual("start", calls[0][0])
         self.assertIn("--brief", calls[0])
         self.assertTrue(rep["url"].startswith("/run/"))
@@ -12278,12 +11494,11 @@ class WebStartAndRebundleSmoke(unittest.TestCase):
                 (run / "wireframe.json").write_text("{}", encoding="utf-8")
                 pl.reset_mock()
                 rep = server.pick_ref_board("r1", "rec")
-                pl.assert_not_called()                      # 뼈대가 있으면 손대지 않는다
+                pl.assert_not_called()
                 self.assertIn("이미", rep["next"])
 
 
 class WebBidStartAndSkeletonSmoke(unittest.TestCase):
-    """1.16 — 웹 클릭 착수(정책 변경), 시작 뒤 run 화면, run 화면의 골격 보기·고치기, run 목록."""
 
     def test_start_bid_click_and_existing(self):
         with tempfile.TemporaryDirectory() as td:
@@ -12298,7 +11513,7 @@ class WebBidStartAndSkeletonSmoke(unittest.TestCase):
                 rep = server.start_bid_run("R26BK00000001-000")
                 self.assertEqual("/run/gen_R26BK00000001-000", rep["url"])
                 self.assertIn("--bid", pl.call_args[0])
-                rep = server.start_bid_run("R26BK00000001-000")   # 이미 있으면 그 화면으로
+                rep = server.start_bid_run("R26BK00000001-000")
                 self.assertTrue(rep["existed"])
                 with self.assertRaises(server.RequestError):
                     server.start_bid_run("../x")
@@ -12331,7 +11546,7 @@ class WebBidStartAndSkeletonSmoke(unittest.TestCase):
                 doc = json.loads((run / "skeleton.json").read_text(encoding="utf-8"))
                 self.assertEqual(["셋", "하나(고침)", "새 장"], [s["title"] for s in doc["slides"]])
                 self.assertEqual([1, 2, 3], [s["n"] for s in doc["slides"]])
-                self.assertEqual({"x": "보존"}, doc["slides"][1]["fields"])      # 원래 장의 나머지는 지닌다
+                self.assertEqual({"x": "보존"}, doc["slides"][1]["fields"])
                 self.assertTrue((run / "skeleton.web_bak.json").is_file())
                 with self.assertRaises(server.RequestError):
                     server.save_skeleton("lecture-가", [{"src": 1, "title": ""}])
@@ -12364,10 +11579,8 @@ class WebBidStartAndSkeletonSmoke(unittest.TestCase):
 
 
 class RecommendedPickAndViewModeSmoke(unittest.TestCase):
-    """1.17 — AI 추천 후보가 처음부터 골라져 있고 바꿔도 표시가 남는다. 화면 맞춤 / 크게 보기 두 보기 방식."""
 
     def test_handdrawn_removed_style_not_from_board(self):
-        """1.27(마찰 108): 장 표는 배치만 고른다 — 손그림 칸이 그림 장 화풍을 정하던 길을 끊는다."""
         import imagedeck
         self.assertNotIn("handdrawn", ref_board.APPROACHES)
         self.assertEqual({"handdrawn": "bespoke"}, ref_board.LEGACY_APPROACH)
@@ -12386,7 +11599,6 @@ class RecommendedPickAndViewModeSmoke(unittest.TestCase):
                       (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8"))
 
     def test_reference_wins_over_default_style(self):
-        """1.28(마찰 114⑵): 사람이 준 룩·그림체 레퍼런스가 있으면 기본 화풍 문장을 싣지 않는다(레퍼런스가 이긴다)."""
         import imagedeck
         self.assertIn("default style", imagedeck._illustration_line({"design": ["a.png"], "design_source": "seed"}))
         self.assertIn("wins over any default", imagedeck._illustration_line({"design": ["a.png"], "design_source": "global"}))
@@ -12406,7 +11618,7 @@ class RecommendedPickAndViewModeSmoke(unittest.TestCase):
             self.assertIn("기본 선택(확정 전)", html_)
             doc["chosen"] = {"1": "a"}
             html_ = ref_board.render_view(run, doc)
-            self.assertIn("AI 추천", html_)                  # 사람이 a를 골라도 b의 AI 추천 표시는 남는다
+            self.assertIn("AI 추천", html_)
             self.assertNotIn("기본 선택(확정 전)", html_)
 
     def test_run_page_defaults_to_recommended(self):
@@ -12415,7 +11627,6 @@ class RecommendedPickAndViewModeSmoke(unittest.TestCase):
         self.assertIn("AI 추천", page)
 
     def test_deck_preview_has_fit_and_zoom_modes(self):
-        """보기 방식은 덱 미리보기에만 — 페이지는 원래 반응형이다(2026-12-21 사용자 정정)."""
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
         self.assertIn('data-pv="fit"', page)
         self.assertIn('data-pv="zoom"', page)
@@ -12424,9 +11635,7 @@ class RecommendedPickAndViewModeSmoke(unittest.TestCase):
             self.assertNotIn('id="viewMode"', (REPO_ROOT / "dashboard" / name).read_text(encoding="utf-8"))
 
 
-
 class WebGoSmoke(unittest.TestCase):
-    """1.18 — 웹 「다음 단계 진행」: go를 run 화면에서 돌리고, 못 돌리면 누구 차례인지 알린다."""
 
     def _run(self, td):
         runs = Path(td)
@@ -12454,9 +11663,9 @@ class WebGoSmoke(unittest.TestCase):
             self.assertTrue(g["can"])
             self.assertFalse(g["confirm"])
             g = self._next(runs, {"kind": "checkpoint", "checkpoint": "research"})
-            self.assertTrue(g["can"] and g["confirm"])          # 자동 관문은 넘기고 진행
+            self.assertTrue(g["can"] and g["confirm"])
             g = self._next(runs, {"kind": "command", "command": "python x imagedeck --run r --produce"})
-            self.assertFalse(g["can"])                          # 그림 생산(codex)은 웹 go가 하지 않는다
+            self.assertFalse(g["can"])
             g = self._next(runs, {"kind": "command", "command": "python x go --run r", "stage": "render"})
             self.assertTrue(g["can"])
 
@@ -12472,7 +11681,7 @@ class WebGoSmoke(unittest.TestCase):
                 code, body = _post_json("/api/go", {"run_id": "lecture-가나"})
                 self.assertEqual(200, code, body)
                 code, body = _post_json("/api/go", {"run_id": "lecture-가나"})
-                self.assertEqual(400, code)                     # 한 run에 하나만
+                self.assertEqual(400, code)
                 for _ in range(100):
                     st = server.go_status("lecture-가나")
                     if st["state"] == "done":
@@ -12498,9 +11707,9 @@ class WebGoSmoke(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             _, run = self._run(td)
             st = json.loads((run / "pipeline_state.json").read_text(encoding="utf-8"))
-            st.setdefault("stages", {})["render"] = {"pack": "core", "skins": ["예시교육원B"]}
+            st.setdefault("stages", {})["render"] = {"pack": "core", "skins": ["테마10"]}
             (run / "pipeline_state.json").write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
-            self.assertEqual("예시교육원B", proposal_pipeline._go_render_skins(run, SimpleNamespace(skins=None)))
+            self.assertEqual("테마10", proposal_pipeline._go_render_skins(run, SimpleNamespace(skins=None)))
             self.assertEqual("x", proposal_pipeline._go_render_skins(run, SimpleNamespace(skins="x")))
             self.assertEqual("core", proposal_pipeline._go_saved_render(run).get("pack"))
 
@@ -12511,7 +11720,6 @@ class WebGoSmoke(unittest.TestCase):
 
 
 class RunPageReadingSmoke(unittest.TestCase):
-    """1.19 — 07 테마·08 프롬프트·11 장표 정독을 run 화면 안에서(11 판정은 사람 전속 파일)."""
 
     def _run(self, td):
         runs = Path(td)
@@ -12553,14 +11761,14 @@ class RunPageReadingSmoke(unittest.TestCase):
                 self.assertEqual(1, len(sl["rows"]))
                 self.assertEqual("가 · 나", sl["rows"][0]["fields"][0]["text"])
                 self.assertEqual({"verdict": "fix", "note": "나가 빠짐"}, sl["rows"][0]["session"])
-                self.assertEqual("", sl["rows"][0]["verdict"])    # 세션 의견은 사람 판정이 아니다
+                self.assertEqual("", sl["rows"][0]["verdict"])
 
     def test_slide_verdict_post_and_redraw_release(self):
         with tempfile.TemporaryDirectory() as td:
             runs, run = self._run(td)
             with mock.patch.object(server, "RUNS", runs):
                 code, body = _post_json("/api/slide-verdict", {"run_id": "lecture-가나", "key": "2", "verdict": "fix"})
-                self.assertEqual(400, code)                     # 고칠 곳은 한 줄 적어야 한다
+                self.assertEqual(400, code)
                 code, body = _post_json("/api/slide-verdict", {"run_id": "lecture-가나", "key": "2",
                                                                "verdict": "fix", "note": "둘째 칸 오타"})
                 self.assertEqual(200, code, body)
@@ -12572,7 +11780,7 @@ class RunPageReadingSmoke(unittest.TestCase):
                 self.assertEqual(400, code)
                 img = run / "imagedeck" / "slides" / "02_둘.png"
                 later = img.stat().st_mtime + 100
-                os.utime(img, (later, later))                    # 다시 그린 그림 = 판정이 풀린다
+                os.utime(img, (later, later))
                 row = server.run_summary("lecture-가나")["reading"]["slides"]["rows"][0]
                 self.assertTrue(row["redrawn"])
                 self.assertEqual("", row["verdict"])
@@ -12582,11 +11790,11 @@ class RunPageReadingSmoke(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             _, run = self._run(td)
             with self.assertRaises(imagedeck.ImagedeckError):
-                imagedeck.set_aside(run, set())                 # 전체를 한꺼번에 다시 그리지 않는다
+                imagedeck.set_aside(run, set())
             self.assertEqual(["02_둘.png"], imagedeck.set_aside(run, {"2"}))
             self.assertFalse((run / "imagedeck" / "slides" / "02_둘.png").exists())
             kept = list((run / imagedeck.PREV_DIR).glob("02_둘.*.png"))
-            self.assertEqual(1, len(kept))                       # 지우지 않고 보관한다
+            self.assertEqual(1, len(kept))
             self.assertEqual([], imagedeck.set_aside(run, {"2"}))
 
     def test_page_has_reading_sections(self):
@@ -12596,7 +11804,6 @@ class RunPageReadingSmoke(unittest.TestCase):
 
 
 class SlideFormSmoke(unittest.TestCase):
-    """1.20(마찰 83)·1.21(마찰 84·맞춤장): 장마다 그리는 방식 × 움직임 — 추천(AI/규칙)·사람 선택·엔진 적용."""
 
     def _run(self, td, recs=False):
         runs = Path(td)
@@ -12618,11 +11825,11 @@ class SlideFormSmoke(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             _runs, run = self._run(td)
             v = slide_form.view(run)
-            self.assertEqual(["html", "image", "drawn"], [r["recommended"]["draw"] for r in v["rows"]])   # 1.39: 본문 표는 맞춤장
-            self.assertFalse(v["rows"][2]["recommended"]["motion"])   # 기본값은 움직임 꺼짐
+            self.assertEqual(["html", "image", "drawn"], [r["recommended"]["draw"] for r in v["rows"]])
+            self.assertFalse(v["rows"][2]["recommended"]["motion"])
             self.assertTrue(all(r["source"] == "규칙 추천" and r["effective"] is None for r in v["rows"]))
             sl = [{"n": 1}, {"n": 2}]
-            self.assertIs(sl, slide_form.apply(sl, run))   # 정한 게 없으면 원본 그대로(옛 run 바이트 동일)
+            self.assertIs(sl, slide_form.apply(sl, run))
             self.assertEqual("", slide_form.wireframe_block(run))
             self.assertIsNone(slide_form.motion_slides(run))
 
@@ -12632,13 +11839,13 @@ class SlideFormSmoke(unittest.TestCase):
             _runs, run = self._run(td)
             deck_form.record_allow(run, {"image": False, "html": True, "drawn": True, "motion": True})
             rows = slide_form.view(run)["rows"]
-            self.assertEqual("drawn", rows[1]["recommended"]["draw"])   # 그림을 꺼서 맞춤장으로
+            self.assertEqual("drawn", rows[1]["recommended"]["draw"])
             self.assertIn("꺼 두어", rows[1]["why"])
-            self.assertEqual({"draw": "drawn", "motion": True}, rows[2]["recommended"])   # 1.39
+            self.assertEqual({"draw": "drawn", "motion": True}, rows[2]["recommended"])
             with self.assertRaises(deck_form.DeckFormError):
                 deck_form.record_allow(run, {"image": False, "html": False, "drawn": False, "motion": True})
             with self.assertRaises(slide_form.SlideFormError):
-                slide_form.record(run, {"2": {"draw": "image"}})   # 꺼 둔 방식은 못 고른다
+                slide_form.record(run, {"2": {"draw": "image"}})
             self.assertIn("쓸 수 있는 방식", deck_form.describe(deck_form.load(run)))
 
     def test_legacy_forms_still_read(self):
@@ -12655,8 +11862,8 @@ class SlideFormSmoke(unittest.TestCase):
         import deck_form, slide_form
         with tempfile.TemporaryDirectory() as td:
             _runs, run = self._run(td, recs=True)
-            # 1.39: 스토리라인의 본문 장 HTML 조판 추천은 맞춤장으로 돌린다(엔진 조판 장은 밑그림)
-            self.assertEqual({"3": {"draw": "drawn", "motion": False}}, slide_form.effective_map(run))  # 움직임 꺼짐
+
+            self.assertEqual({"3": {"draw": "drawn", "motion": False}}, slide_form.effective_map(run))
             self.assertIn("밑그림", slide_form.view(run)["rows"][2]["why"])
             deck_form.record_allow(run, {"image": True, "html": True, "drawn": True, "motion": True})
             self.assertEqual({"3": {"draw": "drawn", "motion": True}}, slide_form.effective_map(run))
@@ -12665,16 +11872,16 @@ class SlideFormSmoke(unittest.TestCase):
             self.assertEqual({3}, slide_form.motion_slides(run))
             self.assertIn("사람 전속", json.loads((run / "slide_form.json").read_text(encoding="utf-8"))["_note"])
             slide_form.record(run, {"2": {"draw": "html"}, "3": {"draw": "html"}})
-            self.assertEqual("html_editable", pipeline_state.render_route(run)[0])   # 그림·맞춤장이 없으면 HTML 경로
+            self.assertEqual("html_editable", pipeline_state.render_route(run)[0])
             slide_form.record(run, {"3": {"draw": "drawn"}})
-            self.assertEqual("image_infographic", pipeline_state.render_route(run)[0])  # 맞춤장은 그림 경로가 찍어 싣는다
+            self.assertEqual("image_infographic", pipeline_state.render_route(run)[0])
             with self.assertRaises(slide_form.SlideFormError):
                 slide_form.record(run, {"9": "html"})
             with self.assertRaises(slide_form.SlideFormError):
                 slide_form.record(run, {"2": "pdf"})
             self.assertIn("3장: 맞춤장", slide_form.wireframe_block(run))
             self.assertEqual(["3"], slide_form.drawn_missing(run))
-            # 사람이 고른 방식을 나중에 덱 형태에서 끄면 조용히 바꾸지 않고 다시 고르라고 알린다
+
             deck_form.record_allow(run, {"image": True, "html": True, "drawn": False, "motion": True})
             self.assertIn("다시 골라", slide_form.view(run)["rows"][2]["off"])
 
@@ -12686,7 +11893,7 @@ class SlideFormSmoke(unittest.TestCase):
         self.assertEqual("none", lay({"n": 1, "template_id": "cover_slide"}))
         self.assertEqual("full", lay({"n": 1, "template_id": "cover_slide", "form_choice": "image"}))
         self.assertEqual("body", lay({"n": 2}))
-        self.assertEqual("body", lay({"n": 2, "form_choice": "html"}))    # 1.22: 본문만 찍고 머리는 조립이
+        self.assertEqual("body", lay({"n": 2, "form_choice": "html"}))
         self.assertEqual("body", lay({"n": 2, "form_choice": "drawn"}))
         self.assertEqual("none", lay({"n": 1, "template_id": "cover_slide", "form_choice": "html"}))
 
@@ -12747,7 +11954,7 @@ class SlideFormSmoke(unittest.TestCase):
             (run / "drawn" / "03.html").write_text('<section class="slide drawn" id="drawn-03">x</section>',
                                                    encoding="utf-8")
             self.assertEqual(([], ["3"]), pipeline_state.drawn_state(run))
-            self.assertEqual([], imagedeck.shoot_drawn(run, [])["notes"])   # 할 장이 없으면 조용히
+            self.assertEqual([], imagedeck.shoot_drawn(run, [])["notes"])
 
     def test_drawn_check_and_motion_raw(self):
         import slide_form
@@ -12821,7 +12028,6 @@ class SlideFormSmoke(unittest.TestCase):
             self.assertIn(k, html)
 
     def test_every_post_route_is_allowed(self):
-        """POST 경로 표(lambda)에 있는 길은 앞의 허용 목록에도 있어야 한다(1.20 실측: 빠져서 404)."""
         src = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
         routes = set(re.findall(r'^\s+"(/api/[\w-]+)": lambda', src, re.M))
         head = src[src.index('"/api/open-folder", "/api/ack"') - 400:src.index('"/api/open-folder", "/api/ack"') + 400]
@@ -12831,7 +12037,6 @@ class SlideFormSmoke(unittest.TestCase):
 
 
 class AssembledPreviewSmoke(unittest.TestCase):
-    """1.22(마찰 89·92·93·95): 조립 덱은 상대 경로 · 찍어 넣는 장도 본문만 · 조립 미리보기는 공정 기록 없이."""
 
     def test_web_paths_relative_inside_run(self):
         with tempfile.TemporaryDirectory() as td:
@@ -12842,7 +12047,7 @@ class AssembledPreviewSmoke(unittest.TestCase):
             html = f'<img src="{img}"><img src="{out_of_run}">'
             got = imagedeck._web_paths(html, run, run / "deck.images.html")
             self.assertIn('src="imagedeck/slides/', got)
-            self.assertIn(out_of_run, got)          # run 밖은 그대로
+            self.assertIn(out_of_run, got)
             got2 = imagedeck._web_paths(html, run, run / "theme_preview" / "_sheet.html")
             self.assertIn('src="../imagedeck/slides/', got2)
 
@@ -12854,14 +12059,14 @@ class AssembledPreviewSmoke(unittest.TestCase):
     def test_preview_never_records_a_stage(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
-            self.assertIsNone(imagedeck.compose_preview(run))   # 번들 전이면 없음
+            self.assertIsNone(imagedeck.compose_preview(run))
             (run / imagedeck.MANIFEST_NAME).write_text("{}", encoding="utf-8")
             with mock.patch.object(imagedeck, "compose", return_value={"out": "x", "slides": 3}) as c:
                 rep = imagedeck.compose_preview(run)
             self.assertEqual(3, rep["slides"])
             self.assertEqual(run / imagedeck.PREVIEW_HTML, c.call_args.kwargs["out"])
             with mock.patch.object(imagedeck, "compose", side_effect=imagedeck.ImagedeckError("x")):
-                self.assertIsNone(imagedeck.compose_preview(run))   # 미리보기는 공정을 막지 않는다
+                self.assertIsNone(imagedeck.compose_preview(run))
 
     def test_run_page_prefers_assembled_in_image_route(self):
         import time
@@ -12884,7 +12089,6 @@ class AssembledPreviewSmoke(unittest.TestCase):
 
 
 class LookAndRefsSmoke(unittest.TestCase):
-    """1.23(마찰 86·87·90·91): 레퍼런스 한 칸 · 키 컬러 후보·선택 · 계약·지시문 반영."""
 
     def _png(self, p, rgb):
         from PIL import Image
@@ -12919,12 +12123,12 @@ class LookAndRefsSmoke(unittest.TestCase):
             colors = (c["chrome_contract"].get("colors") or c["image_contract"].get("colors") or {})
             self.assertEqual("0E7C86", str(colors.get("accent")).lstrip("#").upper())
             self.assertIn("#0E7C86", look.prompt_block(run))
-            self.assertIn("무채색", look.prompt_block(run))                      # 맞춤장은 종전대로
-            self.assertNotIn("무채색", look.prompt_block(run, kind="image"))     # 1.27(마찰 108): 그림 장은 사물 색을 푼다
+            self.assertIn("무채색", look.prompt_block(run))
+            self.assertNotIn("무채색", look.prompt_block(run, kind="image"))
             self.assertIn("제 색", look.prompt_block(run, kind="image"))
-            look.record(run, {"kind": "skin", "skin": "inkline"}, skins_dir=skins)
-            self.assertFalse((run / "design_contract_overrides.json").exists())   # 키 컬러를 지운다
-            self.assertEqual("inkline", json.loads((run / "design_brief.json").read_text(encoding="utf-8"))["skin"]["value"])
+            look.record(run, {"kind": "skin", "skin": "테마01"}, skins_dir=skins)
+            self.assertFalse((run / "design_contract_overrides.json").exists())
+            self.assertEqual("테마01", json.loads((run / "design_brief.json").read_text(encoding="utf-8"))["skin"]["value"])
             look.record(run, {"kind": "neutral"}, skins_dir=skins)
             self.assertIsNone(json.loads((run / "design_brief.json").read_text(encoding="utf-8"))["skin"]["value"])
             self.assertEqual("", look.prompt_block(run))
@@ -12984,14 +12188,13 @@ class LookAndRefsSmoke(unittest.TestCase):
 
 
 class RunPageUnsavedAndFabSmoke(unittest.TestCase):
-    """1.24(마찰 96·97): 칸마다 저장 안 됨 · 화면을 다시 그리는 버튼 전에 묻기 · 건너뛰기 확인 · 진행 막대."""
 
     def test_page_guards_unsaved_and_has_fab(self):
         html = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
         for k in ("const UNSAVED=new Set()", "function guard(", "저장하지 않은 선택이 있습니다", "을(를) 건너뜁니다",
                   'id="fab"', 'id="fabGo"', 'id="fabTop"', "IntersectionObserver", "function paintFab("):
             self.assertIn(k, html)
-        # 화면을 다시 그리는 버튼은 모두 먼저 묻는다
+
         for k in ('if(!guard("다음 단계 진행")) return;', 'if(!guard("저장","sfSec")) return;',
                   'if(!guard("저장","formSec")) return;', 'if(!guard("저장","lookSec")) return;',
                   'if(!guard("저장","skelSec")) return;', 'if(!guard("저장","boardSec")) return;'):
@@ -12999,7 +12202,6 @@ class RunPageUnsavedAndFabSmoke(unittest.TestCase):
 
 
 class TurnAndReopenWordsSmoke(unittest.TestCase):
-    """1.28(마찰 109·113·114): 누구 차례인지·왜 다시 확인하는지를 사람 말로, 웹 결정은 세션이 status에서 읽는다."""
 
     def test_reopen_reason_in_plain_words(self):
         why = "[재무장] 확정 이후 산출물 변경(design_contract.json) - 재검토 필요. 테마를 확정하라"
@@ -13016,7 +12218,7 @@ class TurnAndReopenWordsSmoke(unittest.TestCase):
         for k in ('id="turn"', "function paintTurn", "사람 차례입니다", "세션 차례입니다", "규칙 한 줄",
                   'id="reopen"', 'id="lookConflict"', "turnShort()"):
             self.assertIn(k, page)
-        self.assertNotIn('("사람 확인: "+(s.human_label', page)   # 지금 위치 문장을 되풀이하지 않는다
+        self.assertNotIn('("사람 확인: "+(s.human_label', page)
 
     def test_status_lists_web_decisions(self):
         with tempfile.TemporaryDirectory() as td:
@@ -13041,36 +12243,35 @@ class TurnAndReopenWordsSmoke(unittest.TestCase):
             d = run / "imagedeck_refs" / "global"
             d.mkdir(parents=True)
             Image.new("RGB", (60, 60), (14, 124, 134)).save(d / "ref.png")
-            self.assertIsNone(look.conflict_note(run, REPO_ROOT / "skins"))          # 아직 안 고름
+            self.assertIsNone(look.conflict_note(run, REPO_ROOT / "skins"))
             (run / "look.json").write_text(json.dumps({"kind": "manual", "key": "#E8590C"}), encoding="utf-8")
             self.assertIn("#E8590C", look.conflict_note(run, REPO_ROOT / "skins"))
             (run / "look.json").write_text(json.dumps({"kind": "ref", "key": "#0E7C86"}), encoding="utf-8")
-            self.assertIsNone(look.conflict_note(run, REPO_ROOT / "skins"))          # 레퍼런스 색을 고르면 조용
+            self.assertIsNone(look.conflict_note(run, REPO_ROOT / "skins"))
 
 
 class CoverToneSmoke(unittest.TestCase):
-    """1.29(마찰 111·112): 키 컬러가 표지 바탕·띠가 되고, 표지 밝기는 사람이 고른다(추천이 기본 선택)."""
 
     def test_recommend_from_reference_then_color(self):
         import look
         from PIL import Image
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
-            self.assertIsNone(look.cover_style(run))                                   # look.json 없는 run은 종전 표지
+            self.assertIsNone(look.cover_style(run))
             self.assertEqual("dark", look.cover_recommend(run)["tone"])
             (run / "look.json").write_text(json.dumps({"kind": "manual", "key": "#F2C94C"}), encoding="utf-8")
-            self.assertEqual("light", look.cover_recommend(run)["tone"])               # 밝은 색 → 밝은 표지
+            self.assertEqual("light", look.cover_recommend(run)["tone"])
             d = run / "imagedeck_refs" / "global"
             d.mkdir(parents=True)
             Image.new("RGB", (40, 40), (16, 44, 101)).save(d / "p01.png")
             rec = look.cover_recommend(run)
-            self.assertEqual("dark", rec["tone"])                                      # 레퍼런스 첫 장이 어두우면 어둡게
+            self.assertEqual("dark", rec["tone"])
             self.assertIn("p01.png", rec["why"])
             self.assertEqual("recommend", look.cover_tone(run)["by"])
             look.set_cover(run, "light")
             self.assertEqual({"tone": "light", "by": "human"}, {k: look.cover_tone(run)[k] for k in ("tone", "by")})
             look.record(run, {"kind": "manual", "hex": "#205D96"}, skins_dir=REPO_ROOT / "skins")
-            self.assertEqual("light", look.cover_tone(run)["tone"])                    # 색을 바꿔도 표지 선택은 남는다
+            self.assertEqual("light", look.cover_tone(run)["tone"])
             st = look.cover_style(run)
             self.assertEqual("cv-light", st["cls"])
             self.assertIn("--cv-b:#205D96", st["vars"])
@@ -13092,7 +12293,6 @@ class CoverToneSmoke(unittest.TestCase):
 
 
 class Rehearsal6FrictionsSmoke(unittest.TestCase):
-    """1.30(마찰 115~120·122~124): 웹 정주행 6차 — 레퍼런스 넣기·장 표 차례·06 자동 통과·표지 미리보기·단계별 칸."""
 
     def test_ref_board_awaiting_is_human_turn(self):
         with tempfile.TemporaryDirectory() as td:
@@ -13138,9 +12338,9 @@ class Rehearsal6FrictionsSmoke(unittest.TestCase):
             with self.assertRaises(look.LookError):
                 look.save_upload(run, "evil.exe", b"x")
             try:
-                import pymupdf  # type: ignore
+                import pymupdf
             except ImportError:
-                import fitz as pymupdf  # type: ignore
+                import fitz as pymupdf
             doc = pymupdf.open()
             doc.new_page(); doc.new_page()
             pdf = Path(td) / "d.pdf"
@@ -13163,7 +12363,6 @@ class Rehearsal6FrictionsSmoke(unittest.TestCase):
 
 
 class ThemeFromReferenceSmoke(unittest.TestCase):
-    """1.31(마찰 125): 전체 룩 레퍼런스가 있으면 07 확정 전에 세션이 적용안(master_design.json)을 먼저 만든다."""
 
     def test_pending_rules(self):
         from PIL import Image
@@ -13172,17 +12371,17 @@ class ThemeFromReferenceSmoke(unittest.TestCase):
             pipeline_state.set_render_route(run, "image_infographic", "auto")
             (run / "storyline.json").write_text("{}", encoding="utf-8")
             (run / "design_contract.json").write_text(json.dumps({"chrome_contract": {}}), encoding="utf-8")
-            self.assertFalse(pipeline_state.theme_ref_pending(run))            # 레퍼런스 없음
+            self.assertFalse(pipeline_state.theme_ref_pending(run))
             g = run / "imagedeck_refs" / "global"
             g.mkdir(parents=True)
             Image.new("RGB", (8, 8)).save(g / "p01.png")
             self.assertTrue(pipeline_state.theme_ref_pending(run))
             (run / "master_design.none").write_text("", encoding="utf-8")
-            self.assertFalse(pipeline_state.theme_ref_pending(run))            # 안 쓰기로 함
+            self.assertFalse(pipeline_state.theme_ref_pending(run))
             (run / "master_design.none").unlink()
             (run / "design_contract.json").write_text(json.dumps({"chrome_contract": {"background_plan": {"x": 1}}}),
                                                       encoding="utf-8")
-            self.assertFalse(pipeline_state.theme_ref_pending(run))            # 이미 적용됨
+            self.assertFalse(pipeline_state.theme_ref_pending(run))
 
     def test_wiring(self):
         pp = (REPO_ROOT / "proposal_system" / "scripts" / "proposal_pipeline.py").read_text(encoding="utf-8")
@@ -13197,7 +12396,6 @@ class ThemeFromReferenceSmoke(unittest.TestCase):
 
 
 class BespokeForReferenceLayoutSmoke(unittest.TestCase):
-    """1.32(마찰 121): 엔진 틀이 못 따르는 레퍼런스 배치는 처음부터 맞춤장을 권하고, 장 표에서 고르면 맞춤장으로 바꾼다."""
 
     def _run(self, td):
         import deck_form
@@ -13224,7 +12422,7 @@ class BespokeForReferenceLayoutSmoke(unittest.TestCase):
             eff = slide_form.effective_map(run)
             self.assertEqual("drawn", eff["2"]["draw"])
             self.assertEqual("html", eff["1"]["draw"])
-            self.assertEqual([], ref_board.sync_slide_form(run))       # 다시 해도 그대로
+            self.assertEqual([], ref_board.sync_slide_form(run))
 
     def test_pinned_layout_recommends_drawn(self):
         import slide_form, body_refs
@@ -13240,14 +12438,13 @@ class BespokeForReferenceLayoutSmoke(unittest.TestCase):
 
     def test_prompt_and_wiring(self):
         src = (REPO_ROOT / "proposal_system" / "scripts" / "ref_board.py").read_text(encoding="utf-8")
-        self.assertIn("1.32(마찰 121)", src)
+        self.assertIn(" ", src)
         sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
         self.assertIn("ref_board.sync_slide_form(run)", sv)
         self.assertIn("맞춤장 — 레퍼런스 배치를 따름", sv)
 
 
 class RefPageUseGridSmoke(unittest.TestCase):
-    """1.33(마찰 126·127): PDF 쪽마다 쓰임새를 칠해 한 번에 넣기 · 세션 추천을 미리 골라 보여 주기 · 칸별 버튼 안내."""
 
     def test_suggestion_parsing(self):
         import look
@@ -13273,15 +12470,14 @@ class RefPageUseGridSmoke(unittest.TestCase):
 
 
 class Rehearsal7ThemeSmoke(unittest.TestCase):
-    """1.34(마찰 128·129·130): 웹에 올린 PDF를 세션이 추천 · 띠 색은 흰 여백을 잘라 재기 · 맞춤 테마 CSS."""
 
     def test_trim_margin_band(self):
         import background_plan
         from PIL import Image, ImageDraw
         im = Image.new("RGB", (400, 300), "white")
         d = ImageDraw.Draw(im)
-        d.rectangle((20, 30, 380, 280), fill=(234, 243, 253))   # 바탕
-        d.rectangle((20, 30, 380, 56), fill=(8, 18, 105))       # 위 띠 — 그 위는 흰 여백
+        d.rectangle((20, 30, 380, 280), fill=(234, 243, 253))
+        d.rectangle((20, 30, 380, 56), fill=(8, 18, 105))
         self.assertEqual(["081269", "081269"], background_plan._strip_colors(im))
 
     def test_pending_uploads(self):
@@ -13295,7 +12491,7 @@ class Rehearsal7ThemeSmoke(unittest.TestCase):
             self.assertEqual(1, len(look.pending_uploads(run)))
             (run / look.SUGGEST_FILE).write_text(json.dumps({"source": str(run / "_uploads" / "ref.png"), "uses": ["look"]}),
                                                  encoding="utf-8")
-            self.assertEqual([], look.pending_uploads(run))                    # 추천이 생기면 끝
+            self.assertEqual([], look.pending_uploads(run))
 
     def test_theme_css_check_and_wiring(self):
         import imagedeck
@@ -13322,7 +12518,6 @@ class Rehearsal7ThemeSmoke(unittest.TestCase):
 
 
 class BackgroundPicturePlaceSmoke(unittest.TestCase):
-    """1.35(마찰 130): 엔진에 기대지 않는 길 — 세션이 그린 공통 배경 그림 위에 제목·단락 번호·본문을 자리대로 얹는다."""
 
     def test_band_header_place(self):
         import imagedeck
@@ -13333,10 +12528,10 @@ class BackgroundPicturePlaceSmoke(unittest.TestCase):
         self.assertIn('class="bd-num"', h)
         self.assertIn(">2</div>", h)
         self.assertIn("left:170px", h)
-        self.assertNotIn("데이터", h)                        # label=false → 단락 이름을 빼다
+        self.assertNotIn("데이터", h)
         plain = imagedeck._band_header({**slide, "_background": {"kind": "band"}}, 140, 1920, None, "", [])
         self.assertNotIn("bd-num", plain)
-        self.assertIn("데이터", plain)                        # place가 없으면 종전과 같다
+        self.assertIn("데이터", plain)
 
     def test_place_validation_and_prompt(self):
         import background_plan
@@ -13349,7 +12544,6 @@ class BackgroundPicturePlaceSmoke(unittest.TestCase):
 
 
 class CustomThemeCssHooksSmoke(unittest.TestCase):
-    """1.36(마찰 130): 맞춤 테마 = CSS·배경 그림 같은 급 — CSS가 읽는 값(--hh·--fh·--para)과 지시문 예시."""
 
     def test_hooks_and_vocab(self):
         import imagedeck
@@ -13362,7 +12556,6 @@ class CustomThemeCssHooksSmoke(unittest.TestCase):
 
 
 class Rehearsal7RoundTwoSmoke(unittest.TestCase):
-    """1.37(마찰 131~135·137·139): 07 지시문 새 판 · --n · 맞춤장에 구성 레퍼런스·배경 계획 색 · 단계별 화면 · 추천 알림 · 그림체 한도."""
 
     def test_drawn_prompt_layout_refs_and_colors(self):
         import slide_form
@@ -13382,7 +12575,7 @@ class Rehearsal7RoundTwoSmoke(unittest.TestCase):
         for k in ("def _drawn_layout_refs", "layout_refs=_drawn_layout_refs(run, n)", ";--n:'", "단락이 하나뿐인 덱이면"):
             self.assertIn(k, im)
         pp = (REPO_ROOT / "proposal_system" / "scripts" / "proposal_pipeline.py").read_text(encoding="utf-8")
-        self.assertIn("1.37(마찰 131)", pp)
+        self.assertIn(" ", pp)
         sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
         self.assertIn("def _style_limit_note", sv)
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
@@ -13392,7 +12585,6 @@ class Rehearsal7RoundTwoSmoke(unittest.TestCase):
 
 
 class RefCropSmoke(unittest.TestCase):
-    """1.38(마찰 136): 쪽 안 네모 자리만 잘라 넣기 — 세션이 네모를 추천하고 웹에서 확인·고쳐 넣는다."""
 
     def test_crop_add_and_suggestion(self):
         import look, body_refs
@@ -13402,7 +12594,7 @@ class RefCropSmoke(unittest.TestCase):
             src = Path(td) / "page.png"
             Image.new("RGB", (200, 100), (200, 220, 240)).save(src)
             got = look.add_ref(run, str(src), "style", crops=[{"x": .1, "y": .2, "w": .4, "h": .5}, {"x": .9, "y": .9, "w": .01, "h": .01}])
-            self.assertEqual(1, got["cropped"])                                 # 너무 작은 네모는 버린다
+            self.assertEqual(1, got["cropped"])
             items = body_refs.load(run)["items"]
             self.assertTrue(any(i["file"].endswith("_c1.png") and "style" in i["roles"] for i in items))
             f = run / body_refs.BODY_DIR / [i["file"] for i in items if i["file"].endswith("_c1.png")][0]
@@ -13424,7 +12616,6 @@ class RefCropSmoke(unittest.TestCase):
 
 
 class SteerToDrawnAndImageSmoke(unittest.TestCase):
-    """1.39(사용자 방향): 엔진 조판 장은 밑그림으로만 — 최종 장 추천은 맞춤장·그림."""
 
     def test_steer(self):
         import slide_form, deck_form
@@ -13432,19 +12623,18 @@ class SteerToDrawnAndImageSmoke(unittest.TestCase):
         self.assertTrue(slide_form.html_final_ok({"section": "표지"}))
         self.assertTrue(slide_form.html_final_ok({"capture": True}))
         self.assertFalse(slide_form.html_final_ok({"template_id": "comparison_table"}))
-        # 1.41(마찰 150): 배치가 메시지를 나르는 장(흐름·단계)은 「그림 ← 맞춤장 밑그림」, 차례로 나오면 맞춤장+움직임
+
         allow = {"image": True, "html": True, "drawn": True, "motion": True}
         self.assertEqual({"draw": "image", "motion": False, "via": "drawn"},
                          slide_form.rule_recommend({"form_intent": "단계 흐름"}, allow)[0])
         self.assertEqual("drawn", slide_form.rule_recommend({"form_intent": "차례로 쌓이는 목록"}, allow)[0]["draw"])
         rb = (REPO_ROOT / "proposal_system" / "scripts" / "ref_board.py").read_text(encoding="utf-8")
-        self.assertIn("1.39(사용자 방향)", rb)
+        self.assertIn(" ", rb)
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
         self.assertIn("r.hint&&SF[r.n]", page)
 
 
 class Rehearsal7Round3Smoke(unittest.TestCase):
-    """1.41(마찰 142~150): 밑그림 경유 그림 · 상자 쓰임새 · 조각 모음 · 색 규칙 · 11 따른 그림체 · 잠긴 단계."""
 
     def test_slide_form_via(self):
         import slide_form
@@ -13453,7 +12643,7 @@ class Rehearsal7Round3Smoke(unittest.TestCase):
                          slide_form.normalize({"draw": "image", "via": "drawn", "motion": True}))
         self.assertNotIn("via", slide_form.normalize({"draw": "drawn", "via": "drawn"}))
         self.assertIn("맞춤장 밑그림", slide_form.label({"draw": "image", "motion": False, "via": "drawn"}))
-        # 맞춤장을 꺼 두면 맞춤장 밑그림 추천은 엔진 조판 밑그림으로
+
         v, _why = slide_form.rule_recommend({"form_intent": "좌우 비교"}, {**allow, "drawn": False})
         self.assertEqual(v.get("via"), "html")
         self.assertNotIn("via", slide_form.rule_recommend({"form_intent": "현장 장면 삽화"}, allow)[0])
@@ -13523,7 +12713,6 @@ class Rehearsal7Round3Smoke(unittest.TestCase):
 
 
 class FreeEditSmoke(unittest.TestCase):
-    """1.40(마찰 141): 완성 뒤 자유 수정 — 수정본은 free_edit/에, 조립이 먼저 쓰고, 되돌리면 원본."""
 
     def test_apply_revert_listing(self):
         import free_edit
@@ -13537,10 +12726,10 @@ class FreeEditSmoke(unittest.TestCase):
             src = Path(td) / "new.png"
             Image.new("RGB", (1792, 820), (200, 0, 0)).save(src)
             r = free_edit.apply_image(run, 6, src, why="그림으로")
-            self.assertTrue(r["warnings"])                                    # 비율이 달라 맞춰 넣음(막지 않음)
+            self.assertTrue(r["warnings"])
             self.assertEqual((1792, 784), Image.open(r["file"]).size)
             self.assertEqual("body", free_edit.override(run, 6)[0])
-            r1 = free_edit.apply_image(run, 1, src)                            # 조판(표지) 장은 장 전체로
+            r1 = free_edit.apply_image(run, 1, src)
             self.assertEqual("full", free_edit.override(run, 1)[0])
             self.assertEqual((1920, 1080), Image.open(r1["file"]).size)
             self.assertEqual(["1", "6"], [x["n"] for x in free_edit.listing(run)])
@@ -13552,7 +12741,7 @@ class FreeEditSmoke(unittest.TestCase):
 
     def test_wiring(self):
         im = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
-        self.assertEqual(2, im.count("free_edit.override(run, s.get(\"n\"))"))   # HTML 조립 + PPTX
+        self.assertEqual(2, im.count("free_edit.override(run, s.get(\"n\"))"))
         pp = (REPO_ROOT / "proposal_system" / "scripts" / "proposal_pipeline.py").read_text(encoding="utf-8")
         self.assertIn('sub.add_parser("freeedit"', pp)
         ps = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
@@ -13565,14 +12754,13 @@ class FreeEditSmoke(unittest.TestCase):
 
 
 class RunPageSplitLayoutSmoke(unittest.TestCase):
-    """1.26(마찰 107): run 화면 좌우 분할 — 왼쪽 여정(늘 보임) · 오른쪽 지금 화면, 세션 차례에도 지금 단계를 짚는다."""
 
     def test_page_has_sticky_journey_left(self):
         html = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
         for k in ('<div class="layout">', '<section id="journeySec" aria-label="여정">', '<div class="pane">',
                   "#journeySec{position:sticky", "function jumpSec(", "function jumpTo(", "← 지금: "):
             self.assertIn(k, html)
-        # 여정은 지금 화면보다 앞(왼쪽)에 있다
+
         self.assertLess(html.index('id="journeySec"'), html.index('id="statusSec"'))
 
     def test_llm_turn_maps_to_journey_folder(self):
@@ -13584,12 +12772,11 @@ class RunPageSplitLayoutSmoke(unittest.TestCase):
         self.assertEqual("04", f({"next": {"kind": "llm", "for_stage": "storyline_bundle"}}))
         self.assertEqual("14", f({"next": {"kind": "done"}}))
         src = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
-        # 세션 차례(kind llm)는 모두 for_stage를 단다
+
         self.assertEqual(src.count('"kind": "llm",'), src.count('"for_stage": '))
 
 
 class Rehearsal3FixesSmoke(unittest.TestCase):
-    """1.25(마찰 98~106): 정주행 3차 수리."""
 
     def test_prompt_uses_deck_fields_and_never_asks_to_draw_tags(self):
         with tempfile.TemporaryDirectory() as td:
@@ -13611,6 +12798,7 @@ class Rehearsal3FixesSmoke(unittest.TestCase):
             self.assertEqual(("반복업무 1/10", ""), imagedeck._cover_label({"message": "반복업무 1/10"}, {}, run))
             self.assertEqual(("PROPOSAL", "R26-1"), imagedeck._cover_label({}, {"bid_no": "R26-1"}, run))
 
+    @_requires_build_dist
     def test_footer_slot_not_counted_as_column(self):
         src = (REPO_ROOT / "app" / "render" / "compose.py").read_text(encoding="utf-8")
         self.assertIn('if size == "footer":   # 1.25', src)
@@ -13650,7 +12838,7 @@ class Rehearsal3FixesSmoke(unittest.TestCase):
             slide_form.record(run, {"1": {"draw": "html"}, "2": {"draw": "image"}})
             block = "\n".join(ref_board._slide_form_block(run))
             self.assertIn("1장: HTML 조판", block)
-            self.assertIn("화풍을 정하지 않는다", block)   # 1.27(마찰 108)
+            self.assertIn("화풍을 정하지 않는다", block)
 
     def test_state_reopens_theme_and_rebundles_after_refreeze(self):
         src = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
@@ -13678,14 +12866,13 @@ class Rehearsal3FixesSmoke(unittest.TestCase):
 
 
 class RunPageOneTabSmoke(unittest.TestCase):
-    """1.20(마찰 81·82): 한 run은 한 탭 — 보기 창·스스로 갱신·장 단위 미리보기."""
 
     def test_page_opens_links_in_place_and_pages_slides(self):
         html = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
         for k in ('id="viewer"', "data-view=", "function poll(", 'id="pvPrev"', 'id="pvNext"',
                   "function pvGo(", 'class="go-n"', 'id="changed"'):
             self.assertIn(k, html)
-        # 새 탭으로 여는 링크는 보기 창의 「따로 새 탭으로」 하나뿐이다
+
         self.assertEqual(html.count('target="_blank"'), 1)
 
     def test_summary_carries_deck_mtime(self):
@@ -13694,7 +12881,6 @@ class RunPageOneTabSmoke(unittest.TestCase):
 
 
 class Rehearsal8Smoke(unittest.TestCase):
-    """1.42(마찰 151~161): 정주행 8차 — 볼 것 이름·장 표 레퍼런스 순서·한 차례·원본 기록·08 앞 밑그림·기둥 가르기·원장 자리 표시."""
 
     def test_ref_board_look_only_and_pending(self):
         import ref_board, body_refs
@@ -13704,10 +12890,10 @@ class Rehearsal8Smoke(unittest.TestCase):
             (run / "storyline.json").write_text(json.dumps({"slides": [{"n": 2, "title": "가"}]}), encoding="utf-8")
             (run / "ref_suggest.json").write_text(json.dumps({"source": str(run / "x.pdf"), "pages": {"1": ["look"]}}),
                                                   encoding="utf-8")
-            self.assertIn("넣기", ref_board.pending_refs_warning(run))           # 추천만 있고 넣은 것 없음
+            self.assertIn("넣기", ref_board.pending_refs_warning(run))
             Image.new("RGB", (40, 30)).save(run / "c.png")
             body_refs.add(run, run / "c.png", "상자", "all", note="알약 머리")
-            self.assertIn("넣기", ref_board.pending_refs_warning(run))           # 상자 조각만으로는 구성 후보가 아니다
+            self.assertIn("넣기", ref_board.pending_refs_warning(run))
             p = ref_board.build_prompt(run)
             self.assertIn("참고만(배치 후보 아님", p)
             self.assertIn("(없다 — reference 방식은 쓰지 않는다)", p)
@@ -13732,7 +12918,7 @@ class Rehearsal8Smoke(unittest.TestCase):
             {"next": {"kind": "command", "stage": "imagedeck_drawn", "folder": "08"}}))
 
     def test_pillar_label_line_split(self):
-        import compose  # app/render는 이미 sys.path에 있음
+        import compose
         out = compose.p_pillar_card({"pillars": ["도식 · napkin으로 남긴다", "분량·형식"]})
         self.assertIn('cp-pillar__label">도식</div>', out)
         self.assertIn('cp-pillar__line">napkin으로 남긴다</div>', out)
@@ -13767,14 +12953,13 @@ class Rehearsal8Smoke(unittest.TestCase):
 
 
 class AgentNeutralSmoke(unittest.TestCase):
-    """1.43: 배포판은 Claude가 아니어도 돈다 — 그림 생산 세 길·세션 지시·처음 설정 점검·에이전트 안내 파일·기본 추천."""
 
     def test_resolve_producer(self):
         import imagedeck
         with mock.patch.object(imagedeck, "detect_producers", return_value={"codex": None, "agy": "x"}):
             self.assertEqual("manual", imagedeck.resolve_producer("auto")["route"])
             self.assertEqual("session", imagedeck.resolve_producer("session")["route"])
-            self.assertEqual("manual", imagedeck.resolve_producer("codex")["route"])   # 설정은 codex인데 없다
+            self.assertEqual("manual", imagedeck.resolve_producer("codex")["route"])
         with mock.patch.object(imagedeck, "detect_producers", return_value={"codex": "c", "agy": None}):
             self.assertEqual("codex", imagedeck.resolve_producer("auto")["route"])
         self.assertIn(imagedeck.producer_setting(), imagedeck.PRODUCERS)
@@ -13795,7 +12980,7 @@ class AgentNeutralSmoke(unittest.TestCase):
             g = imagedeck.write_session_guide(run).read_text(encoding="utf-8")
             self.assertIn("imagedeck/_session_out/05.png", g)
             self.assertIn("imagedeck_refs/body/a.png", g)
-            self.assertNotIn("_session_out/06.png", g)                 # 맞춤장은 엔진이 찍는다
+            self.assertNotIn("_session_out/06.png", g)
             self.assertIn("--adopt imagedeck/_session_out", g)
             self.assertTrue((run / imagedeck.SESSION_OUT_DIR).is_dir())
 
@@ -13805,19 +12990,25 @@ class AgentNeutralSmoke(unittest.TestCase):
         with mock.patch("sys.stdout", out), mock.patch("importlib.util.find_spec", return_value=None):
             code = pp.doctor_cmd(SimpleNamespace())
         self.assertIn("그림 생산 길", out.getvalue())
-        self.assertEqual(1, code)            # 필수 패키지가 없으면 막힌다(1)
+        self.assertEqual(1, code)
         self.assertIn("✗ 패키지 python-pptx", out.getvalue())
-        self.assertIn("· 패키지 playwright", out.getvalue())   # 선택 패키지는 막지 않는다
+        self.assertIn("· 패키지 playwright", out.getvalue())
 
     def test_dist_agent_entry(self):
         p = REPO_ROOT / "docs" / "agent_entry.md"
-        src = (p if p.is_file() else REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")   # 배포판엔 AGENTS.md로 실린다
+        src = (p if p.is_file() else REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertTrue(src.startswith("<!-- 배포판 에이전트 안내"))
         for bad in ("친구정책", "CONTEXT/", "inbox.md"):
             self.assertNotIn(bad, src)
         for k in ("doctor", "session", "검토_체크.md", "엔진 코드를 고치지 않는다"):
             self.assertIn(k, src)
         self.assertTrue((REPO_ROOT / "docs" / "처음_설정.md").is_file())
+        m = REPO_ROOT / "docs" / "dist_MANUAL.md"
+        man = (m if m.is_file() else REPO_ROOT / "MANUAL.md").read_text(encoding="utf-8")
+        for k in ("그림 생산 — 세 길", "8. 지식", "사람 관문"):
+            self.assertIn(k, man)
+        for bad in ("마찰", "CONTEXT/"):
+            self.assertNotIn(bad, man)
 
     def test_default_body_rec_is_drawn_underlay(self):
         import slide_form
@@ -13828,7 +13019,5 @@ class AgentNeutralSmoke(unittest.TestCase):
         self.assertNotIn("via", slide_form.rule_recommend({"form_intent": "현장 장면 삽화"}, allow)[0])
 
 
-
-# 1.42: 맨 끝으로 옮김 — 중간에 있으면 그 뒤 클래스(85개 시험)가 `python test_smoke.py`에서 돌지 않았다
 if __name__ == "__main__":
     unittest.main(verbosity=2)

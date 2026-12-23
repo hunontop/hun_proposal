@@ -1,21 +1,4 @@
 # -*- coding: utf-8 -*-
-"""덱 형태 — 초반에 한 번 정한다: 어떻게 그릴지 · 움직이는 덱으로도 낼지 (마찰 74, 1.14).
-
-사용자 원문(2026-12-21): 「움직이는 덱이 움직이지 않더라도 직접 그려서 만든 디자인도 마음에 들기도
-했거든. 각각을 구분해줘.」 → 둘은 **따로 고르는 두 축**이다.
-
-  그리는 방식(draw)
-    ai   — AI 그림 덱: 본문을 이미지 모델이 그린다(이미지 라우트 image_infographic)
-    hand — 직접 짠 디자인: HTML로 짠 장을 그대로 최종본으로 쓴다(그림 생성 없음, html_editable 라우트)
-  움직임(motion)
-    yes  — 움직이는 덱으로도 낸다(`tools/motion_deck.py` — 간지·글 장을 층으로 움직인다. 그림 장은 그대로)
-    no   — 움직이지 않는 덱만
-
-정하는 때: 스켈레톤을 보여 주는 정지 화면(골격을 정하기 전)에 `go`가 세션에게 「채팅으로 한 번 물어라」를
-알린다. 대시보드 run 화면에서도 고를 수 있다. 답은 `deck_form.json`에 남고, 그리는 방식은 렌더 라우트를
-정한다. 움직임 = yes면 뼈대가 장마다 `motion`(움직일 장인가)을 표시하고 `motion_deck --suggest`가 그 표시를
-읽는다. 답이 없으면 종전과 같다(기본 라우트 그대로, 움직임 표시 없음).
-"""
 from __future__ import annotations
 
 import datetime as dt
@@ -33,15 +16,15 @@ MOTION = {
     True: "움직이는 덱으로도 낸다 — 간지·글 장을 층으로 움직인다(그림 장은 그대로)",
     False: "움직이지 않는 덱만",
 }
-# 1.21(마찰 84): 덱 형태는 「쓸 수 있는 방식」을 켜고 끄는 목록이다 — 장마다 추천은 켜 둔 방식 안에서만 고른다.
-# 사용자 원문(2026-12-22): 「덱형태 기본값은 가능한 값을 온오프하는 방식이 더 좋지 않을까. 추천덱의 선택지 같은거지.」
+
+
 ALLOW = {
-    "image": "그림",          # 이미지 모델이 그린다(래스터)
-    "html": "HTML 조판",      # 틀로 짠다(벡터)
-    "drawn": "맞춤장",        # 그 장만을 위해 새로 짠다(벡터)
-    "motion": "움직임",       # 조판·맞춤장을 발표 때 차례로 움직인다(그림 장은 움직이지 않는다)
+    "image": "그림",
+    "html": "HTML 조판",
+    "drawn": "맞춤장",
+    "motion": "움직임",
 }
-DEFAULT_ALLOW = {"image": True, "html": True, "drawn": True, "motion": False}   # 1.39: 맞춤장 기본 켬(최종은 맞춤장·그림)
+DEFAULT_ALLOW = {"image": True, "html": True, "drawn": True, "motion": False}
 
 ASK = ("이 덱에서 쓸 수 있는 방식을 켜 주세요(여러 개): 그림 / HTML 조판 / 맞춤장 / 움직임 — "
        "장마다 추천은 켜 둔 방식 안에서만 고릅니다")
@@ -65,7 +48,7 @@ def load(run: Path) -> "dict | None":
         return None
     if not isinstance(doc, dict):
         return None
-    if isinstance(doc.get("allow"), dict):   # 1.21 꼴 — 옛 두 칸(draw·motion)은 여기서 유도해 둔다(옛 호출부 호환)
+    if isinstance(doc.get("allow"), dict):
         allow = {k: bool(doc["allow"].get(k)) for k in ALLOW}
         doc["allow"] = allow
         doc["draw"] = "ai" if (allow["image"] or allow["drawn"]) else "hand"
@@ -79,18 +62,15 @@ def load(run: Path) -> "dict | None":
 
 
 def allow_from_legacy(draw: str, motion: bool) -> dict:
-    """옛 두 칸 → 켜고 끄는 목록. AI 그림 = 그림·조판, 직접 짠 디자인 = 조판만, 움직임 예 = 움직임도."""
     return {"image": draw == "ai", "html": True, "drawn": False, "motion": bool(motion)}
 
 
 def allowed(run: Path) -> dict:
-    """이 run에서 쓸 수 있는 방식 {image, html, drawn, motion: bool}. 정한 게 없으면 기본값."""
     doc = load(run)
     return dict(doc["allow"]) if doc else dict(DEFAULT_ALLOW)
 
 
 def record_allow(run: Path, allow: dict, by: str = "dashboard") -> dict:
-    """1.21(마찰 84): 쓸 수 있는 방식을 켜고 끈다. 그리는 방식(그림·조판·맞춤장) 중 하나는 켜져 있어야 한다."""
     if not isinstance(allow, dict):
         raise DeckFormError("allow는 {image, html, drawn, motion: true|false} 꼴이어야 한다")
     bad = [k for k in allow if k not in ALLOW]
@@ -103,7 +83,7 @@ def record_allow(run: Path, allow: dict, by: str = "dashboard") -> dict:
     doc = {"allow": a, "draw": draw, "motion": a["motion"], "decided_by": by,
            "decided_at": dt.datetime.now().isoformat(timespec="seconds")}
     path(run).write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    import pipeline_state  # sibling, 지연 임포트
+    import pipeline_state
     _route, mode = pipeline_state.render_route(run)
     pipeline_state.set_render_route(run, DRAW_ROUTE[draw], mode, chosen_by=f"deck_form:{by}")
     return load(run)
@@ -119,7 +99,6 @@ def parse_motion(value: Any) -> bool:
 
 
 def record(run: Path, draw: str, motion: Any, by: str = "chat") -> dict:
-    """답을 남기고 그리는 방식대로 렌더 라우트를 정한다."""
     draw = str(draw).strip().lower()
     if draw not in DRAW:
         raise DeckFormError(f"그리는 방식 「{draw}」 - ai 또는 hand")
@@ -127,7 +106,7 @@ def record(run: Path, draw: str, motion: Any, by: str = "chat") -> dict:
     doc = {"draw": draw, "motion": motion, "allow": allow_from_legacy(draw, motion), "decided_by": by,
            "decided_at": dt.datetime.now().isoformat(timespec="seconds")}
     path(run).write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    import pipeline_state  # sibling, 지연 임포트
+    import pipeline_state
     _route, mode = pipeline_state.render_route(run)
     pipeline_state.set_render_route(run, DRAW_ROUTE[draw], mode, chosen_by=f"deck_form:{by}")
     return doc
@@ -142,7 +121,6 @@ def describe(doc: "dict | None") -> str:
 
 
 def wireframe_block(run: Path) -> str:
-    """뼈대 지시문에 덧붙이는 덱 전체 안내(움직임 = yes일 때만). 아니면 빈 글."""
     doc = load(run)
     if not doc or not doc["motion"]:
         return ""
@@ -156,7 +134,6 @@ def wireframe_block(run: Path) -> str:
 
 
 def ref_board_line(run: Path) -> str:
-    """레퍼런스 장 표 지시문에 넣는 한 줄(움직임 = yes일 때만)."""
     doc = load(run)
     if not doc or not doc["motion"]:
         return ""
@@ -165,7 +142,6 @@ def ref_board_line(run: Path) -> str:
 
 
 def motion_slides(run: Path) -> "list[int]":
-    """뼈대가 motion: true로 표시한 장 번호(storyline 위치). 없으면 빈 목록."""
     try:
         wf = json.loads((Path(run) / "wireframe.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):

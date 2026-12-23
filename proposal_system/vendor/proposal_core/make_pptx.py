@@ -1,19 +1,4 @@
 # -*- coding: utf-8 -*-
-"""
-M4 make_pptx — 스토리라인(JSON) → 제안서 PPTX 초안 생성 (inkline 룩, W30)
-
-설계:
-  - 디자인 풀재현(X). 슬라이드 구조 초안(O): 제목·핵심메시지·본문 불릿.
-  - W30(2026-07-20): 초안도 정본 디자인 규칙(inkline 하이브리드 크롬)을 입는다 —
-    표지(라벨·제목·accent 선)·목차(넘버 배지 그리드)·본문(배지·제목·부제 헤더 +
-    푸터 프로젝트명·페이지). 최종 덱(imagedeck compose_pptx)과 같은 토큰이라
-    초안→최종의 시각 연속성이 생긴다. **자체 완결**(외부 모듈 임포트 금지 - 배포판 독립).
-  - 발표노트에 [근거 출처]·[시각화 지시]·[검토요망] 을 넣어 사람 검토를 돕는다.
-  - 모든 본문 텍스트는 storyline(=분석카드=RFP 원문 근거)에서만 옴 → 환각 차단.
-
-사용:
-  python make_pptx.py draft/<공고번호>_storyline.json
-"""
 import os
 import sys
 import json
@@ -24,7 +9,7 @@ from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.enum.shapes import MSO_SHAPE
 
-# inkline 토큰 (skins/inkline.json과 정합 - 자체 완결을 위해 상수 복제)
+
 INK = "16324C"
 INK_DEEP = "0F2438"
 ACCENT = "E8590C"
@@ -36,7 +21,7 @@ LINE = "DDE1E6"
 FLAG_BG, FLAG_TX = "FFF1E6", "C4441C"
 FAMILY = "Pretendard"
 
-EMU_W = Inches(13.333)   # 16:9
+EMU_W = Inches(13.333)
 EMU_H = Inches(7.5)
 
 
@@ -105,7 +90,7 @@ def _chrome_footer(slide, project, page):
 
 
 def add_title_slide(prs, slide_data, meta):
-    slide = prs.slides.add_slide(prs.slide_layouts[6])  # blank
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
     _rect(slide, 0, 0, 13.333, 7.5, fill=INK_DEEP)
     bid_no = meta.get("bid_no") or ""
     label = "PROPOSAL" + (f" · {bid_no}" if bid_no else "")
@@ -146,7 +131,7 @@ def add_content_slide(prs, slide_data, project, page):
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     _rect(slide, 0, 0, 13.333, 7.5, fill=BG)
 
-    # 크롬 헤더: 섹션 배지(고민=accent 강조) - 제목 - 부제(핵심 메시지)
+
     section = slide_data["section"]
     _badge(slide, 0.44, 0.18, section, fill=(ACCENT if section == "고민" else INK))
     title = slide_data["title"]
@@ -159,7 +144,7 @@ def add_content_slide(prs, slide_data, project, page):
         _flag_pill(slide, slide_data["flag"])
     _line(slide, 0, 1.28, 13.333)
 
-    # 본문 불릿 (초안 본체 - 최종 덱에서는 이 자리가 생성 이미지)
+
     bullets = slide_data.get("bullets", [])
     if bullets:
         tb = slide.shapes.add_textbox(Inches(0.7), Inches(1.62), Inches(11.9), Inches(4.7))
@@ -171,7 +156,7 @@ def add_content_slide(prs, slide_data, project, page):
             f.size = Pt(15); f.name = FAMILY; f.color.rgb = _rgb("2A3542")
             p.space_after = Pt(9)
 
-    # 시각화 지시 (제작자 참고용 - 최종 덱의 이미지 프롬프트 씨앗)
+
     visual = slide_data.get("visual", "")
     if visual:
         _text(slide, 0.7, 6.55, 12.0, 0.35, "시각화: " + visual, 10, "8B95A1", italic=True)
@@ -214,8 +199,8 @@ def build(storyline_path):
             add_content_slide(prs, sd, project, page)
 
     out = storyline_path.replace("_storyline.json", "_초안.pptx")
-    # 출력 디렉터리 재지정(선택): DRAFT_OUT_DIR 가 있으면 그 폴더에 파일명만 떨군다.
-    # (미설정 시 기존 동작 = storyline 옆에 생성. 원본 파이프라인 standalone 보존.)
+
+
     out_dir = os.environ.get("DRAFT_OUT_DIR")
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)

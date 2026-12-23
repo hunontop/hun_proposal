@@ -1,21 +1,4 @@
 # -*- coding: utf-8 -*-
-"""
-M2 analyzer — 분석카드 생성 '프롬프트 빌더' (LLM 직접호출 X)
-
-pj_pt의 agent_prompt.py 패턴과 동일:
-  LLM을 코드에서 부르지 않고, **클로드 코드 세션에 붙여넣을 프롬프트 + 원문 텍스트**를
-  하나로 묶어 출력한다. 세션(에이전트)이 그걸 읽고 분석카드(.md)를 생성한다.
-
-2-레이어 설계(양식 독립):
-  - 레이어 A(결정적): API 메타 필드(항상 같은 JSON 키) + 첨부 본문 텍스트 전체(레이아웃 무관)
-  - 레이어 B(LLM): 아래 8섹션을 고정 출력 스키마로, 의미 기반 추출. 양식 차이는 LLM이 흡수.
-  - 안전장치: 금액·평가비율·일정은 레이어 A로 교차검증. 못 찾으면 지어내지 말고 '검토요망' 플래그.
-
-사용:
-  python analyzer.py <공고번호 또는 공고명일부>
-    → analysis/<공고번호>_프롬프트.txt 저장 + stdout 출력
-    → 이 텍스트를 클로드 코드 세션에 주면 analysis/<공고번호>_분석카드.md 생성
-"""
 import os
 import sys
 import io
@@ -24,21 +7,17 @@ import sqlite3
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
-from hwp_parser import extract_any  # noqa: E402
+from hwp_parser import extract_any
 
 DB_PATH = os.path.join(ROOT, "bids.db")
 DATA_DIR = os.path.join(ROOT, "data")
-# NORTHSTAR 결정 13(W25): 산출물 위치를 workspace/analysis로 통합 — run들과 나란히 두어
-# "vendor=라이브러리처럼 보이는" 경로 혼란을 없앤다. ROOT는 vendor/proposal_core이므로
-# 상위 2단계(vendor, proposal_core)를 벗어나 proposal_system/workspace/analysis로 해석한다.
+
+
 ANALYSIS_DIR = os.path.normpath(os.path.join(ROOT, "..", "..", "workspace", "analysis"))
-# 레거시 폴백(과거 산출물 읽기 전용) — 새 위치에 없으면 여기를 본다.
+
 ANALYSIS_DIR_LEGACY = os.path.join(ROOT, "analysis")
 
 
-# ──────────────────────────────────────────────────────────────
-# 첨부 파싱 (레이어 A: 본문 텍스트)
-# ──────────────────────────────────────────────────────────────
 def _parse_pdf(path):
     import fitz
     doc = fitz.open(path)
@@ -57,13 +36,12 @@ def parse_file(path):
 
 
 def combined_text(bid_no, raw):
-    """첨부가 없으면 다운로드, 있으면 재사용 → 통합 텍스트"""
     import requests
     safe = bid_no.replace("/", "_")
     outdir = os.path.join(DATA_DIR, safe)
     os.makedirs(outdir, exist_ok=True)
 
-    # 다운로드(없는 것만)
+
     headers = {"User-Agent": "Mozilla/5.0"}
     names = []
     for i in range(1, 11):
@@ -91,7 +69,7 @@ def combined_text(bid_no, raw):
             t = parse_file(p)
         except Exception as e:
             t = f"(파싱 실패: {e})"
-        if len(t.strip()) < 20:        # zip 등 파싱 대상 아님 → 본문 제외
+        if len(t.strip()) < 20:
             manifest.append(f"{fn} (텍스트 없음·제외)")
             continue
         manifest.append(f"{fn} ({len(t):,}자)")
@@ -99,9 +77,6 @@ def combined_text(bid_no, raw):
     return "\n".join(parts), manifest
 
 
-# ──────────────────────────────────────────────────────────────
-# 결정적 메타 추출 (레이어 A: API 필드)
-# ──────────────────────────────────────────────────────────────
 def deterministic_facts(raw):
     def g(k):
         v = raw.get(k)
@@ -138,9 +113,6 @@ def deterministic_facts(raw):
     ]
 
 
-# ──────────────────────────────────────────────────────────────
-# 프롬프트 조립 (레이어 B 지시 + 양식 + 원문)
-# ──────────────────────────────────────────────────────────────
 INSTRUCTION = """\
 너는 나라장터 입찰공고를 분석해 **입찰 분석카드(.md)** 한 장을 작성하는 분석 에이전트다.
 
@@ -193,7 +165,6 @@ def build_prompt(raw, body_text, manifest):
 """
 
 
-# ──────────────────────────────────────────────────────────────
 def find_bid(needle):
     con = sqlite3.connect(DB_PATH)
     row = con.execute(

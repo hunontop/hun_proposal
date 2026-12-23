@@ -1,24 +1,3 @@
-"""큐레이션 생애주기 — 디자인 준비 라인 §5-④-③ (DESIGN_ASSETS_LANE).
-
-디자이너가 미리·따로 준비하는 **스타일 자산**(스킨=색 토큰 · 가이드=디자인 규칙)의 생애주기.
-①②(gap 지속 로그 · Tier1 즉석 신설)에 이어 ③=**큐레이션 스타일의 "받아주는 집"**을 만든다.
-
-세 가지 일 (전부 **선택 사항** — 아무 자산도 안 써도 덱은 무채 core로 나온다):
-  1. **목록 보기** `scan_library`/`write_manifest` — 흩어진 스킨·가이드를 한 표로(legibility).
-  2. **창고에 담기** `register` — run이 만든 좋은 스타일을 design-assets/로 복사·등록(싱크백).
-  3. **참고자료 반입** `open_intake`/`scan_intake` — 디자인 단계에서 사람이 파일·링크를 넣으면
-     핸드오프에 함께 실어 실행자에게 전달.
-
-**불변식**(①② 형제 규율 계승):
-  - **지어내지 않는다**: 원본 없는 자산을 register하지 않는다(원본 파일 없으면 중단). Tier
-    자동분류·자동 마이그레이션 없음(콘텐츠가 부를 때 register — `avoid-speculative-coverage`).
-  - **사람 편집 보존**: `refs.md`가 이미 있으면 덮지 않는다(사람이 붙인 링크가 산다).
-  - **격리 보존**: 큐레이션=테마층 자산이다. 색↔형태 누수는 이 라인에서도 폴더로 강제된다.
-  - **부가 관측, 차단자 아님**: 반입 스캔 실패가 refine 파이프라인을 막지 않는다(호출부가
-    예외를 삼키고 [WARN]만 표면화).
-
-이 모듈은 순수 헬퍼다(파일 I/O만 — 서브프로세스·상태기록은 호출부 proposal_pipeline).
-"""
 
 from __future__ import annotations
 
@@ -28,7 +7,7 @@ import re
 import shutil
 from pathlib import Path
 
-# ROOT 계층: curate.py = proposal_system/scripts/ → parents[1]=proposal_system · parents[2]=repo.
+
 PS_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = PS_ROOT / "config" / "pipeline.config.json"
@@ -37,16 +16,16 @@ SKINS_DIR = REPO_ROOT / "skins"
 ASSETS_DIR = REPO_ROOT / "design-assets"
 ASSET_SKINS = ASSETS_DIR / "skins"
 ASSET_GUIDES = ASSETS_DIR / "guides"
-ASSET_REFERENCES = ASSETS_DIR / "references"  # DF3: 확정 배경·장식 자산 싱크백 대상(§ 3-b 아래)
+ASSET_REFERENCES = ASSETS_DIR / "references"
 MANIFEST_JSON = ASSETS_DIR / "curation_manifest.json"
 MANIFEST_MD = ASSETS_DIR / "curation_library.md"
 
-# 참고자료 반입 (design_spec.REFS_DIRNAME과 같은 폴더 공유 — 시스템 프리뷰와 공존, 매니페스트로 구분)
+
 REFS_DIRNAME = "design_refs"
 REFS_NOTE = "refs.md"
 REFS_MANIFEST = "refs_manifest.json"
 _URL_RE = re.compile(r"https?://\S+")
-_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)  # 안내 주석 속 예시 URL은 반입으로 세지 않는다
+_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 
 SCHEMA_VERSION = 1
 
@@ -56,7 +35,6 @@ def _now() -> str:
 
 
 def _relrepo(p: "str | Path") -> str:
-    """repo 루트 상대경로(forward-slash) — 매니페스트 저장·표시용. 밖이면 그대로."""
     q = Path(p)
     try:
         return str(q.resolve().relative_to(REPO_ROOT)).replace("\\", "/")
@@ -70,10 +48,6 @@ def _abs(relpath: "str | Path") -> Path:
 
 
 def _guide_path(path: "str | Path") -> Path:
-    """가이드 경로 해석(proposal_pipeline._guide_path 미러 — 순환 import 회피).
-
-    절대→그대로, 상대→ROOT(proposal_system) 우선, 없으면 REPO_ROOT.
-    """
     q = Path(str(path))
     if q.is_absolute():
         return q
@@ -84,10 +58,7 @@ def _guide_path(path: "str | Path") -> Path:
     return b if b.exists() else a
 
 
-# --- 1. 목록 보기 (라이브러리 스캔) -----------------------------------------
-
 def scan_skins() -> list[dict]:
-    """skins/*.json 을 스캔 → 스킨 자산 목록(_meta 그대로 옮김, 지어내지 않음)."""
     out: list[dict] = []
     if not SKINS_DIR.is_dir():
         return out
@@ -97,7 +68,7 @@ def scan_skins() -> list[dict]:
             data = json.loads(p.read_text(encoding="utf-8"))
             meta = data.get("_meta") or {}
         except (OSError, json.JSONDecodeError):
-            pass  # 파싱 실패해도 존재 자체는 기록(모르는 값은 빈 채로)
+            pass
         sid = meta.get("name") or p.stem
         out.append({
             "kind": "skin",
@@ -113,7 +84,6 @@ def scan_skins() -> list[dict]:
 
 
 def scan_guides() -> list[dict]:
-    """config knowledge.design_guides 를 스캔 → 가이드 자산 목록(문자열/dict 양형 흡수)."""
     try:
         config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
@@ -138,7 +108,7 @@ def scan_guides() -> list[dict]:
             "source_path": _relrepo(sp),
             "exists": sp.exists(),
             "registered": (ASSET_GUIDES / f"{gid}.md").is_file(),
-            "self_contained": None,  # 가이드는 해당 없음(스킨 전용 개념)
+            "self_contained": None,
             "provenance": prov,
             "note": note,
         })
@@ -146,7 +116,6 @@ def scan_guides() -> list[dict]:
 
 
 def scan_library() -> list[dict]:
-    """스킨 + 가이드 통합 목록(정렬: 종류→id)."""
     entries = scan_skins() + scan_guides()
     return sorted(entries, key=lambda e: (e["kind"], e["id"]))
 
@@ -177,7 +146,6 @@ def render_library_md(entries: list[dict]) -> str:
 
 
 def write_manifest(entries: "list[dict] | None" = None) -> dict:
-    """design-assets/curation_manifest.json(정본) + curation_library.md(사람) 갱신."""
     entries = scan_library() if entries is None else entries
     ASSETS_DIR.mkdir(parents=True, exist_ok=True)
     counts = {
@@ -198,13 +166,7 @@ def write_manifest(entries: "list[dict] | None" = None) -> dict:
     return {"counts": counts, "entries": entries, "md": _relrepo(MANIFEST_MD)}
 
 
-# --- 2. 창고에 담기 (register = 싱크백) --------------------------------------
-
 def register(asset_id: str, kind: "str | None" = None) -> dict:
-    """스킨/가이드 자산을 design-assets/로 복사·등록(멱등). 매니페스트 갱신.
-
-    원본 파일이 없으면 중단(지어내지 않는다). id가 스킨·가이드 양쪽에 있으면 kind로 명시.
-    """
     entries = scan_library()
     matches = [
         e for e in entries
@@ -229,28 +191,11 @@ def register(asset_id: str, kind: "str | None" = None) -> dict:
         ASSET_GUIDES.mkdir(parents=True, exist_ok=True)
         dest = ASSET_GUIDES / f"{e['id']}.md"
     shutil.copyfile(src, dest)
-    write_manifest()  # registered 플래그 재반영
+    write_manifest()
     return {"kind": e["kind"], "id": e["id"], "dest": _relrepo(dest)}
 
 
-# --- 2b. 마스터 자산 싱크백 (DF3, DECK_FIRST_DESIGN.md §2-②·§3) -------------
-#
-# 기존 register()는 skins/*.json·config design_guides에서 스캔한 "스킨/가이드"만 다룬다(kind가
-# 그 둘로 고정) — 마스터 시안이 확정한 배경 PNG·장식 이미지는 그 어느 kind도 아니라 register()가
-# 커버하지 못한다(대상 자체가 스캔 후보에 없음). §1 레인 폴더 중 `references/`(이미 seed/ 시드
-# 레퍼런스가 쓰는 폴더)가 이 자산의 자리다 — register()의 창고 담기 문법(원본 없으면 중단·복사·
-# 멱등)을 그대로 따르되, "선택 사항·사람이 명시적으로 부를 때만"(register()와 같은 철학 — Tier
-# 자동분류/자동 마이그레이션 없음, avoid-speculative-coverage) 별도 함수로 최소 추가한다. run별
-# 폴더로 격리한다(여러 run의 마스터 자산이 references/ 밑에서 섞이지 않게).
-
 def sync_master_assets(run: "str | Path", *, subdir: "str | None" = None) -> dict:
-    """DF3: `run/design_contract.json`이 동결한 배경(chrome.frame.image)·장식(decor_slots) 자산을
-    `design-assets/references/<subdir 또는 run명>/`으로 복사(싱크백). 선택 사항 — 명시 호출 시만
-    (`curate --sync-master --run <run>`), master-apply가 자동으로 부르지 않는다(창고에 담을지는
-    사람이 고른다 — register()와 같은 문 앞 원칙).
-
-    원본이 없는 항목은 지어내지 않고 missing으로만 표면화(중단하지 않음 — 나머지는 계속 담는다).
-    """
     run = Path(run)
     contract_path = run / "design_contract.json"
     if not contract_path.is_file():
@@ -298,8 +243,6 @@ def sync_master_assets(run: "str | Path", *, subdir: "str | None" = None) -> dic
     return {"dest": _relrepo(dest_dir), "copied": copied, "missing": missing}
 
 
-# --- 3. 참고자료 반입 (파일 + 링크) ------------------------------------------
-
 _REFS_TEMPLATE = """# 참고자료 — {run_id}
 
 이 폴더(`{refs}/`)는 **이 덱의 디자인에 참고할 자료**를 담는 곳입니다. **선택 사항**입니다 —
@@ -318,11 +261,6 @@ _REFS_TEMPLATE = """# 참고자료 — {run_id}
 
 
 def open_intake(run: "str | Path") -> Path:
-    """design_refs/ 폴더 + refs.md 안내를 준비(사람이 파일·링크를 넣을 통로를 연다).
-
-    refs.md가 이미 있으면 덮지 않는다(사람이 붙인 링크 보존). 폴더는 collect가 이미
-    만들 수 있으나(시스템 프리뷰), 반입 통로 표면화는 여기서 보장한다.
-    """
     run = Path(run)
     refs = run / REFS_DIRNAME
     refs.mkdir(parents=True, exist_ok=True)
@@ -336,7 +274,6 @@ def open_intake(run: "str | Path") -> Path:
 
 
 def _system_ref_names(run: Path) -> set[str]:
-    """refs_manifest.json에 등재된 시스템 파일 basename(사용자 반입 파일과 구분)."""
     mani = run / REFS_DIRNAME / REFS_MANIFEST
     names: set[str] = set()
     if not mani.is_file():
@@ -354,11 +291,6 @@ def _system_ref_names(run: Path) -> set[str]:
 
 
 def scan_intake(run: "str | Path") -> dict:
-    """사람이 넣은 참고자료 회수 → {"files": [basename...], "links": [url...]}.
-
-    파일 = design_refs/ 안 파일 중 시스템 프리뷰·매니페스트·refs.md를 뺀 나머지(사용자 반입).
-    링크 = refs.md의 http(s) URL(순서 보존·중복 제거). 없으면 빈 목록(지어내지 않는다).
-    """
     run = Path(run)
     refs = run / REFS_DIRNAME
     if not refs.is_dir():
@@ -373,10 +305,10 @@ def scan_intake(run: "str | Path") -> dict:
     links: list[str] = []
     note = refs / REFS_NOTE
     if note.is_file():
-        text = _COMMENT_RE.sub("", note.read_text(encoding="utf-8"))  # 예시 주석 제거 후 스캔
+        text = _COMMENT_RE.sub("", note.read_text(encoding="utf-8"))
         seen: set[str] = set()
         for url in _URL_RE.findall(text):
-            url = url.rstrip(").,>")  # 마크다운 꼬리 문자 정리
+            url = url.rstrip(").,>")
             if url not in seen:
                 seen.add(url)
                 links.append(url)

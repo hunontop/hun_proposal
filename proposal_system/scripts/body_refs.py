@@ -1,14 +1,3 @@
-"""body_refs — 본문 그림에 참고할 그림을 「그림체」와 「구성」으로 나눠 받는다 (1.6, 마찰 66).
-
-배경 레퍼런스(07)와 별개다. 사용자는 채팅으로 답하고 세션이 `imagedeck --body-ref`로 기록한다.
-
-  그림체(style)  삽화·아이콘의 선과 채색, 그리는 방식, 질감. 그림 지시문(08)에만 쓴다.
-  구성(layout)   요소의 배치와 관계, 강조 순서, 여백 나눔. 뼈대(06)를 정할 때 쓰고 08에서는 돕는다.
-
-기록 = run/imagedeck_refs/body/refs.json, 그림 = 같은 폴더. 기존 폴더 방식(global·slides/NN)은 그대로다.
-늦게 들어온 구성은 그 장의 뼈대만 다시 정한다: 부분 지시문 -> wireframe_patch.json -> go.
-콘솔 출력 규율: cp949-안전 문자만.
-"""
 
 from __future__ import annotations
 
@@ -20,18 +9,18 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-import background_plan  # sibling — 장 번호 해석·PDF 열기 공용
+import background_plan
 
 BODY_DIR = "imagedeck_refs/body"
 REFS_FILE = "refs.json"
 PATCH_NAME = "wireframe_patch.json"
 PATCH_PROMPT = "wireframe_prompt/patch_prompt.md"
 ROLE_LABEL = {"style": "그림체", "layout": "구성", "box": "상자"}
-# 1.41(마찰 149): 상자 = 카드·칸 머리·띠·구분선의 처리만 빌린다(배치는 안 빌림 — 뼈대를 다시 정하지 않는다)
+
 ROLE_WORDS = {"그림체": ["style"], "구성": ["layout"], "둘다": ["style", "layout"], "상자": ["box"]}
-MAX_PER_ROLE = 2     # 한 장에 종류마다 붙이는 그림 수(많으면 특징이 섞인다) - 장별로 준 것이 먼저
-# 1.41(마찰 147): 잘라 넣은 조각(…_pNN_cK.png)은 종류마다 한 장의 「조각 모음」으로 묶어 1장으로 센다 —
-# 작은 조각 여러 개가 한도에 걸려 조용히 빠지지 않게.
+MAX_PER_ROLE = 2
+
+
 SHEETS_DIR = "_sheets"
 _CROP_RE = re.compile(r"_p\d{2}_c\d+\.", re.I)
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp")
@@ -40,7 +29,7 @@ ASK = ("본문에 참고할 그림이 있나요? 그림체(이런 삽화·아이
 
 
 class BodyRefError(Exception):
-    """본문 레퍼런스를 받을 수 없는 이유(사람 말)."""
+    pass
 
 
 def _path(run: Path) -> Path:
@@ -48,7 +37,6 @@ def _path(run: Path) -> Path:
 
 
 def load(run: Path) -> dict:
-    """{"asked": bool, "items": [{id, file, roles, slides: "all"|[str], note}]}. 파일이 없으면 아직 안 물은 것."""
     p = _path(run)
     if not p.is_file():
         return {"asked": False, "items": []}
@@ -67,7 +55,6 @@ def _save(run: Path, items: list[dict]) -> None:
 
 
 def record_none(run: Path) -> None:
-    """참고할 그림이 없다는 답을 남긴다(다시 묻지 않는다). 이미 받은 것은 지우지 않는다."""
     _save(run, load(run)["items"])
 
 
@@ -80,7 +67,6 @@ def _slides_of(run: Path) -> list[str]:
 
 
 def _store(run: Path, data: bytes, stem: str, ext: str) -> str:
-    """body 폴더에 저장하고 파일 이름을 돌려준다. 같은 그림은 다시 쓰고, 이름만 같으면 번호를 붙인다."""
     d = Path(run) / BODY_DIR
     d.mkdir(parents=True, exist_ok=True)
     stem = re.sub(r"[^\w가-힣\-]+", "_", stem).strip("_") or "ref"
@@ -94,7 +80,6 @@ def _store(run: Path, data: bytes, stem: str, ext: str) -> str:
 
 def add(run: Path, source: "str | Path", role_word: str, to: str, *,
         pages: "list[int] | None" = None, note: str = "") -> list[dict]:
-    """그림 파일 또는 PDF의 쪽을 본문 레퍼런스로 등록한다. 반환 = 새로 적은 항목."""
     src = Path(source)
     if not src.is_file():
         raise BodyRefError(f"파일이 없다: {src}")
@@ -151,7 +136,6 @@ def add(run: Path, source: "str | Path", role_word: str, to: str, *,
 
 
 def drop(run: Path, item_id: int) -> dict:
-    """항목 하나를 기록에서 뺀다(그림 파일은 남긴다)."""
     items = load(run)["items"]
     hit = next((i for i in items if int(i.get("id") or 0) == item_id), None)
     if hit is None:
@@ -166,7 +150,6 @@ def is_crop(file: str) -> bool:
 
 
 def _sheet(run: Path, role: str, crops: list[dict]) -> dict:
-    """조각 여러 개를 흰 바탕 한 장에 나란히 놓는다(같은 조각이면 같은 파일 — 다시 쓰지 않는다)."""
     from PIL import Image
     base = Path(run) / BODY_DIR
     key = hashlib.sha1("|".join(f"{c['file']}:{(base / c['file']).stat().st_mtime_ns}" for c in crops)
@@ -196,7 +179,6 @@ def _sheet(run: Path, role: str, crops: list[dict]) -> dict:
 
 
 def _bundle_crops(run: Path, mine: list[dict]) -> list[dict]:
-    """종류마다 조각이 둘 이상이면 조각 모음 한 장으로 바꾼다(첫 조각 자리에)."""
     out = list(mine)
     for role in ("style", "box"):
         cs = [i for i in out if is_crop(i["file"]) and i.get("roles") == [role]]
@@ -213,10 +195,6 @@ def _bundle_crops(run: Path, mine: list[dict]) -> list[dict]:
 
 
 def for_slide(run: Path, n: Any, items: "list[dict] | None" = None) -> tuple[list[dict], list[str]]:
-    """(이 장에 붙일 그림 [{file, path, roles, note, scope}], 한도로 빠진 파일). 장별로 준 것이 먼저다.
-
-    같은 그림을 두 종류로 주면 한 번만 붙이고 종류를 합친다. 잘라 넣은 조각은 종류마다 한 장으로 묶는다(1.41).
-    """
     items = load(run)["items"] if items is None else items
     mine = [i for i in items if i["slides"] != "all" and str(n) in [str(x) for x in i["slides"]]]
     mine += [i for i in items if i["slides"] == "all"]
@@ -250,12 +228,9 @@ def role_text(roles: list[str]) -> str:
     return "·".join(ROLE_LABEL[r] for r in ("style", "layout", "box") if r in roles)
 
 
-# --------------------------------------------------------------------------- 그림 지시문(08)
-
 def image_lines(refs: list[dict], start: int, *, has_skeleton: bool, has_palette: bool) -> list[str]:
-    """Reference roles 목록에 넣을 줄. 종류마다 빌릴 것과 빌리지 않을 것을 따로 적는다."""
-    # 1.41(마찰 148): 「색상은 배경을 따른다」가 띠·바탕 색을 그림 색 지시로 읽혀 그림이 남색 한 계열로 눌렸다 —
-    # 레퍼런스에서는 색 자체를 빌리지 않고, 색은 이 지시문의 색 규칙(의미 구분에 필요한 색은 자유)을 따른다.
+
+
     color = ("색 자체는 빌리지 않는다 - 색은 이 지시문의 색 규칙을 따르고, 의미가 갈리는 것은 서로 다른 색으로 구분한다"
              if has_palette else "색은 위 art direction과 어울리게 고르고, 의미가 갈리는 것은 서로 다른 색으로 구분한다")
     out = []
@@ -286,10 +261,7 @@ def image_lines(refs: list[dict], start: int, *, has_skeleton: bool, has_palette
     return out
 
 
-# --------------------------------------------------------------------------- 뼈대 지시문(06)
-
 def layout_refs(run: Path) -> dict[str, list[dict]]:
-    """{장 번호: 구성 레퍼런스}. 없는 장은 뺀다."""
     items = load(run)["items"]
     nums = list(dict.fromkeys(str(n) for i in items if i["slides"] != "all" for n in i["slides"]))
     out = {n: [r for r in for_slide(run, n, items)[0] if "layout" in r["roles"]] for n in nums}
@@ -297,7 +269,6 @@ def layout_refs(run: Path) -> dict[str, list[dict]]:
 
 
 def skeleton_block(refs: list[dict]) -> str:
-    """뼈대 지시문의 그 장 아래에 싣는 줄."""
     lines = ["**구성 레퍼런스(사용자가 준 그림) - 직접 열어 보고 이 장의 배치에 반영하라:**"]
     lines += [f"- {r['path']}" + (f" (사용자 메모: {r['note']})" if r.get("note") else "") for r in refs]
     lines += ["빌리는 것은 요소의 배치와 관계(흐름·묶음·대비), 강조 순서, 여백 나눔이다. 글·수치·색·그림체는 "
@@ -318,7 +289,6 @@ def _entry_errors(ent: dict, refs: list[dict]) -> "str | None":
 
 
 def unreflected(run: Path, wireframe: "dict | None") -> dict[str, str]:
-    """뼈대에 아직 반영되지 않은 구성 레퍼런스 {장 번호: 이유}. 뼈대가 없으면 빈 결과(곧 정할 차례다)."""
     if not wireframe:
         return {}
     by = {str(e.get("slide_id")): e for e in wireframe.get("slides") or [] if isinstance(e, dict)}
@@ -331,7 +301,6 @@ def unreflected(run: Path, wireframe: "dict | None") -> dict[str, str]:
 
 
 def patch_prompt(base_prompt: str, nums: list[str], wireframe: dict) -> str:
-    """그 장만 다시 정하는 지시문. base_prompt는 그 장들만 담아 만든 일반 뼈대 지시문이다."""
     now = [e for e in wireframe.get("slides") or [] if str(e.get("slide_id")) in nums]
     others = [{k: e.get(k) for k in ("slide_id", "frame", "layout_group")}
               for e in wireframe.get("slides") or [] if str(e.get("slide_id")) not in nums]
@@ -346,7 +315,6 @@ def patch_prompt(base_prompt: str, nums: list[str], wireframe: dict) -> str:
 
 
 def merge_patch(run: Path, wireframe: dict, patch: Any) -> tuple[dict, list[str]]:
-    """부분 결정을 전체 뼈대에 끼운 새 문서와 바뀐 장. 이 장들에 구성 기록이 없으면 막는다."""
     slides = patch.get("slides") if isinstance(patch, dict) else None
     if not isinstance(slides, list) or not slides or not all(isinstance(e, dict) for e in slides):
         raise BodyRefError(f"{PATCH_NAME}의 slides가 비어 있다")
@@ -363,7 +331,6 @@ def merge_patch(run: Path, wireframe: dict, patch: Any) -> tuple[dict, list[str]
 
 
 def archive_patch(run: Path) -> Path:
-    """적용한 부분 결정을 지시문 폴더로 옮긴다(같은 것을 다시 적용하지 않게, 기록은 남긴다)."""
     src = Path(run) / PATCH_NAME
     tag = hashlib.sha256(src.read_bytes()).hexdigest()[:8]
     dest = Path(run) / "wireframe_prompt" / f"patch_applied_{tag}.json"

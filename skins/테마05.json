@@ -1,12 +1,9 @@
 {
   "_meta": {
-    "name": "quartz_infographic",
-    "label": "예시스튜디오 · 카드형 인포그래픽",
-    "base_skin": "quartz.json",
-    "provenance": "generated_quartz 15-page infographic set",
-    "purpose": "이미지 생성·후처리·렌더 단계에서 크기와 디자인 언어를 고정하는 확장 스킨",
+    "name": "테마05",
+    "label": "테마 5",
     "self_contained": true,
-    "note": "색상뿐 아니라 캔버스, 타이포, 여백, 카드, 아이콘, 화살표, 하단 요약 띠와 콘텐츠 분할 정책을 고정한다."
+    "base_skin": "테마04.json"
   },
   "contract": {
     "version": "1.0",
@@ -50,8 +47,7 @@
   },
   "chrome": {
     "header_h": 0,
-    "footer_h": 0,
-    "note": "W28 D11/D12 — hun_proposal HTML 크롬 밴드 높이(px). 0이면 이미지 안에 크롬을 그리는 lecture 원본 그대로(생성 px = export, D12 §4 하위호환). >0이면 imagedeck compose가 상단(프로젝트 제목·섹션·페이지)/하단(발주처·제안사 로고) HTML 밴드를 그 높이로 예약하고, 생성 캔버스 = width x (height - header_h - footer_h)로 역산한다. 로고 크롬을 켜려면 예: header_h 88, footer_h 64."
+    "footer_h": 0
   },
   "colors": {
     "navy": "1E4A8C",

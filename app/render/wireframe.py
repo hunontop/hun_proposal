@@ -1,21 +1,4 @@
 # -*- coding: utf-8 -*-
-"""와이어프레임 결정기 계약 — wireframe.json 검증·병합·게이트 블록 (W21, 결정 10 [3]·결정 12).
-
-공정 위치: [2] 내용 동결 후, [4] 테마 전. 결정기(LLM)가 동결된 내용을 읽고
-장별 메시지 유형을 판별해 frame×piece를 결정한 wireframe.json을 쓰면,
-이 모듈이 계약을 검증하고 deck.json에 병합한다(무채 core 재렌더는 파이프라인 몫).
-
-wireframe.json 스키마(정본 설계 = CONTEXT/W21_CATALOG_REBUILD.md §5):
-    {"schema_version": 1, "selected_by": "llm:<결정기 식별>",
-     "slides": [{"slide_id": "6", "message_type": "구조",
-                 "frame": "flow_seq", "rendition": "boxed",
-                 "layout_group": "axis1-plan", "variation_reason": null,
-                 "slots": [{"piece": "flow_arrow", "size": "wide", "binds": "*"}],
-                 "principles": ["3-3"], "catalog_gap": []}]}
-
-검증 철학(이 프로젝트 문법): 오류 = 계약 위반(적용 중단·SSOT 안전, stage9 override와 동일).
-경고 = 정직성 표면화 대상(적용은 하되 게이트에 실림 — R1·R2·R9·requires 미충족).
-"""
 from __future__ import annotations
 
 import json
@@ -25,9 +8,9 @@ from typing import Any
 
 def _compose():
     try:
-        from . import compose  # 패키지 컨텍스트
+        from . import compose
     except ImportError:
-        import compose  # top-level(sys.path에 app/render)
+        import compose
     return compose
 
 
@@ -40,7 +23,6 @@ def _design_spec():
 
 
 def _knowledge_card_index() -> str:
-    """와이어프레임 카드의 frontmatter name·claim만 프롬프트 색인으로 만든다."""
     ds = _design_spec()
     root = ds._reference_images_root()
     if root is None:
@@ -62,7 +44,6 @@ def _knowledge_card_index() -> str:
     return "\n".join(lines)
 
 
-# R1(2-2): 비교 유형별 조각 분류 — 한 슬라이드에 서로 다른 유형 혼합 금지.
 _COMPARE_KIND = {
     "contrast_pair": "대조", "compare_table": "대조",
     "before_after": "흐름", "flow_arrow": "흐름", "loop_pair": "흐름",
@@ -70,8 +51,6 @@ _COMPARE_KIND = {
 }
 
 
-# 전개 꼴(1.4, 2026-12-20) — 장이 **어떤 순서로 읽히는가**. 강의 덱의 움직임 네 꼴(`_덱-표준.md` §2-8)에서
-# 움직임을 떼고 구성만 가져왔다. 선택 필드라 없으면 종전과 같다. 움직임 자체는 여기서 정하지 않는다.
 FLOW_KINDS = {
     "build": "손장 — 바뀌어 가는 것·수치·원리가 주인공인 장. 도표 하나의 **끝 모습**으로 보여 준다",
     "walk": "칸 걷기 — 칸을 차례로 읽는 장(왼쪽→오른쪽·위→아래). 칸 경계가 또렷하고 결론은 따로 둔다",
@@ -81,7 +60,6 @@ FLOW_KINDS = {
 
 
 def _check_flow(sid: str, flow: object, n_slots: int) -> "tuple[list[str], list[str]]":
-    """flow = {"kind": FLOW_KINDS, "order": [슬롯 번호(1부터)…](walk만), "why": 한 줄}."""
     if not isinstance(flow, dict) or flow.get("kind") not in FLOW_KINDS:
         return [f"slide {sid}: flow.kind는 {'/'.join(FLOW_KINDS)} 중 하나여야 함"], []
     order = flow.get("order")
@@ -100,7 +78,6 @@ def load(path: "str | Path") -> dict:
 
 
 def _slot_resolves(slot: dict, slide: dict) -> "dict | None":
-    """compose._slot_data와 동일 규칙으로 슬롯 데이터 해석(검증 전용, 부작용 없음)."""
     data = slot.get("data")
     if isinstance(data, dict) and data:
         return data
@@ -108,7 +85,7 @@ def _slot_resolves(slot: dict, slide: dict) -> "dict | None":
     fields = slide.get("fields") or {}
     if binds == "*":
         return fields if fields else None
-    if binds in ("body", "bullets") and not fields.get(binds):   # 마찰 62⑶: 본문 글에만 있는 줄
+    if binds in ("body", "bullets") and not fields.get(binds):
         body = slide.get("body") or slide.get("bullets")
         return {"body": body} if body else None
     if binds:
@@ -121,7 +98,6 @@ def _slot_resolves(slot: dict, slide: dict) -> "dict | None":
 
 
 def validate(wf: dict, deck: dict) -> dict:
-    """계약 검증 → {"errors": [...], "warnings": [...], "stats": {...}, "catalog_gap": [...]}."""
     contracts = _compose()._contracts()
     frames, pieces = contracts["frames"], contracts["pieces"]
     presets = contracts.get("presets", {})
@@ -161,7 +137,7 @@ def validate(wf: dict, deck: dict) -> dict:
         slots_src = ent.get("slots")
         preset_id = ent.get("preset")
         if frame_id is None and preset_id is not None:
-            # preset 확장(§6 동급 참여): frame 대신 preset이 오면 presets.json의 frame으로 검증 대체.
+
             pdef = presets.get(preset_id)
             if pdef is None:
                 errors.append(f"slide {sid}: preset '{preset_id}' 미정의 — 없는 조합은 catalog_gap으로 선언하라")
@@ -235,17 +211,16 @@ def validate(wf: dict, deck: dict) -> dict:
         "unique_combos": len(combos),
         "layout_groups": {g: sorted(f) for g, f in group_frames.items()},
     }
-    if flows:   # 정한 장이 있을 때만(기존 wireframe의 리포트 불변)
+    if flows:
         stats["flows"] = flows
     return {"errors": errors, "warnings": warnings, "stats": stats, "catalog_gap": gaps}
 
 
 _MERGE_KEYS = ("frame", "preset", "rendition", "layout_group", "variation_reason", "slots", "message_type", "principles", "flow",
-               "motion")   # 마찰 74: 움직이는 덱 표시
+               "motion")
 
 
 def merge_into_deck(deck: dict, wf: dict) -> int:
-    """wireframe 결정을 deck.json 슬라이드에 병합(template_id는 provenance로 보존). 반환=적용 장수."""
     deck_by_id = {str(s.get("slide_id")): s for s in deck.get("slides", [])}
     applied = 0
     for ent in wf.get("slides", []):
@@ -261,7 +236,6 @@ def merge_into_deck(deck: dict, wf: dict) -> int:
 
 
 def gating_block(wf: dict, validation: dict) -> dict:
-    """gating_report['wireframe'] 블록 — 장별 결정과 위반·갭을 표면화(감추지 않음)."""
     wf_slides = [ent for ent in wf.get("slides", []) if isinstance(ent, dict)]
     cards: set[str] = set()
     slides_with_cards = 0
@@ -295,8 +269,6 @@ def gating_block(wf: dict, validation: dict) -> dict:
         ],
     }
 
-
-# --- 결정기 프롬프트 번들 ------------------------------------------------------
 
 def _vocab_summary() -> str:
     contracts = _compose()._contracts()
@@ -347,7 +319,6 @@ _SCHEMA_EXAMPLE = """{
 
 
 def _body_only_lines(slide: dict) -> list[str]:
-    """deck 장의 본문 줄(body/bullets) 가운데 fields 글에 들어 있지 않은 줄(마찰 62⑶)."""
     body = slide.get("body") or slide.get("bullets") or []
     if isinstance(body, str):
         body = [body]
@@ -358,15 +329,6 @@ def _body_only_lines(slide: dict) -> list[str]:
 def build_prompt(deck: dict, message_map: "dict | None" = None, *,
                   run: "str | None" = None, profile: "str | None" = None,
                   layout_notes: "dict[str, str] | None" = None) -> str:
-    """결정기(LLM)에게 줄 자기완결 프롬프트 — 동결 내용 + 어휘 + 규칙 + 스키마.
-
-    `run`(ε패킷, 2026-07-23): 넘기면 knowledge_ledger의 pull 지시+보고 의무(안전장치①)를
-    말미에 동봉한다. 이 δ패킷 지식 카드 색인(`_knowledge_card_index`, 결정론 자동 주입)과는
-    별개 층이다 — δ는 "카드 색인을 항상 보여준다", ε는 "vault를 능동 조회하라는 지시 + 무엇을
-    썼는지 보고하라는 의무"다. `run`을 안 넘기면(기존 단위 테스트 호출부) 기존 프롬프트와
-    바이트 동일(하위호환).
-    `layout_notes`(1.6): {slide_id: 사용자가 준 구성 레퍼런스 안내} — 그 장 아래에만 싣는다.
-    """
     parts = [
         "# 와이어프레임 결정 — [3] 장 수준 형태 결정 (무채·내용 불변)",
         "",
@@ -421,23 +383,20 @@ def build_prompt(deck: dict, message_map: "dict | None" = None, *,
         parts.append("```json")
         parts.append(json.dumps(s.get("fields") or {}, ensure_ascii=False, indent=1))
         parts.append("```")
-        # 마찰 62⑶: 본문 글(bullets) 가운데 fields에 없는 줄 — 배치에서 빠지지 않게 보여 준다.
+
         only_body = _body_only_lines(s)
         if only_body:
             parts.append("본문에만 있는 글(fields에 없음 — 칸에 담으려면 `binds: \"body\"`, 안 담으면 발표자 노트로 간다):")
             parts += [f"- {x}" for x in only_body]
-        # W31 R9(리허설 마찰17): A5(내용 동결)에서 확정한 디자인 강조(emphasis=hero) 장은
-        # hero 계열 골격(hero_body 등, 어휘에 있으면)을 권장한다 — 최종 선택은 여전히 결정기
-        # 몫(강제 아님). emphasis 없는 장은 이 줄 자체가 없어 기존 프롬프트와 바이트 동일.
+
+
         if s.get("emphasis") == "hero":
             parts.append(
                 "**디자인 강조(emphasis=hero) 장** — hero_body 등 강조 계열 골격을 권장한다"
                 "(A5에서 사람이 확정한 구조 결정, 축B — 밋밋 보완과 다르다)."
             )
-        # W32 마찰36: 스토리라인이 남긴 형태 의도(form_intent)는 권장 입력이다 — 원전 원칙과
-        # 대조해 판단하고, 근거 없이 그대로 베끼지 않는다(결정기의 독립 판단이 정본. 그대로
-        # 복사가 관찰되면 되돌림 기준 '오염 신호'다). 없는 장은 이 줄 자체가 없어 기존
-        # 프롬프트와 바이트 동일(emphasis 훅과 같은 방식).
+
+
         if s.get("form_intent"):
             parts.append(
                 f"형태 의도(form_intent — 스토리라인 작성자/생성기 기입): {s['form_intent']} "
@@ -454,6 +413,6 @@ def build_prompt(deck: dict, message_map: "dict | None" = None, *,
         scripts_dir = Path(__file__).resolve().parents[2] / "proposal_system" / "scripts"
         if str(scripts_dir) not in _sys.path:
             _sys.path.insert(0, str(scripts_dir))
-        import knowledge_ledger  # sibling of proposal_pipeline — 지연 임포트(순환 방지)
+        import knowledge_ledger
         parts += ["", knowledge_ledger.handoff_block(run, "wireframe", profile)]
     return "\n".join(parts)

@@ -1,32 +1,4 @@
 # -*- coding: utf-8 -*-
-"""레퍼런스 장 표 — 장마다 알맞은 「만드는 방식」을 추천받고 사람이 그림으로 보고 고른다 (마찰 73, 1.12).
-
-왜: 지금까지는 엔진에 미리 만들어 둔 틀(frame×piece 카탈로그)이 사실상 레퍼런스처럼 작용해, 장마다
-그 틀에 내용을 채워 넣는 쪽으로 흘렀다. 사용자 원문(2026-12-21): 「미리 만들어둔 틀도 일종의
-레퍼런스와 동등한 레벨의 레퍼런스로 생각하면서 각 장마다 적절한 방식을 추천하는 방식이 더 좋지
-않겠냐」 「지금은 너무 토큰 절약에 집착하다보니 엔진에 과다하게 의존하고 있는데 결국 이미지로 만들기
-전의 레퍼런스로 만드는 것이나 마찬가지」 「손으로 그린 스타일도 마음에 들었으니까 그 방식도 함께
-고려」. 확인 방식은 「간단하게 html로 레이아웃을 그려서 바로 사람이 확인할 수 있는 구조」.
-
-그래서 방식 셋을 **같은 급의 후보**로 둔다(어느 것도 기본값이 아니다):
-  catalog   — 엔진에 미리 만든 틀(frame×piece)
-  reference — 사람이 준 레퍼런스(PDF 쪽·그림)의 구성
-  bespoke   — 이 장만을 위해 그때그때 짠다(lecture 방식 = 맞춤장)
-레퍼런스는 단계마다 다를 수 있다 — 이 표는 **뼈대(배치) 단계**의 결정이고, 테마(07)·그림(09)은 각자
-레퍼런스를 따로 받는다. 화풍(그림체)은 이 표가 정하지 않는다 — run 화면 레퍼런스 칸의 「그림체」로 정한다.
-
-1.27(마찰 108): 넷째 칸 `handdrawn`(손으로 그린 그림 스타일)을 뺐다. 위 「손으로 그린 스타일도 마음에
-들었다」는 lecture 덱의 손으로 만든 장 = 맞춤장(bespoke) 이야기였는데(사용자 확인 2026-12-22), 배치 표에
-화풍 칸이 하나 끼면서 그림 장마다 그 칸이 뽑혀 그림 지시문에 「손으로 그린 그림 스타일」로 실렸다(펜 삽화).
-이미 만든 장 표의 `handdrawn`은 읽을 때 `bespoke`로 읽는다(LEGACY_APPROACH).
-
-흐름(토큰은 세션이 쓴다, 엔진은 결정론):
-  refboard --bundle → ref_board/prompt.md (장 글 + 쓸 수 있는 레퍼런스 목록 + 틀 어휘 + 스키마)
-  세션이 ref_board.json 작성(장마다 후보 a·b, 각 후보에 배치 스케치 HTML)
-  refboard --apply → 검사 + 06 폴더 「레퍼런스_장표.html」(후보 스케치를 16:9로 나란히)
-  사람에게 채팅으로 한 번 묻는다(「추천대로」 / 「2장은 b」) → refboard --pick rec|2=b,5=a
-  고른 방식·스케치가 뼈대 지시문의 그 장 아래에 실린다(다시 묶음). 고르지 않은 장은 종전대로.
-"""
 from __future__ import annotations
 
 import datetime as dt
@@ -39,9 +11,9 @@ from typing import Any
 APPROACHES = {
     "catalog": "미리 만든 틀(엔진 카탈로그 frame×piece — 그림·맞춤장의 밑그림)",
     "reference": "준 레퍼런스의 구성(PDF 쪽·그림)",
-    "bespoke": "이 장만을 위해 그때그때 짠다(lecture 방식 = 맞춤장)",
+    "bespoke": "이 장만을 위해 그때그때 짠다(맞춤장)",
 }
-LEGACY_APPROACH = {"handdrawn": "bespoke"}   # 1.27(마찰 108): 옛 장 표의 넷째 칸 → 맞춤장으로 읽는다
+LEGACY_APPROACH = {"handdrawn": "bespoke"}
 DIRNAME = "ref_board"
 PROMPT_NAME = "prompt.md"
 BOARD_FILE = "ref_board.json"
@@ -68,7 +40,7 @@ def load(run: Path) -> "dict | None":
         raise RefBoardError(f"{BOARD_FILE}을 읽지 못했다: {exc}") from exc
     if not isinstance(doc, dict):
         return None
-    for s in doc.get("slides") or []:   # 1.27(마찰 108): 옛 장 표의 handdrawn → bespoke
+    for s in doc.get("slides") or []:
         for c in (s.get("candidates") or []) if isinstance(s, dict) else []:
             if isinstance(c, dict) and c.get("approach") in LEGACY_APPROACH:
                 c["approach"] = LEGACY_APPROACH[c["approach"]]
@@ -88,22 +60,21 @@ def _slides(run: Path) -> list[dict]:
 
 
 def inventory(run: Path) -> list[dict]:
-    """이 run에서 쓸 수 있는 레퍼런스 — [{id, path, kind, note}]. id는 ref_board.json의 ref 값이다."""
     run = Path(run)
     out: list[dict] = []
     try:
-        import body_refs  # sibling, 지연 임포트
+        import body_refs
         for it in body_refs.load(run)["items"]:
             roles = it.get("roles") or []
             out.append({"id": f"body{it.get('id')}", "path": str(run / body_refs.BODY_DIR / it["file"]),
                         "kind": "본문 레퍼런스(" + "·".join(body_refs.ROLE_LABEL.get(r, r) for r in roles) + ")",
                         "note": it.get("note") or "",
-                        # 1.42(마찰 154): 그림체·상자만인 조각은 배치를 빌리지 않는다 — 구성 후보가 아니다
+
                         "look_only": "layout" not in roles})
     except Exception:
         pass
     refs = run / "imagedeck_refs"
-    for sub, label in (("layout_pool", "구성 레퍼런스(장 미정 — 장마다 맞는 쪽을 찾아 짝지을 것)"),   # 1.30(마찰 118)
+    for sub, label in (("layout_pool", "구성 레퍼런스(장 미정 — 장마다 맞는 쪽을 찾아 짝지을 것)"),
                        ("global", "전체 레퍼런스"), ("slides", "장별 레퍼런스")):
         base = refs / sub
         if base.is_dir():
@@ -111,8 +82,8 @@ def inventory(run: Path) -> list[dict]:
                 if f.is_file() and f.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp"):
                     out.append({"id": f"{sub}/{f.relative_to(base).as_posix()}", "path": str(f),
                                 "kind": label, "note": ""})
-    try:   # 1.25(마찰 99⑵): 「레퍼런스와 룩」에서 맞춤장 참고로 넣은 그림도 후보 ref로 쓸 수 있다
-        import look  # sibling
+    try:
+        import look
         for it in look.drawn_refs(run):
             sl = it.get("slides")
             out.append({"id": f"drawn/{it['file']}", "path": str(run / "drawn" / "_refs" / it["file"]),
@@ -124,7 +95,6 @@ def inventory(run: Path) -> list[dict]:
 
 
 def _look_only_block(inv: list[dict]) -> list[str]:
-    """1.42(마찰 154): 그림체·상자 조각은 구성 후보(ref)로 고르지 않는다 — 그림 단계가 쓰는 참고로만 알린다."""
     lo = [r for r in inv if r.get("look_only")]
     if not lo:
         return []
@@ -134,11 +104,9 @@ def _look_only_block(inv: list[dict]) -> list[str]:
 
 
 def pending_refs_warning(run: Path) -> str:
-    """1.42(마찰 152): 세션 추천(ref_suggest.json)은 있는데 사람이 아직 웹에서 「넣기」를 안 했으면 — 지금 묶으면
-    레퍼런스 없는 표가 된다. 빈 문자열이면 문제 없음."""
     run = Path(run)
     try:
-        import look  # sibling
+        import look
         sg = look.suggestion(run)
     except Exception:
         sg = None
@@ -151,19 +119,18 @@ def pending_refs_warning(run: Path) -> str:
 
 
 def _slide_form_block(run: Path) -> list[str]:
-    """1.25(마찰 99⑴·106⑴): 웹에서 이미 정한 장별 그리는 방식을 장 표 지시문에 싣는다 — 같은 결정을 다시 묻지 않게."""
     try:
-        import slide_form  # sibling
+        import slide_form
         eff = slide_form.effective_map(run)
     except Exception:
         return []
     if not eff:
         return []
     lines = ["## 장별 그리는 방식 — 사람이 이미 정했다(run 화면, 바꾸지 말 것)",
-             "- 1.32(마찰 121): HTML 조판 장인데 레퍼런스 배치가 엔진 틀 어휘로 나오지 않으면(예: 가운데 원을 네 칸이 둘러쌈) "
+             "- HTML 조판 장인데 레퍼런스 배치가 엔진 틀 어휘로 나오지 않으면(예: 가운데 원을 네 칸이 둘러쌈) "
              "`bespoke` + `ref`(그 레퍼런스 id)를 **추천 a**로 낸다 — 사람이 고르면 그 장은 맞춤장으로 바뀌어 레퍼런스 배치를 따른다. "
              "`why`에 「엔진 틀로는 ○○밖에 안 된다」를 한 줄로 적는다.",
-             "- 1.39(사용자 방향): 엔진 틀(`catalog`)은 최종 장이 아니라 그림·맞춤장의 **밑그림**이다 — 본문 장의 추천 a는 "
+             "- 엔진 틀(`catalog`)은 최종 장이 아니라 그림·맞춤장의 **밑그림**이다 — 본문 장의 추천 a는 "
              "`bespoke`(맞춤장)나 레퍼런스를 따르는 후보로 내고, `catalog`는 b(밑그림 대안)로만. 그림 장은 엔진 틀 배치가 그림의 밑그림으로 넘어간다.",
              "- 그 밖에는 이 결정과 어긋나는 방식을 후보로 내지 않는다: HTML 조판 장 → `catalog`(또는 같은 틀의 `reference`) · "
              "맞춤장 → `bespoke`(또는 `reference`) · 그림 장 → 배치는 아무 방식이나, 그림은 그림 단계가 그린다.",
@@ -179,9 +146,9 @@ def _catalog_summary() -> str:
         render = Path(__file__).resolve().parents[2] / "app" / "render"
         if str(render) not in sys.path:
             sys.path.insert(0, str(render))
-        import wireframe  # type: ignore
+        import wireframe
         return wireframe._vocab_summary()
-    except Exception as exc:  # pragma: no cover - 안내 층
+    except Exception as exc:
         return f"(틀 어휘를 읽지 못했다: {exc})"
 
 
@@ -211,7 +178,7 @@ def build_prompt(run: Path) -> str:
         "",
         "## 방식",
         *[f"- `{k}`: {v}" for k, v in APPROACHES.items()],
-        "- `bespoke`는 미리 만든 틀에 기대지 않고 이 장 글에 맞춰 배치를 새로 짠다(lecture 덱처럼).",
+        "- `bespoke`는 미리 만든 틀에 기대지 않고 이 장 글에 맞춰 배치를 새로 짠다.",
         "- 이 표는 **배치**만 정한다. 화풍(손그림·사진풍 같은 그림체)은 여기서 정하지 않는다.",
         "- `reference`는 아래 목록의 레퍼런스 하나를 `ref`에 id로 적는다. `catalog`는 `ref`에 frame(+piece)를 적는다.",
         "",
@@ -253,7 +220,7 @@ def build_prompt(run: Path) -> str:
 
 def _motion_line(run: Path) -> str:
     try:
-        import deck_form  # sibling, 지연 임포트
+        import deck_form
         return deck_form.ref_board_line(run)
     except Exception:
         return ""
@@ -267,7 +234,6 @@ def write_prompt(run: Path) -> Path:
 
 
 def validate(run: Path, doc: Any) -> "tuple[list[str], list[str]]":
-    """(오류, 경고). 오류가 있으면 표를 그리지 않는다."""
     errors: list[str] = []
     warnings: list[str] = []
     if not isinstance(doc, dict) or not isinstance(doc.get("slides"), list):
@@ -332,7 +298,7 @@ def render_view(run: Path, doc: dict) -> str:
             k = str(c.get("key"))
             tags = []
             if k == rec:
-                tags.append('<span class="tag rec">AI 추천</span>')   # 사람이 바꿔도 이 표시는 남는다
+                tags.append('<span class="tag rec">AI 추천</span>')
             if chosen.get(n) == k:
                 tags.append('<span class="tag pick">고름</span>')
             elif n not in chosen and k == rec:
@@ -362,7 +328,6 @@ def render_view(run: Path, doc: dict) -> str:
 
 
 def apply(run: Path, folder: "Path | None") -> dict:
-    """검사하고 표를 그린다. 반환 {view, errors, warnings}."""
     doc = load(run)
     if doc is None:
         raise RefBoardError(f"{BOARD_FILE}이 없다 - refboard --bundle의 지시문으로 먼저 만들어라")
@@ -377,7 +342,6 @@ def apply(run: Path, folder: "Path | None") -> dict:
 
 
 def pick(run: Path, spec: str) -> dict:
-    """「rec」(추천대로) · 「2=b,5=a」 · 「all=a」. 적힌 장만 바꾸고 나머지 선택은 둔다."""
     doc = load(run)
     if doc is None:
         raise RefBoardError(f"{BOARD_FILE}이 없다")
@@ -413,12 +377,8 @@ def pick(run: Path, spec: str) -> dict:
 
 
 def sync_slide_form(run: Path, by: str = "ref_board") -> list[str]:
-    """1.32(마찰 121): 장 표에서 맞춤장(bespoke)을 고른 장이 HTML 조판 장이면 그 장을 맞춤장으로 바꾼다.
-
-    엔진 틀은 레퍼런스 배치(원형 허브 등)를 못 따른다 — 맞춤장이면 세션이 그 배치대로 짠다. 바꾼 장 번호를 돌려준다.
-    덱 형태에서 맞춤장을 꺼 두었으면 바꾸지 않는다(빈 목록)."""
     try:
-        import slide_form  # sibling
+        import slide_form
     except Exception:
         return []
     eff = slide_form.effective_map(run)
@@ -436,7 +396,6 @@ def sync_slide_form(run: Path, by: str = "ref_board") -> list[str]:
 
 
 def chosen_candidates(run: Path) -> dict[str, dict]:
-    """{장 번호: 고른 후보}. 표가 없거나 고르지 않았으면 빈 사전."""
     try:
         doc = load(run)
     except RefBoardError:
@@ -453,7 +412,6 @@ def chosen_candidates(run: Path) -> dict[str, dict]:
 
 
 def skeleton_block(c: dict, inv: "dict[str, str] | None" = None) -> str:
-    """뼈대 지시문의 그 장 아래에 싣는 줄."""
     ap = c.get("approach")
     lines = [f"**레퍼런스 장 표에서 사람이 고른 방식: {APPROACHES.get(ap, ap)}** — {c.get('why') or ''}"]
     if ap == "catalog":
@@ -464,7 +422,7 @@ def skeleton_block(c: dict, inv: "dict[str, str] | None" = None) -> str:
     elif ap == "bespoke":
         lines.append("미리 만든 틀에 억지로 맞추지 말고 아래 스케치의 배치를 따른다. 어휘에 맞는 조합이 없으면 "
                      "가장 가까운 것을 고르고 catalog_gap에 선언하고 notes에 스케치와 다른 점을 적는다.")
-        if c.get("ref"):   # 1.32(마찰 121): 레퍼런스 배치를 따르는 맞춤장
+        if c.get("ref"):
             path = (inv or {}).get(str(c.get("ref")), str(c.get("ref")))
             lines.append(f"이 장은 맞춤장으로 짠다 — 레퍼런스 {path} 의 배치·관계·강조 순서를 따른다(글·색은 빌리지 않는다).")
     lines += ["배치 스케치(1920×1080, 제목 줄 아래 본문 자리):", "```html", str(c.get("layout_html") or ""), "```"]
@@ -477,7 +435,6 @@ def layout_notes(run: Path) -> dict[str, str]:
 
 
 def image_note(run: Path, n: Any) -> "str | None":
-    """그림 지시문 art_note 자리에 붙이는 한 줄(그때그때 짜기를 고른 장만 — 배치 뜻만, 화풍은 싣지 않는다)."""
     c = chosen_candidates(run).get(str(n))
     if not c:
         return None

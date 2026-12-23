@@ -1,23 +1,3 @@
-"""W31 R-A(R7) — 단계 폴더 여정(`run/journey/<NN_한글이름>/`).
-
-CONTEXT/JOURNEY.md R7 정본. 핵심 원칙:
-
-  - **기계 정본은 flat 유지.** 이 모듈은 `run/*.json` 정본을 절대 옮기거나 복제하지 않는다.
-    journey 폴더에는 세 종류 파일만 둔다(이중화 금지 규칙, R7 하위 불릿①):
-      ①**파생 뷰** — 정본 JSON의 읽기 전용 md 렌더. 머리에 자동생성 고지(`AUTO_GEN_HEADER`).
-        정본이 뷰보다 새로우면(mtime) `sync()`가 재생성한다(별도 상태 파일 없이 파일끼리 대조 —
-        `pipeline_state.is_stale`과 같은 "감시 산출물이 더 새로우면 재무장" 문법의 단순판).
-      ②**사람 편집물** — 이번 패킷은 자리만(R6 오버레이 등은 후속). 정본은 폴더 쪽이 될 예정.
-      ③**포인터** — `_여기서-할-일.md`. 매 `go`(=매 `sync()` 호출)마다 통째로 재작성한다
-        (사람이 이 파일을 고쳐도 다음 go에서 덮인다 — 그래서 편집하지 말라고 명시한다).
-  - **결정론·0토큰.** LLM을 호출하지 않는다. 파일 존재·내용만 읽는다.
-  - **수납처 선개방.** 폴더는 "그 단계에 도달했을 때"가 아니라 "그 폴더에 넣을 산출물이 실제로
-    생겼을 때" 연다(R7 하위 불릿③) — 예: institution_research.json이 생기면 07_테마확정/도
-    즉시 열린다(아직 B1 게이트 전이어도).
-
-`sync(run)`은 `proposal_pipeline.go_cmd`가 매번 호출한다(단일 호출점 — 트리거 배선은 go 쪽 몫,
-이 모듈은 "무엇을 어떻게 채울지"만 안다).
-"""
 
 from __future__ import annotations
 
@@ -38,8 +18,7 @@ AUTO_GEN_HEADER = (
 
 DASHBOARD_URL = "http://127.0.0.1:8754"
 
-# R7 하위 불릿④: 폴더명 = 숫자 접두 + 한글(탐색기 정렬 = 여정 순서). A2(시동)는 run 생성 그
-# 자체라 폴더가 없다 — 그래서 14개다(A0~B8에서 A2 하나 뺀 수).
+
 FOLDERS: dict[str, str] = {
     "01": "01_공고찾기",
     "02": "02_착수판단",
@@ -66,10 +45,6 @@ def folder_path(run: Path, key: str) -> Path:
     return journey_root(run) / FOLDERS[key]
 
 
-# ---------------------------------------------------------------------------
-# 공용 유틸 — 읽기·쓰기
-# ---------------------------------------------------------------------------
-
 def _load_json(path: Path) -> Any | None:
     if not path.is_file():
         return None
@@ -80,7 +55,6 @@ def _load_json(path: Path) -> Any | None:
 
 
 def _write(path: Path, text: str) -> bool:
-    """내용이 실제로 달라질 때만 쓴다(불필요한 mtime 갱신 방지 — 파생 뷰 재무장 오탐 예방)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.is_file():
         try:
@@ -93,13 +67,6 @@ def _write(path: Path, text: str) -> bool:
 
 
 def _refresh_view(source: Path, view: Path, render: Callable[[Any], str]) -> bool:
-    """파생 뷰 재생성. 정본이 없으면 아무것도 안 한다(모르는 걸 아는 척 안 함).
-
-    stale 판정 = 정본 mtime > 뷰 mtime(뷰 없으면 무조건 생성). `pipeline_state.is_stale`이
-    쓰는 "감시 파일이 clearance보다 새로우면 재무장"과 동형 — 여기선 clearance 대신 뷰
-    파일 자체의 mtime을 기준선으로 쓴다(이 뷰는 사람이 승인하는 게이트가 아니라 항상-최신
-    렌더이므로 더 단순한 형태로 충분하다).
-    """
     if not source.is_file():
         return False
     if view.is_file() and view.stat().st_mtime >= source.stat().st_mtime:
@@ -133,32 +100,20 @@ def _fmt_flag(flag: Any) -> str:
     return " ".join(tags)
 
 
-# ---------------------------------------------------------------------------
-# R1 — 파생 뷰 렌더러 (storyline / wireframe 가독 md)
-# ---------------------------------------------------------------------------
-
 STORYLINE_VIEW_NAME = "storyline_읽기.md"
-WIREFRAME_VIEW_NAME = "wireframe_읽기.html"   # 마찰13: md→html 도식(구 md는 _populate_06이 정리)
+WIREFRAME_VIEW_NAME = "wireframe_읽기.html"
 INSTITUTION_VIEW_NAME = "기관조사_읽기.md"
 BRAND_VIEW_NAME = "브랜드_요약_읽기.md"
 DESIGN_CONTRACT_VIEW_NAME = "design_contract_읽기.md"
 DESIGN_METRICS_VIEW_NAME = "디자인지표_읽기.md"
 
-# imagedeck.PROMPTS_LOCAL_DIR과 같은 값의 리터럴 — journey_folders는 다른 imagedeck 상수도
-# (MANIFEST_NAME 등) import 없이 문자열로 참조하는 기존 관례를 그대로 따른다.
+
 PROMPTS_LOCAL_DIRNAME = "imagedeck_prompts_local"
 
-# R9: review_badges 저점수 판정(둘 다 thin_score>=임계치) — app/review_badges.py의
-# VERDICT_DIVERGE/VERDICT_BLAND 문자열과 동일(값만 참조, import는 하지 않는다 - 소비만).
+
 _LOW_SCORE_VERDICTS = ("밋밋", "발산추천")
 
 
-# W31 R9(리허설 마찰17, 2026-07-21 확정): hero(디자인 강조) 후보 결정론 유도.
-# 강조는 구조 결정이라 A5(내용 동결)에서 확정한다 — 여기서는 "후보"만 계산해 표시한다(강제 아님,
-# storyline은 건드리지 않는다). 후보 = ①문서 프레임(표지·간지·결론) 슬라이드 + ②핵심 전략 축
-# (supports_axis)을 대표하는 축별 첫 등장 장. 축 자체도 상위 _HERO_AXIS_CAP개까지만 후보에 넣는다
-# (전부 강조=아무것도 강조 안 됨 — 사용자 확정 근거). role/section 어느 쪽에 있든 인식한다
-# (storyline 원본은 section만 갖고, adapt 이후 deck은 role도 갖는다 — 이 함수는 둘 다 받을 수 있다).
 _HERO_FRAME_KEYWORDS = (
     "표지", "cover", "간지", "divider", "section_divider",
     "결론", "마무리", "closing", "끝인사", "감사", "thanks",
@@ -167,10 +122,6 @@ _HERO_AXIS_CAP = 3
 
 
 def compute_hero_candidates(doc: dict[str, Any]) -> set:
-    """W31 R9: storyline(또는 deck) 문서에서 hero(강조) 후보 슬라이드 식별자 집합을 계산한다.
-
-    반환값은 표시(딱지)용 제안일 뿐이다 — 실제 확정은 사람이 slide.emphasis="hero"로 기록한다.
-    """
     slides = doc.get("slides") or []
     candidates: set = set()
     axis_order: list[str] = []
@@ -197,10 +148,6 @@ def compute_hero_candidates(doc: dict[str, Any]) -> set:
 
 
 def render_storyline_view(doc: dict[str, Any]) -> str:
-    """R1: 회의(A5)에서 훑기 좋은 장표별 요약 — 섹션(장)·제목·핵심 메시지·불릿·flag.
-
-    W31 R9(마찰17): 이 단계가 디자인 강조(hero) 장을 확정하는 자리임을 머리에 고지하고,
-    hero 후보(⭐, 시스템 유도) / 확정(⭐ 강조 확정, emphasis="hero")을 장 제목에 표시한다."""
     meta = doc.get("meta") or {}
     slides = doc.get("slides") or []
     candidates = compute_hero_candidates(doc)
@@ -238,8 +185,8 @@ def render_storyline_view(doc: dict[str, Any]) -> str:
         lines.append(head)
         if s.get("message"):
             lines.append(f"- 메시지: {s['message']}")
-        # W32 마찰36(시험 적용): 형태·분위기 의도는 이 회의(A5)에서 함께 동결된다 — 사람이 여기서
-        # 봐야 뼈대 단계 전에 거부·수정할 수 있다(뷰에 없으면 wireframe에서야 발견 = 뒤늦음).
+
+
         if s.get("form_intent"):
             lines.append(f"- 형태 의도: {s['form_intent']}")
         if s.get("art_note"):
@@ -251,8 +198,6 @@ def render_storyline_view(doc: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-# 마찰 13(2026-07-21 사용자: html 도식): 골격별 슬롯 배치를 16:9 미니 캔버스에 상자로 그린다.
-# 기하는 packs/core/frames.json의 의미(size·slot 수)를 상수 지도로 옮긴 것 — 미지 골격은 적층 폴백.
 _FRAME_LAYOUT_CSS: dict[str, str] = {
     "full": "grid-template:1fr / 1fr",
     "split_v": "grid-template:1fr / 1fr 1fr",
@@ -274,12 +219,10 @@ def _slot_box(slot: dict[str, Any]) -> str:
     )
 
 
-# app/render/wireframe.py FLOW_KINDS의 사람용 이름(이 뷰는 렌더 층을 임포트하지 않는다).
 _FLOW_LABELS = {"build": "손장(변화·수치·원리)", "walk": "칸 걷기", "reveal": "한 덩어리", "still": "없음"}
 
 
 def render_wireframe_view(doc: dict[str, Any]) -> str:
-    """R1+마찰13: wireframe.json의 장별 배치를 도식 상자(16:9 미니 캔버스)로 렌더한 HTML."""
     slides = doc.get("slides") or []
     parts = [
         "<meta charset='utf-8'><title>뼈대(wireframe) 가독 뷰</title>",
@@ -307,12 +250,12 @@ def render_wireframe_view(doc: dict[str, Any]) -> str:
             f"· layout_group={s.get('layout_group') or '(없음)'}</p>"
         )
         flow = s.get("flow")
-        if isinstance(flow, dict) and flow.get("kind"):   # 전개 꼴(1.4) — 정한 장만 표시
+        if isinstance(flow, dict) and flow.get("kind"):
             order = " → ".join(str(i) for i in flow.get("order") or [])
             parts.append("<p class='meta'>전개 꼴: <b>" + html.escape(_FLOW_LABELS.get(str(flow["kind"]), str(flow["kind"])))
                          + "</b>" + (f" · 읽는 순서 {order}" if order else "")
                          + (" · " + html.escape(str(flow["why"])) if flow.get("why") else "") + "</p>")
-        # 골격 기하: 알려진 frame은 지도대로, 미지/가변(row_n·flow_seq 등)은 슬롯 수만큼 가로 등분.
+
         css = _FRAME_LAYOUT_CSS.get(frame)
         if css is None:
             n = max(1, len(slots))
@@ -360,7 +303,6 @@ def render_institution_view(doc: dict[str, Any]) -> str:
 
 
 def render_brand_view(doc: dict[str, Any]) -> str:
-    """07_테마확정 전용 — institution_research의 디자인 계열 부분만 발췌(R7 선개방)."""
     lines = ["# 브랜드 요약 (발주처 조사에서 선개방)", ""]
     lines.append(f"- 기관: {doc.get('institution') or '(없음)'}")
     tokens = (doc.get("brand_tokens") or {})
@@ -375,16 +317,11 @@ def render_brand_view(doc: dict[str, Any]) -> str:
         lines.append(f"  - 비고: {logo['note']}")
     lines.append("")
     lines.append("> 전체 조사 내용은 03_발주처조사/기관조사_읽기.md 참조.")
-    lines.append("> B1 테마 확정에서 이 색·자산을 반영할지 결정한다(기본값=inkline 유지도 가능).")
+    lines.append("> B1 테마 확정에서 이 색·자산을 반영할지 결정한다(기본값=테마01 유지도 가능).")
     return "\n".join(lines)
 
 
 def render_design_contract_view(doc: dict[str, Any]) -> str:
-    """W31 R2·R3·R5: run/design_contract.json(정본) 파생 뷰 — 회의 없이도 계약 내용을 훑는 자리.
-
-    용어 정의(JOURNEY.md): design_contract=run별 1회성 정본, 스킨=졸업본(창고, 미자동적용),
-    차용=design_brief.skin.value가 초안 소스. 여기서는 그 결과(출처·색·폰트)와, R5가 분리한
-    chrome_contract(조립 전용)/image_contract(이미지 프롬프트 전용) 키 목록을 요약한다."""
     meta = doc.get("meta") or {}
     chrome = doc.get("chrome_contract") or {}
     image = doc.get("image_contract") or {}
@@ -396,11 +333,11 @@ def render_design_contract_view(doc: dict[str, Any]) -> str:
     origin = "차용" if source not in (None, "neutral") else "중립 템플릿"
     lines.append(f"- 출처: **{source}** ({origin})")
     spec_mode = "완전 스킨(스키마 자기완결) — 세부 스펙 그대로 이미지 프롬프트에 주입" if meta.get("full_skin") \
-        else "중립/부분 — 이미지 프롬프트는 축소판(크롬 이웃 브리핑 + 자유, R9 마찰19)"
+        else "중립/부분 — 이미지 프롬프트는 축소판 "
     lines.append(f"- 이미지 프롬프트 스펙 수준: {spec_mode}")
     lines.append(f"- 동결 시각: {meta.get('frozen_at') or '(없음)'}")
     lines.append(f"- run 조정 반영: {'예' if meta.get('run_overrides_applied') else '아니오'}")
-    # W31 R10(β2): 마스터 시안(imagedeck --master-apply)이 기록한 확정 룩·밀도 — 있을 때만 표시.
+
     art = doc.get("art_direction") or {}
     if art.get("look"):
         lines.append(f"- 확정 룩(마스터 시안, R10): {art['look']}")
@@ -427,13 +364,12 @@ def render_design_contract_view(doc: dict[str, Any]) -> str:
         f"{', '.join(image.keys()) or '(없음)'}"
     )
     lines.append("> canvas/chrome은 image_contract에 없다 — 이미지 프롬프트에 크롬(헤더/푸터) 구조가 더 이상 섞이지 않는다.")
-    # W33 마찰38: 차용 스킨이 선언했지만 엔진이 읽지 않는 키 — '설정한 것처럼 보이는데
-    # 조용히 아무 일도 안 하는' 상태를 관문 검토물에서 눈으로 확인할 수 있게 한다.
-    # ('완전 스킨'은 스키마가 자기완결이라는 뜻이지 엔진이 다 그린다는 뜻이 아니다.)
+
+
     unconsumed = meta.get("unconsumed_keys") or []
     if unconsumed:
         lines.append("")
-        lines.append("## ⚠️ 엔진이 읽지 않는 선언 (마찰38)")
+        lines.append("## ⚠️ 엔진이 읽지 않는 선언 ")
         lines.append("차용 스킨·run 조정에 있으나 조판(compose)·이미지 프롬프트 어느 쪽도 소비하지 "
                      "않는 키다 — 로컬 조판 빌더 어휘이거나 기록용. **선언대로 그려지지 않는다.**")
         for key in unconsumed:
@@ -442,21 +378,6 @@ def render_design_contract_view(doc: dict[str, Any]) -> str:
 
 
 def render_design_metrics_view(doc: dict[str, Any], band_violations: "list[dict] | None" = None) -> str:
-    """W31 R9: review_badges 장별 채점 → 이미지 단계 디자인 지표 파생 뷰(imagedeck_manifest.json에서).
-
-    정본은 imagedeck_manifest.json(bundle이 매번 다시 쓴다) — 여기 담긴 slide별
-    design_verdict/design_signal_injected/overlay_merged를 표로 훑는다. 채점 자체가 없던
-    run(design_brief.json 없음)은 모든 행이 '채점 미실시'로 나오고 조용히 그렇다고 표기한다
-    (강제 아님 — B2는 그대로 진행 가능).
-
-    W31 마찰17(R9 2축화): 밋밋 보완(축A)과 디자인 강조(축B, emphasis="hero")는 서로 다른
-    신호다 — 장별로 [보완 축A/강조 축B/그대로]를 표기한다(imagedeck_manifest.json의
-    design_signal_injected=축A, emphasis_signal_injected=축B).
-
-    W31 γ패킷(마찰22·23): `band_violations`(gating_report.json.length_rhythm — 별도 소스 파일,
-    render_design_metrics_view 호출부가 함께 읽어 넘긴다)가 있으면 위반 장을 전면(표 위)에
-    표시하고, manifest slide의 content_split/overflow_split_skipped(마찰23 사전 분할 결과)를
-    표의 '분할' 열로 보여준다."""
     slides = doc.get("slides") or []
     lines = ["# 디자인 지표 읽기 (review_badges 채점 → 이미지 단계, R9)", ""]
     lines.append(
@@ -469,16 +390,16 @@ def render_design_metrics_view(doc: dict[str, Any], band_violations: "list[dict]
     band_violations = band_violations or []
     if band_violations:
         ids = ", ".join(str(v.get("slide_id")) for v in band_violations)
-        lines.append(f"## ⚠️ 분량 밴드 위반 {len(band_violations)}장 (마찰22 — 이미지 단계 오버플로 전조)")
+        lines.append(f"## ⚠️ 분량 밴드 위반 {len(band_violations)}장 ")
         lines.append(f"- 위반 장: {ids}.")
         lines.append(
             "- 3장 이상이면 `imagedeck_prompt_ack` 관문이 자동 재정지된다(gates.py — 신호 나쁘면 "
-            "재정지, W31 마찰2 다이얼과 별개로 항상 적용)."
+            "재정지, W31다이얼과 별개로 항상 적용)."
         )
         lines.append(
             "- 1차 탈출구: 하한(`minimum_body_size`) 내 폰트 축소로 흡수 시도(가이드, 강제 아님). "
             "2차: 하한으로도 수용 불가가 확정된 장은 `imagedeck --bundle`이 결정론 사전 분할(A/B) "
-            "한다(마찰23) — 아래 표의 '분할' 열 참고."
+            "한다 — 아래 표의 '분할' 열 참고."
         )
         lines.append("")
     lines.append("| 장 | 프롬프트/파일 | 채점 | 축 | 권장 조치 | 오버레이 | 분할 | 지식운반 |")
@@ -509,9 +430,8 @@ def render_design_metrics_view(doc: dict[str, Any], band_violations: "list[dict]
             split_col = f"⚠️ 분할 포기({s.get('overflow_split_skip_reason') or ''})"
         else:
             split_col = "-"
-        # δ패킷: A6가 이 장에 고른 디자인지식 카드 운반 요약(§5) — imagedeck_manifest.json
-        # slides[].knowledge_carried(cards/images/missing). html 전용 장은 None(프롬프트 자체가
-        # 없어 운반 대상 없음), 카드 미인용 장은 {"cards":0,...}(0건과 미측정을 구분).
+
+
         kc = s.get("knowledge_carried")
         if kc is None:
             knowledge_col = "-"
@@ -534,24 +454,10 @@ def render_design_metrics_view(doc: dict[str, Any], band_violations: "list[dict]
     return "\n".join(lines)
 
 
-# ---------------------------------------------------------------------------
-# W31 리허설 마찰5(REHEARSAL_FRICTIONS_W31.md #5) — 산출물.html(클릭 링크 + 계보) + _전체여정.html
-#
-# 산출물이 flat run 루트에만 있어 journey 폴더에서 바로 못 열고, 어떤 단계를 거쳐 나왔는지도
-# 안 보인다는 마찰(사용자 확정 2026-07-21)의 해소. 이중화 금지 규칙은 그대로다 — 여기서 만드는
-# 건 "정본으로 가는 클릭 링크"(상대 file 링크)와 "계보 텍스트"뿐, 정본 JSON의 사본이 아니다.
-#
-# 계보 사슬(ARTIFACT_STAGE/STAGE_PARENT)은 **추측 생성이 아니라 실제 공정 순서**를 코드로 명시한
-# 상수다(pipeline_state.STAGE_ORDER·message_map 우선 설계 W16 결정 9①에 근거) — message_map이
-# skeleton보다 앞선다(핵심 주장을 먼저 확정하고 그것에 종속해 장표 구조를 잡는다).
-# ---------------------------------------------------------------------------
-
 OUTPUT_VIEW_NAME = "산출물.html"
 OVERVIEW_NAME = "_전체여정.html"
 
-# 산출물 파일(run 루트 기준 상대경로) -> 이 파일을 만든 pipeline_state 단계 키. 단계 키가 있어야
-# 완료 시각(view["stages"][key]["at"])과 계보 사슬(STAGE_PARENT)을 붙일 수 있다 — 단계 키가 없는
-# 산출물(예: 사람 편집물)은 완료 시각/계보 없이 링크만 나열한다.
+
 ARTIFACT_STAGE: dict[str, str] = {
     "institution_research.json": "research_apply",
     "message_map.json": "message_map",
@@ -576,9 +482,7 @@ ARTIFACT_STAGE: dict[str, str] = {
     "deck.pptx": "approve",
 }
 
-# 단계 -> 직전 단계(내용을 물려받은 곳). 단일 부모 체인 — 표시용 계보이지 의존성 그래프 전체가
-# 아니다. 실제 순서 근거: message_map(핵심 주장)이 skeleton(장표 구조)보다 앞선다(W16 결정 9① —
-# "스켈레톤 역제안은 message_map 종속"), skeleton이 storyline(채움)보다 앞선다(W10→W16).
+
 STAGE_PARENT: dict[str, str] = {
     "message_map": "message_map_bundle",
     "skeleton": "message_map",
@@ -603,7 +507,7 @@ STAGE_PARENT: dict[str, str] = {
 }
 _ROOT_LABEL = "분석카드(02_착수판단 초안)"
 
-# 단계 -> journey 폴더 키(계보 사슬 표시에 붙이는 (NN) 태그). CHECKPOINT_FOLDER(관문용)와 짝을 이룬다.
+
 STAGE_FOLDER: dict[str, str] = {
     "message_map_bundle": "04", "message_map": "04", "skeleton": "04",
     "storyline_bundle": "04", "render": "04",
@@ -618,17 +522,15 @@ STAGE_FOLDER: dict[str, str] = {
     "deck_review_bundle": "12", "deck_review": "12", "approve": "13",
 }
 
-# 관문 -> journey 폴더 키(_전체여정.html의 "현재 위치" 표시용). journey_check.GATE_FOLDER_KEY와
-# 동형이나 여기는 선택 관문(start·research)까지 포함한 전체 지도용이라 별도로 둔다.
+
 CHECKPOINT_FOLDER: dict[str, str] = {
     "start": "02", "research": "03", "decision": "05", "design": "12",
     "skeleton_review": "04", "wireframe_review": "06", "theme_confirm": "07",
     "imagedeck_prompt_ack": "08", "imagedeck_ack": "11",
-    # design_refs: 전용 폴더 없음(기존 갭 — 대시보드 채널만).
+
 }
 
-# 폴더 키 -> [(run 루트 상대경로, 표시 라벨), ...]. 그 폴더의 "핵심 산출물"만 큐레이션한다
-# (모든 산출물을 나열하지 않는다 — 대량 파일 디렉터리는 개수만 안내).
+
 ARTIFACT_CATALOG: dict[str, list[tuple[str, str]]] = {
     "03": [("institution_research.json", "기관 조사 결과(정본 JSON)")],
     "04": [("message_map.json", "메시지맵(핵심 주장·전략 축)"),
@@ -661,11 +563,9 @@ def _html_escape(s: str) -> str:
 
 
 def _lineage_text(stages: dict[str, dict[str, Any]], label: str, stage_key: str | None) -> str:
-    """"산출물 ← 직전내용(폴더, 완료시각) ← ... ← 분석카드(02)" 사슬 텍스트. 완료 시각 기록이
-    없으면 "미기록"(모르는 걸 아는 척하지 않는다 — pipeline_state의 기존 정직화 관례와 동형)."""
     if stage_key is None:
         return label
-    import pipeline_state  # sibling, 지연 임포트(순환 방지 — 이 리포 전역 관례)
+    import pipeline_state
 
     parts = [label]
     cur = STAGE_PARENT.get(stage_key)
@@ -684,8 +584,7 @@ def _lineage_text(stages: dict[str, dict[str, Any]], label: str, stage_key: str 
 
 
 def _background_plan_html(run: Path, folder: Path, contract: dict) -> tuple[str, str]:
-    """1.5: (그림 위에 놓을 결론·규칙, 그림 아래에 놓을 적용 장 표·레퍼런스 축소판)."""
-    import background_plan  # sibling, 지연 임포트
+    import background_plan
     import imagedeck
     esc = _html_escape
     skin = contract.get("chrome_contract") or {}
@@ -721,8 +620,7 @@ def _background_plan_html(run: Path, folder: Path, contract: dict) -> tuple[str,
 
 
 def _slide_refs_html(run: Path, folder: Path) -> str:
-    """1.6: 08 화면 맨 위 - 장마다 그림 지시문에 붙는 레퍼런스와 종류."""
-    import body_refs  # sibling, 지연 임포트
+    import body_refs
     manifest = _load_json(run / "imagedeck_manifest.json") or {}
     slides = [s for s in manifest.get("slides") or [] if s.get("render") != "html"]
     if not slides:
@@ -736,7 +634,7 @@ def _slide_refs_html(run: Path, folder: Path) -> str:
         body = {b["path"]: b for b in s.get("body_refs") or []}
         figs = []
         if s.get("render") == "capture":
-            import capture_slides  # sibling, 지연 임포트
+            import capture_slides
             ai = capture_slides.mode(run, s.get("n")) == "ai"
             for d, label, on in ((capture_slides.ENGINE_DIR, "초안(실제 캡처로 조립)", not ai),
                                  (capture_slides.AI_DIR, "AI가 다시 그린 것(캡처는 원본)", ai)):
@@ -749,7 +647,7 @@ def _slide_refs_html(run: Path, folder: Path) -> str:
                 figs.append("<p>AI로 다시 그리기로 했습니다(아직 그리기 전).</p>")
         for i, p in enumerate(s.get("references") or []):
             if s.get("render") == "capture" and "captures" in Path(p).parts:
-                continue   # 초안은 위에 이미 나온다
+                continue
             if p in body:
                 label = "본문 " + body_refs.role_text(body[p]["roles"])
                 if body[p].get("note"):
@@ -775,8 +673,7 @@ def _slide_refs_html(run: Path, folder: Path) -> str:
 
 
 def _theme_preview_html(run: Path, folder: Path) -> str:
-    """마찰47: 07 폴더 산출물.html 맨 위에 놓는 실물 그림 + 색 견본. 그림이 없으면 왜 없는지 적는다."""
-    import design_contract  # sibling, 지연 임포트
+    import design_contract
     import imagedeck
     contract = design_contract.load(run)
     if contract is None:
@@ -786,7 +683,7 @@ def _theme_preview_html(run: Path, folder: Path) -> str:
         f'{_html_escape(s["label"])} {_html_escape(s["hex"])}</span>'
         for s in imagedeck.theme_swatches(contract))
     if (contract.get("chrome_contract") or {}).get("background_plan"):
-        chips = ""   # 색은 배경마다 다르다 - 아래 표에 배경별로 나온다
+        chips = ""
     d = run / imagedeck.THEME_PREVIEW_DIRNAME
     try:
         doc = json.loads((d / "meta.json").read_text(encoding="utf-8"))
@@ -815,10 +712,6 @@ def _theme_preview_html(run: Path, folder: Path) -> str:
 
 
 def render_output_view(run: Path, key: str, stages: dict[str, dict[str, Any]]) -> str | None:
-    """이 폴더 키의 핵심 산출물을 클릭 링크(상대경로) + 계보로 나열한 자기완결 HTML.
-
-    산출물이 하나도 없으면 None(정본이 없으면 아무것도 안 만든다 — 이 모듈의 기존 관례).
-    """
     run = Path(run)
     folder = folder_path(run, key)
     entries = ARTIFACT_CATALOG.get(key, [])
@@ -868,7 +761,6 @@ def render_output_view(run: Path, key: str, stages: dict[str, dict[str, Any]]) -
 
 
 def render_overview(run: Path, stages: dict[str, dict[str, Any]], current_key: str | None) -> str:
-    """journey 루트 지도 — 14단계 × 핵심 산출물 + 현재 위치(다음 관문이 속한 폴더)."""
     run = Path(run)
     root = journey_root(run)
     sections: list[str] = []
@@ -911,9 +803,9 @@ def _current_folder_key(view: dict[str, Any] | None) -> str | None:
     cp = step.get("checkpoint")
     if cp and cp in CHECKPOINT_FOLDER:
         return CHECKPOINT_FOLDER[cp]
-    if step.get("folder") in FOLDER_KEYS_ALL:   # 1.42(마찰 156): 08 앞 밑그림 찍기처럼 단계와 폴더가 다를 때
+    if step.get("folder") in FOLDER_KEYS_ALL:
         return step["folder"]
-    stage = step.get("stage") or step.get("for_stage")  # for_stage = 세션(LLM) 차례가 만드는 단계(1.26)
+    stage = step.get("stage") or step.get("for_stage")
     if stage and stage in STAGE_FOLDER:
         return STAGE_FOLDER[stage]
     if step.get("kind") == "done":
@@ -921,16 +813,6 @@ def _current_folder_key(view: dict[str, Any] | None) -> str | None:
     return None
 
 
-# ---------------------------------------------------------------------------
-# 매뉴얼(_여기서-할-일.md) — 처음 정주행자 기준, 동사형 단계명, R4 자리 포인터 포함
-# ---------------------------------------------------------------------------
-
-# R4(회의체 이름/참석/판단 기준)는 **사람 편집물**이다(이중화 금지 규칙 ②) — 정본은 폴더
-# 쪽이라 시스템이 절대 덮어쓰지 않는다. `_여기서-할-일.md`는 매 sync에서 통째로 재작성되므로
-# (③ 포인터) R4 값을 그 안에 두면 다음 go에서 사람이 적은 내용이 사라진다(2026-07-21 발견·수정).
-# 그래서 R4는 별도 파일 `회의록_메모.md`로 분리하고, 매뉴얼에는 그곳을 가리키는 한 줄만 남긴다.
-# (구명 `회의체_메모.md` — "회의체"가 모호하다는 사용자 판정으로 개명, 리허설 마찰 10 · 2026-07-21.
-#  기존 발급분은 _ensure_meeting_note가 내용 보존한 채 새 이름으로 이관한다.)
 MEETING_NOTE_NAME = "회의록_메모.md"
 _MEETING_NOTE_LEGACY_NAME = "회의체_메모.md"
 
@@ -957,9 +839,6 @@ _MEETING_POINTER = (
 
 
 def _ensure_meeting_note(folder: Path) -> bool:
-    """R4 자리 — 사람 편집물. **없을 때만 최초 1회** 템플릿을 만든다. 이후 sync는 절대 건드리지
-    않는다(내용이 뭐든 — 빈 칸이든 사람이 채운 값이든 — 그대로 둔다).
-    개명 이관(마찰 10): 구명 파일만 있으면 내용 그대로 새 이름으로 rename."""
     path = folder / MEETING_NOTE_NAME
     if path.is_file():
         return False
@@ -973,20 +852,16 @@ def _ensure_meeting_note(folder: Path) -> bool:
 
 
 def _gate_profile_note(run: Path, gate_id: str) -> str:
-    """W31 리허설 마찰2: 관문 프로파일 1줄 안내. 실패는 침묵(안내 층 — 파이프라인 계약 아님,
-    review_badges 소비와 같은 관례: 값만 쓰고 모듈 부재/오류는 그냥 빈 문자열)."""
     try:
-        import gates  # sibling — proposal_pipeline/test_smoke가 이미 scripts/를 sys.path에 얹는다
+        import gates
         return gates.gate_note(run, gate_id)
     except Exception:
         return ""
 
 
 def _company_note(run: Path) -> str:
-    """W31 리허설 마찰6: 선택된 제안사 프로필 1줄 안내(없으면 선택 방법 안내). 실패는 침묵
-    (안내 층 — `_gate_profile_note`와 같은 관례)."""
     try:
-        import company  # sibling — proposal_pipeline/test_smoke가 이미 scripts/를 sys.path에 얹는다
+        import company
         sel = company.load_selection(run)
         if not sel or not sel.get("company_id"):
             return "선택된 제안사 프로필 없음 — `start --company <id>`로 연결하거나 `company --list`로 창고를 확인하라."
@@ -1002,13 +877,10 @@ def _company_note(run: Path) -> str:
 
 
 def _master_route_note(run: Path) -> str:
-    """W31 R10(β2): 마스터 시안 공정 안내 — 완전 스킨 차용·express 프로파일이면 축약(과제 지시 2).
-
-    실패는 침묵(안내 층 — `_gate_profile_note`·`_company_note`와 같은 관례)."""
     try:
         contract = _load_json(run / "design_contract.json")
-        import imagedeck  # sibling
-        if imagedeck.background_plan_applies(run):   # 1.5: 이미지 덱은 차용 스킨이 완전해도 배경을 따로 정한다
+        import imagedeck
+        if imagedeck.background_plan_applies(run):
             if (contract.get("chrome_contract") or {}).get("background_plan"):
                 return ("배경 계획 적용됨 — `산출물.html`에서 배경 전부와 「어느 장에 어느 배경」을 본다. 바꾸려면 "
                         f"`master_design.json`의 `background_plan`을 고치고 `go --run {run.name}`.")
@@ -1016,7 +888,7 @@ def _master_route_note(run: Path) -> str:
                     f"저장하고 `go --run {run.name}`을 다시 실행하면 적용된다.")
         if contract and ((contract.get("meta") or {}).get("full_skin")):
             return "차용 스킨이 이미 완전 스펙(full_skin)이다 — 차용본이 곧 마스터이므로 시안 생성을 생략해도 된다."
-        import gates  # sibling
+        import gates
         profile = gates.load_config(run).get("profile")
         if profile == "express":
             return "관문 프로파일=express — 마스터 시안 공정은 권장(생략 가능)만 안내한다."
@@ -1049,10 +921,6 @@ def _manual(*, title: str, intro: str, artifacts: list[str], decisions: list[str
     lines.append(_MEETING_POINTER)
     return "\n".join(lines)
 
-
-# ---------------------------------------------------------------------------
-# 폴더별 populate — probe(열림 조건) + 채우기
-# ---------------------------------------------------------------------------
 
 def _populate_01(run: Path, folder: Path, report: dict) -> None:
     analysis_dir = run / "analysis"
@@ -1140,7 +1008,7 @@ def _populate_04(run: Path, folder: Path, report: dict) -> None:
     if (run / "deck.doc.html").is_file():
         artifacts.append(
             "- 본문 정독은 `deck.doc.html`(문서형 파생 뷰 — 연속 스크롤, 제출물 아님). "
-            "`storyline_읽기.md`는 목차 훑기용, `deck.doc.html`은 장표 본문까지 읽는 용도(W31 리허설 마찰3)."
+            "`storyline_읽기.md`는 목차 훑기용, `deck.doc.html`은 장표 본문까지 읽는 용도 ."
         )
     artifacts.append(f"- {_company_note(run)}")
     text = _manual(
@@ -1148,7 +1016,7 @@ def _populate_04(run: Path, folder: Path, report: dict) -> None:
         intro="RFP 분석 후 핵심 주장·전략 축(메시지맵)을 먼저 확정하고, 그것에 종속해 장표(스켈레톤→스토리라인)를 채운다. 멈추는 곳만 개입한다.",
         artifacts=artifacts,
         decisions=["스켈레톤 역제안 구조를 그대로 쓸지 조정할지(선택 관문, 스토리라인 채움 전).",
-                   f"관문 다이얼(W31 리허설 마찰2, `run/gates.json`): {_gate_profile_note(run, 'skeleton_review')}"],
+                   f"관문 다이얼 {_gate_profile_note(run, 'skeleton_review')}"],
         next_steps=[f"`python proposal_system/scripts/proposal_pipeline.py go --run {run.name}`"],
     )
     _write(folder / MANUAL_NAME, text)
@@ -1169,7 +1037,7 @@ def _populate_05(run: Path, folder: Path, report: dict) -> None:
     if (run / "deck.doc.html").is_file():
         artifacts.append(
             "- 본문 정독: run 루트의 `deck.doc.html`(문서형 파생 뷰 — 연속 스크롤, "
-            "제출물 아님·정본은 `deck.html`). storyline_읽기.md=목차 훑기, deck.doc.html=본문 정독(W31 리허설 마찰3)."
+            "제출물 아님·정본은 `deck.html`). storyline_읽기.md=목차 훑기, deck.doc.html=본문 정독 ."
         )
     text = _manual(
         title="05. 내용 동결 — 회의 라운드 (✋② 의사결정 게이트)",
@@ -1184,7 +1052,7 @@ def _populate_05(run: Path, folder: Path, report: dict) -> None:
                    "체크는 무효). 그림을 만들기 전 마지막 자리다.",
                    "방향·메시지 확정(동결) — 이후 디자인은 계속 좋아지지만 내용 골격은 여기서 잠근다.",
                    "잔존 검토요망(review_resolutions.json)을 해소할지 보류할지.",
-                   "**디자인 강조 장 확정**(이 단계가 그 자리다 — 사용자 고지, W31 R9 마찰17): "
+                   "**디자인 강조 장 확정** "
                    "storyline_읽기.md의 ⭐ 강조 후보(표지·간지·결론·핵심 전략 축 지지 장)를 보고 "
                    "실제로 강조할 장을 고른다. 강조 장은 메시지를 한 줄로 줄이거나 장을 분리(주장 "
                    "히어로+상세)하거나 간지를 신설한 뒤 storyline에 `emphasis: \"hero\"` 표식으로 "
@@ -1202,7 +1070,7 @@ def _populate_06(run: Path, folder: Path, report: dict) -> None:
         artifacts.append(f"- 가독 뷰: `{JOURNEY_DIRNAME}/{FOLDERS['06']}/{WIREFRAME_VIEW_NAME}`")
         if _refresh_view(wireframe, folder / WIREFRAME_VIEW_NAME, render_wireframe_view):
             report["views_rendered"].append(f"06/{WIREFRAME_VIEW_NAME}")
-        legacy_md = folder / "wireframe_읽기.md"   # 마찰13: 구 md 뷰 잔재 정리(정본 아님 — 파생 뷰)
+        legacy_md = folder / "wireframe_읽기.md"
         if legacy_md.is_file():
             legacy_md.unlink()
     else:
@@ -1215,7 +1083,7 @@ def _populate_06(run: Path, folder: Path, report: dict) -> None:
         ),
         artifacts=artifacts,
         decisions=["재조판된 frame×piece 배치가 맞는지(선택 관문 — 건너뛰기 가능).",
-                   f"관문 다이얼(W31 리허설 마찰2, `run/gates.json`): {_gate_profile_note(run, 'wireframe_review')}"],
+                   f"관문 다이얼 {_gate_profile_note(run, 'wireframe_review')}"],
         next_steps=["대시보드에서 확인 또는 건너뛰기(실행 명령 아님).",
                     f"통과 후 `go --run {run.name}` 로 디자인 브리핑 단계."],
     )
@@ -1223,7 +1091,6 @@ def _populate_06(run: Path, folder: Path, report: dict) -> None:
 
 
 def _imagedeck_refs_note(run: Path) -> str:
-    """W31 마찰20(β): run/imagedeck_refs/ 투입 현황(전체·장별) — 폴더=범위 선언 안내."""
     global_dir = run / "imagedeck_refs" / "global"
     slides_dir = run / "imagedeck_refs" / "slides"
     global_n = len(list(global_dir.glob("*.png"))) + len(list(global_dir.glob("*.jpg"))) \
@@ -1282,16 +1149,16 @@ def _populate_07(run: Path, folder: Path, report: dict) -> None:
             "확정된 시안(`imagedeck --master-apply --file <master_design.json>`)은 ①design_contract에 "
             "art_direction(룩 서술)·density(표준/여백형/밀집형)를 기록(재동결 문법 — 기존 계약은 "
             "design_contract.prev.json으로 보존)하고 ②확정 시안 이미지를 `imagedeck_refs/global/`에 "
-            "시리즈 레퍼런스로 등록한다(이후 `imagedeck --bundle`이 3계층 조회로 자동 동봉 — 마찰20이 "
+            "시리즈 레퍼런스로 등록한다(이후 `imagedeck --bundle`이 3계층 조회로 자동 동봉 —이 "
             "이미 소비하는 채널이라 별도 배선이 필요 없다).\n\n"
             "design_brief.json의 skin.value에 스킨 이름을 적으면 그 창고 스킨을 **차용**(초안으로 "
             "가져와 이 run에서 다시 수정)하고, 비워두면 하우스 취향 없는 **중립 템플릿**"
-            "(skins/_neutral.json)에서 시작한다. inkline도 이제 자동 기본값이 아니라 차용 대상 스킨 "
+            "(skins/_neutral.json)에서 시작한다. 테마01도 이제 자동 기본값이 아니라 차용 대상 스킨 "
             "중 하나일 뿐이다. **차용 스킨이 이미 완전 스펙(full_skin)이면 그 자체가 마스터이므로 "
             "시안 생성을 생략해도 된다.** `go`가 이 결정을 병합해 run/design_contract.json(정본)을 "
             "동결하면 theme_confirm 관문(선택 — 회의 없이 기본값 진행 가능, 대시보드에서 ack 가능)이 "
             "뜬다.\n\n"
-            "**레퍼런스 투입 자리도 여기다**(마찰20) — `run/imagedeck_refs/global/`에 넣으면 이 run "
+            "**레퍼런스 투입 자리도 여기다** — `run/imagedeck_refs/global/`에 넣으면 이 run "
             "전체 장에, `run/imagedeck_refs/slides/<NN>/`에 넣으면 그 장에만 적용된다(**폴더 = 범위 "
             "선언**). imagedeck bundle은 장별>전체>시드 순으로 조회하고, 아무것도 없으면 "
             "`design-assets/references/seed/`의 기본 레퍼런스(사용자 취향 기준)를 쓴다. direct 세션 "
@@ -1305,14 +1172,14 @@ def _populate_07(run: Path, folder: Path, report: dict) -> None:
                    "어떤 스킨을 차용할지(design_brief.skin.value) 또는 중립 템플릿 그대로 둘지.",
                    "동결된 design_contract.json을 확정할지(theme_confirm — 건너뛰어도 진행된다).",
                    "레퍼런스를 전체 적용할지 특정 장만 적용할지(폴더 위치 = 범위 선언).",
-                   f"관문 다이얼(W31 리허설 마찰2, `run/gates.json`): {_gate_profile_note(run, 'theme_confirm')}"],
+                   f"관문 다이얼 {_gate_profile_note(run, 'theme_confirm')}"],
         next_steps=[f"`imagedeck --master-bundle --run {run.name}` → 시안 생성 → "
                     f"`imagedeck --master-apply --file <경로> --run {run.name}`(R10 v2, 선택).",
-                    "차용하려면 design_brief.json의 skin.value에 스킨 이름을 적는다(예: \"inkline\").",
+                    "차용하려면 design_brief.json의 skin.value에 스킨 이름을 적는다(예: \"테마01\").",
                     f"그대로 `go --run {run.name}` — design_contract.json을 생성하고 theme_confirm 관문을 연다.",
                     "대시보드에서 확인(ack) 또는 건너뛰기 — 둘 다 대시보드의 사람 결정만 허용한다.",
                     "브리핑을 고친 뒤라면 `go --refreeze-contract`로 재동결 — 이미 이미지 단계를 지난 "
-                    "run은 재동결 직후 `imagedeck --bundle` 재실행이 필요하다는 안내가 뜬다(마찰18)."],
+                    "run은 재동결 직후 `imagedeck --bundle` 재실행이 필요하다는 안내가 뜬다 ."],
     )
     _write(folder / MANUAL_NAME, text)
 
@@ -1345,12 +1212,11 @@ def _populate_08(run: Path, folder: Path, report: dict) -> None:
     band_violations = (((_load_json(gating_path) or {}).get("length_rhythm") or {}).get("band_violations") or [])
     if manifest_path.is_file():
         artifacts.append(
-            f"- 디자인 지표 뷰(review_badges 채점 → 저점수 장 보강 권고, R9 · 마찰22 밴드 위반 전면 표시): "
+            f"- 디자인 지표 뷰 "
             f"`{JOURNEY_DIRNAME}/{FOLDERS['08']}/{DESIGN_METRICS_VIEW_NAME}`"
         )
-        # W31 γ패킷(마찰22): 이 뷰는 imagedeck_manifest.json 뿐 아니라 gating_report.json(밴드
-        # 위반)도 소스로 삼는다 — _refresh_view의 단일 소스 mtime 비교로는 부족해 여기서 직접
-        # 두 파일 중 더 새것을 뷰 mtime과 비교한다(둘 중 하나만 바뀌어도 재생성).
+
+
         view_path = folder / DESIGN_METRICS_VIEW_NAME
         newest = manifest_path.stat().st_mtime
         if gating_path.is_file():
@@ -1367,7 +1233,7 @@ def _populate_08(run: Path, folder: Path, report: dict) -> None:
         artifacts.append(
             "- 프롬프트 스펙 수준: "
             + ("완전 스킨 — 그 스킨의 세부 스펙 그대로 주입" if full_skin
-               else "중립/부분 — 축소판(크롬 이웃 브리핑 + 자유, R9 마찰19)")
+               else "중립/부분 — 축소판 ")
         )
         tiers = [s.get("references_source") for s in (manifest.get("slides") or [])
                  if s.get("render") != "html"]
@@ -1381,18 +1247,18 @@ def _populate_08(run: Path, folder: Path, report: dict) -> None:
         ftiers = [s.get("references_frame_source") for s in (manifest.get("slides") or [])
                   if s.get("render") != "html"]
         fh, fp = ftiers.count("frame_html"), ftiers.count("deck_preview")
-        if fh or fp:   # 마찰 49⑶·52⑸: 틀은 디자인 레퍼런스와 별개 층으로 함께 붙는다
+        if fh or fp:
             fa = sum(1 for s in (manifest.get("slides") or []) if s.get("frame_attached"))
             artifacts.append(f"- 틀(장 단위): 실제 deck.html={fh} · 엔진 견본={fp} · 그림 첨부={fa}"
                              + (" (기본 미첨부 — 색 안내·글자 실측 글로만)" if not fa else ""))
-    # W31 γ패킷(마찰22): 밴드 위반은 경고에 묻히지 않게 이 매뉴얼 전면에도 낸다(디자인지표 뷰와 중복
-    # 표시 — 관문 직전 눈에 띄어야 한다는 게 마찰22의 요지, "경고와 파손 사이 거리" 단축).
+
+
     if band_violations:
         ids = ", ".join(str(v.get("slide_id")) for v in band_violations)
         artifacts.append(
             f"- ⚠️ 분량 밴드 위반 {len(band_violations)}장(slide {ids}) — 3장 이상이면 이 관문이 "
             "자동 재정지된다(gates.py). 하한 내 축소로도 안 되면 다음 `imagedeck --bundle`이 "
-            "결정론 사전 분할(A/B)한다(마찰23). 디자인지표 뷰 상단 참고."
+            "결정론 사전 분할(A/B)한다 . 디자인지표 뷰 상단 참고."
         )
     artifacts.append(_imagedeck_refs_note(run))
     text = _manual(
@@ -1406,7 +1272,7 @@ def _populate_08(run: Path, folder: Path, report: dict) -> None:
             "병합된다. 저점수(밋밋·발산추천) 장은 배경이미지 생성·디자인지식 적용을 권장하는 신호가 "
             "프롬프트에 자동 주입된다(R9 — 채점 데이터가 없으면 조용히 생략, 강제 아님). 장별 "
             "wireframe 적용(on/off) 여부도 여기서 결정한다.\n\n"
-            "**레퍼런스 범위 규칙(마찰20, 07_테마확정에서 투입)**: `imagedeck_refs/slides/<NN>/`"
+            "**레퍼런스 범위 규칙 **: `imagedeck_refs/slides/<NN>/`"
             "(그 장만) > `imagedeck_refs/global/`(전체) > `design-assets/references/seed/`(둘 다 "
             "비었을 때의 기본값) 순으로 조회한다 — **폴더 = 범위 선언**이라 배치한 위치가 곧 적용 "
             "범위다. direct 세션 중 새 레퍼런스를 발견했다면 임의로 넣지 말고 전체/장별 적용 여부를 "
@@ -1417,7 +1283,7 @@ def _populate_08(run: Path, folder: Path, report: dict) -> None:
         decisions=["프롬프트 문구·레퍼런스가 의도와 맞는지(`산출물.html`에 장마다 붙은 그림과 종류가 나온다 — "
                    "본문의 그림체·구성 레퍼런스는 채팅으로 더하거나 뺀다, `imagedeck --body-ref`).", "장별 wireframe 적용 여부(on/off).",
                    f"오버레이(`{PROMPTS_LOCAL_DIRNAME}/NN.md`)로 추가 지시를 얹을지.",
-                   f"관문 다이얼(W31 리허설 마찰2, `run/gates.json`, 비스킵 - 신호 나쁘면 항상 정지): "
+                   f"관문 다이얼 "
                    f"{_gate_profile_note(run, 'imagedeck_prompt_ack')}"],
         next_steps=["대시보드에서 확인 후 승인(실행 명령 아님).",
                     "고쳤으면(오버레이·레퍼런스 포함) `imagedeck --bundle --run " + run.name
@@ -1426,16 +1292,13 @@ def _populate_08(run: Path, folder: Path, report: dict) -> None:
     _write(folder / MANUAL_NAME, text)
 
 
-# imagedeck.MANUAL_GUIDE_NAME과 같은 값의 리터럴 — 이 모듈의 기존 문자열 참조 관례
-# (PROMPTS_LOCAL_DIRNAME 주석 참고). W32 수동 생산 루트 가이드(같은 09 폴더에 생성된다).
 MANUAL_GUIDE_NAME_09 = "이미지_수동생산_가이드.md"
 
 
 def _populate_09(run: Path, folder: Path, report: dict) -> None:
     slides_dir = run / "imagedeck" / "slides"
-    # W32 마찰34: `*.rejected.png`(px 불일치 반려 증거본)은 생산물이 아니다 — 집계에서 뺀다.
-    # imagedeck.is_rejected와 같은 규약이지만 여기서 import하지 않는다(순환 임포트 회피 — 이 모듈은
-    # 안내 층이고 imagedeck이 journey_folders를 부른다).
+
+
     all_png = sorted(slides_dir.glob("*.png")) if slides_dir.is_dir() else []
     rejected = [p for p in all_png if ".rejected" in p.stem]
     n = len(all_png) - len(rejected)
@@ -1446,7 +1309,7 @@ def _populate_09(run: Path, folder: Path, report: dict) -> None:
                          "(재실행하면 해당 장을 다시 위임한다)")
     manual_route = (folder / MANUAL_GUIDE_NAME_09).is_file()
     if manual_route:
-        # W32: codex CLI 미감지로 수동 생산 루트가 열린 run — 사람이 직접 생산한다(대기 아님).
+
         artifacts.append(f"- 수동 생산 가이드 — `journey/{FOLDERS['09']}/{MANUAL_GUIDE_NAME_09}`")
         intro = ("장별 프롬프트로 이미지를 만드는 단계다. 이 run은 **수동 생산 루트**(codex CLI 없음)로 "
                  "열렸다 — 이 폴더의 가이드를 따라 사람이 직접 생성·수거한다.")
@@ -1496,7 +1359,7 @@ def _populate_11(run: Path, folder: Path, report: dict) -> None:
         intro="오탈자·고스팅·정본 대조를 정독한다(선택: Claude 검수 scaffold 활용). 결함 장만 국소 재생성한다.",
         artifacts=artifacts,
         decisions=["장표를 채택할지, 어떤 장을 국소 재생성할지.",
-                   f"관문 다이얼(W31 리허설 마찰2, `run/gates.json`, 비스킵 - 신호 나쁘면 항상 정지): "
+                   f"관문 다이얼 "
                    f"{_gate_profile_note(run, 'imagedeck_ack')}"],
         next_steps=["대시보드에서 이미지 장표 승인(imagedeck_ack, 실행 명령 아님).",
                     f"국소 재생성: `imagedeck --produce --redo --only <N> --run {run.name}`(지금 그림은 imagedeck/slides_prev/에 보관)."],
@@ -1541,7 +1404,7 @@ def _populate_14(run: Path, folder: Path, report: dict) -> None:
     text = _manual(
         title="14. 마무리 — 실데이터 교체·제출·보관",
         intro="[예시]·검토요망 딱지가 남은 실데이터를 교체하고 제출한다(딱지 제거 = 네이티브 pptx에서 직접 수정, 이미지 재생성 불필요). "
-              "제출까지 끝났으면 창고에 남겨둘 자산을 졸업(등록)시키고, run 자체는 보관소로 정리한다(리허설 마찰9).",
+              "제출까지 끝났으면 창고에 남겨둘 자산을 졸업(등록)시키고, run 자체는 보관소로 정리한다 .",
         artifacts=artifacts,
         decisions=[
             "잔존 [예시]/검토요망을 전부 실데이터로 교체했는지 확인.",
@@ -1560,9 +1423,8 @@ def _populate_14(run: Path, folder: Path, report: dict) -> None:
     _write(folder / MANUAL_NAME, text)
 
 
-# key -> (probe, populate)
 _STEPS: dict[str, tuple[Callable[[Path], bool], Callable[[Path, Path, dict], None]]] = {
-    "01": (lambda run: True, _populate_01),  # run 존재=A0/A1 이미 지남 — 포인터만, 항상 연다.
+    "01": (lambda run: True, _populate_01),
     "02": (lambda run: True, _populate_02),
     "03": (lambda run: (run / "institution_research.json").is_file()
                         or (run / "research_prompt").is_dir(),
@@ -1579,8 +1441,8 @@ _STEPS: dict[str, tuple[Callable[[Path], bool], Callable[[Path, Path, dict], Non
                         or (run / "design_brief.json").is_file()
                         or (run / "design_overrides.json").is_file()
                         or (run / "design_contract.json").is_file()
-                        # W31 R10(β2): 디자인 선행 루트 — 내용(storyline) 없이 마스터 시안부터
-                        # 시작해도 07_테마확정이 즉시 열린다(R7 수납처 선개방과 동형).
+
+
                         or (run / "master_design_prompt.md").is_file()
                         or (run / "master_design.json").is_file(),
            _populate_07),
@@ -1603,18 +1465,6 @@ _STEPS: dict[str, tuple[Callable[[Path], bool], Callable[[Path, Path, dict], Non
 
 
 def sync(run: Path) -> dict[str, Any]:
-    """journey/ 폴더 트리를 현재 run 상태에 맞춰 연다·갱신한다.
-
-    `go`가 매 호출마다 부른다(단일 호출점). 결정론·0토큰·멱등 — 이미 열린 폴더를 다시
-    닫지 않는다(폴더는 한 번 열리면 계속 남는다, "뒤로 가기에도 헷갈리지 않는 구조" R7).
-
-    반환값(데모/로그용 리포트):
-      - `newly_opened`: 이번 호출에서 처음 생긴 폴더 키(수납처 선개방 확인용).
-      - `active`: 이번 호출에서 매뉴얼을 재작성한 폴더 키 전부(새로 열렸든 이미 있었든).
-      - `views_rendered`: 이번 호출에서 실제로 다시 쓴 파생 뷰 경로(정본 mtime이 더 새로울 때만).
-      - `meeting_notes_created`: 이번 호출에서 **처음** 생긴 `회의체_메모.md` 경로(사람 편집물 —
-        이미 있으면 절대 건드리지 않는다, R4 유실 방지 수정 2026-07-21).
-    """
     run = Path(run)
     report: dict[str, Any] = {
         "newly_opened": [], "active": [], "views_rendered": [], "meeting_notes_created": [],
@@ -1633,18 +1483,16 @@ def sync(run: Path) -> dict[str, Any]:
         if not already:
             report["newly_opened"].append(key)
         populate(run, folder, report)
-        # 사람 편집물(R4): 매뉴얼(파생/포인터)과 별도로, 없을 때만 만들고 이후엔 건드리지 않는다.
+
         if _ensure_meeting_note(folder):
             report["meeting_notes_created"].append(f"{key}/{MEETING_NOTE_NAME}")
         report["active"].append(key)
 
-    # W31 리허설 마찰5: 산출물.html(클릭 링크 + 계보) — 활성 폴더마다 매 sync에서 다시 만든다.
-    # 완료 시각·계보는 pipeline_state의 기록에서 결정론으로 뽑는다(추측 없음). 실패해도(파이프라인
-    # state 판독 오류 등) 폴더/매뉴얼 갱신 자체를 막지 않는다 — 이 뷰는 안내 층이다.
+
     stages: dict[str, dict[str, Any]] = {}
     view_for_overview: dict[str, Any] | None = None
     try:
-        import pipeline_state  # sibling, 지연 임포트(순환 방지)
+        import pipeline_state
         view_for_overview = pipeline_state.resolve(run)
         stages = view_for_overview.get("stages") or {}
     except Exception:
@@ -1657,7 +1505,7 @@ def sync(run: Path) -> dict[str, Any]:
         if _write(folder / OUTPUT_VIEW_NAME, html):
             report["views_rendered"].append(f"{key}/{OUTPUT_VIEW_NAME}")
 
-    # journey 루트 지도(_전체여정.html) — 산출물이 하나라도 있으면(=폴더가 하나라도 열렸으면) 만든다.
+
     if report["active"]:
         current_key = _current_folder_key(view_for_overview)
         overview_html = render_overview(run, stages, current_key)

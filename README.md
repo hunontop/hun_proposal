@@ -113,7 +113,6 @@ python proposal_system/scripts/proposal_pipeline.py ship --run <run> [--pptx]
 | `CONTEXT/`·`scheduler/`·`_source/`·에이전트 부트스트랩 | 오케스트레이션·협업·실험실 — 혼자 쓰는 실행에 불필요 |
 
 > 빠진 자산을 참조하던 자리는 **사람 말로 된 안내**로 폴백합니다(`status`가 한 줄로 말합니다).
-> MANUAL 본문이 위 항목을 언급하면 개발 원본 환경 이야기입니다.
 
 ## 6. 원칙 (짧게)
 

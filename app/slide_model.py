@@ -1,11 +1,4 @@
 # -*- coding: utf-8 -*-
-"""정본 SlideModel — 로드·검증·단계간 교차검증.
-
-3계층 아키텍처의 허브(②엔진). 노하우 0 — 색/패턴을 모른다.
-계약: CONTEXT/plan.md "★ M1 정본 계약 (1)". 스키마: app/schemas/slide_model.schema.json
-
-검증은 jsonschema가 있으면 사용, 없으면 최소 수동 검사로 폴백(의존 최소화).
-"""
 from __future__ import annotations
 
 import json
@@ -21,10 +14,9 @@ def _load_json(path: str | Path) -> Any:
 
 
 def validate(doc: dict, schema_name: str = "slide_model") -> list[str]:
-    """스키마 검증. 위반 메시지 리스트 반환(빈 리스트=통과)."""
     schema = _load_json(SCHEMAS / f"{schema_name}.schema.json")
     try:
-        import jsonschema  # type: ignore
+        import jsonschema
 
         errs = sorted(
             jsonschema.Draft7Validator(schema).iter_errors(doc),
@@ -32,7 +24,7 @@ def validate(doc: dict, schema_name: str = "slide_model") -> list[str]:
         )
         return [f"{'/'.join(map(str, e.path)) or '(root)'}: {e.message}" for e in errs]
     except ImportError:
-        # 폴백: 최소 검사(필수 키만)
+
         problems: list[str] = []
         for key in schema.get("required", []):
             if key not in doc:
@@ -45,11 +37,6 @@ def slide_ids(doc: dict) -> set[int]:
 
 
 def cross_validate(stage_docs: dict[str, dict]) -> list[str]:
-    """단계 문서들의 slide_id 집합이 일치하는지 교차검증.
-
-    stage_docs 예: {"6": {...}, "7": {...}, "8": {...}}
-    불변식(plan.md): 모든 단계의 slide_id 집합이 같아야 한다.
-    """
     problems: list[str] = []
     sets = {name: slide_ids(doc) for name, doc in stage_docs.items()}
     if not sets:

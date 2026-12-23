@@ -1,20 +1,4 @@
 # -*- coding: utf-8 -*-
-"""골격(frame) × 조각(piece) 조합 렌더러 — W21-0 2단계 (결정 12, 설계 CONTEXT/W21_CATALOG_REBUILD.md).
-
-슬라이드에 `frame`이 선언되면 htmlgen이 template_id 대신 이 모듈로 디스패치한다.
-
-슬라이드 스키마(v2):
-    {"frame": "row_n", "layout_group": "axis1-evidence", "variation_reason": null,
-     "slots": [{"piece": "stat_card", "size": "third", "data": {...}},
-               {"piece": "big_number", "binds": "hero"}]}          # binds = fields[key]
-
-계약:
-- frame/piece 어휘 정본 = packs/core/frames.json·pieces.json (원전 출처 앵커).
-- R2: 데이터 없는 슬롯은 배치하지 않는다(억지 채움 금지) — 유효 슬롯 수로 그리드 축소.
-- R4: 출처 없는 수치는 감추거나 강등하지 않고 '출처요망' 딱지를 붙인다(표면화).
-- R6: 동류 슬롯 공통 베이스라인 — 그리드 stretch + 조각 내부 footer(margin-top:auto)로 구조 강제.
-- 미지원 frame/piece = 조용한 폴백 금지, 경고 표면화(catalog_gap의 런타임 짝).
-"""
 from __future__ import annotations
 
 import html
@@ -27,14 +11,12 @@ _CONTRACT_DIR = ROOT / "packs" / "core"
 _contracts_cache: "dict | None" = None
 
 
-# W32 마찰28: 조각(piece)도 문자열 기대 자리에 객체가 들어올 수 있다(htmlgen과 동일 원인).
-# 관용 코어스 + 기록 → render_slide가 warnings로 수거한다. 규약은 htmlgen._as_text와 동일.
 try:
-    from .text_coerce import as_text as _as_text, records as _coerced   # 패키지 컨텍스트
+    from .text_coerce import as_text as _as_text, records as _coerced
 except ImportError:
-    from text_coerce import as_text as _as_text, records as _coerced    # top-level
+    from text_coerce import as_text as _as_text, records as _coerced
 
-_notes: list[str] = []   # 검수 채널(청중 장표에 그리지 않고 warnings로만 보내는 신호 · 마찰31)
+_notes: list[str] = []
 
 
 def _esc(x: Any) -> str:
@@ -71,7 +53,6 @@ def _review(msg: str) -> str:
 
 
 def _source_tag(data: dict) -> str:
-    """R4: 출처 병기 또는 '출처요망' 딱지(강등 아님 — 정직성 표면화)."""
     note = data.get("source_note")
     if note:
         return f'<div class="cp-source">{_esc(note)}</div>'
@@ -83,8 +64,6 @@ def _items(value: Any) -> list:
         return list(value)
     return [value] if value not in (None, "", {}, []) else []
 
-
-# --- 조각 렌더러 (2a 최소 세트 10종) -----------------------------------------
 
 def p_text_block(d: dict) -> str:
     body = _items(d.get("body"))
@@ -135,9 +114,8 @@ def p_contrast_pair(d: dict) -> str:
 
 
 def p_compare_table(d: dict) -> str:
-    # 강의덱 마찰 L11(2026-11-16): 「축은 셋까지」(표현원칙 2-3)는 설계 지식의 **권고**다. 종전엔 `[:3]`로
-    # 넷째 줄부터 오류·경고 없이 잘라 내용이 빠진 장표가 PASS로 나갔다(목차·일정표처럼 4줄 이상이 정당한
-    # 표가 있다). 받은 줄은 전부 그리고, 원칙 초과는 검수 채널(_notes → gating_report.render.html.review_notes)로만 알린다.
+
+
     axes = _items(d.get("axes"))
     if len(axes) > 3:
         _notes.append(f"compare_table 축 {len(axes)}개 — 원칙 2-3은 셋까지 권고"
@@ -229,7 +207,7 @@ def p_match_pairs(d: dict) -> str:
 
 def p_matrix_2x2(d: dict) -> str:
     raw_quads = _items(d.get("quadrants"))
-    # 2×2는 구조상 네 칸이 정당하므로 `[:4]`는 유지하되, 넘친 항목을 조용히 버리지 않는다(L11 점검).
+
     if len(raw_quads) > 4:
         dropped = " · ".join(_as_text(q) for q in raw_quads[4:])
         _notes.append(f"matrix_2x2 사분면 {len(raw_quads)}개 — 2×2는 네 칸이라 다섯째부터 그리지 못했다: "
@@ -426,9 +404,6 @@ def _gantt_cells(ws: dict) -> "list | None":
 
 
 def _gantt_adapt(d: dict) -> "tuple[list, list]":
-    """병렬 리스트 어댑터: time_units+workstreams(단순 케이스 — cells가 리스트) → period_labels/tasks.
-    workstreams 항목별로 cells에서 truthy 값의 첫/끝 1-기반 인덱스를 start/end로 잡는다.
-    milestones는 이 어댑터 범위 밖(무시 — layouts_core._timeline_streams처럼 별도 마일스톤 행을 만들지 않는다)."""
     time_units = _items(d.get("time_units"))
     workstreams = [w for w in _items(d.get("workstreams")) if isinstance(w, dict)]
     if not time_units or not workstreams:
@@ -453,8 +428,8 @@ def p_timeline_gantt(d: dict) -> str:
         if adapted_periods and adapted_tasks:
             periods, tasks = adapted_periods, adapted_tasks
     if not periods or not tasks:
-        # 입력 2형태(tasks+period_labels / time_units+workstreams) 모두 불충족 —
-        # 빈 표를 조용히 그리지 않고 표면화(requires [] 이관에 따른 조각 내부 정직성 검사).
+
+
         return _review("timeline_gantt 입력 없음 — tasks/period_labels 또는 time_units/workstreams 필요")
     heads = "".join(f'<th scope="col">{_esc(p)}</th>' for p in periods)
     rows = ""
@@ -475,8 +450,8 @@ def _org_rows(d: dict) -> list:
     roles = _items(d.get("roles"))
     if roles and all(isinstance(r, dict) for r in roles):
         return roles
-    # 병렬 리스트 어댑터: teams + roles(설명 문자열) 병렬 결합. teams가 남으면 role 빈칸으로
-    # 전부 표시한다 — min() 절단은 조용한 표시 소실(정본에 있는 팀이 그림에서 사라짐)이라 금지.
+
+
     teams = _items(d.get("teams"))
     if teams and (roles or any(isinstance(t, dict) for t in teams)):
         return [{"team": t, "role": roles[i] if i < len(roles) else ""}
@@ -485,8 +460,6 @@ def _org_rows(d: dict) -> list:
 
 
 def _org_person_text(v: "dict | str | None") -> str:
-    """lead/team 항목이 dict({name, description|roles})로 오는 정본 형상 지원 —
-    dict를 그대로 문자열화(repr 노출)하는 것은 표시 결함이다."""
     if isinstance(v, dict):
         txt = _esc(v.get("name") or v.get("team"))
         if v.get("description"):
@@ -517,9 +490,8 @@ def _case_rows(d: dict) -> list:
     cases = _items(d.get("cases"))
     if cases and all(isinstance(c, dict) for c in cases):
         return cases
-    # 병렬 리스트 어댑터: cases(문자열) + metrics·client_safe_names 병렬 결합. cases가 남으면
-    # 빈칸으로 전부 표시한다 — min() 절단은 조용한 표시 소실(정본에 있는 사례가 그림에서
-    # 사라짐)이라 금지(org_table과 동일 원칙, 5차 run slide 2 실측 결함).
+
+
     if cases and all(isinstance(c, str) for c in cases):
         metrics = _items(d.get("metrics"))
         names = _items(d.get("client_safe_names"))
@@ -548,15 +520,6 @@ _RELIEF_KINDS = ("원인", "숫자", "비교", "계획")
 
 
 def p_agenda(d: dict) -> str:
-    """목차 = 상대의 두려움 목록 [[목차는-상대의-두려움-목록이다]].
-
-    W32 마찰31: 원전의 조작적 정의는 ①목차=두려움 순서 구성 ②각 두려움의 해소 근거를 **본문에**
-    배정하고 **체크리스트로 검수**(자매 카드 [[기획서는-두려움을-안심으로-바꾼다]])다 — 해소수단의
-    목차 장표 위 표기가 아니다. 종전에는 relief 미신고 시 "해소수단 미배정" 배지를 장표에 그려
-    ⓐ'본문에 해소 있음·매핑만 미신고'(원전상 무결)와 '해소 근거 없음'(취약점)을 구분 못 하고
-    ⓑ내부 검수 어휘가 심사위원이 보는 장표에 노출됐다(이미지까지 가면 그림에 구워진다).
-    → 장표에는 relief가 **있을 때만** 표기하고, 미신고는 _notes(검수 채널)로만 보낸다.
-    """
     rows = ""
     unassigned: list[str] = []
     for i, item in enumerate(_items(d.get("items")), 1):
@@ -575,20 +538,10 @@ def p_agenda(d: dict) -> str:
 
 
 def p_pillar_card(d: dict) -> str:
-    """병렬 하위 주장/근거를 라벨+한 줄 요지 기둥 2~4개(기본 3)로 나란히 놓는다(원전 P2.3).
-
-    형태(색 제외) = peedori 와이어프레임 pull:
-    - 면(카드)으로 구획, 선+면 중복 없음 [[선보다-면으로-구분]]
-    - 라벨 굵게 / 한 줄 요지 muted — 위계는 크기·굵기 [[위계-크기-투명도-굵기]]
-    - 한 줄 요지 margin-top:auto → 동류 하단선 정렬(R6 베이스라인) [[픽토그램-작게-정렬-통일]]
-    - 좌측 정렬축·동일 폭·간격 [[정렬축-통일]] [[여백-통일과-균형]]
-    - 모서리 번호 배지 [[번호-배지-분할-구성]] [[n열-아이콘-카드-그리드]]
-    색은 skin 토큰(var(--*))에서만 — 조각에 굽지 않는다(MANUAL §3.5).
-    """
     pillars = _items(d.get("pillars"))
     claim = d.get("claim")
     claim_html = f'<div class="cp-pillar__claim">{_esc(claim)}</div>' if claim else ""
-    # 원전 P2.3 상한 2~4(기본 3) 강제: 벗어나면 조용히 자르지 않고 표면화(정직성).
+
     n = len(pillars)
     review = _review(f"pillar_card 기둥 {n}개 — 원전 P2.3 상한 2~4(기본 3) 벗어남") if n and (n < 2 or n > 4) else ""
     cols = ""
@@ -596,7 +549,7 @@ def p_pillar_card(d: dict) -> str:
         label = p.get("label") if isinstance(p, dict) else p
         line = p.get("line") if isinstance(p, dict) else None
         if not line and isinstance(label, str) and " · " in label:
-            # 1.42(마찰 157): 「이름 · 한 줄 설명」 한 덩어리로 온 기둥은 이름표와 설명으로 가른다(굵은 제목에 붙지 않게)
+
             label, line = (x.strip() for x in label.split(" · ", 1))
         line_html = f'<div class="cp-pillar__line">{_esc(line)}</div>' if line else ""
         cols += (
@@ -638,19 +591,17 @@ PIECES: dict[str, Callable[[dict], str]] = {
 }
 
 
-# --- 슬롯·프레임 -------------------------------------------------------------
-
 def _slot_data(slot: dict, slide: dict) -> "dict | None":
     if isinstance(slot.get("data"), dict) and slot["data"]:
         return slot["data"]
     binds = slot.get("binds")
     if binds == "*":
-        # 프리셋 의무 조각(org_table·case_card·timeline_gantt) — slide.fields 전체를 그대로 넘긴다.
-        # wireframe._slot_resolves와 동일 규칙(결정기 검증·런타임 렌더 정합).
+
+
         fields = slide.get("fields") or {}
         return fields if fields else None
     if binds in ("body", "bullets") and not (slide.get("fields") or {}).get(binds):
-        # 마찰 62⑶: 본문 글(bullets → deck body)에만 있는 줄도 칸에 담을 수 있다.
+
         body = slide.get("body") or slide.get("bullets")
         return {"body": body} if body else None
     if binds:
@@ -683,13 +634,12 @@ def _render_slot(slot: dict, data: dict, warnings: list, sid: Any) -> str:
 
 
 def render_slide(slide: dict, warnings: list) -> str:
-    """frame 선언 슬라이드 → 콘텐츠 HTML. htmlgen의 슬라이드 루프에서 디스패치된다."""
     sid = slide.get("slide_id")
     _coerced.clear()
     _notes.clear()
     if not slide.get("frame") and slide.get("preset"):
-        # preset 확장(결정 12 후속·§6): 이름 붙은 frame×piece 조합일 뿐 특권 없음 —
-        # 슬라이드에 이미 있는 키(frame/rendition/slots)는 슬라이드 우선, 없는 것만 채운다.
+
+
         pdef = _contracts()["presets"].get(slide["preset"])
         if pdef is None:
             warnings.append(f"slide {sid}: preset '{slide['preset']}' 미정의 → 표면화")
@@ -707,21 +657,21 @@ def render_slide(slide: dict, warnings: list) -> str:
 
     slots_in = [s for s in (slide.get("slots") or []) if isinstance(s, dict)]
     rendered: list[str] = []
-    footers: list[str] = []  # flow_seq 산출물(footer) — 단계 열 흐름에서 분리(아래 밴드)
+    footers: list[str] = []
     for slot in slots_in:
         data = _slot_data(slot, slide)
         if data is None:
-            continue  # R2: 빈 슬롯은 배치하지 않는다
+            continue
         size = slot.get("size") or "auto"
         inner = _render_slot(slot, data, warnings, sid)
-        # 마찰 48·62⑴: 칸 제목(선택)은 데이터로 받아 **실제 글자**로 그린다(CSS 가짜 글자 금지 — 편집 가능 PPTX
-        # 출구가 글자를 텍스트 상자로 옮길 수 있게). 없으면 이름표를 붙이지 않는다(종전 「산출물」 고정 폐지).
+
+
         title = str(slot.get("title") or "").strip()
         tab = f'<div class="cslot__tab">{_esc(title)}</div>' if title else ""
         cell = f'<div class="cslot cslot--{_esc(size)}{" has-tab" if tab else ""}">{tab}{inner}</div>'
-        # flow_seq의 footer(=산출물)는 단계로 오인되지 않게 열 흐름에서 빼 별도 밴드로 낸다
-        # (deck_review 착시: 산출물이 화살표 뒤 4번째 단계처럼 보임).
-        if size == "footer":   # 1.25(마찰 100): 아래 전폭 칸은 어느 골격이든 열 수에서 뺀다(종전엔 row_n·grid_2x2가 2열로 나뉘어 카드가 왼쪽 절반에 갇혔다)
+
+
+        if size == "footer":
             footers.append(cell)
         else:
             rendered.append(cell)
@@ -734,13 +684,11 @@ def render_slide(slide: dict, warnings: list) -> str:
     variation = slide.get("variation_reason")
     var_attr = f' data-variation-reason="{_esc(variation)}"' if variation else ""
     group_attr = f' data-layout-group="{_esc(slide.get("layout_group"))}"' if slide.get("layout_group") else ""
-    # rendition = 시각 은유 계층(결정 12 후속 — 사용자 우려 "CSS가 레이아웃을 고착").
-    # frame은 논리 구조(순서 연결·병렬·대비)만 동결하고, 같은 논리를 어떤 은유로 그릴지는
-    # rendition이 정한다: boxed(기본·와이어프레임 최소 은유) | spine(화살표 등뼈 위 아이템) | …
-    # [3]는 항상 boxed로 내고, [4] 테마 공정이 T2 조정권으로 갈아끼운다(논리 diff 0).
+
+
     rendition = slide.get("rendition") or "boxed"
     if frame_id == "flow_seq" and footers:
-        # 단계 = 열 흐름(.flow-steps), 산출물 = 그 아래 전폭 분리 밴드(has-outputs).
+
         inner = f'<div class="flow-steps cols-{n}">{"".join(rendered)}</div>' + "".join(footers)
         body = (
             f'<div class="compose compose--flow_seq cols-{n} rend-{_esc(rendition)} has-outputs"{group_attr}{var_attr}>'
@@ -752,25 +700,21 @@ def render_slide(slide: dict, warnings: list) -> str:
             + "".join(rendered) + "".join(footers) + "</div>"
         )
     out = _head(slide) + body
-    # W32 마찰28: shape 불일치는 **결함**이므로 warnings(상류 storyline을 고쳐야 한다).
+
     for msg in dict.fromkeys(_coerced):
         warnings.append(f"slide {sid}: fields shape 불일치 — {msg}")
     _coerced.clear()
-    # W32 마찰31: 검수 노트는 warnings가 아니다 — relief는 **선택** 필드라 미신고 자체는 결함이 아니고
-    # ("본문에 해소 있음·매핑만 미신고" = 원전상 무결), warnings에 섞으면 "warnings=0 = 무결" 계약이
-    # 깨진다. 별도 채널로 내보내 호출자가 검수 자료로만 쓴다(drain_notes).
+
+
     _notes[:] = [f"slide {sid}: {m}" for m in dict.fromkeys(_notes)]
     return out
 
 
 def drain_notes() -> list[str]:
-    """검수 노트 수거 + 비우기(마찰31). 장표에 그리지 않는 신호 — 호출자가 리포트로 낸다."""
     out = list(_notes)
     _notes.clear()
     return out
 
-
-# --- CSS (무채 — 토큰 변수 상속, 명도 대비) -----------------------------------
 
 CSS = """
 .compose { display: grid; gap: 16px; flex: 1; min-height: 0; margin-top: .5em; align-items: stretch; }
@@ -798,9 +742,9 @@ CSS = """
 .compose--flow_seq .cslot--footer::before { content: none; }
 .compose--flow_seq .cslot--footer::after { content: none; }
 .compose--flow_seq .cslot--footer .cslot__tab { background: transparent; color: var(--muted, #6b6b6b); padding: 0; font-size: .72em; letter-spacing: .04em; margin: 0 0 3px; }
-/* 마찰 62⑵: 셋째 칸(footer)은 여러 열 골격(split_v·grid·row)에서도 아래 전폭으로 */
+/*⑵: 셋째 칸(footer)은 여러 열 골격(split_v·grid·row)에서도 아래 전폭으로 */
 .compose > .cslot--footer { grid-column: 1 / -1; }
-/* 마찰 48: 칸 제목 탭 — 실제 글자 노드. 색은 테마 토큰을 따른다 */
+/* 칸 제목 탭 — 실제 글자 노드. 색은 테마 토큰을 따른다 */
 .cslot__tab { align-self: flex-start; margin: -14px -16px 10px; padding: 6px 14px; font-weight: 800; font-size: .86em; color: var(--paper, #fff); background: var(--ink, #1a1a1a); border-radius: 0 0 6px 0; }
 /* spine: 화살표 등뼈 하나 위에 아이템들 — 같은 순서 논리의 다른 은유([4] T2 선택지) */
 .compose--flow_seq.rend-spine { padding-bottom: 34px; }

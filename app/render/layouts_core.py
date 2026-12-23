@@ -1,14 +1,4 @@
 # -*- coding: utf-8 -*-
-"""중립 코어 레이아웃 — core 카탈로그가 요구하는 렌더러 3종의 엔진 소유 구현.
-
-이식 절차(W21-0 §7 공급 매핑): 원출처 = layouts_house_a.py의 렌더러 함수
-(하우스 무관 구현력 — 결정 11③·12). 마크업 클래스·CSS를 중립화(core-*)해
-하우스 스코프(body.pack-house_a) 의존을 제거했다. 수요 근거:
-  - process_steps → 표현원칙 3-3(수집·묶기·이름)·2-2 흐름
-  - table_block   → 표현원칙 2-3(상대의 축 비교표)
-  - timeline_matrix → RFP 작성요령 서식(추진일정 의무)
-2b 조각화(flow_seq·compare_table·timeline_gantt) 완료 시 이 모듈은 조각 구현으로 흡수된다.
-"""
 from __future__ import annotations
 
 import html
@@ -19,13 +9,10 @@ def _present(value: Any) -> bool:
     return value is not None and value != "" and value != [] and value != {} and value != ()
 
 
-# W32 마찰28: 이 모듈이 agenda·process_steps·table_block·timeline_matrix·endcard를 렌더한다
-# (htmlgen REGISTRY에 없는 이름 = 마찰28⒞가 지목한 shape 미문서 template들). 문자열 기대 자리에
-# 객체가 들어오면 원시 dict가 장표에 노출되므로 htmlgen·compose와 같은 관용 코어스를 태운다.
 try:
-    from .text_coerce import as_text as _as_text   # 패키지 컨텍스트
+    from .text_coerce import as_text as _as_text
 except ImportError:
-    from text_coerce import as_text as _as_text    # top-level(sys.path에 app/render)
+    from text_coerce import as_text as _as_text
 
 
 def _esc(value: Any) -> str:
@@ -95,8 +82,6 @@ def _aligned(source: Any, index: int, key: Any, count: int) -> Any:
         return source
     return None
 
-
-# --- timeline_matrix (RFP 일정 의무) ---------------------------------------
 
 def _timeline_streams(source: Any, units: list) -> list[tuple[Any, list]]:
     if isinstance(source, dict):
@@ -172,8 +157,6 @@ def timeline_matrix(slide: dict, f: dict) -> str:
     return _head(slide) + table
 
 
-# --- process_steps (3-3 수집·묶기·이름 / 2-2 흐름) ---------------------------
-
 def process_steps(slide: dict, f: dict) -> str:
     raw_steps = f.get("steps")
     outputs = f.get("outputs")
@@ -207,8 +190,6 @@ def process_steps(slide: dict, f: dict) -> str:
         return _fallback(slide)
     return _head(slide) + f'<div class="cards core-process">{"".join(cards)}</div>'
 
-
-# --- table_block (2-3 비교표 / 리스크 표) ------------------------------------
 
 def _normalise_options(source: Any) -> list:
     if isinstance(source, dict):
@@ -334,10 +315,7 @@ def table_block(slide: dict, f: dict) -> str:
     return _fallback(slide)
 
 
-# --- agenda (문서 프레임 목차, D23) -----------------------------------------
-
 def agenda(slide: dict, f: dict) -> str:
-    """대목차 목차 — items(섹션 제목 리스트)를 번호 매긴 행으로. 지어내기 0(골격 조립)."""
     items = f.get("items") or _body_items(slide)
     rows = []
     for item in _sequence(items):
@@ -357,10 +335,7 @@ def agenda(slide: dict, f: dict) -> str:
     return _head(slide) + f'<ol class="slide__body core-agenda">{"".join(rows)}</ol>'
 
 
-# --- endcard (문서 프레임 끝인사, D23) --------------------------------------
-
 def endcard(slide: dict, f: dict) -> str:
-    """명시 끝인사 — 정적 문구(감사합니다 / End of document). 마무리(closing)와 다른 경로."""
     thanks = _esc(slide.get("title") or "감사합니다")
     return (
         '<div class="slide__body core-endcard">'
@@ -379,7 +354,6 @@ LAYOUTS = {
 }
 
 
-# 중립 CSS — 무채, 팩 스코프 없음(core-* 클래스 네임스페이스). 대비는 명도로.
 CSS = """
 .core-table-wrap, .core-timeline { display: flex; flex: 1; flex-direction: column; margin-top: .4em; min-height: 0; }
 .core-table { background: var(--paper, #fff); border-collapse: collapse; font-size: var(--type-body, 16px); table-layout: fixed; width: 100%; }

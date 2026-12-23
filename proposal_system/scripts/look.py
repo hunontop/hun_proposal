@@ -1,15 +1,4 @@
 # -*- coding: utf-8 -*-
-"""룩 정하기 — 레퍼런스에서 키 컬러 후보를 뽑아 추천하고, 사람이 고른 색을 디자인 계약에 넣는다 (마찰 91·90, 1.23).
-
-사용자 원문(2026-12-22): 「테마선택단계에서도 레퍼런스를 고르라거나 키컬러를 요구하거나, 추천하는 등의 절차가
-없었던거 같은데」 — 실측: 계약은 design_brief.skin이 비면 중립 회색으로 동결되고, 룩을 정하는 결정이 사람에게 한 번도
-나오지 않았다. 그 결과 그림 장만 레퍼런스 색(청록)이고 나머지는 회색으로 갈렸다(마찰 90).
-
-  후보 = 전체 룩 레퍼런스(imagedeck_refs/global)·맞춤장 참고 그림에서 뽑은 채도 있는 대표색(엔진 계산 — 0토큰)
-       + 스킨 창고의 강조색(기관·하우스 스킨) + 중립
-  고르면 `look.json`(사람 전속 기록)에 남고, 키 컬러는 `design_contract_overrides.json`의 colors.accent로,
-  스킨을 고르면 design_brief의 차용 스킨으로 들어간다. 계약이 이미 있으면 다시 동결해야 반영된다(대시보드가 한다).
-"""
 from __future__ import annotations
 
 import colorsys
@@ -58,7 +47,6 @@ def _ref_images(run: Path) -> list[Path]:
 
 
 def _dominant(img_path: Path, k: int = 8) -> list[tuple[str, float]]:
-    """그림의 채도 있는 대표색 [(hex, 비율)] — 흰·검·회색은 뺀다(키 컬러 후보가 아니다)."""
     from PIL import Image
     im = Image.open(img_path).convert("RGB")
     im.thumbnail((240, 240))
@@ -83,7 +71,6 @@ def _close(a: str, b: str) -> bool:
 
 
 def candidates(run: Path, limit: int = 4) -> list[dict]:
-    """레퍼런스 그림에서 키 컬러 후보 — [{hex, share, from}]. 비중 큰 순, 비슷한 색은 하나로."""
     pool: dict[str, dict] = {}
     for img in _ref_images(run):
         try:
@@ -105,7 +92,6 @@ def candidates(run: Path, limit: int = 4) -> list[dict]:
 
 
 def skin_options(skins_dir: Path) -> list[dict]:
-    """스킨 창고에서 강조색이 있는 스킨 — [{name, label, hex}]. 중립은 따로 보인다."""
     out = []
     for f in sorted(Path(skins_dir).glob("*.json")):
         if f.stem == "_neutral":
@@ -130,8 +116,6 @@ def view(run: Path, skins_dir: Path) -> dict:
             "cover": {**cover_tone(run, skins_dir), "recommend": cover_recommend(run, skins_dir), "options": COVER_TONES}}
 
 
-# --- 표지 밝기(마찰 111·112, 1.29) — 키 컬러가 표지 바탕이 되고, 밝게/어둡게는 사람이 고른다(추천이 기본) -----
-
 COVER_TONES = {"dark": "어둡게(키 컬러 바탕 · 흰 글자)", "light": "밝게(흰 바탕 · 키 컬러 띠)"}
 
 
@@ -149,7 +133,6 @@ def _mean_lum(img_path: Path) -> float:
 
 
 def cover_recommend(run: Path, skins_dir: "Path | None" = None) -> dict:
-    """표지 밝기 추천 {tone, why} — ①전체 룩 레퍼런스 첫 장(대개 표지)의 밝기 ②고른 색의 밝기 ③없으면 어둡게(종전)."""
     imgs = [p for p in _ref_images(run) if "global" in p.parts]
     if imgs:
         try:
@@ -166,7 +149,6 @@ def cover_recommend(run: Path, skins_dir: "Path | None" = None) -> dict:
 
 
 def cover_tone(run: Path, skins_dir: "Path | None" = None) -> dict:
-    """실제로 쓸 표지 밝기 {tone, by: human|recommend, why}."""
     c = (load(run) or {}).get("cover") or {}
     if c.get("tone") in COVER_TONES:
         return {"tone": c["tone"], "by": "human", "why": "사람이 골랐다"}
@@ -174,7 +156,6 @@ def cover_tone(run: Path, skins_dir: "Path | None" = None) -> dict:
 
 
 def set_cover(run: Path, tone: "str | None", by: str = "dashboard") -> dict:
-    """표지 밝기를 남긴다. tone=None이면 추천대로(기록을 지운다)."""
     if tone is not None and tone not in COVER_TONES:
         raise LookError("표지는 dark · light 중 하나")
     doc = load(run) or {"_note": "사람 전속 기록 — run 화면 「룩 정하기」에서 고른 것. 세션이 대신 채우지 않는다."}
@@ -192,11 +173,10 @@ def _darken(hx: str, k: float = 0.45) -> str:
 
 
 def cover_style(run: Path, skins_dir: "Path | None" = None) -> "dict | None":
-    """조립(표지)에 쓸 {cls, vars}. look.json이 없는 run은 None(종전 표지 그대로 — 옛 덱 바이트 보존)."""
     if not path(run).is_file():
         return None
     t = cover_tone(run, skins_dir)["tone"]
-    key = (load(run) or {}).get("key")   # 키 컬러를 골랐으면 그것이 표지 바탕, 아니면 스킨 대표색(종전)
+    key = (load(run) or {}).get("key")
     a, b = (_darken(key), key) if key else ("var(--ink-deep)", "var(--ink)")
     scrim = (f"rgba({','.join(str(int(_darken(key, .55)[i:i + 2], 16)) for i in (1, 3, 5))},.55)" if key
              else "rgba(15,36,56,.55)")
@@ -210,7 +190,6 @@ def _far(a: str, b: str) -> bool:
 
 
 def chosen_hex(run: Path, skins_dir: "Path | None" = None) -> "str | None":
-    """사람이 고른 색 — 키 컬러, 또는 스킨의 강조색."""
     doc = load(run) or {}
     if doc.get("key"):
         return doc["key"]
@@ -220,9 +199,6 @@ def chosen_hex(run: Path, skins_dir: "Path | None" = None) -> "str | None":
 
 
 def conflict_note(run: Path, skins_dir: "Path | None" = None, cands: "list[dict] | None" = None) -> "str | None":
-    """1.28(마찰 114⑴): 전체 룩 레퍼런스 색과 사람이 고른 색(키 컬러·스킨)이 멀면 한 줄로 알린다(막지 않는다).
-
-    그림 장은 레퍼런스를 따른다(사용자 결정) — 그래서 크롬(표지·제목 띠·강조)은 고른 색, 그림은 레퍼런스 색으로 따로 논다."""
     if not _ref_images(run):
         return None
     pick = chosen_hex(run, skins_dir)
@@ -236,13 +212,12 @@ def conflict_note(run: Path, skins_dir: "Path | None" = None, cands: "list[dict]
 
 
 def record(run: Path, choice: dict, *, skins_dir: Path, by: str = "dashboard") -> dict:
-    """사람이 고른 룩을 남기고 계약 채널에 넣는다. choice = {kind: ref|manual|skin|neutral, hex?, skin?, from?}."""
     run = Path(run)
     kind = str((choice or {}).get("kind") or "")
     now = dt.datetime.now().isoformat(timespec="seconds")
     doc: dict[str, Any] = {"_note": "사람 전속 기록 — run 화면 「룩 정하기」에서 고른 키 컬러. 세션이 대신 채우지 않는다.",
                            "kind": kind, "by": by, "at": now}
-    if (load(run) or {}).get("cover"):   # 1.29: 표지 밝기 선택은 색을 바꿔도 남긴다
+    if (load(run) or {}).get("cover"):
         doc["cover"] = load(run)["cover"]
     if kind in ("ref", "manual"):
         doc["key"] = norm_hex(choice.get("hex"))
@@ -290,7 +265,7 @@ def _set_accent(run: Path, hex_or_none: "str | None") -> None:
 def _set_brief_skin(run: Path, name: "str | None", only_if: Any = "always") -> None:
     p = Path(run) / "design_brief.json"
     if not p.is_file():
-        if name:   # 브리핑이 아직 없으면 룩 기록만 남는다 — 브리핑이 생길 때 look.json을 읽어 채운다
+        if name:
             return
         return
     try:
@@ -312,17 +287,12 @@ def key_color(run: Path) -> "str | None":
 
 
 def prompt_block(run: Path, kind: str = "drawn") -> str:
-    """그림·맞춤장 지시문에 싣는 색 한 단락(마찰 90) — 키 컬러를 정했을 때만.
-
-    1.27(마찰 108): 그림 장(kind="image")에는 「나머지는 무채색」을 걸지 않는다 — 이 한 줄이 그림을 남색 하나의
-    펜 스케치로 몰았다. 강조색은 핵심 강조·바깥 칸에 쓰고, 그림 속 사물은 제 색으로 둔다(lecture 덱 방식).
-    맞춤장(kind="drawn", HTML 조판)은 종전대로 무채색 + 강조색."""
     k = key_color(run)
     if not k:
         return ""
     if kind == "image":
-        # 1.41(마찰 148): 「강조색은 하나다」가 그림 전체 색을 한 계열로 눌렀다 — 강조색은 강조 자리에만,
-        # 의미가 갈리는 것(상태·전후·주체·단계)은 서로 다른 색으로. 이 장 배경 계획의 강조색 대신 이 색을 쓴다.
+
+
         return ("## 키 컬러와 색 규칙 (사람이 정함 — run 화면 룩 정하기)\n"
                 f"- 강조색(키 컬러)은 **{k}**다 — 핵심 강조와 바깥 칸(테두리·칸 머리·옅은 바탕)에 쓴다. 위 「이 장의 배경」에 "
                 "다른 강조색이 적혀 있어도 이 색이 이긴다.\n"
@@ -335,18 +305,16 @@ def prompt_block(run: Path, kind: str = "drawn") -> str:
     return head + "- 나머지는 무채색(검정·회색·흰색)과 이 색의 옅은 톤만 쓴다."
 
 
-# --- 레퍼런스 한 칸(마찰 86·87, 1.23) — 웹에서 경로를 붙여 넣어 쓰임새대로 들인다 -----------------------------
-
-USES = {   # 1.30(마찰 115·116): 어느 단계가 쓰는지 꼬리표
+USES = {
     "layout": "구성(배치) — 06 장 표·뼈대가 씀 · 장을 모르면 비우세요(06 장 표가 장마다 맞는 쪽을 찾습니다)",
     "look": "전체 룩 — 07 테마(키 컬러 후보·표지 밝기 추천)와 그림·맞춤장 지시문의 룩",
     "style": "그림체 — 09 그림 장을 그리는 방식",
     "drawn": "맞춤장 참고 — 맞춤장을 짤 때",
-    # 1.41(마찰 149): 카드 한 칸·칸 머리·하단 띠처럼 상자 모양만 — 그림 장(09)과 맞춤장이 씀, 뼈대는 다시 정하지 않는다
+
     "box": "상자 — 카드·칸 머리·띠 처리(테두리·그림자·질감) · 09 그림 장과 맞춤장이 씀 · 배치는 안 빌림",
 }
 USE_SHORT = {"layout": "구성", "look": "전체 룩", "style": "그림체", "drawn": "맞춤장 참고", "box": "상자"}
-POOL_DIR = "imagedeck_refs/layout_pool"   # 1.30(마찰 118): 장을 정하지 않은 구성 레퍼런스 — 06 장 표 후보로만 쓴다
+POOL_DIR = "imagedeck_refs/layout_pool"
 DRAWN_REFS = "drawn/_refs.json"
 _IMG = (".png", ".jpg", ".jpeg", ".webp")
 
@@ -364,11 +332,10 @@ def parse_pages(text: Any) -> list[int]:
     return out
 
 
-SUGGEST_FILE = "ref_suggest.json"   # 1.33(마찰 127): 세션이 쓰는 쪽별 쓰임새 추천 — 웹이 미리 골라 보여 주고, 넣기는 사람이 누른다
+SUGGEST_FILE = "ref_suggest.json"
 
 
 def suggestion(run: Path) -> "dict | None":
-    """세션 추천 {source, pages:{쪽: [쓰임새]}, note} — 형식이 틀리면 None(웹은 조용히 안 보인다)."""
     p = Path(run) / SUGGEST_FILE
     try:
         doc = json.loads(p.read_text(encoding="utf-8"))
@@ -381,7 +348,7 @@ def suggestion(run: Path) -> "dict | None":
     for k, v in (doc.get("pages") or {}).items():
         if not str(k).isdigit():
             continue
-        if isinstance(v, dict):   # 1.38(마찰 136): {"uses": [...], "crops": [{x,y,w,h,use,note}]} — 쪽 비율 네모
+        if isinstance(v, dict):
             cs = []
             for c in (v.get("crops") or []):
                 nc = _norm_crops([c]) if isinstance(c, dict) else []
@@ -394,7 +361,7 @@ def suggestion(run: Path) -> "dict | None":
             us = list(dict.fromkeys(u for u in v if u in USES))
             if us:
                 pages[str(int(k))] = us
-    uses = [u for u in doc.get("uses") or [] if u in USES]   # 그림 파일 한 장이면 쪽 없이 쓰임새만
+    uses = [u for u in doc.get("uses") or [] if u in USES]
     if not pages and not uses:
         return None
     return {"source": str(doc["source"]).strip().strip('"'), "pages": pages, "uses": uses, "crops": crops,
@@ -405,8 +372,6 @@ UPLOAD_DIR = "_uploads"
 
 
 def pending_uploads(run: Path) -> list[dict]:
-    """1.34(마찰 128): 사람이 웹에 올렸지만 아직 넣지 않았고, 세션 추천도 없는 파일 — 세션이 쪽마다 보고 추천을 쓸 차례.
-    [{path, pages, thumbs_dir}]"""
     run = Path(run)
     d = run / UPLOAD_DIR
     if not d.is_dir():
@@ -425,11 +390,10 @@ def pending_uploads(run: Path) -> list[dict]:
         th = page_thumbs(run, str(f)) if f.suffix.lower() == ".pdf" else {"pages": 0, "thumbs": []}
         out.append({"path": str(f), "pages": th["pages"],
                     "thumbs_dir": str((run / th["thumbs"][0]).parent) if th["thumbs"] else ""})
-    return out   # 1.30(마찰 122): 웹에서 올린 레퍼런스 원본과 쪽 썸네일
+    return out
 
 
 def save_upload(run: Path, name: str, data: bytes) -> Path:
-    """웹에서 올린 파일을 run 안에 저장한다(브라우저는 전체 경로를 주지 않는다 — 내용을 받는다)."""
     name = re.sub(r"[^\w가-힣.\-\[\]]+", "_", Path(str(name or "upload")).name) or "upload"
     if Path(name).suffix.lower() not in _IMG + (".pdf",):
         raise LookError(f"그림({'/'.join(_IMG)})이나 PDF만 받습니다: {name}")
@@ -442,7 +406,6 @@ def save_upload(run: Path, name: str, data: bytes) -> Path:
 
 
 def page_thumbs(run: Path, source: str, limit: int = 60) -> dict:
-    """PDF 쪽 썸네일 — {pages, thumbs:[run 기준 상대 경로]}. 그림이면 쪽 없음. 쪽을 눈으로 보고 고르게(마찰 122)."""
     import hashlib
     src = Path(str(source or "").strip().strip('"'))
     if not src.is_file():
@@ -450,9 +413,9 @@ def page_thumbs(run: Path, source: str, limit: int = 60) -> dict:
     if src.suffix.lower() != ".pdf":
         return {"pages": 0, "thumbs": []}
     try:
-        import pymupdf  # type: ignore
+        import pymupdf
     except ImportError:
-        import fitz as pymupdf  # type: ignore
+        import fitz as pymupdf
     key = hashlib.sha1(f"{src.resolve()}|{src.stat().st_mtime_ns}".encode("utf-8")).hexdigest()[:12]
     d = Path(run) / UPLOAD_DIR / "_thumbs" / key
     doc = pymupdf.open(str(src))
@@ -471,7 +434,6 @@ def page_thumbs(run: Path, source: str, limit: int = 60) -> dict:
 
 
 def page_big(run: Path, source: str, pg: int) -> str:
-    """1.41(마찰 142): 잘라 넣기 네모를 크게 보고 고치는 창의 쪽 그림(run 기준 상대 경로). 그림 파일이면 그 파일을 run 안에 둔다."""
     import hashlib
     src = Path(str(source or "").strip().strip('"'))
     if not src.is_file():
@@ -490,9 +452,9 @@ def page_big(run: Path, source: str, pg: int) -> str:
 
 def _pdf_pages_png(src: Path, pages: list[int]) -> list[tuple[str, bytes]]:
     try:
-        import pymupdf  # type: ignore
+        import pymupdf
     except ImportError:
-        import fitz as pymupdf  # type: ignore
+        import fitz as pymupdf
     doc = pymupdf.open(str(src))
     try:
         out = []
@@ -514,7 +476,6 @@ def drawn_refs(run: Path) -> list[dict]:
 
 
 def drawn_refs_for(run: Path, n: Any) -> list[dict]:
-    """그 맞춤장에 쓸 참고 그림 — 맞춤장 참고(그 장 또는 전체) + 전체 룩 레퍼런스."""
     n = str(n)
     out = [dict(i, path=f"drawn/_refs/{i['file']}", why=i.get("note") or "맞춤장 참고")
            for i in drawn_refs(run) if i.get("slides") == "all" or n in (i.get("slides") or [])]
@@ -522,8 +483,8 @@ def drawn_refs_for(run: Path, n: Any) -> list[dict]:
     if g.is_dir():
         out += [{"file": p.name, "path": f"imagedeck_refs/global/{p.name}", "why": "전체 룩 레퍼런스"}
                 for p in sorted(g.iterdir()) if p.suffix.lower() in _IMG]
-    try:   # 1.41(마찰 149): 상자 레퍼런스도 맞춤장에 — 카드·칸 머리 모양을 같게
-        import body_refs  # sibling
+    try:
+        import body_refs
         out += [{"file": i["file"], "path": f"{body_refs.BODY_DIR}/{i['file']}",
                  "why": "상자 처리(카드·칸 머리·띠 모양만)" + (f" — {i['note']}" if i.get("note") else "")}
                 for i in body_refs.load(run)["items"] if "box" in (i.get("roles") or [])
@@ -534,7 +495,6 @@ def drawn_refs_for(run: Path, n: Any) -> list[dict]:
 
 
 def _norm_crops(crops: Any) -> list[dict]:
-    """[{x,y,w,h}] 쪽 비율(0~1). 이상한 것은 버린다."""
     out = []
     for c in crops or []:
         try:
@@ -549,7 +509,6 @@ def _norm_crops(crops: Any) -> list[dict]:
 
 
 def crop_pages(run: Path, source: str, pg: int, crops: list[dict]) -> list[Path]:
-    """1.38(마찰 136): PDF 한 쪽(또는 그림 한 장)에서 네모 자리만 잘라 그림 파일로 둔다 — 그림체는 삽화만 넣어야 잘 먹힌다."""
     from PIL import Image
     import io
     src = Path(str(source).strip().strip('"'))
@@ -573,8 +532,6 @@ def crop_pages(run: Path, source: str, pg: int, crops: list[dict]) -> list[Path]
 
 def add_ref(run: Path, source: str, use: str, *, pages: Any = "", to: str = "all", note: str = "",
             crops: Any = None) -> dict:
-    """레퍼런스를 쓰임새대로 들인다 — 기존 저장소를 그대로 쓴다(전체 룩=imagedeck_refs/global,
-    구성·그림체=body_refs, 맞춤장 참고=drawn/_refs)."""
     run = Path(run)
     src = Path(str(source or "").strip().strip('"'))
     if not src.is_file():
@@ -583,19 +540,19 @@ def add_ref(run: Path, source: str, use: str, *, pages: Any = "", to: str = "all
         raise LookError(f"쓰임새는 {', '.join(USES)} 중 하나")
     pg = parse_pages(pages)
     is_pdf = src.suffix.lower() == ".pdf"
-    if is_pdf and pg:   # 1.42(마찰 155): 웹 「넣기」도 원본 문서를 기록 — 테마 지시문 (7)이 문서 전체를 펼친다
+    if is_pdf and pg:
         try:
-            import background_plan  # sibling
+            import background_plan
             background_plan.register_source(run, src, pg)
         except Exception:
             pass
     cr = _norm_crops(crops)
-    if cr:   # 1.38(마찰 136): 네모 자리만 잘라 넣는다 — 잘라 낸 조각마다 그림 한 장으로
+    if cr:
         if is_pdf and len(pg) != 1:
             raise LookError("잘라 넣기는 한 쪽씩 합니다(쪽 번호 하나)")
         files: list[str] = []
         for f, c in zip(crop_pages(run, str(src), pg[0] if pg else 1, cr), cr):
-            got = add_ref(run, str(f), use, to=to, note=c.get("note") or note)   # 1.41(마찰 147): 세션 추천 메모를 조각마다
+            got = add_ref(run, str(f), use, to=to, note=c.get("note") or note)
             files += got["files"]
         return {"use": use, "files": files, "cropped": len(cr)}
     if is_pdf and not pg:
@@ -603,7 +560,7 @@ def add_ref(run: Path, source: str, use: str, *, pages: Any = "", to: str = "all
     if not is_pdf and src.suffix.lower() not in _IMG:
         raise LookError(f"그림({'/'.join(_IMG)})이나 PDF만 받는다: {src.name}")
     if use == "layout" and str(to or "").strip() in ("", "all", "전체"):
-        # 1.30(마찰 118): 장을 모르는 구성 — 모든 장에 못 박지 않고 06 레퍼런스 장 표의 후보로만 둔다
+
         files = _pdf_pages_png(src, pg) if is_pdf else [(src.name, src.read_bytes())]
         dest = run / POOL_DIR
         dest.mkdir(parents=True, exist_ok=True)
@@ -614,7 +571,7 @@ def add_ref(run: Path, source: str, use: str, *, pages: Any = "", to: str = "all
             names.append(name)
         return {"use": use, "files": names, "pool": True}
     if use in ("layout", "style", "box"):
-        import body_refs  # sibling
+        import body_refs
         try:
             got = body_refs.add(run, src, {"layout": "구성", "style": "그림체", "box": "상자"}[use], to or "all",
                                 pages=pg or None, note=note)
@@ -644,7 +601,7 @@ def add_ref(run: Path, source: str, use: str, *, pages: Any = "", to: str = "all
 
 def drop_ref(run: Path, use: str, key: str) -> None:
     run = Path(run)
-    if use == "pool":   # 1.30(마찰 118)
+    if use == "pool":
         f = run / POOL_DIR / Path(str(key)).name
         if f.is_file():
             f.unlink()
@@ -660,7 +617,7 @@ def drop_ref(run: Path, use: str, key: str) -> None:
         if p.is_file():
             p.unlink()
     elif use in ("layout", "style", "box"):
-        import body_refs  # sibling
+        import body_refs
         body_refs.drop(run, int(key))
     else:
         raise LookError(f"쓰임새는 {', '.join(USES)} 중 하나")
@@ -671,7 +628,7 @@ def list_refs(run: Path) -> dict:
     g = run / "imagedeck_refs" / "global"
     look_files = [p.name for p in sorted(g.iterdir())] if g.is_dir() else []
     try:
-        import body_refs  # sibling
+        import body_refs
         body = body_refs.load(run).get("items") or []
     except Exception:
         body = []

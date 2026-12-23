@@ -1,15 +1,3 @@
-"""background_plan — 「이 덱에 필요한 배경」 계획·검증·그리기 (1.5, 마찰 50·63·64).
-
-07 테마 확정에서 내용 특징과 레퍼런스의 **규칙**(무엇이 바뀔 때 색이 바뀌는가)을 맞춰 보고 배경을
-필요한 만큼만 만든다. 배경 = 모양(shape, 장의 역할이 정함) x 색(palette, 단락이 정함).
-
-  master_design.json의 background_plan  --(validate)-->  chrome_contract.background_plan
-  attach(slides, skin)   장마다 배경 하나를 붙인다(slide["_background"]). 계획이 없으면 원본 그대로.
-  ensure_picture(...)    배경 그림 한 장(PNG)을 코드로 그린다. HTML과 PPTX가 같은 파일을 쓴다.
-
-판단(색을 몇 개로 나눌지)은 세션이 하고, 여기서는 근거 자료를 모으고 빠진 것·어긋난 것을 잡는다.
-콘솔 출력 규율: cp949-안전 문자만.
-"""
 
 from __future__ import annotations
 
@@ -23,25 +11,18 @@ PLAN_KEY = "background_plan"
 KINDS = ("band", "plain", "dark")
 DECORS = ("arcs", "none")
 CHANGES_WITH = ("paragraph", "role", "none", "other")
-SOURCES_FILE = "sources.json"      # imagedeck_refs/ 아래 - 레퍼런스 원본 문서 기록
-OVERVIEW_DIR = "_overview"         # imagedeck_refs/ 아래 - 전체 쪽 펼침(그림 프롬프트에는 안 붙는다)
+SOURCES_FILE = "sources.json"
+OVERVIEW_DIR = "_overview"
 ASSETS_DIR = "imagedeck/design_assets"
 _TEXT_KEYS = ("ink", "ink_deep", "accent", "gray_text", "line", "line_strong")
 _HEX = re.compile(r"#?[0-9A-Fa-f]{6}")
 
 
 class BackgroundPlanError(Exception):
-    """배경 계획을 쓸 수 없는 이유(사람 말)."""
+    pass
 
-
-# --------------------------------------------------------------------------- 내용 특징
 
 def paragraphs(slides: list[dict], classes: dict[str, str]) -> list[dict]:
-    """덱의 큰 단락 [{name, ns}]. 간지가 있으면 간지로, 없으면 한 번씩만 이어 나오는 section으로 센다.
-
-    section이 「개념·방법·개념」처럼 오가면 단락이 아니라 장의 성격이므로 한 단락으로 본다.
-    표지·목차만 있는 앞머리는 단락으로 세지 않는다.
-    """
     body = [s for s in slides if classes.get(str(s.get("n"))) not in ("cover", "toc")]
     if not body:
         return []
@@ -83,7 +64,6 @@ def _has_capture(slide: dict) -> bool:
 
 
 def content_block(slides: list[dict], classes: dict[str, str], wireframe: "dict | None") -> str:
-    """장마다 이미 정해진 값을 한 표로 - 배경을 나눌 근거(새로 판단하지 않는다)."""
     wf = {str(w.get("slide_id")): w for w in (wireframe or {}).get("slides") or []}
     paras = paragraphs(slides, classes)
     lines = ["### (6) 내용 특징 - 장마다 이미 정해진 값", "",
@@ -102,14 +82,12 @@ def content_block(slides: list[dict], classes: dict[str, str], wireframe: "dict 
     return "\n".join(lines)
 
 
-# --------------------------------------------------------------------------- 레퍼런스 원본 문서
-
 def _pymupdf():
     try:
-        import pymupdf  # type: ignore
+        import pymupdf
     except ImportError:
         try:
-            import fitz as pymupdf  # type: ignore
+            import fitz as pymupdf
         except ImportError:
             raise BackgroundPlanError("PDF를 펼쳐 볼 pymupdf가 없다. 설치: pip install pymupdf")
     return pymupdf
@@ -124,7 +102,6 @@ def load_sources(run: Path) -> list[dict]:
 
 
 def register_source(run: Path, pdf: "str | Path", pages: "list[int] | None" = None) -> None:
-    """레퍼런스 원본 문서를 기록한다 - 몇 쪽만 들였어도 규칙은 문서 전체를 보고 찾기 위해서다."""
     src = Path(pdf).resolve()
     if not src.is_file():
         raise BackgroundPlanError(f"PDF 없음: {pdf}")
@@ -140,30 +117,27 @@ def register_source(run: Path, pdf: "str | Path", pages: "list[int] | None" = No
 
 
 def _trim_margin(img):
-    """1.34(마찰 129): 쪽 둘레의 흰 여백을 잘라 낸다 — 여백이 있는 PDF는 맨 위 줄이 여백이라 띠 색이 흰색으로 재졌다."""
     g = img.convert("L").point(lambda v: 255 if v < 245 else 0)
     box = g.getbbox()
     if not box:
         return img
     x0, y0, x1, y1 = box
     w, h = img.size
-    if (x1 - x0) < w * .5 or (y1 - y0) < h * .5:   # 내용이 너무 작으면(빈 쪽 등) 자르지 않는다
+    if (x1 - x0) < w * .5 or (y1 - y0) < h * .5:
         return img
     return img.crop(box)
 
 
 def _strip_colors(img) -> "list[str] | None":
-    """쪽 맨 위 띠의 왼쪽·오른쪽 색. 위쪽이 바로 아래 바탕과 거의 같으면 띠가 없는 것으로 본다.
-    흰 여백은 먼저 잘라 내고 잰다(1.34 마찰 129)."""
     img = _trim_margin(img)
     w, h = img.size
 
     def common(x0, x1, y0, y1):
-        # 글자(소수 픽셀)에 흔들리지 않게 가장 흔한 색을 쓴다.
+
         crop = img.crop((int(w * x0), int(h * y0), int(w * x1), int(h * y1))).quantize(8).convert("RGB")
         return max(crop.getcolors(1 << 20))[1]
     left, right = common(0, .15, .015, .11), common(.85, 1, .015, .11)
-    # 왼쪽이나 오른쪽 한쪽에서라도 바로 아래와 색이 갈리면 띠다(사진이 한쪽에 붙은 쪽이 있다).
+
     edges = ((left, common(0, .15, .14, .18)), (right, common(.85, 1, .14, .18)))
     if all(max(abs(a - b) for a, b in zip(top, below)) < 40 for top, below in edges):
         return None
@@ -171,7 +145,6 @@ def _strip_colors(img) -> "list[str] | None":
 
 
 def reference_overview(run: Path) -> list[dict]:
-    """원본 문서마다 전체 쪽을 쪽 번호와 함께 펼친 그림 + 쪽별 제목 띠 색 실측(원본이 그대로면 재사용)."""
     sources = load_sources(run)
     if not sources:
         return []
@@ -180,7 +153,7 @@ def reference_overview(run: Path) -> list[dict]:
     from PIL import Image, ImageDraw, ImageFont
     try:
         font = ImageFont.load_default(18)
-    except TypeError:   # Pillow 10.1 미만
+    except TypeError:
         font = ImageFont.load_default()
     out_dir = Path(run) / "imagedeck_refs" / OVERVIEW_DIR
     out: list[dict] = []
@@ -190,7 +163,7 @@ def reference_overview(run: Path) -> list[dict]:
             out.append({"pdf": str(src), "missing": True})
             continue
         st = src.stat()
-        tag = hashlib.sha256(f"{src}|{st.st_mtime_ns}|{st.st_size}|trim1".encode()).hexdigest()[:8]   # 1.34: 재는 법이 바뀌면 다시 잰다
+        tag = hashlib.sha256(f"{src}|{st.st_mtime_ns}|{st.st_size}|trim1".encode()).hexdigest()[:8]
         meta = out_dir / f"{tag}.json"
         if meta.is_file():
             doc = json.loads(meta.read_text(encoding="utf-8"))
@@ -247,7 +220,7 @@ def reference_block(run: Path) -> str:
             f"p.{b['page']} " + (f"#{b['band'][0]}>#{b['band'][1]}" if b["band"] else "띠 없음")
             for b in d["bands"]))
         measured = [b["band"] for b in d["bands"] if b["band"]]
-        if measured and all(set(x) <= {"FFFFFF"} for x in measured):   # 1.34(마찰 129)
+        if measured and all(set(x) <= {"FFFFFF"} for x in measured):
             lines.append("  ⚠ 잰 띠 색이 모두 흰색이다 — 쪽 여백을 잰 것일 수 있다. 펼친 그림을 열어 실제 띠 색을 눈으로 확인하라.")
     if not docs:
         lines.append("- 원본 문서 기록이 없다. 위 (4)의 그림만 보고 적되, 문서의 일부만 봤다면 "
@@ -255,8 +228,6 @@ def reference_block(run: Path) -> str:
                      "--ref-pdf <PDF>`로 다시 만들어라 - 전체 쪽이 여기에 펼쳐진다.")
     return "\n".join(lines)
 
-
-# --------------------------------------------------------------------------- 지시문
 
 PLAN_PROMPT = """## 배경 계획 (이 덱에 필요한 배경을 정한다)
 
@@ -311,7 +282,7 @@ PLAN_PROMPT = """## 배경 계획 (이 덱에 필요한 배경을 정한다)
 - `title`: 띠 위 제목색. `ink_deep`: 밝은 바탕 위 제목색. 둘 다 읽히는지 검사한다.
 - `decor`: arcs(옅은 원호) 또는 none.
 - 특별한 그림이 필요한 모양은 `"images": {{"색 이름": "배경 PNG 경로"}}`로 그 그림을 대신 쓸 수 있다(선택).
-- **배경 그림 방식 — 엔진이 못 그리는 장식은 그림으로(1.35 마찰 130)**: 레퍼런스의 띠·바탕에 엔진 값(띠 색·바탕 색·원호)으로
+- **배경 그림 방식 — 엔진이 못 그리는 장식은 그림으로 **: 레퍼런스의 띠·바탕에 엔진 값(띠 색·바탕 색·원호)으로
   안 나오는 장식이 있으면 — 띠 왼쪽 큰 숫자 상자, 띠에서 흰 본문 판으로 부드럽게 이어지는 곡선·둥근 판, 바탕의 옅은 장식 등 —
   그 배경을 **이미지 생성으로 그린다**(캔버스 크기 그대로, 코드 드로잉 금지). 그림에는 **글자를 넣지 않는다**: 제목 자리·숫자 상자
   안·본문 판은 비워 둔다. 저장 경로를 `images`에 적고, 그 그림에 맞춰 자리를 선언한다:
@@ -334,10 +305,7 @@ def plan_prompt(run_name: str, master_design_name: str) -> str:
                               min_full=min_header(True), min_short=min_header(False))
 
 
-# --------------------------------------------------------------------------- 해석·검증
-
 def parse_slides(spec: Any) -> list[str]:
-    """"2-7, 9" 또는 [2, 3] -> ["2", ...]. 못 읽으면 BackgroundPlanError."""
     toks = spec if isinstance(spec, list) else str(spec if spec is not None else "").split(",")
     out: list[str] = []
     for tok in toks:
@@ -356,7 +324,6 @@ def parse_slides(spec: Any) -> list[str]:
 
 
 def fmt_slides(ns: list) -> str:
-    """[2,3,4,9] -> "2~4, 9" """
     nums = [str(n) for n in ns]
     out: list[str] = []
     i = 0
@@ -397,7 +364,6 @@ def _path(run: Path, rel: Any) -> Path:
 
 
 def _check_groups(plan: dict, order: list[str], err: list[str]) -> dict[str, dict[str, str]]:
-    """모양·색이 각각 모든 장을 정확히 한 번씩 맡는지 본다."""
     owner: dict[str, dict[str, str]] = {"shapes": {}, "palettes": {}}
     for group, word in (("shapes", "모양"), ("palettes", "색")):
         items = plan.get(group)
@@ -458,7 +424,7 @@ def _check_shape(name: str, sh: dict, mine: list[dict], classes: dict[str, str],
                 err.append(f"모양 '{name}': 제목 띠 높이 header_h가 {hh or '없다'} - "
                            f"장 {n}의 제목 줄이 들어가려면 {need}px 이상이어야 한다")
                 break
-    place = sh.get("place")   # 1.35(마찰 130): 배경 그림 위에 글을 놓을 자리
+    place = sh.get("place")
     if place is not None:
         if not isinstance(place, dict):
             err.append(f"모양 '{name}': place는 객체여야 한다")
@@ -513,7 +479,6 @@ def _check_palette(name: str, pal: dict, kinds: set, err: list[str], warn: list[
 
 def validate(plan: Any, run: Path, slides: list[dict], classes: dict[str, str],
              refs_present: bool = False) -> tuple[list[str], list[str]]:
-    """(오류, 확인할 점). 오류는 적용을 막고, 확인할 점은 사람이 보고 판단하도록 알리기만 한다."""
     if not isinstance(plan, dict):
         return ["background_plan이 객체가 아니다"], []
     if not slides:
@@ -550,7 +515,6 @@ def validate(plan: Any, run: Path, slides: list[dict], classes: dict[str, str],
 
 def _consistency(plan: dict, with_: Any, paras: list[dict], classes: dict[str, str],
                  pal_of: dict[str, str]) -> list[str]:
-    """적어 둔 규칙과 실제 배정이 어긋나는 곳(사용자 지시로 일부러 그럴 수 있어 막지는 않는다)."""
     out: list[str] = []
     distinct: set[str] = set()
     for i, p in enumerate(paras, 1):
@@ -569,10 +533,6 @@ def _consistency(plan: dict, with_: Any, paras: list[dict], classes: dict[str, s
 
 
 def attach(slides: list[dict], skin: "dict | None") -> list[dict]:
-    """계획이 있으면 장마다 `_background`를 붙인 새 목록을, 없으면 **원본 목록 그대로** 돌려준다.
-
-    색 우선순위: 장별 style_variant(사람이 그 장만 바꾼 것) > 단락 색 > 계약 공통색.
-    """
     plan = (skin or {}).get(PLAN_KEY)
     if not plan:
         return slides
@@ -603,20 +563,16 @@ def attach(slides: list[dict], skin: "dict | None") -> list[dict]:
 
 
 def unassigned(slides: list[dict], skin: "dict | None") -> list:
-    """계획은 있는데 배경이 없는 장(계획 뒤에 장이 늘었다)."""
     if not (skin or {}).get(PLAN_KEY):
         return []
     return [s.get("n") for s in slides if not s.get("_background")]
 
-
-# --------------------------------------------------------------------------- 제목 띠 배치 (HTML·PPTX 공용)
 
 def min_header(has_sub: bool) -> int:
     return 140 if has_sub else 108
 
 
 def band_layout(hh: int, *, label: bool, sub: bool, title: str, width: float) -> dict:
-    """띠 안 글자 자리(px). 두 조립기가 같은 값을 읽어 어긋나지 않는다."""
     units = sum(.95 if ord(c) > 0x2E7F else .56 for c in title)
     size = next((c for c in (44, 36, 30) if units * c <= width), 30)
     gap_l, gap_s, title_h = 6, 4, round(size * 1.2)
@@ -632,10 +588,7 @@ def band_layout(hh: int, *, label: bool, sub: bool, title: str, width: float) ->
     return out
 
 
-# --------------------------------------------------------------------------- 그리기
-
 def ensure_picture(run: Path, bg: dict, *, width: int, height: int, band_h: int = 0) -> Path:
-    """이 배경의 그림 파일. 사람이 준 그림이 있으면 그것을, 없으면 값으로 그린다(같은 값 = 같은 파일)."""
     if bg.get("image"):
         p = _path(run, bg["image"])
         if not p.is_file():
@@ -648,7 +601,7 @@ def ensure_picture(run: Path, bg: dict, *, width: int, height: int, band_h: int 
     if out.is_file():
         return out
     try:
-        import PIL  # noqa: F401
+        import PIL
     except ImportError:
         raise BackgroundPlanError("배경을 그릴 Pillow가 없다. 설치: pip install pillow")
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -681,7 +634,7 @@ def _draw(spec: dict):
             img.paste(_gradient((W, bh), spec["band"], True), (0, 0))
     if spec["decor"] != "arcs":
         return img
-    ss = 2   # 원호가 계단지지 않게 두 배로 그려 줄인다
+    ss = 2
     if kind == "band":
         size = (W, bh)
         layer = Image.new("RGBA", (W * ss, bh * ss), (255, 255, 255, 0))
@@ -704,10 +657,7 @@ def _draw(spec: dict):
     return img
 
 
-# --------------------------------------------------------------------------- 그림 지시문·요약
-
 def prompt_lines(bg: dict, header_h: int) -> list[str]:
-    """본문 그림 지시문에 싣는 **그 장의** 배경 정보."""
     if bg["kind"] == "band":
         top = ("네 그림 위에는 제목 띠(" + " > ".join("#" + b for b in bg["band"])
                + f", 높이 {header_h}px)가 있고 그 위에 #{bg['title']} 제목이 HTML로 얹힌다")
@@ -721,7 +671,6 @@ def prompt_lines(bg: dict, header_h: int) -> list[str]:
 
 
 def summary_rows(slides: list[dict], plan: dict) -> list[dict]:
-    """실제로 쓰이는 배경 [{id, ns, colors, reason}] - 처음 나오는 장 순서."""
     rows: dict[str, dict] = {}
     for s in slides:
         bg = s.get("_background")
@@ -737,7 +686,6 @@ def summary_rows(slides: list[dict], plan: dict) -> list[dict]:
 
 
 def swatches(bg: dict, labels: dict[str, str]) -> list[dict]:
-    """그 장의 본문 그림이 쓸 색 [{key, label, hex}] - 미리보기 본문 자리에 보여 준다."""
     out = [{"key": "band", "label": "띠 색", "hex": "#" + bg["band"][0]}] if bg["kind"] == "band" else []
     return out + [{"key": k, "label": v, "hex": "#" + bg["colors"][k]}
                   for k, v in labels.items() if bg["colors"].get(k)]

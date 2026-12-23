@@ -51,7 +51,7 @@ python proposal_system/scripts/proposal_pipeline.py imagedeck --run <run> --bund
 
 ## 안 되면
 
-**길 B로 갑니다.** 연결은 선택이고, 결과물의 계약은 두 길이 같습니다. 자세한 절차는 `MANUAL.md` §9.8.3(수동 이미지 생산 루트)에 있습니다.
+**길 B로 갑니다.** 연결은 선택이고, 결과물의 계약은 두 길이 같습니다. 자세한 절차는 `MANUAL.md` 「6. 그림 생산 — 세 길」에 있습니다.
 
 ---
 

@@ -24,7 +24,7 @@
      "impl": "new"},
     {"id": "compare_table", "group": "비교", "source": "표현원칙 2-3, 2-4 (p059~062) · [[1등이-아니면-축을-바꾼다]](축 선정은 결정기 지침)",
      "requires": ["axes", "columns", "cells"], "optional": ["axis_voice", "selection_criteria", "source_note"],
-     "built_in_rules": ["축 3행 권고(초과해도 절단 없이 전부 그림 · 검수 노트로 알림 — 강의덱 마찰 L11)", "축 라벨 아래 상대 말투 병기(axis_voice)", "열 헤더 위첨자 선별기준 각주(selection_criteria)", "우하단 출처", "칸은 주장이 아니라 숫자·사례"],
+     "built_in_rules": ["축 3행 권고 ", "축 라벨 아래 상대 말투 병기(axis_voice)", "열 헤더 위첨자 선별기준 각주(selection_criteria)", "우하단 출처", "칸은 주장이 아니라 숫자·사례"],
      "sizes": {"full": "3축 풀", "half": "2축 압축", "quarter": null},
      "impl": "reuse(comparison_table 절개)"},
     {"id": "before_after", "group": "비교", "source": "표현원칙 2-5 (p124)",

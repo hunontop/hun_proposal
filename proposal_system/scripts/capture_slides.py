@@ -1,16 +1,3 @@
-"""capture_slides — 실제 화면 캡처를 쓰는 장: 코드로 초안을 조립하고, 원하면 AI가 다시 그린다 (마찰 68).
-
-뼈대가 실물 그림(`image_evidence`)을 정한 장을 이미지 모델에 통째로 맡기면 비슷한 **가짜 화면**이 나온다.
-그래서 먼저 원본 캡처·캡션·정리 글을 브라우저로 조판해 초안을 만든다(1.6.1). 장마다 사람이 고른다(1.7):
-
-  engine  초안을 그대로 쓴다(기본).
-  ai      AI가 장 전체를 다시 그리되 캡처 자리는 비우게 하고, 원본 캡처를 그 자리에 끼운다. 끼우기 전에
-          비운 판을 찾아 그 안에 맞추고, 판이 좁거나 차 있으면 그 장만 글 영역을 따로 그려 초안의 캡처 옆에 넣는다.
-
-초안 = imagedeck/captures/engine/, AI 그림 = imagedeck/captures/ai/. 둘 다 남겨 두고 고른 것을
-imagedeck/slides/<out_name>에 놓는다(수거·조립은 다른 장과 같다). 사람이 직접 넣은 그림은 덮지 않는다.
-콘솔 출력 규율: cp949-안전 문자만.
-"""
 
 from __future__ import annotations
 
@@ -21,14 +8,14 @@ from typing import Any
 
 ENGINE_DIR = "imagedeck/captures/engine"
 AI_DIR = "imagedeck/captures/ai"
-RAW_DIR = "imagedeck/captures/raw"          # AI가 그린 장 전체(캡처를 끼우기 전)
-PANEL_DIR = "imagedeck/captures/panel"      # 글 영역 초안·지시문과 AI가 그린 글 영역
+RAW_DIR = "imagedeck/captures/raw"
+PANEL_DIR = "imagedeck/captures/panel"
 LEDGER = "imagedeck/captures/ledger.json"
 CHOICE = "imagedeck/captures/choice.json"
-OLD_LEDGER = "imagedeck/captures.json"      # 1.6.1이 쓴 기록 - 그때 만든 그림을 사람 것으로 오해하지 않게 읽는다
+OLD_LEDGER = "imagedeck/captures.json"
 SLIDES_DIR = "imagedeck/slides"
-MAX_PX, MIN_PX = 34, 22          # 본문 글자: 큰 것부터 들어갈 때까지 줄인다
-MAX_UPSCALE = 1.5                # 작은 캡처를 이보다 키우면 글자가 뭉갠다
+MAX_PX, MIN_PX = 34, 22
+MAX_UPSCALE = 1.5
 
 
 def _strings(value: Any) -> list[str]:
@@ -43,7 +30,6 @@ def _strings(value: Any) -> list[str]:
 
 def plan(run: Path, slide: dict, wf_slide: "dict | None", *, colors: dict, family: str,
          base: str) -> "dict | None":
-    """캡처 장이면 조립 명세, 아니면 None. 판정 = 뼈대의 image_evidence(뼈대가 없으면 image_board)."""
     fields = slide.get("fields") or {}
     images: list[dict] = []
     texts: list[str] = []
@@ -85,7 +71,6 @@ def plan(run: Path, slide: dict, wf_slide: "dict | None", *, colors: dict, famil
 
 
 def note_md(entry: dict) -> str:
-    """초안을 그대로 쓰는 장의 지시문 자리에 두는 안내 - 이 장을 이미지 모델에 맡기지 않게 한다."""
     c = entry["capture"]
     return "\n".join([
         f"# 장 {entry['n']} - 실제 화면 캡처 장 (이미지 모델로 그리지 않는다)", "",
@@ -175,10 +160,7 @@ def _digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()[:16]
 
 
-# --------------------------------------------------------------------------- 장별 선택
-
 def boxes(run: Path, out_name: str) -> list[list[int]]:
-    """초안에서 캡처가 놓인 자리 [[x, y, w, h]]."""
     return (_read(Path(run) / LEDGER).get(out_name) or {}).get("boxes") or []
 
 
@@ -187,7 +169,6 @@ def asked(run: Path) -> bool:
 
 
 def mode(run: Path, n: Any) -> str:
-    """이 장을 어떻게 쓸지: "engine"(초안 그대로, 기본) 또는 "ai"."""
     return "ai" if _read(Path(run) / CHOICE).get(str(n)) == "ai" else "engine"
 
 
@@ -198,19 +179,12 @@ def choose(run: Path, nums: list, value: str) -> None:
 
 
 def has_ai(run: Path, entry: dict) -> bool:
-    """지금 초안과 같은 내용으로 그린 AI 그림이 있는가(글이나 캡처가 바뀌면 다시 그려야 한다)."""
     rec = _read(Path(run) / LEDGER).get(entry["out_name"]) or {}
     return bool(rec.get("spec")) and rec.get("ai_spec") == rec["spec"] \
         and (Path(run) / AI_DIR / entry["out_name"]).is_file()
 
 
-# --------------------------------------------------------------------------- 초안
-
 def draw(run: Path, entries: list[dict], rasterize: Any) -> dict:
-    """캡처 장들의 초안을 만들고, 고른 그림을 slides/에 놓는다. 실패는 예외가 아니라 이유로 돌려준다.
-
-    {"made": [새로 그린 초안], "notes": [사람에게 알릴 말]}
-    """
     run = Path(run)
     rep: dict[str, list[str]] = {"made": [], "notes": []}
     ledger = _read(run / LEDGER)
@@ -234,7 +208,7 @@ def draw(run: Path, entries: list[dict], rasterize: Any) -> dict:
         todo = []
     if todo:
         from playwright.sync_api import sync_playwright
-        page_file = run / "imagedeck" / "_capture.html"      # 캡처 파일(file://)을 읽으려면 파일로 열어야 한다
+        page_file = run / "imagedeck" / "_capture.html"
         page_file.parent.mkdir(parents=True, exist_ok=True)
         with sync_playwright() as p:
             browser = p.chromium.launch()
@@ -250,7 +224,7 @@ def draw(run: Path, entries: list[dict], rasterize: Any) -> dict:
                     out.parent.mkdir(parents=True, exist_ok=True)
                     page.screenshot(path=str(out))
                     page.close()
-                except Exception as exc:  # 손상된 캡처 등 - 그 장만 알리고 나머지는 계속한다
+                except Exception as exc:
                     rep["notes"].append(f"장 {e['n']}: 캡처 장을 조립하지 못했다 - {type(exc).__name__}: {exc}")
                     continue
                 rec = ledger.setdefault(e["out_name"], {})
@@ -270,7 +244,6 @@ def draw(run: Path, entries: list[dict], rasterize: Any) -> dict:
 
 
 def place(run: Path, entry: dict) -> "str | None":
-    """고른 그림을 slides/에 놓는다. AI를 골랐는데 아직 없으면 자리를 비워 생산 차례로 둔다. 반환 = 알릴 말."""
     run = Path(run)
     name = entry["out_name"]
     out = run / SLIDES_DIR / name
@@ -283,7 +256,7 @@ def place(run: Path, entry: dict) -> "str | None":
                     f"그 파일을 {SLIDES_DIR}/ 밖으로 옮기고 다시 묶어라")
     want_ai = mode(run, entry["n"]) == "ai"
     if want_ai and not has_ai(run, entry):
-        out.unlink(missing_ok=True)      # 여기 있던 것은 이 모듈이 놓은 사본이다(원본은 captures/에 있다)
+        out.unlink(missing_ok=True)
         rec.pop("placed", None)
     else:
         src = run / (AI_DIR if want_ai else ENGINE_DIR) / name
@@ -297,24 +270,16 @@ def place(run: Path, entry: dict) -> "str | None":
     return None
 
 
-# --------------------------------------------------------------------------- AI로 다시 그리기
-#
-# 장 전체를 맡기는 쪽이 제목 강조·캡션까지 한 장으로 어울린다(2026-12-20 사용자 결정). 다만 모델이 캡처 자리를
-# 늘 지키지는 않아(같은 날 실측, 13장은 글이 캡처에 가려졌다) 실제로 비운 판을 찾아 맞춰 넣고, 판이 좁은 장만 글 영역을
-# 따로 그린다 - 그 길에서는 캡처가 모델 손에 닿지 않아 가려질 수 없다.
-
 REF_LINE = ("- Image {i} (초안 - 엔진이 조립한 것): 이 배치와 글을 바탕으로 완성도 있게 다시 그려라. 자세한 지시는 "
             "아래 「실제 화면 캡처 장」에 있다: {path}")
 
 
 def panel(run: Path, out_name: str) -> "list[int] | None":
-    """초안에서 글 영역의 자리 [x, y, w, h]. 글이 없는 장이면 None(다시 그릴 것이 없다)."""
     box = (_read(Path(run) / LEDGER).get(out_name) or {}).get("panel")
     return box if box and box[2] > 200 and box[3] > 100 else None
 
 
 def panel_draft(run: Path, out_name: str) -> Path:
-    """글 영역만 잘라 낸 초안 - 캡처가 안 보이므로 모델이 화면을 흉내낼 수 없다."""
     from PIL import Image
     x, y, w, h = panel(run, out_name)
     dest = Path(run) / PANEL_DIR / f"draft_{out_name}"
@@ -325,7 +290,6 @@ def panel_draft(run: Path, out_name: str) -> Path:
 
 
 def whole_slide(slide: dict, wf_slide: "dict | None") -> tuple[dict, "dict | None"]:
-    """장 전체를 맡길 때의 장과 뼈대 - 파일 경로만 뺀다."""
     fields = {k: v for k, v in (slide.get("fields") or {}).items() if k not in ("images", "image")}
     wf = {**wf_slide, "slots": [{**s, "data": {"asset_path": "(원본 캡처 - 엔진이 넣는다)"}}
                                 if s.get("piece") == "image_evidence" else s
@@ -334,7 +298,6 @@ def whole_slide(slide: dict, wf_slide: "dict | None") -> tuple[dict, "dict | Non
 
 
 def whole_block(run: Path, entry: dict) -> str:
-    """장 전체를 다시 그리는 지시문에 덧붙이는 절 - 캡처는 그리지 말고 자리를 비우게 한다."""
     c = entry["capture"]
     W, H = entry["expected_px"]["w"], entry["expected_px"]["h"]
     lines = ["", "", "## 실제 화면 캡처 장 - 초안을 다시 그린다", "",
@@ -353,14 +316,10 @@ def whole_block(run: Path, entry: dict) -> str:
     return "\n".join(lines + [""])
 
 
-PLATE_MIN = .8      # 비운 판이 요청한 자리의 이 비율보다 좁으면 캡처가 너무 작아진다 - 글 영역만 다시 그린다
+PLATE_MIN = .8
 
 
 def _plate(img: Any, box: list[int]) -> "list[int] | None":
-    """모델이 실제로 비워 둔 판 [x, y, w, h] (요청한 자리 안에서). 자리 가운데부터 같은 색인 데까지 넓혀 찾는다.
-
-    모델은 판을 요청보다 몇 % 작게 그리곤 한다 - 요청한 자리에 그대로 덮으면 캡션·상자 가장자리가 가려진다.
-    """
     from PIL import Image, ImageChops, ImageFilter
     x, y, w, h = box
     part = img.crop((x, y, x + w, y + h)).filter(ImageFilter.BoxBlur(2))
@@ -373,7 +332,7 @@ def _plate(img: Any, box: list[int]) -> "list[int] | None":
     def clean(points: list) -> bool:
         return sum(1 for q in points if px[q]) <= len(points) * .1
     if sum(1 for i in range(l, r_, 4) for j in range(t_, b_, 4) if px[i, j]) > ((r_ - l) // 4) * ((b_ - t_) // 4) * .05:
-        return None      # 가운데부터 무엇이 그려져 있다
+        return None
     grow = {"l", "t", "r", "b"}
     while grow:
         for side in sorted(grow):
@@ -393,7 +352,6 @@ def _plate(img: Any, box: list[int]) -> "list[int] | None":
 
 
 def plates(run: Path, entry: dict, picture: Path) -> "list[list[int]] | None":
-    """캡처마다 넣을 판. 하나라도 너무 좁거나 차 있으면 None(침범)."""
     from PIL import Image
     with Image.open(picture) as im:
         img = im.convert("RGB")
@@ -407,7 +365,6 @@ def plates(run: Path, entry: dict, picture: Path) -> "list[list[int]] | None":
 
 
 def insert_capture(entry: dict, picture: Path, where: list[list[int]], out: Path) -> None:
-    """AI가 비워 둔 판 안에 원본 캡처를 비율 그대로 맞춰 넣는다."""
     from PIL import Image, ImageDraw
     with Image.open(picture) as im:
         img = im.convert("RGB")
@@ -427,7 +384,6 @@ def insert_capture(entry: dict, picture: Path, where: list[list[int]], out: Path
 
 
 def ai_slide(slide: dict, wf_slide: "dict | None") -> tuple[dict, "dict | None"]:
-    """글 영역만 맡길 때의 장과 뼈대 - 캡처·캡션·파일 경로를 뺀 글만."""
     fields = {k: v for k, v in (slide.get("fields") or {}).items() if k not in ("images", "image", "captions")}
     wf = {**wf_slide, "frame": "full", "slots": [s for s in wf_slide.get("slots") or []
                                                  if s.get("piece") != "image_evidence"]} if wf_slide else None
@@ -435,7 +391,6 @@ def ai_slide(slide: dict, wf_slide: "dict | None") -> tuple[dict, "dict | None"]
 
 
 def ai_block(entry: dict) -> str:
-    """글 영역만 다시 그리는 지시문에 덧붙이는 절(장 전체를 그린 것이 캡처 자리를 침범했을 때)."""
     c = entry["capture"]
     return "\n".join([
         "", "", "## 실제 화면 캡처 장 - 글 영역만 다시 그린다", "",
@@ -449,14 +404,13 @@ def ai_block(entry: dict) -> str:
 
 
 def assemble(run: Path, entry: dict, drawn: Path, out: Path) -> None:
-    """AI가 그린 글 영역을 초안의 글 자리에 넣어 완성본을 만든다. 크기가 다르면 예외."""
     from PIL import Image
     x, y, w, h = panel(run, entry["out_name"])
     with Image.open(Path(run) / ENGINE_DIR / entry["out_name"]) as d, Image.open(drawn) as im:
         if im.size != (w, h):
             raise ValueError(f"글 영역 크기가 다르다: {im.size} (기대 {(w, h)})")
         base, art = d.convert("RGB"), im.convert("RGB")
-    # 모델이 칠한 바탕은 지정색과 몇 단계씩 달라 이어 붙인 자리가 보인다 - 캡처와 맞닿은 변의 색으로 맞춘다.
+
     edge = (0, 0, 2, h) if x > 0 else ((w - 2, 0, w, h) if base.width > x + w else (0, 0, w, 2))
     got = max(art.crop(edge).getcolors(1 << 24))[1]
     want = tuple(int(entry["capture"]["base"][i:i + 2], 16) for i in (0, 2, 4))
@@ -469,7 +423,6 @@ def assemble(run: Path, entry: dict, drawn: Path, out: Path) -> None:
 
 
 def keep_ai(run: Path, entry: dict, picture: Path, how: str) -> None:
-    """완성된 AI 그림을 보관하고 지금 쓰는 그림으로 적는다. how = whole(장 전체) | panel(글 영역만)."""
     run = Path(run)
     data = Path(picture).read_bytes()
     dest = run / AI_DIR / entry["out_name"]

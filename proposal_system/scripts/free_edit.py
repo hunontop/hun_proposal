@@ -1,19 +1,4 @@
 # -*- coding: utf-8 -*-
-"""자유 수정 — 덱이 완성된 뒤 세션이 엔진 제약 없이 장 단위로 고친다 (마찰 141, 1.40).
-
-사용자 원문(2026-12-23): 「덱이 완성된 상태에서는 엔진의 제약없이 자유롭게 세션에서 수정할 수 있는 여정을
-추가하는게 좋겠어」 · 「엔진으로 만든 장은 그림으로 만들기 전의 레퍼런스로만, 최종 아웃풋은 맞춤장과 그림」.
-
-어떻게:
-  - 고친 장은 `free_edit/`에 따로 둔다 — 원본(slides/·조립 셸)은 건드리지 않는다(다시 묶거나 다시 찍어도 안 지워진다).
-      free_edit/<n>.png       본문 자리 교체(그림 장·조판 장·맞춤장의 본문 크기)
-      free_edit/<n>_full.png  장 전체 교체(머리·꼬리까지 그 그림 하나 — 표지·간지·목차도 가능)
-  - 조립(deck.images.html·PPTX)은 수정본이 있으면 그것을 먼저 쓴다.
-  - 엔진 검사는 막지 않는다 — 크기가 다르면 맞춰 넣고 경고만 남긴다.
-  - 기록: free_edit/log.jsonl(장·종류·이유·시각) — run 화면 12에 「자유 수정됨」 전후 비교.
-  - 되돌리기: 수정본을 지우면 원본으로 돌아간다.
-고친 뒤 조립을 다시 하므로 12 합성 검토(디자인 관문)가 다시 열린다 — 사람이 전후를 보고 승인한다.
-"""
 from __future__ import annotations
 
 import datetime as dt
@@ -34,7 +19,6 @@ def _dir(run: Path) -> Path:
 
 
 def override(run: "Path | None", n: Any) -> "tuple[str, Path] | None":
-    """("full"|"body", 경로) — 그 장의 수정본. 없으면 None."""
     if run is None:
         return None
     d = _dir(run)
@@ -67,7 +51,6 @@ def _canvas(run: Path) -> tuple[int, int]:
 
 
 def _fit(src: Path, w: int, h: int, dst: Path) -> list[str]:
-    """크기를 맞춰 넣는다(비율 유지 · 남는 곳은 가장자리 색으로 채움). 경고 목록."""
     from PIL import Image
     im = Image.open(src).convert("RGB")
     warn = []
@@ -109,7 +92,7 @@ def apply_image(run: Path, n: Any, image: "str | Path", *, full: bool = False, w
     dst, w, h = _target(run, n, full)
     other = _dir(run) / (f"{n}.png" if dst.name.endswith("_full.png") else f"{n}_full.png")
     if other.is_file():
-        other.unlink()   # 한 장에 수정본은 하나
+        other.unlink()
     warn = _fit(src, w, h, dst)
     _log(run, {"n": str(n), "kind": "full" if dst.name.endswith("_full.png") else "body", "source": str(src),
                "why": why, "warnings": warn})
@@ -117,7 +100,6 @@ def apply_image(run: Path, n: Any, image: "str | Path", *, full: bool = False, w
 
 
 def apply_html(run: Path, n: Any, html: "str | Path", *, full: bool = False, why: str = "") -> dict:
-    """HTML(세션이 짠 장)을 자리 크기로 찍어 수정본으로."""
     src = Path(str(html).strip().strip('"'))
     if not src.is_file():
         raise FreeEditError(f"HTML이 없다: {src}")
@@ -149,7 +131,6 @@ def revert(run: Path, n: Any) -> bool:
 
 
 def listing(run: Path) -> list[dict]:
-    """지금 살아 있는 수정본 [{n, kind, file, why, at, warnings}] — 마지막 기록 기준."""
     last: dict[str, dict] = {}
     p = _dir(run) / LOG
     if p.is_file():

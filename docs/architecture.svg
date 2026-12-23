@@ -49,7 +49,7 @@
   <text class="bt" x="50" y="252">② 카탈로그 — 어떤 틀(공유)</text>
   <text class="bt" x="50" y="280">③ 테마/스킨 — 어떻게 보임</text>
   <text class="bs" x="50" y="298">공공홍보(house_a)·기본(house_b)</text>
-  <text class="bs" x="50" y="312">·오렌지(quartz/quartz_guide)</text>
+  <text class="bs" x="50" y="312">·오렌지(테마04/quartz_guide)</text>
   <path d="M264 274 C 300 274, 300 250, 330 250" fill="none" stroke="var(--orange)" stroke-width="1.6" marker-end="url(#ah)"/>
 
   <line x1="460" y1="222" x2="460" y2="242" stroke="var(--sub)" stroke-width="1.6" marker-end="url(#ah)"/>

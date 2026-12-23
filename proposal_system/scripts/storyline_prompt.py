@@ -1,13 +1,4 @@
 # -*- coding: utf-8 -*-
-"""storyline 생성 프롬프트 조립 — 공용 부품 (N2).
-
-원래 나라장터 전용으로 `dashboard/server.py`(`build_storyline_prompt`)에 있던
-"분석카드 → storyline 프롬프트" 조립 로직을 어댑터 공통 부품으로 승격한 것.
-나라장터(bid)는 이 부품의 한 구현이고, 범용 브리프 입구(N2, `start --brief`)는
-또 다른 구현이다(NORTHSTAR_REDESIGN §1-C1 "나라장터는 어댑터의 한 구현").
-
-이 모듈은 결정론·0토큰이다 — LLM을 호출하지 않고 프롬프트 텍스트만 조립한다.
-"""
 
 from __future__ import annotations
 
@@ -15,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-# 원문 그대로 이식(schema 자체는 입력 종류와 무관 — bid든 brief든 동일 storyline 계약을 만든다).
+
 STORYLINE_SCHEMA_BLOCK = """[storyline 입력 스키마 — 정확히 이 키만 사용]
 - 루트는 객체이며 meta·slides·knowledge_used 세 키를 포함합니다. meta.project는 공고명(또는 문서 제목)을 사용합니다.
 - knowledge_used: (루트 키, ε패킷 안전장치① — 2026-07-23 확정, 생략 금지)
@@ -30,12 +21,12 @@ STORYLINE_SCHEMA_BLOCK = """[storyline 입력 스키마 — 정확히 이 키만
   - flag: 확인이 필요한 항목 문자열 배열(근거 없는 수치·일정·인력·실적·고객명은 본문에 창작하지 말고 여기에 "확인 필요"로 기록)
   - example: (선택, boolean) 이 슬라이드의 fields가 **'예시'로 명시된 데모 데이터**임을 표시합니다(아래 예시 데이터 정책 참조). true면 렌더러가 "예시 데이터" 라벨을 얹고 파이프라인이 "실데이터로 교체 필요" 태그를 자동으로 답니다.
   - supports_axis: (선택) 이 슬라이드가 지지하는 message_map 전략 축의 id 문자열(예: "axis1"). 장표→메시지 추적성(결정 9①). 스켈레톤이 배정했으면 유지하세요.
-  - length_band: (선택) [최소, 최대] 어절 밴드(분량 리듬 목표 · 결정 9⑤). 스켈레톤이 배정했으면 유지하세요 — **하드 제약입니다: 밴드 초과 금지.** 채운 내용이 밴드 상한을 넘을 것 같으면 문장을 줄이세요(불릿을 나누거나 요약하세요). 밴드 위반은 gating_report가 실측·표면화하지만, 표면화는 경고일 뿐 안전망이 아닙니다 — 실측 사례에서 밴드 3~4배 초과 장이 네 단계 뒤 이미지 생성에서 텍스트가 카드 밖으로 넘치는 실물 파손으로 이어졌습니다(W31 마찰22). 하한 밑으로 너무 얇아지는 것도 피하세요.
+  - length_band: (선택) [최소, 최대] 어절 밴드(분량 리듬 목표 · 결정 9⑤). 스켈레톤이 배정했으면 유지하세요 — **하드 제약입니다: 밴드 초과 금지.** 채운 내용이 밴드 상한을 넘을 것 같으면 문장을 줄이세요(불릿을 나누거나 요약하세요). 밴드 위반은 gating_report가 실측·표면화하지만, 표면화는 경고일 뿐 안전망이 아닙니다 — 실측 사례에서 밴드 3~4배 초과 장이 네 단계 뒤 이미지 생성에서 텍스트가 카드 밖으로 넘치는 실물 파손으로 이어졌습니다 . 하한 밑으로 너무 얇아지는 것도 피하세요.
   - separate_budget: (선택) G5 별도예산/비예산 표기(실행 장표 한정). 예산 상한을 지키며 물량을 늘리는 공공 제안 협상 장치. **근거가 있을 때만** 채우세요(자동 창작 금지 — 사실 항목).
   - emphasis: (선택) "hero"만 사용합니다. 이 슬라이드가 디자인 강조(hero) 장으로 확정됐다는 표식입니다. **A5(내용 동결) 회의에서 사람이 확정했을 때만** 채우세요 — LLM이 스스로 새 강조 장을 지정하지 마세요. 시스템이 표지·간지(구획)·결론·핵심 전략 축 지지 장을 후보로 제안하면, 사람이 그중 실제로 강조할 장을 골라 이 필드를 남깁니다. 이미 채워져 있으면 재생성 시에도 그대로 유지하세요(스켈레톤이 배정한 supports_axis와 같은 취급).
   - form_intent: (선택) 이 장의 **형태 의도** 한 줄 — 내용의 관계(순차/병렬/대비/수렴/표/전면 강조 등)를 보고 적습니다(예: "3단계 순차 흐름", "좌우 대비", "핵심 수치 1개 전면", "2×2 매트릭스"). **사실 창작이 아니라 설계 의도이므로 직접 적어도 됩니다**(emphasis와 다른 성격 — 그쪽은 사람 전속). pull한 디자인지식(와이어프레임 카드)의 어휘로 근거를 세우세요. **적었으면 그에 맞는 template_id를 고르고 그 템플릿의 required_fields를 fields에 채우세요.** 뼈대(와이어프레임) 결정기가 이 의도를 원전 원칙과 대조해 최종 판단합니다(권장이지 강제가 아님).
   - art_note: (선택) 이 장의 **분위기·강조 의도** 한 줄(예: "따뜻한 톤으로 안심", "숫자가 주인공"). 색상값·폰트명 같은 결정값은 적지 마세요 — 룩의 최종 결정은 디자인 계약(B1) 몫이고, 이 메모는 이미지 프롬프트에 '의도 참고'로만 전달됩니다.
-  - form_choice_rec: (선택, 권장) 이 장을 어떻게 그릴지 **추천** {"draw": "image|html|drawn", "motion": true|false, "via": "drawn|html (선택 — 그림 장의 밑그림)", "why": "이유 한 줄"}. draw — image=그림(이미지 모델: 장면·분위기·개념 그림, 글자는 틀릴 수 있다. via를 적으면 배치를 먼저 맞춤장(drawn)이나 엔진 조판(html)으로 고정하고 그 캡처를 「배치 정답」으로 붙여 같은 배치의 그림으로 다시 그린다 — **본문 장의 기본 추천은 {"draw": "image", "via": "drawn"}**(1.43 사용자 평가: 맞춤장 밑그림을 거친 그림 장의 품질이 가장 좋았다 — why에 「배치를 먼저 고정한 뒤 그림으로」). 장면·분위기 삽화가 주인공인 장만 via 없이 바로 그림), html=HTML 조판(엔진 틀로 짠다 — 최종 장으로는 표지·목차·실제 캡처에만. 본문 장의 엔진 조판은 그림·맞춤장의 밑그림으로만 쓴다), drawn=맞춤장(그 장만을 위해 HTML/SVG로 새로 짠다: 표·목록·수치처럼 글자가 정확해야 하는 장, 숫자 막대·곡선·합류 도식·동심원). 본문 장은 image나 drawn을 고르세요(1.39 사용자 방향: 최종 아웃풋은 맞춤장과 그림이 더 효과적). motion — 발표 때 차례로 움직일 장(표·흐름·쌓이는 목록)이면 true, 그림(image) 장은 늘 false. 장마다 내용과 form_intent를 보고 고르세요. 덱 전체를 한 가지로 통일하지 마세요 — 사람이 run 화면에서 장마다 바꾸고, 덱 형태에서 꺼 둔 방식은 엔진이 켜 둔 방식으로 옮깁니다(추천일 뿐, 최종 선택은 사람).
+  - form_choice_rec: (선택, 권장) 이 장을 어떻게 그릴지 **추천** {"draw": "image|html|drawn", "motion": true|false, "via": "drawn|html (선택 — 그림 장의 밑그림)", "why": "이유 한 줄"}. draw — image=그림(이미지 모델: 장면·분위기·개념 그림, 글자는 틀릴 수 있다. via를 적으면 배치를 먼저 맞춤장(drawn)이나 엔진 조판(html)으로 고정하고 그 캡처를 「배치 정답」으로 붙여 같은 배치의 그림으로 다시 그린다 — **본문 장의 기본 추천은 {"draw": "image", "via": "drawn"}** . 장면·분위기 삽화가 주인공인 장만 via 없이 바로 그림), html=HTML 조판(엔진 틀로 짠다 — 최종 장으로는 표지·목차·실제 캡처에만. 본문 장의 엔진 조판은 그림·맞춤장의 밑그림으로만 쓴다), drawn=맞춤장(그 장만을 위해 HTML/SVG로 새로 짠다: 표·목록·수치처럼 글자가 정확해야 하는 장, 숫자 막대·곡선·합류 도식·동심원). 본문 장은 image나 drawn을 고르세요 . motion — 발표 때 차례로 움직일 장(표·흐름·쌓이는 목록)이면 true, 그림(image) 장은 늘 false. 장마다 내용과 form_intent를 보고 고르세요. 덱 전체를 한 가지로 통일하지 마세요 — 사람이 run 화면에서 장마다 바꾸고, 덱 형태에서 꺼 둔 방식은 엔진이 켜 둔 방식으로 옮깁니다(추천일 뿐, 최종 선택은 사람).
   - template_id: (선택) 위 카탈로그 id 중 하나. 생략하면 파이프라인이 section/제목으로 자동 배정합니다. 아래 fields를 채운다면 그 필드가 속한 카탈로그 템플릿 id를 여기에 명시해 정합을 맞추세요.
   - fields: (선택) 해당 template의 required_fields를 채운 구조화 객체. 표·타임라인·조직도 등 구조가 있는 슬라이드는 bullets 대신(또는 함께) 여기에 구조화해 담으면 렌더러가 꽉 찬 시각요소를 그립니다. 자주 쓰는 shape:
     · data_interpretation: {"metric":"지표 이름", "comparison":[{"label":"항목1","value":70}, {"label":"항목2","value":30}], "interpretation":["수치가 의미하는 바 한 줄", ...]} — comparison은 반드시 이 shape의 객체 배열이다("70% vs 30%" 같은 문자열 요약으로 넣지 말 것 — 렌더러가 차트를 못 그린다).
@@ -83,23 +74,6 @@ def render_prompt(
     master_design_block: str | None = None,
     knowledge_block: str | None = None,
 ) -> str:
-    """storyline 생성 프롬프트 조립.
-
-    `intro`/`source_sections`만 어댑터별로 다르다(나라장터=공고메타+분석카드,
-    brief=브리프 문서) — 카탈로그·스키마 블록은 공용.
-
-    `skeleton_block`(W10): 역제안 확정 후 주입되는 '확정된 스켈레톤 구조'.
-    `message_map_block`(W15): message_map을 스토리라인의 메시지 계약으로 주입(결정 9①·④).
-    `institution_research_block`(W26): 기관 공개 조사(문서 밖 근거)의 직인용 훅 요약 —
-    institution_research.json이 없으면 None(블록 자체가 없어 기존 프롬프트와 바이트 동일).
-    `company_profile_block`(W31 리허설 마찰6): 제안사(자사) 프로필 요약(회사개요·특장점·
-    수행실적·인력·조직) — 회사가 선택되지 않았으면 None(바이트 동일).
-    `master_design_block`(W31 R10 v2 — 디자인 선행 루트): 마스터 시안이 먼저 확정돼 있으면
-    확정 룩·밀도 요약(비표준 밀도는 밴드 조정 지침 1줄 포함) — 없으면 None(바이트 동일).
-    `knowledge_block`(ε패킷, 2026-07-23): 지식 pull 지시 + knowledge_used 보고 의무
-    (`knowledge_ledger.handoff_block`) — 호출부가 항상 넘기므로 실사용에서는 None이 아니다.
-    전부 None이면 기존 프롬프트와 바이트 동일(기존 직접 투입 경로 무손상).
-    """
     skeleton_section = f"\n{skeleton_block}\n" if skeleton_block else ""
     message_map_section = f"\n{message_map_block}\n" if message_map_block else ""
     institution_section = f"\n{institution_research_block}\n" if institution_research_block else ""

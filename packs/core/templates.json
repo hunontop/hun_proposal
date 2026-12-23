@@ -100,7 +100,7 @@
     "role": "evidence_visual",
     "required_fields": ["images", "captions", "takeaway"],
     "renderer": "image_board",
-    "note": "그림 1~4장 + 캡션 + 정리 한 줄(마찰 59, htmlgen.r_image_board). 그림·캡션은 지어내지 않는다."
+    "note": "그림 1~4장 + 캡션 + 정리 한 줄 . 그림·캡션은 지어내지 않는다."
   },
   {
     "id": "org_roles",

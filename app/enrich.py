@@ -1,12 +1,4 @@
 # -*- coding: utf-8 -*-
-"""Stage7 enrichment for canonical SlideModel decks.
-
-This module fills template ``required_fields`` from already-grounded slide
-content, an analysis JSON card, and optional RFP text. It deliberately stays
-conservative: existing ``fields`` win, low-interpretation title/message/body
-fields are copied directly, and structured values are only populated when they
-can be found or shaped from explicit source text.
-"""
 from __future__ import annotations
 
 import argparse
@@ -16,14 +8,14 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import bind  # sibling module (app/) — W31 리허설 마찰6: EXAMPLE_REVIEW_TAG 계약 공유(review_resolve 대칭)
+import bind
 
 
 APP = Path(__file__).resolve().parent
 ROOT = APP.parent
 
 NULL_RENDERER_TEMPLATES = {"matrix_priority"}
-# 마찰 59(1.9.1): image_board는 렌더러가 생겼다. 그림·캡션은 지어낼 수 없으므로 채우지 않고, 빠진 것만 검토로 남긴다.
+
 EVIDENCE_TEMPLATES = {"image_board"}
 
 TEXT_FIELDS = {
@@ -231,7 +223,7 @@ def _slide_analysis(analysis: Any, slide: dict) -> dict:
 def _catalog_items(pack: str) -> dict[str, dict]:
     path = ROOT / "packs" / pack / "templates.json"
     if not path.exists():
-        # 격리 하우스 팩 폴백 — --pack 명시 시만(결정 11·12). W31 E3: 실물은 <개발 원본 전용 경로> 격리, 이 경로는 상시 부재
+
         path = ROOT / "packs_excluded" / pack / "templates.json"
     if not path.exists():
         return {}
@@ -764,16 +756,6 @@ def _normalise_field(field: str, value: Any, template_id: str, pack: str | None)
     return value
 
 
-# ---------------------------------------------------------------------------
-# W31 리허설 마찰6: 제안사(자사) 프로필 — 보수적 채움 소스.
-#
-# 직접 바인딩 가능한 필드만 다룬다(회사 실적 목록 → portfolio_cases.cases/metrics/
-# client_safe_names, 인력·조직 → org_roles.teams/roles/lead). 근거 없는 필드는 지금처럼
-# 비운다(창작 금지 원칙 불변). fictional=true 회사에서 채운 슬라이드는 slide.example=True를
-# 강제해 렌더러의 "예시 데이터" 배지·워터마크(W9 안전장치)가 항상 뜨게 한다 — 가상 데이터가
-# 실제 제출물에 섞이는 것을 구조로 차단.
-# ---------------------------------------------------------------------------
-
 _COMPANY_ROLE_TEMPLATES = {"portfolio_cases"}
 
 
@@ -798,8 +780,6 @@ def _company_cases(company_profile: dict) -> list[dict[str, Any]]:
 
 
 def _company_org_fields(company_profile: dict) -> dict[str, Any]:
-    """org_roles.teams/roles/lead — compose.py의 `_org_rows` 선호 형상({team, role} dict 배열)에 맞춰
-    직접 구성한다(문자열 병렬결합 어댑터에 기대지 않음 — R&R 열에 팀명이 중복 표시되는 것 방지)."""
     org = company_profile.get("organization") or {}
     out: dict[str, Any] = {}
     lead = org.get("lead")
@@ -823,7 +803,6 @@ def _company_org_fields(company_profile: dict) -> dict[str, Any]:
 
 
 def _company_source_value(field: str, template_id: str, slide: dict, company_profile: "dict | None") -> Any:
-    """profile.json에서 이 template의 이 field를 직접 채울 수 있으면 반환, 아니면 None."""
     if not company_profile:
         return None
     role = slide.get("role")
@@ -847,7 +826,6 @@ def _company_source_value(field: str, template_id: str, slide: dict, company_pro
 
 
 def _mark_fictional_slide(slide: dict) -> None:
-    """fictional=true 회사 데이터로 채워진 슬라이드에 [예시] 표시를 강제(W9 안전장치 대칭)."""
     slide["example"] = True
     tags = slide.setdefault("review_needed", [])
     if bind.EXAMPLE_REVIEW_TAG not in tags:
@@ -903,14 +881,6 @@ def _field_value(
 def enrich_deck(
     deck: dict | list, analysis: Any, rfp_text: str = "", company_profile: "dict | None" = None,
 ) -> dict | list:
-    """`company_profile`(W31 리허설 마찰6, 선택): 제안사(자사) profile.json.
-
-    None이면(회사 미선택) 이 인자가 손대는 경로가 전혀 없어 기존 동작과 완전히 동일하다.
-    있으면 직접 바인딩 가능한 필드(제안업체 실적→portfolio_cases, 인력·조직→org_roles)만
-    보수적으로 채운다 — analysis/slide 소스 다음, 텍스트 휴리스틱(_structured_from_body)보다
-    먼저 시도한다(사실 소스 우선순위: RFP/분석카드 > 자사 프로필 > 본문 텍스트 추정).
-    profile.fictional=true면 채워진 슬라이드에 [예시] 표시를 강제한다(창작 데이터 유출 차단).
-    """
     fictional = bool(company_profile and company_profile.get("fictional"))
     if isinstance(deck, list):
         slides = deck
@@ -933,11 +903,7 @@ def enrich_deck(
         required = list(tdef.get("required_fields") or [])
         slide.setdefault("review_needed", [])
 
-        # W7-C1: template_id 없음 = "레이아웃 미정"(스키마의 null)이지 "렌더러 고장"이 아니다.
-        # required_fields가 애초에 없으므로 enrich가 검증할 것도, 지어낼 것도 없다 → 손대지 않는다.
-        # (예전엔 여기서 "template '' has missing renderer" 태그를 붙이고 bind가 채운 fields를
-        #  통째로 비웠다. 자동배정 폴백(bind._fallback_warning)이 만든 generic 슬라이드가
-        #  그 경로로 들어가면 폴백이 태그를 되살리는 자기모순이 된다.)
+
         if not template_id:
             continue
 
@@ -965,10 +931,8 @@ def enrich_deck(
                 continue
             company_value = _company_source_value(field, template_id, slide, company_profile)
             if _present(company_value):
-                # 일반 _normalise_field는 다른 소스(휴리스틱 본문 파싱)를 겨냥한 규칙이라
-                # "roles" 같은 필드를 텍스트 리스트로 뭉개버릴 수 있다(LIST_TEXT_FIELDS 규칙 —
-                # org_roles의 {team,role} dict 행 구조와 충돌). company 소스는 이미 렌더러가
-                # 기대하는 형상으로 직접 만들었으므로 정규화를 거치지 않고 그대로 쓴다.
+
+
                 fields[field] = company_value
                 if fictional:
                     _mark_fictional_slide(slide)

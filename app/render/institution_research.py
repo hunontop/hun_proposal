@@ -1,30 +1,4 @@
 # -*- coding: utf-8 -*-
-"""기관 공개 조사(문서 밖 근거) → 직인용 훅 + 브랜드 스킨 경로 (W26, 목표조정 8·9).
-
-공정 위치: 분석 단계([1])의 선택 서브스텝 — RFP 첨부 파싱과 별개로, 발주기관 공식 홈페이지·
-보도·공시 같은 "문서 밖" 자료를 조사한다(P1.3: 발주처의 숨은 관심사는 문서 밖에서 수집해
-도입에 직인용). 같은 조사 1소스에서 두 가지가 함께 나온다:
-
-  (a) 내용 — 미션·건학이념·특성화·최근 맥락 + 직인용 가능한 문장(content_hooks).
-      message_map/storyline 핸드오프에 요약이 동봉되어 도입 직인용·홍보 축 정합에 쓰인다.
-  (b) 형태 — 브랜드 토큰(대표색 hex·서체·로고/공식 사진 — 다운로드 허용, W27 D5)을
-      렌더러 스킨으로 변환(to_skin).
-
-이 모듈은 app/render/wireframe.py·design_spec.py의 자매다 — 같은 문법(오류=계약 위반·SSOT
-안전 / 경고=표면화, 지어내지 말고 비워라)을 기관 조사 축에 적용한다. 웹 조사 자체는
-LLM/사람 몫이다 — 이 모듈은 프롬프트 번들과 수거·검증·스킨 생성만(결정론·0토큰) 한다.
-
-institution_research.json 스키마(run 루트, 조사자 LLM/사람 작성):
-    {"schema_version": 1, "institution": "...", "researched_by": "조사자 식별",
-     "sources": ["https://..."],
-     "identity": {"mission": "...", "founding_philosophy": "...",
-                  "specialization": [...], "recent_context": [...]},
-     "content_hooks": [{"claim": "...", "use_in": "도입 직인용|홍보 축 정합|기대효과",
-                        "source": "https://..."}],
-     "brand_tokens": {"colors": {"primary": "#004388", "accent": null},
-                      "fonts": {"family": null},
-                      "logo": {"path": null, "note": "..."}}}
-"""
 from __future__ import annotations
 
 import json
@@ -39,8 +13,6 @@ _HEX_RE = re.compile(r"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$")
 
 USE_IN_VOCAB = ("도입 직인용", "홍보 축 정합", "기대효과")
 
-
-# --- run 산출물 모듈 관례(design_spec.py 패턴) -------------------------------
 
 def research_path(run: "str | Path") -> Path:
     return Path(run) / RESEARCH_NAME
@@ -67,13 +39,7 @@ def save(run: "str | Path", res: dict) -> Path:
     return p
 
 
-# --- 검증 --------------------------------------------------------------------
-
 def validate(res: dict) -> dict:
-    """계약 검증 → {"errors": [...], "warnings": [...]}.
-
-    오류=계약 위반(적용 중단·SSOT 안전) / 경고=표면화 대상(지어내지 말고 비워라, R4 대칭).
-    """
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -102,15 +68,7 @@ def validate(res: dict) -> dict:
     return {"errors": errors, "warnings": warnings}
 
 
-# --- 스킨 변환(결정론) --------------------------------------------------------
-
 def to_skin(res: dict, skin_id: str) -> dict:
-    """brand_tokens → 렌더러 어휘 스킨 dict.
-
-    colors.primary → colors.navy (htmlgen._base_css가 navy 키를 --primary로 승격하는
-    규약 — 팩 무관 동작, "navy 키 우선, 없으면 첫 색"). colors.accent → colors.orange
-    (같은 규약: orange 키 우선, 없으면 primary).
-    """
     brand = res.get("brand_tokens") or {}
     colors_in = brand.get("colors") or {}
     colors: dict[str, str] = {}
@@ -149,10 +107,7 @@ def to_skin(res: dict, skin_id: str) -> dict:
     return skin
 
 
-# --- 프롬프트에 동봉할 요약(다른 번들 동봉용) --------------------------------
-
 def render_for_prompt(res: dict) -> str:
-    """message_map/storyline 등 다른 핸드오프 번들에 동봉할 직인용 훅 요약."""
     lines = [f"- 기관: {res.get('institution')}"]
     identity = res.get("identity") or {}
     if identity.get("mission"):
@@ -173,8 +128,6 @@ def render_for_prompt(res: dict) -> str:
             lines.append(f"  - ({h.get('use_in') or '?'}) \"{h.get('claim')}\"{src}")
     return "\n".join(lines)
 
-
-# --- 조사자(LLM) 프롬프트 번들 ------------------------------------------------
 
 _SCHEMA_EXAMPLE = """{
   "schema_version": 1,
@@ -203,13 +156,6 @@ def build_prompt(
     run: "str | Path", *, institution: "str | None" = None, analysis_md: "str | None" = None,
     profile: "str | None" = None,
 ) -> str:
-    """조사자(LLM)에게 줄 자기완결 프롬프트.
-
-    `profile`(ε패킷, 2026-07-23): knowledge_ledger의 pull 지시+보고 의무(안전장치①)를 말미에
-    동봉한다. `knowledge_used.web`은 이 조사 자체의 출처(`sources`/`content_hooks[].source` —
-    기관 사실 인용)와는 다른 개념이다 — vault 지식 카드 pull과 함께 참고한 **일반** 웹 자료
-    (예: 업계 관행·경쟁 제안 사례)만 여기 적으라고 프롬프트에서 구분해 안내한다.
-    """
     run = Path(run)
     parts = [
         "# 발주기관 공개 조사 (문서 밖 근거 · P1.3 · W26)",
@@ -263,7 +209,7 @@ def build_prompt(
     scripts_dir = Path(__file__).resolve().parents[2] / "proposal_system" / "scripts"
     if str(scripts_dir) not in _sys.path:
         _sys.path.insert(0, str(scripts_dir))
-    import knowledge_ledger  # sibling of proposal_pipeline — 지연 임포트(순환 방지)
+    import knowledge_ledger
     parts.append("")
     parts.append(knowledge_ledger.handoff_block(run, "research", profile))
     parts.append(

@@ -1,11 +1,8 @@
 {
   "_meta": {
-    "name": "inkline",
-    "label": "inkline · 하이브리드 크롬 (HTML 헤더/푸터 + 이미지 본문)",
-    "provenance": "W29 하이브리드 크롬 디자인 규칙 - 세션 시안 승인(2026-07-20)",
-    "purpose": "헤더(섹션배지·제목·부제·로고)와 푸터(프로젝트명·페이지)는 HTML 크롬이 조립하고, 본문 콘텐츠만 이미지로 생성하는 기본 스킨. 표지·목차·간지·전체이미지 장은 별도 장 클래스.",
-    "self_contained": true,
-    "note": "디자인지식 근거: 고정틀(로고 우상단·페이지 하단)·배경 미색·강조색 하나·선-구획. accent는 run 브랜드 색으로 교체 가능한 토큰."
+    "name": "테마01",
+    "label": "테마 1",
+    "self_contained": true
   },
   "contract": {
     "version": "1.0",
@@ -45,16 +42,13 @@
     "body_margin": {
       "x": 64,
       "top": 24,
-      "bottom": 24,
-      "note": "content 장 본문 이미지 자리의 고정 여백(HTML이 예약 - 페이지간 좌우 여백 일관성). 이미지는 edge-to-edge로 생성하고 여백을 그리지 않는다. x=64는 헤더 텍스트 패딩과 동일(정렬축 통일)."
+      "bottom": 24
     },
     "frame": {
       "width": 0,
       "color": "accent",
-      "image": null,
-      "note": "바깥 프레임 띠(예: K-FESTA 오렌지 테두리). width>0이면 inset 밴드 - 안쪽 전체(크롬+본문)가 줄고 이미지 생성 px도 역산되어 콘텐츠를 가리지 않는다. image에 경로를 주면 단색 대신 이미지 배경이 바깥층에 깔리고(장별 오버라이드 = storyline fields.background_image) 띠·본문 여백으로 자연스럽게 드러난다. 클래스별 opt-out = slide_classes.*.frame=false."
-    },
-    "note": "하이브리드 크롬 기본값. content 장 생성 캔버스 = (1920-64x2) x (1080-184-64-24-24) = 1792x784. 헤더 184 = 배지·제목·부제 + 하단 숨통(~25px). 클래스별/장별 오버라이드 가능(slide_classes.*.header_h/footer_h, storyline slide.chrome_override)."
+      "image": null
+    }
   },
   "colors": {
     "ink": "16324C",
@@ -124,43 +118,35 @@
     "content": {
       "image": "body",
       "header": true,
-      "footer": true,
-      "note": "기본 장. 이미지 = 본문 콘텐츠만(1792x784, edge-to-edge - 여백은 HTML body_margin이 예약). 섹션배지·제목·부제·페이지·flag 딱지는 HTML 크롬."
+      "footer": true
     },
     "full_image": {
       "image": "full",
       "header": false,
-      "footer": "overlay",
-      "note": "전체 이미지 장(lecture 원본 방식·비주얼 히어로). 이미지=1920x1080, 하단 반투명 오버레이 푸터만(프로젝트명·페이지) - 스토리라인 deck_class=full_image로 지정."
+      "footer": "overlay"
     },
     "cover": {
       "image": "none",
-      "html": "cover",
-      "note": "표지 = 풀 HTML. 라벨(공고번호)-제목-accent선-날짜·회사, 로고 우하단. fields.background_image로 전체 배경이미지 옵션."
+      "html": "cover"
     },
     "toc": {
       "image": "none",
-      "html": "toc",
-      "note": "목차 = 풀 HTML. 넘버배지 2열 그리드(fields.items 또는 storyline section 자동 도출)."
+      "html": "toc"
     },
     "divider": {
       "image": "none",
       "html": "divider",
       "header": false,
-      "footer": true,
-      "note": "간지 = 풀 HTML. 대형 숫자 워터마크 + 좌하단 섹션 라벨·제목, 푸터만 유지."
+      "footer": true
     }
   },
-  "variants": {
-    "_note": "구간별 스타일 전환 슬롯(예: K-FESTA 녹색 구간). storyline slide.style_variant=<이름>이면 compose가 해당 토큰으로 크롬 CSS 변수를 덮어쓴다. 예: {\"green\": {\"colors\": {\"ink\": \"1B7A43\", \"accent\": \"FFD43B\"}}}"
-  },
+  "variants": {},
   "layout": {
     "safe_area": {
       "top": 0,
       "right": 0,
       "bottom": 0,
-      "left": 0,
-      "note": "이미지는 edge-to-edge - 바깥 여백을 그리지 않는다(여백은 HTML chrome.body_margin이 예약, 페이지간 일관성)."
+      "left": 0
     },
     "content": {
       "x": 0,
@@ -179,8 +165,7 @@
       "padding_x": 42,
       "padding_y": 20,
       "icon_size": 60,
-      "corner_radius": 14,
-      "note": "본문 이미지 안의 산출물/결론 띠(붉은 박스 하단 띠) - 크롬 푸터와 별개."
+      "corner_radius": 14
     }
   },
   "components": {

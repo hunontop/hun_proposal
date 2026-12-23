@@ -1,15 +1,4 @@
 # -*- coding: utf-8 -*-
-"""
-M1 collector — 나라장터 입찰공고 수집 (용역 + 키워드 'AI')
-
-핵심 로직(적응형 기간):
-  최근 1일부터 조회 → 공고가 0건이면 기간을 하루씩 늘려 최소 1건이 잡힐 때까지 확장.
-  (상한 MAX_DAYS 도달 시 중단 — 무한루프 방지, 작업원칙 4: 가드레일)
-
-산출물:
-  - bids.db (SQLite) : 신규 공고만 dedupe 적재
-  - digest/YYYY-MM-DD.md : 오늘 새로 수집된 공고 다이제스트
-"""
 import os
 import sys
 import json
@@ -20,19 +9,19 @@ import requests
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(ROOT, "bids.db")
-# NORTHSTAR 결정 13(W25): digest도 workspace/로 통합(analyzer.py의 ANALYSIS_DIR과 동일 원칙).
+
 DIGEST_DIR = os.path.normpath(os.path.join(ROOT, "..", "..", "workspace", "digest"))
 DIGEST_DIR_LEGACY = os.path.join(ROOT, "digest")
 
-# 입찰공고정보서비스 - 용역 키워드 검색
+
 BASE = "http://apis.data.go.kr/1230000/ad/BidPublicInfoService"
 OP = "getBidPblancListInfoServcPPSSrch"
 
-# 키워드: 명령행 인자(첫 비옵션) > 환경변수 BID_KEYWORD > 기본 "AI"
+
 KEYWORD = (next((a for a in sys.argv[1:] if not a.startswith("-")), None)
            or os.environ.get("BID_KEYWORD") or "AI")
-MAX_DAYS = 30   # 기간 확장 상한 (가드레일)
-PAGE_ROWS = 100  # 한 페이지 최대 행수
+MAX_DAYS = 30
+PAGE_ROWS = 100
 
 
 def load_env(path):
@@ -48,12 +37,11 @@ def load_env(path):
 
 
 def fetch_page(key, bgn, end, page_no, keyword=None):
-    """한 페이지 조회 → (totalCount, items). keyword 미지정 시 전역 KEYWORD."""
     params = {
         "serviceKey": key,
         "pageNo": page_no,
         "numOfRows": PAGE_ROWS,
-        "inqryDiv": 1,  # 공고게시일시 기준
+        "inqryDiv": 1,
         "inqryBgnDt": bgn,
         "inqryEndDt": end,
         "type": "json",
@@ -77,7 +65,6 @@ def fetch_page(key, bgn, end, page_no, keyword=None):
 
 
 def fetch_all(key, bgn, end, keyword=None):
-    """기간 내 전체 공고 페이지네이션 수집"""
     total, first = fetch_page(key, bgn, end, 1, keyword)
     items = list(first)
     if total > PAGE_ROWS:
@@ -89,11 +76,6 @@ def fetch_all(key, bgn, end, keyword=None):
 
 
 def collect_adaptive(key, keyword=None, predicate=None):
-    """1일부터 시작해 공고 ≥1건이 될 때까지 기간을 하루씩 확장.
-
-    keyword: API bidNtceNm 대표어(미지정 시 전역 KEYWORD).
-    predicate: items 클라이언트 필터(AND/OR 조건). 적용 후 ≥1건이어야 확장 종료.
-    """
     now = dt.datetime.now()
     end_str = now.strftime("%Y%m%d") + "2359"
     seed = KEYWORD if keyword is None else keyword
@@ -110,13 +92,7 @@ def collect_adaptive(key, keyword=None, predicate=None):
     return MAX_DAYS, None, end_str, []
 
 
-# ── 불리언 검색 (AND/OR) — API는 단일 substring만 지원하므로 클라이언트 필터로 구현 ──
 def parse_query(q):
-    """쿼리 → OR그룹 리스트. 각 그룹 = AND텀 리스트.
-
-    'AI 플랫폼 OR 빅데이터 구축' → [['AI','플랫폼'], ['빅데이터','구축']]
-    OR 구분자: 'OR'(대소문자무시) 또는 '|'. AND 구분자: 'AND'/'&'/공백.
-    """
     import re
     if not q or not q.strip():
         return [[KEYWORD]]
@@ -130,18 +106,16 @@ def parse_query(q):
 
 
 def match_query(name, groups):
-    """공고명이 어느 한 OR그룹의 모든 AND텀을 (대소문자무시) 포함하면 True."""
     low = (name or "").lower()
     return any(all(t.lower() in low for t in group) for group in groups)
 
 
 def collect_query(key, query):
-    """AND/OR 불리언 쿼리로 수집. 그룹별 대표어로 API 조회 + 그룹 필터 → 합집합 dedupe."""
     groups = parse_query(query)
     seen, merged = set(), []
     max_days = 1
     for group in groups:
-        seed = max(group, key=len)  # 그룹 내 가장 긴(선택적인) 텀을 API 대표어로
+        seed = max(group, key=len)
         pred = lambda it, g=group: match_query(it.get("bidNtceNm"), [g])
         days, _bgn, _end, items = collect_adaptive(key, seed, pred)
         max_days = max(max_days, days)
@@ -175,7 +149,6 @@ def init_db():
 
 
 def _has_unsafe_text(value):
-    """중첩 API 응답에서 UTF-8 불가 문자열 또는 대체문자를 찾는다."""
     if isinstance(value, str):
         if "\ufffd" in value:
             return True
@@ -195,14 +168,13 @@ def _has_unsafe_text(value):
 
 
 def upsert(con, items):
-    """신규는 적재·반환하고, 안전한 기존 공고는 최신 API 값으로 갱신."""
     new_rows = []
     now_iso = dt.datetime.now().isoformat(timespec="seconds")
     for it in items:
         bid_no = (it.get("bidNtceNo") or "") + "-" + (it.get("bidNtceOrd") or "")
         exists = con.execute("SELECT 1 FROM bids WHERE bid_no=?", (bid_no,)).fetchone()
         if exists:
-            # 정상 DB 행을 손상된 재응답으로 덮지 않는다. 행 단위로 전부 갱신하거나 전부 보존한다.
+
             if _has_unsafe_text(it):
                 continue
             con.execute(
@@ -264,7 +236,6 @@ def fmt_budget(v):
 
 
 def parse_close(s):
-    """마감일시 문자열 → datetime (실패 시 None)"""
     if not s:
         return None
     for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
@@ -276,13 +247,12 @@ def parse_close(s):
 
 
 def dday(close_dt, now):
-    """D-day 문자열. 마감까지 남은 일수(음수=마감지남)."""
     if close_dt is None:
-        return "-", 10**9  # 정렬 시 맨 뒤
+        return "-", 10**9
     delta = close_dt - now
     d = delta.days + (1 if delta.seconds else 0) if delta.total_seconds() >= 0 else delta.days
     if delta.total_seconds() < 0:
-        return "마감", 10**8  # 마감 지남 → 미상(10**9)보다 앞, 진행중 건보다는 뒤
+        return "마감", 10**8
     label = "D-DAY" if d == 0 else f"D-{d}"
     return label, d
 
@@ -303,7 +273,7 @@ def write_digest(days, new_rows, total_in_period, keyword_label=None):
         lines.append("> 신규 공고 없음 (모두 기존 수집분)")
     else:
         now = dt.datetime.now()
-        # 마감 임박순 정렬 (마감 지난 건/미상은 뒤로)
+
         enriched = []
         for it in new_rows:
             cdt = parse_close(it.get("bidClseDt"))
@@ -328,7 +298,6 @@ def write_digest(days, new_rows, total_in_period, keyword_label=None):
 
 
 def bids_as_json(days, items):
-    """수집 items → 콕핏용 간결 JSON(마감 임박순)."""
     now = dt.datetime.now()
     out = []
     for it in items:
@@ -345,7 +314,7 @@ def bids_as_json(days, items):
             "order": order,
             "url": it.get("bidNtceDtlUrl") or it.get("bidNtceUrl") or "",
         })
-    out.sort(key=lambda b: b["공고일"], reverse=True)   # 최근 공고일 순(최신 먼저)
+    out.sort(key=lambda b: b["공고일"], reverse=True)
     return {"keyword": KEYWORD, "days": days, "count": len(items), "bids": out}
 
 
@@ -362,7 +331,7 @@ def main():
 
     days, bgn, end, items = collect_adaptive(key)
 
-    if json_mode:                       # 콕핏 검색 — DB 적재(선택→분석용) 후 목록 JSON 반환
+    if json_mode:
         con = init_db()
         upsert(con, items)
         con.close()

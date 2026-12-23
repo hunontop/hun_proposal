@@ -1,0 +1,11 @@
+{
+  "colors": {
+    "navy": "0091DB",
+    "orange": "2460A2"
+  },
+  "_meta": {
+    "name": "테마11",
+    "label": "테마 11",
+    "self_contained": false
+  }
+}

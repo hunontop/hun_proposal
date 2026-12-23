@@ -1,0 +1,11 @@
+{
+  "colors": {
+    "navy": "005DAB",
+    "orange": "0099DB"
+  },
+  "_meta": {
+    "name": "테마08",
+    "label": "테마 8",
+    "self_contained": false
+  }
+}

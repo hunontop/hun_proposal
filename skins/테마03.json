@@ -1,0 +1,35 @@
+{
+  "_meta": {
+    "name": "테마03",
+    "label": "테마 3",
+    "self_contained": true
+  },
+  "colors": {
+    "navy": "0C0E13",
+    "black": "0C0E13",
+    "white": "F2F4F8",
+    "orange": "FF8A3D",
+    "orange_bright": "FFA25C",
+    "orange_deep": "E8642A",
+    "blue2": "5AA7D6",
+    "yellow": "F5C451",
+    "red": "FF5C5C",
+    "purple": "9B6DFF",
+    "gray_bg": "161A22",
+    "gray_line": "2A303C",
+    "gray_text": "AAB2C0",
+    "section_cover": "0C0E13"
+  },
+  "fonts": {
+    "family": "Pretendard",
+    "sizes": {
+      "title": 54,
+      "section": 32,
+      "body": 16,
+      "label": 14,
+      "small": 12,
+      "caption": 10,
+      "footer": 10
+    }
+  }
+}

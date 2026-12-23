@@ -1,31 +1,4 @@
 # -*- coding: utf-8 -*-
-"""W6-A1 브라우저 실측 계층 — `design_checks.browser` (LLM 0토큰).
-
-`design_checks`(정적 파싱)의 원리적 맹점을 메운다: **절대배치·z-index·폰트 메트릭**은
-마크업 문자열에 없다. 그래서 "overflow_risk=0"이라던 덱에서 슬롯이 차트를 덮고 있었다
-(2026-07-08 정주행 마찰 로그). 여기서는 실제 브라우저에 띄워 **사각형을 잰다.**
-
-**정직성 계약**
-- 의존성은 `rasterize`와 동일(playwright+chromium). 없으면 `status="unmeasured"` —
-  **가짜 pass 금지.** 미설치는 "결함 없음"이 아니라 "안 봤음"이다.
-- 좌표계 = 래스터 뷰포트(1280×720). `html_to_slide_pngs`가 굽는 PNG의 좌표계와 같다 →
-  리포트의 픽셀이 곧 사람이 보게 될 PNG의 픽셀이다. 다른 창 크기에서의 결과는 다를 수 있다
-  (슬라이드가 `vw/vh` 기반이므로) — 그 한계를 `method`에 적는다.
-- 오버플로는 두 프로브를 **둘 다** 잰다:
-  * `scroll_overflow_px` = scrollHeight-clientHeight (마찰 로그가 쓴 프로브).
-  * `content_overflow_px` = 자손 사각형이 슬라이드 경계 밖으로 나간 픽셀.
-    `overflow:hidden`이 걸린 슬라이드에서는 scrollHeight가 자라지 않는다 → 이 프로브가 정본.
-- 교차는 **두 신호로 분리**한다(하나로 뭉치면 오탐/미탐이 섞인다):
-  * `slot_occlusion` = 슬롯이 본문 **위에** 그려진다(겹친 영역 중심의 히트테스트가 슬롯).
-    이 조건이 없으면 커버의 배경 워시 슬롯(z-index 아래·의도된 장식)이 전부 오탐이 된다.
-  * `slot_overlaps_content` = 페인트 순서와 무관하게 슬롯 사각형이 **본문 상자**(차트/그림 ∪
-    테두리·배경이 실제로 칠해지는 카드/패널)를 침범한다. 차트 컨테이너는 배경이 투명해
-    히트테스트가 슬롯을 못 보는 일이 흔하다 — 그래도 슬롯이 차트의 자리에 들어앉은 것은 충돌이다.
-    투명 래퍼(`.slide__body`)와 렌더러 크롬(`.review`·`.pagenum`)은 본문이 아니라 세지 않는다.
-    단 **전면 배경 슬롯**(슬라이드 면적의 25% 이상 = 커버/클로징의 무드 워시)은 겹치는 게
-    설계이므로 이 신호에서 제외한다(그 경우에도 위 `slot_occlusion`은 그대로 감시한다).
-- 임계값은 **잠정(미교정)**. 게이트는 여전히 차단하지 않는다(warn까지) — 숫자가 좋아지면 의심하라.
-"""
 from __future__ import annotations
 
 import json
@@ -35,16 +8,16 @@ SCHEMA_VERSION = 1
 
 VIEWPORT_W = 1280
 VIEWPORT_H = 720
-TOLERANCE_PX = 4            # 서브픽셀·경계선 두께 잡음
-MIN_OCCLUSION_RATIO = 0.05  # 대상 요소 면적의 5% 이상을 덮으면 신고(스침 제외)
-MIN_OVERLAP_PX = 2000       # 또는 절대 면적 2000px²(≈45×45) 이상 — 작은 배지도 잡는다
-BACKGROUND_AREA_RATIO = 0.25  # 슬라이드 면적의 이 비율 이상인 슬롯 = 전면 배경(무드 워시)
-MIN_VOID_HEIGHT_PX = 240     # 이보다 작은 행/제목 블록은 영역 공허 판정에서 제외
-MIN_VOID_RATIO = 0.5         # 블록 높이 중 가시 콘텐츠 bbox 합높이가 차지하지 못한 비율
+TOLERANCE_PX = 4
+MIN_OCCLUSION_RATIO = 0.05
+MIN_OVERLAP_PX = 2000
+BACKGROUND_AREA_RATIO = 0.25
+MIN_VOID_HEIGHT_PX = 240
+MIN_VOID_RATIO = 0.5
 
-# 차트/그림 "상자". `[class*=data]`가 이 저장소의 데이터 슬라이드 컨테이너(`.data.data-panel`)다.
+
 FIGURE_SELECTOR = 'svg, canvas, img, table, [class*="chart"], [class*="data"], [class*="graph"]'
-# 렌더러 크롬(본문이 아니다): 검토 배지·페이지번호·상단 바/메타. 슬롯이 여기 걸치는 건 별도 문제다.
+
 CHROME_SELECTOR = '.review, .pagenum, .slide__bar, .slide__meta'
 
 _JS = r"""
@@ -271,18 +244,16 @@ _JS = r"""
 
 
 def available() -> bool:
-    """rasterize와 동일 의존성(playwright+chromium)을 그대로 재사용한다 — 두 번째 판정 금지."""
     try:
-        import rasterize  # type: ignore
+        import rasterize
         return bool(rasterize.available())
     except Exception:
         return False
 
 
 def unavailable_reason() -> str:
-    """미가용 사유를 사람 말로(rasterize 판정 재사용). 가용하면 빈 문자열."""
     try:
-        import rasterize  # type: ignore
+        import rasterize
         return str(rasterize.unavailable_reason())
     except Exception as exc:
         return f"래스터라이저 모듈 로드 실패 — {type(exc).__name__}"
@@ -308,7 +279,7 @@ _METHOD = (
 def _unmeasured(reason: str) -> dict:
     return {
         "schema_version": SCHEMA_VERSION,
-        "status": "unmeasured",  # 미측정은 pass 가 아니다
+        "status": "unmeasured",
         "reason": reason,
         "method": "미실행 — " + reason,
         "viewport": {"width": VIEWPORT_W, "height": VIEWPORT_H},
@@ -326,7 +297,6 @@ def _unmeasured(reason: str) -> dict:
 def _summarize_rows(rows: list[dict], *, tolerance_px: int = TOLERANCE_PX,
                     min_void_height_px: int = MIN_VOID_HEIGHT_PX,
                     min_void_ratio: float = MIN_VOID_RATIO) -> tuple[list[dict], dict]:
-    """JS 원시 행에 임계·플래그·집계를 적용한다(브라우저 없는 회귀 테스트의 단일 경로)."""
     slides: list[dict] = []
     for raw in rows:
         row = dict(raw)
@@ -383,7 +353,6 @@ def probe_html(html_path: str | Path, *, width_px: int = VIEWPORT_W,
                height_px: int = VIEWPORT_H, tolerance_px: int = TOLERANCE_PX,
                min_ratio: float = MIN_OCCLUSION_RATIO,
                min_overlap_px: int = MIN_OVERLAP_PX) -> dict:
-    """병합된 deck.html → 브라우저 실측 블록. 실패는 예외가 아니라 `unmeasured`로 말한다."""
     src = Path(html_path)
     if not src.exists():
         return _unmeasured(f"HTML 없음: {src}")
@@ -404,7 +373,7 @@ def probe_html(html_path: str | Path, *, width_px: int = VIEWPORT_W,
                                        "chromeSelector": CHROME_SELECTOR,
                                        "bgRatio": BACKGROUND_AREA_RATIO})
             browser.close()
-    except Exception as exc:  # pragma: no cover - 브라우저 환경 사고
+    except Exception as exc:
         return _unmeasured(f"브라우저 실측 실패: {type(exc).__name__}: {exc}")
 
     if not rows:
@@ -434,10 +403,6 @@ def probe_html(html_path: str | Path, *, width_px: int = VIEWPORT_W,
     }
 
 
-# W12: 실측 게이트 승격 — "실결함 계열" flag. 이 flag가 붙은 슬라이드는 조용한 warn이 아니라
-#   **수리 대상**으로 1급 표시한다(stage9 --apply·status/go·평가 번들 3곳). ship은 여전히
-#   막지 않는다(기존 게이트 정책) — 다만 조용히 지나갈 수 없게 한다. slot_overlaps_content는
-#   더 보수적 신호(투명 컨테이너 오탐 여지)라 여기서 제외한다 — 마찰 로그가 지목한 4계열만.
 REPAIR_FLAGS = (
     "overflow_measured", "overflow_measured_x", "void_measured",
     "slot_occlusion", "decoration_occlusion", "background_no_treatment",
@@ -445,11 +410,6 @@ REPAIR_FLAGS = (
 
 
 def repair_targets(browser: "dict | None") -> list[dict]:
-    """browser 실측 블록 → 슬라이드별 수리 대상(실결함 flag만). 미측정/pass면 빈 목록.
-
-    반환 원소 = {"slide_id", "flags"}. 미측정(unmeasured)은 "안 봤음"이지 "결함 없음"이
-    아니므로 여기서도 빈 목록이지만, 호출부는 browser.status로 그 사실을 별도 표면화한다.
-    """
     if not isinstance(browser, dict):
         return []
     out: list[dict] = []
@@ -464,6 +424,6 @@ def repair_targets(browser: "dict | None") -> list[dict]:
     return out
 
 
-if __name__ == "__main__":  # 수동 재현용: python layout_probe.py <deck.html>
+if __name__ == "__main__":
     import sys
     print(json.dumps(probe_html(sys.argv[1]), ensure_ascii=False, indent=2))

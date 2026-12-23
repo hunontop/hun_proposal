@@ -1,30 +1,4 @@
 # -*- coding: utf-8 -*-
-"""run 보관소 왕복 (W31 리허설 마찰9, 2026-07-22~23 사용자 확정 설계).
-
-활성 `workspace/runs/`는 기존 이관 시스템이 기계명(`gen_<bid>` 등)에 의존하므로 **건드리지
-않는다**. 완료된 run을 사람이 알아볼 수 있게 정리하는 곳은 별도 창고
-`workspace/archive/`뿐이다 — 보관 폴더명만 한글화한다(`YYYY-MM_한글명`).
-
-    proposal_system/workspace/archive/
-        2026-07_예시공공기관-홍보용역/    ← 원래 run 전체가 통째로 옮겨온 것(자립)
-            pipeline_state.json ...(기존 run 내용 그대로)
-            _archive_meta.json          ← 이 모듈이 남기는 유일한 신규 파일(원 기계 id·이관 일시·
-                                            한글명·유도 출처)
-
-`archive --run <id>`가 이동(자립 — state·journey·산출물 포함), `archive --restore <폴더명>`이
-meta의 원 기계 id로 무손실 복귀, `archive --list`가 활성 완료 run + 보관소 표를 보여준다
-(전부 `proposal_pipeline.archive_cmd`가 얇게 호출한다 — §3.0 규칙: 새 기능은 동사 3개의 내부
-또는 이런 부착형 커맨드로만 편입, 렌더 파이프라인 자체는 건드리지 않는다).
-
-한글명 유도(결정론·0토큰, LLM 미호출)는 4계층 우선순위다:
-  1. 분석카드(`run/analysis/` 자립 복제본 → 없으면 `workspace/analysis/` 전역본)의
-     제목(사업명)·발주처 표 행.
-  2. 대시보드 `last_search.json`의 같은 공고번호 항목(inst_name·bid_name).
-  3. run의 `institution_research.json`(기관명만).
-  4. brief 입구 run의 `brief.md` 첫 제목.
-  실패하면 기계 id를 그대로 쓴다(`fallback_id`) — 모르는 걸 아는 척하지 않는다(코드베이스
-  전역 원칙, pipeline_state.py의 [추론] 표시와 동일 정신).
-"""
 from __future__ import annotations
 
 import datetime as dt
@@ -37,9 +11,9 @@ from typing import Any
 SCHEMA_VERSION = 1
 META_NAME = "_archive_meta.json"
 
-# proposal_system/scripts/archive.py -> parents[1] = proposal_system
+
 ARCHIVE_ROOT = Path(__file__).resolve().parents[1] / "workspace" / "archive"
-# REPO_ROOT/dashboard/last_search.json — 대시보드 최근 검색 결과(공고명·발주처 캐시).
+
 LAST_SEARCH_PATH = Path(__file__).resolve().parents[2] / "dashboard" / "last_search.json"
 
 MAX_NAME_LEN = 60
@@ -53,15 +27,10 @@ _MD_HEADING_RE = re.compile(r"^#\s+(.+?)\s*$", re.MULTILINE)
 
 
 class ArchiveError(ValueError):
-    """사람이 읽는 오류 — archive/restore 사용 중 발견되는 입력·상태 문제(코드 크래시가 아니다)."""
+    pass
 
-
-# ---------------------------------------------------------------------------
-# 이름 위생(폴더명 안전화)
-# ---------------------------------------------------------------------------
 
 def sanitize_name(raw: str) -> str:
-    """Windows 폴더명 금지 문자 제거 + 공백→대시 + 길이 제한. 빈 결과면 ''(호출부가 폴백)."""
     text = _INVALID_CHARS.sub("", raw or "").strip()
     text = _WS_RE.sub(" ", text).strip()
     text = text.replace(" ", "-")
@@ -71,10 +40,6 @@ def sanitize_name(raw: str) -> str:
     return text[:MAX_NAME_LEN]
 
 
-# ---------------------------------------------------------------------------
-# 한글명 유도 — 4계층 우선순위(결정론)
-# ---------------------------------------------------------------------------
-
 def _load_json(path: Path) -> "dict | None":
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -83,9 +48,8 @@ def _load_json(path: Path) -> "dict | None":
 
 
 def _bid_ref(run: Path) -> "str | None":
-    """state.json의 input.ref(kind=bid)에서 공고번호. 없으면 run 이름의 gen_ 접두를 벗겨 추정."""
     try:
-        import pipeline_state  # sibling, 지연 임포트(순환 방지)
+        import pipeline_state
         state = pipeline_state.load(run)
     except Exception:
         state = {}
@@ -99,7 +63,6 @@ def _bid_ref(run: Path) -> "str | None":
 
 
 def _short_business(business_name: str, institution: "str | None") -> str:
-    """사업명에서 기관명 접두를 떼고 뒤쪽 의미있는 토큰 1~2개만 남긴다(과도한 원제목 대신 짧은 키워드)."""
     text = (business_name or "").strip()
     if institution:
         inst = institution.strip()
@@ -133,9 +96,8 @@ def _parse_analysis_card(path: Path) -> "tuple[str, str] | None":
 
 
 def _analysis_dir_candidates(run: Path) -> "list[Path]":
-    """run 자립 복제본(결정 13, `_copy_bid_analysis_assets`) 우선, 리포 전역 위치 폴백."""
     dirs = [run / "analysis"]
-    workspace = run.parent.parent  # RUNS(workspace/runs)의 부모 = workspace(런타임 계약, 테스트도 동일 구조로 맞춘다)
+    workspace = run.parent.parent
     dirs.append(workspace / "analysis")
     return dirs
 
@@ -187,7 +149,6 @@ def _from_brief_title(run: Path) -> "str | None":
 
 
 def infer_name(run: Path) -> "tuple[str, str]":
-    """(한글명 후보, 유도 출처). 실패하면 (run.name, 'fallback_id')."""
     run = Path(run)
     bid = _bid_ref(run)
 
@@ -218,16 +179,10 @@ def infer_name(run: Path) -> "tuple[str, str]":
     return run.name, "fallback_id"
 
 
-# ---------------------------------------------------------------------------
-# 보관 폴더명 = YYYY-MM_한글명 (충돌 시 -2 접미)
-# ---------------------------------------------------------------------------
-
 def _month_prefix(run: Path) -> str:
-    """run이 실제 만들어진(시작된) 달을 우선(파일링 의미상 이관 시각보다 origin이 유의미) —
-    state.json created_at → run 폴더 mtime → (그래도 없으면) 오늘, 순으로 폴백한다."""
     parsed: "dt.datetime | None" = None
     try:
-        import pipeline_state  # sibling, 지연 임포트(순환 방지)
+        import pipeline_state
         state = pipeline_state.load(run)
         stamp = (state or {}).get("created_at")
         if stamp:
@@ -256,13 +211,8 @@ def _resolve_conflict(base_name: str, archive_root: Path) -> str:
     return f"{base_name}-{n}"
 
 
-# ---------------------------------------------------------------------------
-# 이동/복귀
-# ---------------------------------------------------------------------------
-
 def archive_run(run: Path, *, name: "str | None" = None,
                 archive_root: "Path | None" = None) -> dict[str, Any]:
-    """run 전체를 보관소로 이동(자립 — state·journey·산출물 포함) + `_archive_meta.json` 기록."""
     run = Path(run)
     if not run.is_dir():
         raise ArchiveError(f"run 폴더 없음: {run}")
@@ -300,7 +250,6 @@ def archive_run(run: Path, *, name: "str | None" = None,
 
 def restore(folder_name: str, *, runs_root: Path,
             archive_root: "Path | None" = None) -> dict[str, Any]:
-    """보관 폴더를 meta의 원 기계 id로 `runs/`에 복귀(무손실). 동일 id 활성 존재 시 거부."""
     root = archive_root if archive_root is not None else ARCHIVE_ROOT
     src = root / folder_name
     if not src.is_dir():
@@ -323,12 +272,7 @@ def restore(folder_name: str, *, runs_root: Path,
     }
 
 
-# ---------------------------------------------------------------------------
-# 완료 판정 + 표(--list)
-# ---------------------------------------------------------------------------
-
 def is_completed(run: Path) -> bool:
-    """승인·출하 완료 판정 — `approval.json` 존재(= `ship`/`approve`가 실제로 돈 실측 증거)."""
     return (Path(run) / "approval.json").is_file()
 
 
@@ -388,10 +332,6 @@ def format_list(runs_root: Path, archive_root: "Path | None" = None) -> str:
         lines.append("(없음)")
     return "\n".join(lines)
 
-
-# ---------------------------------------------------------------------------
-# 안내 접점(ship 말미 / status 힌트 / start 임계) — 결정론 한 줄
-# ---------------------------------------------------------------------------
 
 def hint_line(run: Path) -> str:
     name, _source = infer_name(run)

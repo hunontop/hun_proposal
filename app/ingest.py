@@ -1,14 +1,4 @@
 # -*- coding: utf-8 -*-
-"""ingest — 6/7/8단계 AI 출력(JSON) → 정본 SlideModel 어댑트·병합.
-
-3계층 엔진의 입력부. 단계별 출력 스키마(app/schemas/stage{6,7,8})를 검증하고,
-정본 SlideModel(slide_model.schema)로 어댑트한 뒤 slide_id로 병합한다.
-계약: plan.md "★ M1 정본 계약". 산출물 안정화 우선 — fields 바인딩은 AI가 준 것만 반영(없으면 body로 degrade).
-
-사용:
-  python app/ingest.py --stage6 s6.json [--stage7 s7.json] [--stage8 s8.json] \
-                       --project "..." --pack core --out deck.json [--render out.html]
-"""
 from __future__ import annotations
 
 import argparse
@@ -17,17 +7,14 @@ from pathlib import Path
 from typing import Any
 
 APP = Path(__file__).resolve().parent
-import slide_model as sm  # noqa: E402  (같은 디렉터리)
+import slide_model as sm
 
 
 def _load(p: str | Path) -> Any:
     return json.loads(Path(p).read_text(encoding="utf-8"))
 
 
-# --- 단계별 어댑터 (단계 출력 → 정본 slide 부분) ---------------------------
-
 def adapt_stage6(doc: dict) -> dict[int, dict]:
-    """6단계 내용확장 → 정본 slide(내용 본체)."""
     out: dict[int, dict] = {}
     for s in doc.get("slides", []):
         sid = s.get("slide_id")
@@ -58,7 +45,6 @@ def adapt_stage6(doc: dict) -> dict[int, dict]:
 
 
 def patch_stage7(slides: dict[int, dict], doc: dict) -> None:
-    """7단계 레이아웃 → template_id 부여 + 부족입력 검토요망."""
     for s in doc.get("slides", []):
         sid = s.get("slide_id")
         if sid not in slides:
@@ -66,13 +52,12 @@ def patch_stage7(slides: dict[int, dict], doc: dict) -> None:
         slides[sid]["template_id"] = s.get("selected_template_id") or slides[sid].get("template_id")
         for mi in (s.get("missing_inputs") or []):
             slides[sid]["review_needed"].append(f"[레이아웃 필수입력 부족] {mi}")
-        # AI가 구조 데이터를 줬다면 fields로 흡수(있을 때만)
+
         if isinstance(s.get("fields"), dict):
             slides[sid]["fields"].update(s["fields"])
 
 
 def patch_stage8(slides: dict[int, dict], doc: dict) -> None:
-    """8단계 디자인 → style 오버레이."""
     for s in doc.get("slides", []):
         sid = s.get("slide_id")
         if sid not in slides:
@@ -87,7 +72,7 @@ def patch_stage8(slides: dict[int, dict], doc: dict) -> None:
 def _load_templates(pack: str) -> dict[str, dict]:
     p = APP.parent / "packs" / pack / "templates.json"
     if not p.exists():
-        # 격리 하우스 팩 폴백 — --pack 명시 시만(결정 11·12). W31 E3: 실물은 <개발 원본 전용 경로> 격리, 이 경로는 상시 부재
+
         p = APP.parent / "packs_excluded" / pack / "templates.json"
     if not p.exists():
         return {}
@@ -97,8 +82,7 @@ def _load_templates(pack: str) -> dict[str, dict]:
 
 
 def merge(project: str, pack: str, s6: dict, s7: dict | None, s8: dict | None) -> tuple[dict, dict]:
-    """단계 문서들 → 정본 deck + 게이팅 리포트."""
-    import bind  # 같은 디렉터리
+    import bind
 
     slides = adapt_stage6(s6)
     if s7:
@@ -109,9 +93,9 @@ def merge(project: str, pack: str, s6: dict, s7: dict | None, s8: dict | None) -
         "meta": {"project": project, "pack": pack},
         "slides": [slides[k] for k in sorted(slides)],
     }
-    # fields 바인딩(텍스트형 채움 · 구조형 미확보는 검토요망)
+
     bind_report = bind.bind_deck(deck, _load_templates(pack))
-    # 교차검증
+
     stage_docs = {"6": s6}
     if s7:
         stage_docs["7"] = s7
@@ -126,7 +110,7 @@ def merge(project: str, pack: str, s6: dict, s7: dict | None, s8: dict | None) -
         "no_template": [s["slide_id"] for s in deck["slides"] if not s.get("template_id")],
         "fields_bound": bind_report["bound"],
         "fields_missing": bind_report["flagged"],
-        # stage6 경로의 template_id는 stage7이 명시 지정한다 → 자동배정 폴백 대상이 아니다(항상 빈 목록).
+
         "template_fallback": bind_report.get("template_fallback") or [],
     }
     return deck, report
@@ -143,7 +127,7 @@ def main() -> int:
     ap.add_argument("--render", help="HTML 출력 경로(선택)")
     a = ap.parse_args()
 
-    # 단계별 스키마 검증(게이트)
+
     for stage, path in (("6", a.stage6), ("7", a.stage7), ("8", a.stage8)):
         if not path:
             continue
