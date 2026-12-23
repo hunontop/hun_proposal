@@ -1,125 +1,75 @@
 # hun_proposal — 요구사항에서 잘 디자인된 덱까지
 
-**요구사항(브리프 또는 나라장터 공고) → 잘 디자인된 HTML 덱**을 만드는 반자동 시스템.
-이 폴더는 **어디에 두든 그대로 실행되는 자립 사본**입니다(경로 하드코딩 없음).
+브리프나 나라장터 공고를 넣으면 **장 내용 → 배치 → 디자인 → 잘 디자인된 HTML 덱**까지 만들어 주는 반자동 제안서·발표 덱 공정입니다.
+글과 배치와 그림은 대화형 AI 에이전트가 만들고, **사람은 정해진 자리에서 웹 화면으로 보고 고르고 확인**합니다.
 
-- 1차 산출물 = **HTML 덱**. PPTX·시네마틱은 승인된 HTML의 파생물(선택).
-- 시스템 전체를 파악하려면 → **[`MANUAL.md`](MANUAL.md)** (공정·아키텍처·문서 인덱스가 한 곳에).
-- 구조 도식 → [`docs/architecture.svg`](docs/architecture.svg)
+- **어떤 에이전트든** — Claude Code · Codex · Gemini CLI · agy 등 셸과 파일을 다루는 에이전트면 됩니다. 안내는 [`AGENTS.md`](AGENTS.md) 하나를 모두가 읽습니다.
+- **결과물** — 1차는 HTML 덱, 필요하면 PPTX로 내보냅니다.
+- **어디에 두든 실행** — 경로가 박혀 있지 않은 자립 폴더입니다.
 
-> ⚙️ 이 폴더는 개발 원본에서 **자동 생성된 공개 사본**입니다. 코드를 직접 고치지 말고
-> 원본에서 고친 뒤 다시 생성하세요. (당신이 채우는 `pull-knowledge/` 지식카드는 보존됩니다.)
+## 무엇이 다른가
 
----
+- **14단계 여정과 run 화면** — 공고 고르기부터 승인까지 단계마다 폴더와 웹 화면이 있고, 맨 위 띠가 지금 누구 차례인지(사람 · 에이전트 · 자동 진행) 알려 줍니다. AI 추천이 미리 골라져 있어 사람은 확인하거나 바꾸기만 합니다.
+- **사람 관문은 사람만** — 내용 확정·디자인 승인 같은 확인은 사람이 누를 때만 열립니다. 확정 뒤에 고치면 관문이 다시 열립니다.
+- **맞춤장 밑그림 → 그림** — 장마다 배치와 글을 먼저 HTML로 정확히 짜고(맞춤장), 그 캡처를 「배치 정답」으로 붙여 같은 배치의 그림으로 다시 그립니다. 그림의 표현력과 글자·배치의 정확성을 함께 얻는 길이고, 본문 장의 기본 추천입니다.
+- **레퍼런스를 쓰임새대로** — PDF나 그림을 올려 전체 룩 · 그림체 · 상자 모양 · 구성(배치)으로 나눠 씁니다. 쪽의 일부만 네모로 잘라 넣을 수도 있습니다. 테마는 레퍼런스에서 읽어 온 적용안이나 준비된 테마 01~11, 맞춤 테마(CSS·배경 그림) 중에서.
+- **그림 생산 세 길** — 엔진이 Codex CLI로 자동 생산 · 쓰는 에이전트가 자기 그림 도구로 직접 · 사람이 웹 이미지 도구에 복붙. 어느 길이든 크기와 빠진 장을 엔진이 검사합니다.
+- **완성 뒤 자유 수정** — 완성 덱에서 특정 장을 엔진 틀 밖에서 고쳐도 원본은 보존되고, 전후를 비교하며 되돌릴 수 있습니다.
+- **지식은 당겨 쓴다** — 기획·디자인 노하우를 자동 주입하지 않고 [`pull-knowledge/`](pull-knowledge/)의 카드를 필요한 단계에서 찾아 쓰며, 무엇을 썼는지 원장에 남깁니다.
+- **지어내지 않는다** — 확인이 필요한 곳은 「검토요망」으로 남기고, 생성한 예시 그림에는 「AI 생성 예시」 딱지를 붙입니다. 확정한 글과 숫자는 디자인 단계가 바꾸지 못합니다.
 
-## 0. 처음이라면
+## 시작하기
 
-**[`docs/처음_설정.md`](docs/처음_설정.md)** 순서대로 하세요 — 설치·에이전트 고르기·그림 생산 길·점검까지 한 장입니다.
-대화형 에이전트는 **Claude Code·Codex·Gemini CLI·agy 등 무엇이든** 됩니다(안내 파일 `AGENTS.md` 하나를 모두가 읽습니다).
-막히면 언제든: `python proposal_system/scripts/proposal_pipeline.py doctor`
+1. **설치·점검** — [`docs/처음_설정.md`](docs/처음_설정.md) 순서대로(파이썬 패키지 · 브라우저 엔진 · 에이전트 고르기 · 그림 생산 길). 막히면 언제든:
 
-## 1. 설치 (한 번)
+   ```powershell
+   python proposal_system/scripts/proposal_pipeline.py doctor
+   ```
 
-Python 3.10+ 필요.
+2. **에이전트를 이 폴더에서 열고** 「제안 시작」이라고 말합니다. 에이전트가 대시보드(http://127.0.0.1:8754)를 띄웁니다.
+3. 대시보드에서 공고를 고르거나 「브리프로 새 run 시작하기」 → 이후는 run 화면과 채팅으로 진행합니다.
 
-```powershell
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-```
+에이전트 없이 쓰려면 `secure` 모드 — 지시문을 복사해 웹 LLM에 붙이고 답을 다시 붙여 넣습니다.
 
-여기까지면 **스모크와 3단계 데모가 전부 돕니다.** 스크린샷 기반 디자인 실측과 이미지
-PPTX를 쓸 때만 브라우저 엔진을 추가로 받으세요:
+전체 사용법 → **[`MANUAL.md`](MANUAL.md)** · 구조 도식 → [`docs/architecture.svg`](docs/architecture.svg)
 
-```powershell
-python -m playwright install chromium     # 선택
-```
-
-> 브라우저가 없으면 관련 검증은 **skip**으로 표시되고 넘어갑니다 — 실패로 끝나지 않습니다.
-> (없는 걸 "통과"라고 말하지도 않습니다: 브라우저 계층은 `unmeasured`로 기록됩니다.)
-
-## 2. 잘 됐는지 확인
+## 직접 명령으로 — 동사 셋
 
 ```powershell
-python dashboard/test_smoke.py     # 회귀 스모크 (네트워크 0)
-```
-
-`OK (skipped=N)` 이면 정상입니다. skip은 이 사본에 없는 개발 원본 전용 검증과, 브라우저
-엔진을 아직 안 받았을 때의 실측 검증입니다.
-
-## 2.5 공고 수집 (무키 경로 — 기업마당 키워드 검색)
-
-나라장터 API 키 없이도 공고를 모을 수 있습니다 (vendored [ir-search](tools/ir_search/) 기반, MIT):
-
-```powershell
-python tools/gongo_search.py "소셜벤처" --max-pages 5 -o 수집.jsonl     # 키워드 검색 → JSONL
-python tools/gongo_search.py "소셜벤처" --where content                # 본문까지 넓게 검색
-python tools/gongo_search.py detail <공고URL> --download-dir attachments/   # 상세+첨부 수집
-```
-
-> 서드파티 고지 → [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)
-
-## 2.6 이미지 자동 생산 (선택)
-
-이미지는 **연결 없이도** 만들 수 있습니다 — 프롬프트를 복사해 아무 이미지 도구에 붙이면 됩니다(길 B).
-**자동으로 보내고 싶을 때만** Codex CLI를 연결하세요 → [`docs/codex_연결.md`](docs/codex_연결.md)
-쓰는 에이전트가 스스로 그림을 그릴 수 있으면(Codex·Gemini/agy, 그림 CLI를 연결한 Claude) 설정을 `session`으로 —
-[`docs/처음_설정.md`](docs/처음_설정.md) §4.
-
-> 연결이 없으면 `imagedeck --produce`는 **실패가 아니라 경로 전환**입니다. 수동 생산 가이드를 여정 폴더에 만들어 줍니다.
-
-## 3. 60초 실행 — 동사 3개
-
-```powershell
-python proposal_system/scripts/proposal_pipeline.py start --brief <요구사항.md> --mode direct
-python proposal_system/scripts/proposal_pipeline.py go --run <run>
-python proposal_system/scripts/proposal_pipeline.py status --run <run>   # 현재 위치·다음 한 줄
+python proposal_system/scripts/proposal_pipeline.py start --brief <요구사항.md> --mode direct   # 또는 --bid <공고번호>
+python proposal_system/scripts/proposal_pipeline.py go --run <run>       # 다음 멈춤까지. 몇 번 쳐도 안전
+python proposal_system/scripts/proposal_pipeline.py status --run <run>   # 지금 위치와 다음 한 줄
 python proposal_system/scripts/proposal_pipeline.py ship --run <run> [--pptx]
 ```
 
-- **모드**: `direct` = 세션 LLM이 관통 / `secure` = LLM 왕복을 복사-붙여넣기(내부 데이터 미노출).
-- 대시보드(공정의 정문): `python dashboard/server.py` → [`QUICKSTART.md`](QUICKSTART.md)
-  첫 실행에서는 **수집한 공고가 0건**입니다 — §2.5로 모으거나 대시보드에서 검색하세요.
+## 공고 수집 (API 키 없이)
 
-## 4. 지식 채우기 (당신 몫)
+```powershell
+python tools/gongo_search.py "소셜벤처" --max-pages 5 -o 수집.jsonl          # 기업마당 키워드 검색 → JSONL
+python tools/gongo_search.py detail <공고URL> --download-dir attachments/   # 상세 + 첨부
+```
 
-이 시스템은 기획·디자인 지식을 **자동 주입하지 않고 검색해서 당겨(pull)** 씁니다.
-[`pull-knowledge/`](pull-knowledge/) 폴더에 당신의 카드를 넣으세요.
+vendored [ir-search](tools/ir_search/)(MIT) 기반. 첫 실행에서는 수집한 공고가 0건입니다.
 
-- **지금(3단계=와이어프레임까지 데모)**: [`pull-knowledge/기획지식/`](pull-knowledge/기획지식/)에 기획·전략·메시지 노하우 카드만 넣으면 됩니다.
-- 위치는 config 1점화: `proposal_system/config/pipeline.config.json` → `knowledge.pull_knowledge_dir`.
-- 자세한 규칙(층 격리·나중에 디자인지식 추가) → [`pull-knowledge/README.md`](pull-knowledge/README.md)
+## 잘 됐는지 확인
 
-## 5. 이 배포판에 든 것 / 빠진 것
+```powershell
+python dashboard/test_smoke.py     # 회귀 시험(네트워크 없음) — OK (skipped=N)이면 정상
+```
 
-이 사본은 **포함 목록(allowlist)** 으로 만들어집니다 — 개발 원본에 무엇이 새로 생기든,
-빌드 스크립트에 명시적으로 적히기 전에는 여기 실리지 않습니다.
+skip은 이 사본에 없는 원본 전용 검증과, 브라우저 엔진이 없을 때의 실측 검증입니다.
 
-**포함(최소 실행 코어)**: `app/`(엔진) · `proposal_system/{scripts,config,catalogs,knowledge,scenarios,prompts,companies}` ·
-`packs/core`(렌더러 어휘) · `skins/` · `dashboard/`(코드) · `design-assets/` · `tools/` ·
-`pull-knowledge/`(당신이 채움) · vendor **코드**
+## 이 사본에 든 것 / 뺀 것
 
-**의도적으로 뺀 것**:
+자동 생성된 공개 사본입니다(포함 목록 방식). 코드를 직접 고치면 다음 생성 때 덮어써집니다 — 당신이 채우는 `pull-knowledge/`는 보존됩니다.
 
 | 뺀 것 | 왜 |
 |---|---|
-| 실공고 제안요청서 원문 (샘플 1건만 동봉) | 타 기관 제안요청서를 공개 저장소에 싣지 않는다 |
-| 수주작 전략 프로파일(`strategy_lib/`)·초안(`draft/`)·전략브리프(`brief/`) | 실 제안 자산 |
-| 참고 제안서 추출 텍스트(`pj_pt/raw_text/`) | 실 거래 자료 |
-| 대시보드의 마지막 검색·선별 기록·과거 run 산출물 | 남의 검색·판단 기록이 첫 화면에 뜰 이유가 없다 |
-| 원전 도판 crop(`packs/core/catalog_previews/원전_원형/`) | 출판물 도판 |
-| 레퍼런스 임포터(`tools/port_design_guide.py`) | 개발 원본 전용 외부 창고를 참조 |
-| 강의 팩(`packs/lecture/`) | 특정 강의 덱 전용 어휘 — 공개 제품과 무관 |
-| `CONTEXT/`·`scheduler/`·`_source/`·에이전트 부트스트랩 | 오케스트레이션·협업·실험실 — 혼자 쓰는 실행에 불필요 |
+| 실공고 제안요청서 원문 (샘플 1건만 동봉) | 타 기관 문서를 공개 저장소에 싣지 않는다 |
+| 실 제안 자산(전략 프로파일·초안·참고 제안서 텍스트) | 실 거래 자료 |
+| 대시보드의 검색·선별 기록, 과거 run 산출물 | 남의 기록이 첫 화면에 뜰 이유가 없다 |
+| 출판물 도판, 개발용 도구·협업 레이어 | 공개 제품과 무관 |
 
-> 빠진 자산을 참조하던 자리는 **사람 말로 된 안내**로 폴백합니다(`status`가 한 줄로 말합니다).
+## 라이선스
 
-## 6. 원칙 (짧게)
-
-- **HTML이 정본.** `deck.json`의 텍스트·수치는 어떤 파생·정련도 못 바꿉니다(SSOT 가드).
-- **실적 이미지 자동 생성 금지**(가짜 실적 방지). 검토요망 태그는 사람의 명시 해소 기록이 있을 때만 제거.
-- **숫자가 갑자기 좋아지면 의심하라.** 자기보고 대신 코드/로그/스모크로 검증.
-
-## 7. 라이선스
-
-MIT — [`LICENSE`](LICENSE). 동봉한 서드파티 고지는 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+MIT — [`LICENSE`](LICENSE). 서드파티 고지는 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
