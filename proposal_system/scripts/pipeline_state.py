@@ -21,10 +21,13 @@ OPTIONAL_CHECKPOINTS = ("research", "design_refs", "skeleton_review", "wireframe
 
 ROUTE_CHECKPOINTS = ("imagedeck_prompt_ack", "imagedeck_ack")
 
+
+INPUT_CHECKPOINTS = ("our_files", "our_answers")
+
 HUMAN_CHECKPOINTS = ("skeleton_review", "decision", "wireframe_review", "design_refs", "design",
-                     "imagedeck_prompt_ack", "imagedeck_ack", "theme_confirm")
+                     "imagedeck_prompt_ack", "imagedeck_ack", "theme_confirm") + INPUT_CHECKPOINTS
 ACK_DIR = "checkpoint_ack"
-ALL_CHECKPOINTS = CHECKPOINTS + OPTIONAL_CHECKPOINTS + ROUTE_CHECKPOINTS
+ALL_CHECKPOINTS = CHECKPOINTS + OPTIONAL_CHECKPOINTS + ROUTE_CHECKPOINTS + INPUT_CHECKPOINTS
 
 
 DOWNSTREAM_OF_THEME_STAGES = (
@@ -45,6 +48,7 @@ HUMAN_CHECKPOINT_WATCH = {
     "imagedeck_ack": ("imagedeck_manifest.json", "imagedeck_collect.json", "imagedeck/produce_log.jsonl"),
 
     "theme_confirm": ("design_contract.json", "look.json", "theme/theme.css"),
+    "our_answers": ("our_info/questions.json",),
 }
 
 CHECKPOINT_LABEL = {
@@ -62,6 +66,9 @@ CHECKPOINT_LABEL = {
     "imagedeck_ack": "이미지 장표 승인 (사람 정독 후 채택 - image 라우트)",
 
     "theme_confirm": "테마 확정 (디자인 계약 동결 확인 - 선택, 07_테마확정/산출물.html에서 그림으로 확인)",
+
+    "our_files": "우리 쪽 자료 올리기 (회사소개서·실적·메모 - 내용 만들기 전)",
+    "our_answers": "질문에 답하기 (AI가 뽑은 모자란 정보 - 빈 답은 확인 필요로)",
 }
 
 
@@ -75,6 +82,7 @@ STAGE_LABEL = {
     "research_bundle": "기관 조사 - 조사 프롬프트 (문서 밖 근거 · P1.3)",
     "research_apply": "기관 조사 - 수거 검증·브랜드 스킨 등록",
 
+    "our_questions_bundle": "우리 쪽 질문 지시문 묶기 (공고·올린 자료 글자 뽑기 · 1.45)",
     "message_map_bundle": "메시지맵 핸드오프 프롬프트 (핵심 주장·전략 축 · W15)",
     "message_map": "메시지맵 수거·검증 (message_map.json · 결정 9①)",
     "storyline_bundle": "브리프→스토리라인 프롬프트 번들 (N2)",
@@ -226,6 +234,7 @@ _REOPEN_WHAT = {
     "skeleton.json": "골격이 고쳐져서",
     "storyline.json": "내용이 고쳐져서",
     "message_map.json": "내용이 고쳐져서",
+    "our_info/questions.json": "질문이 다시 만들어져서",
     "imagedeck_manifest.json": "그림 지시문이 다시 묶여서",
     "imagedeck_collect.json": "그림을 다시 거둬서",
     "imagedeck/produce_log.jsonl": "그림을 다시 그려서",
@@ -559,7 +568,7 @@ def _effective_checkpoints(
         rec = recorded.get(name, {}) or {}
         out[name] = {"cleared_at": rec.get("cleared_at"), "source": "recorded"}
 
-    for name in ROUTE_CHECKPOINTS:
+    for name in ROUTE_CHECKPOINTS + INPUT_CHECKPOINTS:
         rec = recorded.get(name, {}) or {}
         out[name] = {"cleared_at": rec.get("cleared_at"), "source": "recorded"}
     return out
@@ -916,6 +925,54 @@ def _py() -> str:
     return "python proposal_system/scripts/proposal_pipeline.py"
 
 
+def _our_info_next(run: Path, stages: dict[str, dict[str, Any]], mode: str | None, rid: str,
+                   cleared, checkpoint_why) -> dict[str, Any] | None:
+    import our_info
+    if not our_info.applies(run, stages):
+        return None
+    oi = our_info.root(run)
+    if not cleared("our_files"):
+        return {
+            "kind": "checkpoint", "checkpoint": "our_files", "optional": True, "human": True,
+            "why": checkpoint_why("our_files",
+                                  "우리 쪽 자료를 올려라 — run 화면 「우리 쪽 정보」에서 회사소개서·실적표·이력서 같은 파일과 "
+                                  "메모(이번 사업 아이디어·꼭 넣을 내용)를 넣고 「다 올렸어요」. 자료가 없으면 「자료 없이 진행」 — "
+                                  "그래도 AI가 모자란 것을 질문으로 묻는다."),
+            "command": "run 화면에서 「다 올렸어요」 또는 「자료 없이 진행」 (실행 명령 아님)",
+            "review": [str(oi)],
+        }
+    doc = our_info.load_questions(run)
+    if doc is None:
+        if "our_questions_bundle" not in stages:
+            return {"kind": "command", "stage": "our_questions_bundle", "command": f"{_py()} go --run {rid}",
+                    "why": "올린 자료와 공고의 글자를 뽑아 「모자란 것 질문」 지시문을 묶는다(0토큰)."}
+        handoff = "secure" if mode == "secure" else "direct"
+        who = "외부 LLM에 붙여넣고 결과를" if handoff == "secure" else "세션이 읽고"
+        return {
+            "kind": "llm", "for_stage": "our_questions_bundle", "handoff": handoff,
+            "why": "[세션 차례] 공고와 올린 자료를 읽고, 이 공고를 쓰는 데 모자란 우리 쪽 정보만 질문으로 뽑는다 "
+                   f"→ {oi / our_info.QUESTIONS} 저장 후 go.",
+            "command": f"{oi / our_info.PROMPT} 를 {who} {oi / our_info.QUESTIONS} 로 저장 → go --run {rid}",
+        }
+    errs = our_info.validate(doc)
+    if errs:
+        return {
+            "kind": "llm", "for_stage": "our_questions_bundle", "handoff": "secure" if mode == "secure" else "direct",
+            "why": "[세션 차례] questions.json을 고쳐라: " + "; ".join(errs[:4]),
+            "command": f"{oi / our_info.PROMPT} 의 형식대로 {oi / our_info.QUESTIONS} 를 고쳐 저장 → go --run {rid}",
+        }
+    if not cleared("our_answers"):
+        return {
+            "kind": "checkpoint", "checkpoint": "our_answers", "optional": True, "human": True,
+            "why": checkpoint_why("our_answers",
+                                  f"AI가 뽑은 질문 {len(doc.get('questions') or [])}개에 답하라 — run 화면 「우리 쪽 정보」에서 답을 적고 "
+                                  "저장한 뒤 「답 다 했어요」. 모르는 것은 비워 두면 「확인 필요」로 남는다(지어내지 않는다)."),
+            "command": "run 화면에서 답 저장 → 「답 다 했어요」 (실행 명령 아님)",
+            "review": [str(oi / our_info.QUESTIONS)],
+        }
+    return None
+
+
 def _message_map_next(
     run: Path, stages: dict[str, dict[str, Any]], mode: str | None, rid: str
 ) -> dict[str, Any] | None:
@@ -1011,6 +1068,9 @@ def _next_step(
                                f"(또는 조사하려면: {_py()} research --run {rid} --bundle)",
                     "review": [str(run / "analysis")],
                 }
+            oi_step = _our_info_next(run, stages, mode, rid, cleared, checkpoint_why)
+            if oi_step is not None:
+                return oi_step
             storyline_prompt_path = run / "storyline_prompt" / "storyline_prompt.md"
 
 

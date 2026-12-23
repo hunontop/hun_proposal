@@ -189,6 +189,12 @@
   @media (max-width:980px){.layout{grid-template-columns:1fr}
     #journeySec{position:static;max-height:none}
     #journeySec ol.journey{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+  .ourList{margin:4px 0 8px;padding-left:20px} .ourList li{margin:2px 0}
+  .ourQ{border:1px solid #e3e6ec;border-radius:8px;padding:8px 10px;margin:6px 0}
+  .ourQ .ask{font-weight:700} .ourQ .why{font-size:12px;color:#667}
+  .ourQ textarea{width:100%;box-sizing:border-box;margin-top:4px}
+  .ourQ .pri{display:inline-block;font-size:11px;font-weight:700;border-radius:6px;padding:0 6px;margin-right:6px;border:1px solid #b3261e;color:#b3261e}
+  .ourQ .pri.rec{border-color:#889;color:#667}
 </style>
 </head>
 <body>
@@ -264,6 +270,24 @@
     <div class="row" id="coverChips"></div>
     <div class="row"><button class="primary" id="coverSave">표지 정하기</button><span class="msg" id="coverMsg"></span></div>
   </details>
+
+  <section id="ourSec" style="display:none">
+    <h2>우리 쪽 정보 <span class="muted" id="ourNote"></span></h2>
+    <div class="muted">공고에 없는 우리 쪽 정보(회사 개요·실적·인력·이번 사업 아이디어·예산)를 받습니다. 자료를 올리면 AI가 읽고, 이 공고를 쓰는 데 모자란 것만 질문으로 묻습니다.</div>
+    <h3>① 자료 <span class="muted">회사소개서·실적표·이력서·지난 제안서 등 (pdf·hwp·hwpx·docx·pptx·xlsx·txt·그림)</span></h3>
+    <ul id="ourFiles" class="ourList"></ul>
+    <div class="row"><input type="file" id="ourPick" multiple><button id="ourUp">올리기</button><span class="msg" id="ourUpMsg"></span></div>
+    <h3>메모 <span class="muted">이번 사업 아이디어·꼭 넣을 내용·참여 인력·예산 등 자유롭게</span></h3>
+    <textarea id="ourMemo" rows="5" style="width:100%;box-sizing:border-box" placeholder="예: 작년 ○○시 사업을 수행했고, 이번엔 AI 상담 기능을 핵심으로 내세우고 싶다. PM은 김○○(경력 10년)."></textarea>
+    <div id="ourQBox" style="display:none">
+      <h3>② AI가 자료에서 이해한 것 <span class="muted">틀린 게 있으면 메모에 바로잡아 적어 주세요</span></h3>
+      <ul id="ourCovered" class="ourList"></ul>
+      <h3>③ 질문 <span class="muted" id="ourQNote"></span></h3>
+      <div id="ourQs"></div>
+    </div>
+    <div class="row"><button class="primary" id="ourSave">저장 (메모·답)</button><span class="msg" id="ourMsg"></span></div>
+    <div class="muted" id="ourWait"></div>
+  </section>
 
   <section id="skelSec" style="display:none">
     <h2>골격 — 장 구성 <span class="muted" id="skelNote"></span></h2>
@@ -375,7 +399,7 @@ document.addEventListener("click",e=>{
 });
 document.getElementById("vClose").onclick=closeViewer;
 document.getElementById("viewer").onclick=e=>{if(e.target.id==="viewer")closeViewer();};
-const SEC_NAMES={skelSec:"골격",sfSec:"장마다 그리는 방식",formSec:"덱 형태",lookSec:"레퍼런스와 룩(키 컬러)",
+const SEC_NAMES={ourSec:"우리 쪽 정보(메모·답)",skelSec:"골격",sfSec:"장마다 그리는 방식",formSec:"덱 형태",lookSec:"레퍼런스와 룩(키 컬러)",
   boardSec:"레퍼런스 장 표",styleSec:"문체 교정",slidesSec:"11 장표 판정 메모"};
 const UNSAVED=new Set();
 const SAVE_HINT={lookSec:"● 반영 안 됨 — 레퍼런스는 「넣기」, 키 컬러는 「이렇게 정하기」, 표지는 「표지 정하기」를 눌러야 반영됩니다"};
@@ -398,6 +422,65 @@ function guard(action,own){
   return confirm(`저장하지 않은 선택이 있습니다: ${names.join(", ")}\n\n지금 ${action}하면 그 선택은 반영되지 않고, 화면은 저장된 상태로 돌아갑니다.\n\n[확인] 저장하지 않고 ${action}\n[취소] 돌아가서 그 칸의 저장 버튼을 먼저 누르기`);
 }
 
+const OUR_ACK={our_files:["다 올렸어요","자료 없이 진행"],our_answers:["답 다 했어요","답 없이 진행"]};
+const OUR_TURN={our_files:"사람 차례입니다 — 아래 「우리 쪽 정보」에 회사소개서 같은 자료를 올리고 메모를 적은 뒤 「다 올렸어요」(자료가 없으면 「자료 없이 진행」). 그다음 AI가 모자란 것을 질문으로 뽑습니다.",
+  our_answers:"사람 차례입니다 — 아래 「우리 쪽 정보」의 질문에 답하고 「답 다 했어요」. 모르는 것은 비워 두면 「확인 필요」로 남습니다."};
+function paintOur(){
+  const O=D.our_info, sec=document.getElementById("ourSec");
+  sec.style.display=O?"block":"none"; if(!O) return;
+  const gate=D.status.human_gate;
+  document.getElementById("ourFiles").innerHTML=O.files.length?O.files.map(f=>`<li>${esc(f.name)} <span class="muted">${Math.max(1,Math.round(f.size/1024))}KB</span> <button data-ourdrop="${esc(f.name)}">빼기</button></li>`).join(""):'<li class="muted">아직 올린 자료가 없습니다</li>';
+  document.querySelectorAll("[data-ourdrop]").forEach(b=>b.onclick=async()=>{const r=await post("/api/our-drop",{run_id:RUN,name:b.dataset.ourdrop});if(!r.error) load();});
+  document.getElementById("ourPick").accept=(O.accept||[]).join(",");
+  if(!UNSAVED.has("ourSec")) document.getElementById("ourMemo").value=O.memo||"";
+  const qs=O.questions||[], box=document.getElementById("ourQBox");
+  box.style.display=qs.length||O.covered.length?"block":"none";
+  document.getElementById("ourCovered").innerHTML=O.covered.length?O.covered.map(c=>`<li>${esc(c.what)} <span class="muted">(${esc(c.from||"-")})</span></li>`).join(""):'<li class="muted">자료에서 확인한 것이 없습니다</li>';
+  document.getElementById("ourQNote").textContent=qs.length?`${qs.length}개 중 ${O.answered}개 답함 · 필수부터`:"";
+  if(!UNSAVED.has("ourSec")) document.getElementById("ourQs").innerHTML=qs.map(q=>`<div class="ourQ"><div class="ask"><span class="pri ${q.priority==="필수"?"":"rec"}">${esc(q.priority)}</span>${esc(q.ask)}</div>
+    <div class="why">왜 묻나요: ${esc(q.why)}</div><textarea rows="2" data-ourq="${esc(q.id)}" placeholder="${esc(q.hint||"모르면 비워 두세요 — 「확인 필요」로 남습니다")}">${esc(q.answer)}</textarea></div>`).join("");
+  const wait=document.getElementById("ourWait");
+  wait.textContent=O.invalid&&O.invalid.length?("AI가 만든 질문 파일에 문제가 있어 세션이 고치는 중입니다: "+O.invalid.join("; "))
+    :(!qs.length&&gate!=="our_files"&&!O.covered.length?"자료를 받았습니다 — 세션이 공고와 자료를 읽고 질문을 만드는 차례입니다(채팅에 「go」).":"");
+  document.getElementById("ourNote").textContent=gate==="our_files"?"· 지금 할 일: 자료 올리기":gate==="our_answers"?"· 지금 할 일: 질문에 답하기":"";
+}
+async function ourSave(quiet){
+  const answers={}; document.querySelectorAll("[data-ourq]").forEach(a=>{answers[a.dataset.ourq]=a.value;});
+  const r=await post("/api/our-save",{run_id:RUN,memo:document.getElementById("ourMemo").value,answers:Object.keys(answers).length?answers:null});
+  const m=document.getElementById("ourMsg"); m.className="msg"+(r.error?" err":"");
+  m.textContent=r.error||(quiet?"":"저장했습니다"+(r.answered!=null?` (답 ${r.answered}개)`:""));
+  if(!r.error){UNSAVED.delete("ourSec"); paintUnsaved();}
+  return !r.error;
+}
+document.getElementById("ourSave").onclick=async()=>{ if(await ourSave()) load(); };
+document.getElementById("ourUp").onclick=async()=>{
+  const files=[...document.getElementById("ourPick").files], m=document.getElementById("ourUpMsg");
+  if(!files.length){m.className="msg err";m.textContent="올릴 파일을 먼저 고르세요";return;}
+  for(const [i,f] of files.entries()){
+    m.className="msg"; m.textContent=`올리는 중… ${i+1}/${files.length} ${f.name}`;
+    const data=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=no;fr.readAsDataURL(f);});
+    const r=await post("/api/our-upload",{run_id:RUN,name:f.name,data});
+    if(r.error){m.className="msg err";m.textContent=f.name+": "+r.error;return;}
+  }
+  m.textContent=`${files.length}개 올렸습니다`; document.getElementById("ourPick").value="";
+  if(UNSAVED.has("ourSec")&&!document.getElementById("ourMemo").value.trim()) UNSAVED.delete("ourSec");
+  load();
+};
+async function ourBeforeAck(decision){
+  const O=D.our_info||{files:[],questions:[]}, gate=D.status.human_gate;
+  if(UNSAVED.has("ourSec")&&!(await ourSave(true))) return false;
+  const memo=document.getElementById("ourMemo").value.trim();
+  if(gate==="our_files"){
+    if(decision==="confirm"&&!O.files.length&&!memo) return confirm("올린 자료도 메모도 없습니다 — 「자료 없이 진행」과 같습니다. 그대로 넘어갈까요?");
+    if(decision==="skip") return confirm("자료 없이 진행합니다 — AI가 공고만 보고 우리 쪽에 필요한 것을 모두 질문으로 묻습니다. 넘어갈까요?");
+    return true;
+  }
+  const empty=[...document.querySelectorAll("[data-ourq]")].filter(a=>!a.value.trim()).map(a=>a.dataset.ourq);
+  const must=(O.questions||[]).filter(q=>q.priority==="필수"&&empty.includes(q.id)).length;
+  if(decision==="skip") return confirm("답 없이 진행합니다 — 모든 질문이 「확인 필요」로 남고, 본문에 그 자리가 비어 있게 됩니다. 넘어갈까요?");
+  if(must) return confirm(`필수 질문 ${must}개에 답이 없습니다 — 그 자리는 「확인 필요」로 남습니다. 그대로 넘어갈까요?`);
+  return true;
+}
 function render(){
   document.title="run 여정 · "+D.run;
   document.getElementById("title").textContent="run 여정 · "+D.run;
@@ -410,6 +493,9 @@ function render(){
   document.getElementById("gateLabel").textContent=s.human_gate?"보고 나서:":"";   // 위 「지금 위치」와 같은 문장을 되풀이하지 않는다
   const ro=document.getElementById("reopen"); ro.style.display=s.reopen?"block":"none"; ro.textContent=s.reopen?((s.reopen.startsWith("보통은")?"왜 멈췄나요? ":"왜 다시 확인하나요? ")+s.reopen):"";
   document.getElementById("ackSkip").style.display=s.human_skippable?"inline-block":"none";
+  const ourLbl=OUR_ACK[s.human_gate]||["검토 완료","건너뛰기"];   // 1.45: 입력 관문은 버튼 이름도 그 일로
+  document.getElementById("ackConfirm").textContent=ourLbl[0]; document.getElementById("ackSkip").textContent=ourLbl[1];
+  paintOur();
   document.getElementById("checkHint").textContent=s.check_path?("폴더에서 체크해도 된다: "+s.check_path):"";
   document.getElementById("cli").innerHTML=s.next_cli?("다음 명령: <code>"+esc(s.next_cli)+"</code>"):"";
   document.getElementById("deckLinks").innerHTML=[link(D.deck_url,"검토 덱(deck.html)"),link(D.images_url,"이미지 덱"),link(D.final_url,"최종 틀(deck.final.html)")].filter(Boolean).join(" · ");
@@ -818,7 +904,7 @@ document.getElementById("formSave").onclick=async()=>{
 };
 async function ack(decision){
   const m=document.getElementById("ackMsg"), label=D.status.human_label||D.status.human_gate||"이 확인";
-  if(!guard(decision==="skip"?"건너뛰기":"검토 완료")) return;
+  if(!OUR_ACK[D.status.human_gate]&&!guard(decision==="skip"?"건너뛰기":"검토 완료")) return;
   if(decision==="confirm"&&["theme_confirm","imagedeck_prompt_ack","wireframe_review"].includes(D.status.human_gate)
      &&D.look&&!D.look.current){
     const nref=((D.look.refs||{}).look||[]).length+((D.look.refs||{}).drawn||[]).length;
@@ -830,7 +916,8 @@ async function ack(decision){
     if((unseen>0||S.fix>0)&&!confirm(`장표 정독이 끝나지 않았습니다 — ${unseen>0?`판정 안 한 장 ${unseen}장`:""}${unseen>0&&S.fix>0?", ":""}${S.fix>0?`「고칠 곳 있음」 ${S.fix}장`:""}.\n\n이대로 승인하면 그 장들이 그대로 완성 덱에 들어갑니다.\n\n[확인] 그래도 승인\n[취소] 돌아가서 11에서 장마다 판정하기`)){
       const s=document.getElementById("slidesSec"); s.open=true; s.scrollIntoView({behavior:"smooth"}); return;}
   }
-  if(decision==="skip"&&!confirm(`「${label}」을(를) 건너뜁니다.\n\n이 확인 단계를 보지 않고 다음으로 넘어갑니다. 저장한 선택은 그대로 반영되고, 나중에 공정이 다시 이 자리에 오면 다시 묻습니다.\n\n건너뛸까요?`)) return;
+  if(OUR_ACK[D.status.human_gate]){ if(!(await ourBeforeAck(decision))) return; }
+  else if(decision==="skip"&&!confirm(`「${label}」을(를) 건너뜁니다.\n\n이 확인 단계를 보지 않고 다음으로 넘어갑니다. 저장한 선택은 그대로 반영되고, 나중에 공정이 다시 이 자리에 오면 다시 묻습니다.\n\n건너뛸까요?`)) return;
   const r=await post("/api/ack",{run_id:RUN,gate:D.status.human_gate,decision});
   m.className="msg"+(r.error?" err":""); m.textContent=r.error||"기록했습니다 — 다음 go가 이어 갑니다"; if(!r.error) load();
 }
@@ -871,6 +958,7 @@ function paintTurn(){
   if(!t){el.style.display="none";return;}
   el.className="turn "+t; el.style.display="block";
   if(t==="pick"){ el.className="turn human"; el.innerHTML='사람 차례입니다 — 아래 「레퍼런스 장 표」에서 장마다 고르고(AI 추천이 미리 골라져 있음) 저장하세요. <button id="turnJump">장 표로 가기</button> 저장한 뒤 채팅에 「go」.'; document.getElementById("turnJump").onclick=()=>jumpTo("boardSec"); return; }
+  if(t==="human"&&OUR_TURN[(D.status||{}).human_gate]){ el.innerHTML=OUR_TURN[D.status.human_gate]+' <button id="turnJump">우리 쪽 정보로 가기</button>'; document.getElementById("turnJump").onclick=()=>jumpTo("ourSec"); return; }
   if(t==="human") el.innerHTML="사람 차례입니다 — 이 화면에서 보고 아래 「검토 완료」(또는 건너뛰기)를 누르세요. 채팅은 필요 없습니다.";
   else if(t==="session"){
     const say=(g.say||"").replace(/^「|」$/g,"");
@@ -1029,14 +1117,14 @@ async function poll(){
   }catch(e){}
   setTimeout(poll,4000);
 }
-const STAGE_SECS={"12":"freeSec","04":"skelSec,formSec","05":"styleSec,sfSec,formSec,skelSec","06":"boardSec,sfSec,skelSec,lookSec",
+const STAGE_SECS={"12":"freeSec","04":"ourSec,skelSec,formSec","05":"styleSec,sfSec,formSec,skelSec","06":"boardSec,sfSec,skelSec,lookSec",
   "07":"themeSec,lookSec","08":"promptSec,lookSec","11":"slidesSec,lookSec"};
 const STAGE_LOOK_HINT={"06":"지금(06 뼈대)은 「구성」 레퍼런스만 씁니다 — 아래 키 컬러·표지 밝기는 07 테마에서 정합니다(지금 골라도 됩니다).",
   "07":"지금(07 테마)은 키 컬러·표지 밝기와 전체 룩 레퍼런스를 봅니다.",
   "08":"지금(08 그림 지시문)은 그림체·전체 룩 레퍼런스가 지시문에 어떻게 실렸는지 봅니다 — 더 넣으면 다시 묶습니다.",
   "11":"지금(11 정독)은 그림체를 더 넣고 그 장만 다시 그릴 수 있습니다 — 넣은 뒤 채팅에 어느 장을 다시 그릴지 말하세요(그림체는 삽화가 큰 쪽이 잘 먹힙니다)."};
 let VIEW=null;   // null = 지금 단계 화면
-const SEE_NAMES={skelSec:"골격",styleSec:"문체 교정",boardSec:"레퍼런스 장 표",lookSec:"레퍼런스와 룩",sfSec:"장마다 그리는 방식",themeSec:"테마 미리보기",promptSec:"그림 지시문",slidesSec:"장표 판정",formSec:"덱 형태",freeSec:"완성 뒤 자유 수정"};
+const SEE_NAMES={ourSec:"우리 쪽 정보",skelSec:"골격",styleSec:"문체 교정",boardSec:"레퍼런스 장 표",lookSec:"레퍼런스와 룩",sfSec:"장마다 그리는 방식",themeSec:"테마 미리보기",promptSec:"그림 지시문",slidesSec:"장표 판정",formSec:"덱 형태",freeSec:"완성 뒤 자유 수정"};
 function seeName(id){ if(SEE_NAMES[id]) return SEE_NAMES[id]; const el=document.getElementById(id); const h=el&&el.querySelector("h2,h3,summary"); return h?h.textContent.trim().slice(0,24):"이 칸"; }
 function paintFree(){
   const F=D.free_edit||[]; document.getElementById("freeNote").textContent=F.length?`— 고친 장 ${F.length}`:"— 아직 없음";
@@ -1104,7 +1192,7 @@ function bringCurrent(){
       document.getElementById("refSuggest").scrollIntoView({behavior:"smooth",block:"center"});};}
 }
 function jumpSec(k){
-  const m={"04":"skelSec","05":"styleSec,statusSec","06":"boardSec,lookSec,sfSec","07":"themeSec,lookSec","08":"promptSec","11":"slidesSec","12":"statusSec","13":"statusSec"};
+  const m={"04":"ourSec,skelSec","05":"styleSec,statusSec","06":"boardSec,lookSec,sfSec","07":"themeSec,lookSec","08":"promptSec","11":"slidesSec","12":"statusSec","13":"statusSec"};
   const cur=(D.journey.find(j=>j.current)||{}).key;
   return k===cur?"statusSec":(m[k]||"");
 }

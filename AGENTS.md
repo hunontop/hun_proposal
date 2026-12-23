@@ -40,6 +40,7 @@ python proposal_system/scripts/proposal_pipeline.py doctor
 
 - **세션 차례**: go가 멈추고 「세션 차례」와 지시문 경로를 내면, 그 지시문대로 파일을 쓰고 다시 go 한다. 글(메시지맵·스토리라인)과 맞춤장 HTML이 여기에 든다.
 - **사람 차례**: run 화면(`/run/<run>`)의 확인 버튼, `journey/` 폴더의 `검토_체크.md`, `checkpoint_ack/`는 **사람만** 누르고 채운다. 당신은 대신 누르거나 채우지 않는다. 사람에게 무엇을 보고 눌러야 하는지 알려 주고 기다린다.
+- **우리 쪽 정보(04 맨 앞)**: 사람이 자료를 올리면 당신은 `our_info/questions_prompt.md`대로 공고와 자료를 읽고 **모자란 것만** 질문으로 뽑아 `our_info/questions.json`에 쓴다. 답(`our_info/answers.json`)은 **사람만** 쓴다 — 당신이 아는 것 같아도 대신 답하지 않는다. 빈 답은 「확인 필요」이며, 본문에 지어내지 않는다.
 - **go 차례**: 정해진 순서대로 도는 단계다. go를 다시 치면 된다.
 
 ## 그림 — 세 길

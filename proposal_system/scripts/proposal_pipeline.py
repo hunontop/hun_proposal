@@ -24,6 +24,7 @@ for _stream in (sys.stdout, sys.stderr):
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import archive
+import our_info
 import company
 import deck_review
 import curate
@@ -1586,12 +1587,12 @@ def _master_design_block(run: Path) -> "str | None":
 
 def _company_profile_block(run: Path) -> "str | None":
     sel = company.load_selection(run)
-    if sel is None:
-        return None
-    profile = company.load(sel.get("company_id") or "")
-    if profile is None:
-        return None
-    return company.render_for_prompt(profile)
+    profile = company.load(sel.get("company_id") or "") if sel else None
+    blocks = [company.render_for_prompt(profile)] if profile is not None else []
+    ours = our_info.prompt_block(run)
+    if ours:
+        blocks.append(ours)
+    return "\n\n".join(blocks) if blocks else None
 
 
 _COMPANY_GAP_ROLE_TAGS = {"제안업체", "사업관리", "조직", "실적", "company", "management", "organization"}
@@ -3191,6 +3192,23 @@ def bundle_message_map(run: Path, args: argparse.Namespace) -> Path:
     return out
 
 
+def _go_our_questions_bundle(run: Path, args: argparse.Namespace) -> None:
+    parts = []
+    brief_path = run / "brief.md"
+    if brief_path.is_file():
+        parts.append(f"[브리프 문서]\n{read_text(brief_path, 40000)}")
+    cards = sorted((run / "analysis").glob("*_분석카드.md")) if (run / "analysis").is_dir() else []
+    if cards:
+        parts.append(f"[분석카드]\n{read_text(cards[0], 30000)}")
+    if not parts:
+        ref = (pipeline_state.load(run).get("input") or {}).get("ref") or run.name
+        parts.append(f"[입력 참조] {ref} (공고 문서를 세션이 직접 연다)")
+    out = our_info.build_prompt(run, "\n\n".join(parts))
+    _record_state(run, "our_questions_bundle", artifacts={"prompt": str(out)})
+    n = len(our_info.list_files(run))
+    print(f"[우리 쪽 질문 지시문] {out} (올린 자료 {n}개 · 공고 첨부 {len(our_info.notice_files(run))}개)")
+
+
 def _go_message_map_bundle(run: Path, args: argparse.Namespace) -> None:
     out = bundle_message_map(run, args)
     _record_state(run, "message_map_bundle", artifacts={"prompt": str(out)})
@@ -3785,6 +3803,7 @@ def go_cmd(args: argparse.Namespace) -> int:
     executors = {
         "skeleton": lambda: _go_skeleton(run, args),
         "skeleton_refresh": lambda: _go_skeleton_refresh(run, args),
+        "our_questions_bundle": lambda: _go_our_questions_bundle(run, args),
         "message_map_bundle": lambda: _go_message_map_bundle(run, args),
         "message_map": lambda: _go_message_map_collect(run, args),
         "storyline_bundle": lambda: _go_storyline_bundle(run, args),

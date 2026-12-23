@@ -16,6 +16,8 @@ HUMAN_ONLY_HEADER = (
 
 
 GATE_FOLDER_KEY: dict[str, str] = {
+    "our_files": "04",
+    "our_answers": "04",
     "skeleton_review": "04",
     "decision": "05",
     "wireframe_review": "06",

@@ -33,6 +33,7 @@ import ref_board
 import style_review
 import journey_folders
 import journey_check
+import our_info
 import imagedeck
 
 INDEX = HERE / "index.html"
@@ -40,7 +41,8 @@ RUN_PAGE = HERE / "run.html"
 FEEDBACK = HERE / "feedback.json"
 VALID_DECISIONS = {"go", "hold", "skip", ""}
 VALID_ACK_DECISIONS = {"confirm", "skip"}
-SKIPPABLE_ACK_GATES = ("design_refs", "skeleton_review", "wireframe_review", "theme_confirm")
+SKIPPABLE_ACK_GATES = ("design_refs", "skeleton_review", "wireframe_review", "theme_confirm",
+                       "our_files", "our_answers")
 ROOT = HERE.parent
 RUNS = ROOT / "proposal_system" / "workspace" / "runs"
 
@@ -821,6 +823,8 @@ def run_summary(run_id: str) -> dict:
         "images_url": _rel_url(run, run / "deck.images.html"),
         "final_url": _rel_url(run, run / "deck.final.html"),
         "ref_board": board, "style": style, "skeleton": _skeleton_view(run),
+        "our_info": (our_info.view(run) if (our_info.root(run).is_dir() or gate in pipeline_state.INPUT_CHECKPOINTS)
+                     else None),
         "reading": {"theme": _theme_view(run), "prompts": _prompts_view(run), "slides": _slides_view(run)},
         "free_edit": _free_edit_view(run),
         "go": {**_go_next(run), "running": (_GO_JOBS.get(run.name) or {}).get("state") == "running"},
@@ -1016,8 +1020,10 @@ def _go_next(run: Path) -> dict:
             if summ.get("human_acked"):
                 return {"can": True, "confirm": False, "label": "다음 단계 진행",
                         "why": "확인이 기록됐습니다 - 이어 갈 수 있습니다."}
+            btn = {"our_files": "「다 올렸어요」(또는 「자료 없이 진행」)",
+                   "our_answers": "「답 다 했어요」(또는 「답 없이 진행」)"}.get(cp, "「검토 완료」(또는 건너뛰기)")
             return {"can": False, "who": "human",
-                    "why": "사람 확인 차례입니다 - 위 「검토 완료」(또는 건너뛰기)를 먼저 눌러 주세요."}
+                    "why": f"사람 확인 차례입니다 - 위 {btn}를 먼저 눌러 주세요."}
         label = pipeline_state.CHECKPOINT_LABEL.get(cp, cp)
         return {"can": True, "confirm": True, "label": "이 관문 넘기고 진행",
                 "why": f"자동 관문 「{label}」에서 멈춰 있습니다 - 넘기고 이어 갑니다."}
@@ -1157,6 +1163,33 @@ def start_notice_run(bid_no) -> dict:
     got = f"본문 {'받음' if detail['body'] else '못 받음'} · 첨부 {len(detail['files'])}개"
     return {"ok": True, "run": name, "url": url, "brief": rel(brief),
             "next": f"착수했습니다({got}). 세션(에이전트)에게 「{name} run go」라고 하면 이어 갑니다."}
+
+
+def our_upload(run_id, name, data) -> dict:
+    run = _validated_run_dir(run_id)
+    try:
+        out = our_info.save_upload(run, name, data)
+    except our_info.OurInfoError as exc:
+        raise RequestError(str(exc)) from exc
+    return {"ok": True, "name": out.name, "files": our_info.view(run)["files"]}
+
+
+def our_drop(run_id, name) -> dict:
+    run = _validated_run_dir(run_id)
+    return {"ok": our_info.drop_file(run, name), "files": our_info.view(run)["files"]}
+
+
+def our_save(run_id, memo, answers) -> dict:
+    run = _validated_run_dir(run_id)
+    if memo is not None:
+        our_info.save_memo(run, memo)
+    saved = None
+    if answers is not None:
+        try:
+            saved = our_info.save_answers(run, answers if isinstance(answers, dict) else {})
+        except our_info.OurInfoError as exc:
+            raise RequestError(str(exc)) from exc
+    return {"ok": True, "answered": len(saved or {}) if saved is not None else None}
 
 
 def list_runs() -> list:
@@ -1412,7 +1445,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/deck-form", "/api/ref-board-pick", "/api/style-pick", "/api/start-brief",
             "/api/start-bid", "/api/skeleton", "/api/go", "/api/slide-verdict", "/api/slide-form",
             "/api/ref-add", "/api/ref-drop", "/api/look", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
-            "/api/ref-page-big", "/api/start-notice",
+            "/api/ref-page-big", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/our-save",
         ):
             self._json(404, {"error": "not found"})
             return
@@ -1453,6 +1486,9 @@ class Handler(BaseHTTPRequestHandler):
                                                         payload.get("mode") or "direct"),
             "/api/start-bid": lambda: start_bid_run(payload.get("bid_no")),
             "/api/start-notice": lambda: start_notice_run(payload.get("bid_no")),
+            "/api/our-upload": lambda: our_upload(payload.get("run_id"), payload.get("name"), payload.get("data")),
+            "/api/our-drop": lambda: our_drop(payload.get("run_id"), payload.get("name")),
+            "/api/our-save": lambda: our_save(payload.get("run_id"), payload.get("memo"), payload.get("answers")),
             "/api/skeleton": lambda: save_skeleton(payload.get("run_id"), payload.get("slides")),
             "/api/go": lambda: start_go(payload.get("run_id")),
             "/api/slide-verdict": lambda: set_slide_verdict(payload.get("run_id"), payload.get("key"),

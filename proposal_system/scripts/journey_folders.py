@@ -509,7 +509,7 @@ _ROOT_LABEL = "분석카드(02_착수판단 초안)"
 
 
 STAGE_FOLDER: dict[str, str] = {
-    "message_map_bundle": "04", "message_map": "04", "skeleton": "04",
+    "our_questions_bundle": "04", "message_map_bundle": "04", "message_map": "04", "skeleton": "04",
     "storyline_bundle": "04", "render": "04",
     "research_bundle": "03", "research_apply": "03",
     "review_resolve": "05",
@@ -526,6 +526,7 @@ STAGE_FOLDER: dict[str, str] = {
 CHECKPOINT_FOLDER: dict[str, str] = {
     "start": "02", "research": "03", "decision": "05", "design": "12",
     "skeleton_review": "04", "wireframe_review": "06", "theme_confirm": "07",
+    "our_files": "04", "our_answers": "04",
     "imagedeck_prompt_ack": "08", "imagedeck_ack": "11",
 
 }
@@ -1011,11 +1012,15 @@ def _populate_04(run: Path, folder: Path, report: dict) -> None:
             "`storyline_읽기.md`는 목차 훑기용, `deck.doc.html`은 장표 본문까지 읽는 용도 ."
         )
     artifacts.append(f"- {_company_note(run)}")
+    if (run / "our_info").is_dir():
+        artifacts.insert(0, "- 우리 쪽 정보: `our_info/` — 올린 자료(files/)·메모(memo.md)·AI 질문(questions.json)·답(answers.json). "
+                            "run 화면 「우리 쪽 정보」에서 올리고 답한다.")
     text = _manual(
-        title="04. 내용 만들기 — 스켈레톤부터 스토리라인까지",
-        intro="RFP 분석 후 핵심 주장·전략 축(메시지맵)을 먼저 확정하고, 그것에 종속해 장표(스켈레톤→스토리라인)를 채운다. 멈추는 곳만 개입한다.",
+        title="04. 내용 만들기 — 우리 쪽 정보부터 스토리라인까지",
+        intro="먼저 우리 쪽 정보(회사소개서 등 자료 → AI가 모자란 것을 질문 → 사람이 답)를 받고, 공고 분석과 함께 핵심 주장·전략 축(메시지맵)을 확정한 뒤, 그것에 종속해 장표(스켈레톤→스토리라인)를 채운다. 멈추는 곳만 개입한다.",
         artifacts=artifacts,
-        decisions=["스켈레톤 역제안 구조를 그대로 쓸지 조정할지(선택 관문, 스토리라인 채움 전).",
+        decisions=["우리 쪽 자료를 올리고, AI가 뽑은 질문에 답한다(모르는 것은 비워 두면 「확인 필요」로 남는다).",
+                   "스켈레톤 역제안 구조를 그대로 쓸지 조정할지(선택 관문, 스토리라인 채움 전).",
                    f"관문 다이얼 {_gate_profile_note(run, 'skeleton_review')}"],
         next_steps=[f"`python proposal_system/scripts/proposal_pipeline.py go --run {run.name}`"],
     )
@@ -1429,7 +1434,8 @@ _STEPS: dict[str, tuple[Callable[[Path], bool], Callable[[Path, Path, dict], Non
     "03": (lambda run: (run / "institution_research.json").is_file()
                         or (run / "research_prompt").is_dir(),
            _populate_03),
-    "04": (lambda run: (run / "skeleton.json").is_file()
+    "04": (lambda run: (run / "our_info").is_dir()
+                        or (run / "skeleton.json").is_file()
                         or (run / "message_map.json").is_file()
                         or (run / "storyline.json").is_file(),
            _populate_04),

@@ -12999,6 +12999,119 @@ class SearchKeySmoke(unittest.TestCase):
         self.assertNotIn("SECRET123", note)
 
 
+class OurInfoSmoke(unittest.TestCase):
+
+    def _run(self, td):
+        run = Path(td) / "brief-run"
+        run.mkdir()
+        pipeline_state.init(run, mode="direct", input_kind="brief", input_ref="briefs/x.md")
+        pipeline_state.clear_checkpoint(run, "start")
+        (run / "brief.md").write_text("# 지원사업 신청\n\n평가 항목: 수행 실적 30점, 인력 20점\n", encoding="utf-8")
+        return run
+
+    def _next(self, run):
+        return pipeline_state.resolve(run)["next"]
+
+    def test_upload_rules_and_extract(self):
+        import our_info
+        import base64
+        import zipfile
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            with self.assertRaises(our_info.OurInfoError):
+                our_info.save_upload(run, "x.exe", base64.b64encode(b"MZ").decode())
+            p = our_info.save_upload(run, "../../회사소개.txt", base64.b64encode("우리 회사 실적 12건".encode()).decode())
+            self.assertEqual(our_info.files_dir(run), p.parent)
+            docx = Path(td) / "이력.docx"
+            with zipfile.ZipFile(docx, "w") as z:
+                z.writestr("word/document.xml", "<w:document><w:p><w:t>PM 김철수 경력 10년</w:t></w:p></w:document>")
+            our_info.save_upload(run, "이력.docx", base64.b64encode(docx.read_bytes()).decode())
+            our_info.save_memo(run, "AI 상담을 핵심으로")
+            out = our_info.build_prompt(run, "[브리프 문서]\n평가 항목: 수행 실적")
+            text = out.read_text(encoding="utf-8")
+            for s in ("우리 회사 실적 12건", "PM 김철수 경력 10년", "AI 상담을 핵심으로", "questions.json", "평가 항목"):
+                self.assertIn(s, text)
+
+    def test_validate_answers_and_block(self):
+        import our_info
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            our_info.root(run).mkdir()
+            qp = our_info.root(run) / our_info.QUESTIONS
+            qp.write_text(json.dumps({"questions": [{"id": "q1", "ask": "실적?"}]}, ensure_ascii=False), encoding="utf-8")
+            errs = our_info.validate(our_info.load_questions(run))
+            self.assertTrue(any("why" in e for e in errs) and any("priority" in e for e in errs))
+            qp.write_text(json.dumps({"covered": [{"what": "설립 2015년", "from": "회사소개.txt"}],
+                                      "questions": [{"id": "q1", "ask": "최근 3년 유사 실적?", "why": "수행 실적 30점", "priority": "필수"},
+                                                    {"id": "q2", "ask": "PM 경력?", "why": "인력 20점", "priority": "권장"}]},
+                                     ensure_ascii=False), encoding="utf-8")
+            self.assertEqual([], our_info.validate(our_info.load_questions(run)))
+            saved = our_info.save_answers(run, {"q1": "○○시 사업 2건", "q2": "  ", "zz": "가짜"})
+            self.assertEqual({"q1": "○○시 사업 2건"}, saved)
+            block = our_info.prompt_block(run)
+            self.assertIn("○○시 사업 2건", block)
+            self.assertIn("PM 경력?  → (답 없음 — 확인 필요)", block)
+            self.assertIn("설립 2015년", block)
+
+    def test_flow_files_questions_answers_then_message_map(self):
+        import our_info
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            n = self._next(run)
+            self.assertEqual(("checkpoint", "our_files"), (n["kind"], n.get("checkpoint")))
+            with mock.patch.object(server, "RUNS", run.parent):
+                server.write_checkpoint_ack(run.name, "our_files", "skip")
+            ack = pipeline_state.read_ack(run, "our_files")
+            self.assertEqual("skip", ack["decision"])
+            pipeline_state.clear_checkpoint(run, "our_files")
+            n = self._next(run)
+            self.assertEqual(("command", "our_questions_bundle"), (n["kind"], n.get("stage")))
+            pipeline_state.record(run, "our_questions_bundle")
+            n = self._next(run)
+            self.assertEqual(("llm", "our_questions_bundle"), (n["kind"], n.get("for_stage")))
+            our_info.root(run).mkdir(exist_ok=True)
+            (our_info.root(run) / our_info.QUESTIONS).write_text(json.dumps(
+                {"questions": [{"id": "q1", "ask": "실적?", "why": "평가 30점", "priority": "필수"}]}, ensure_ascii=False), encoding="utf-8")
+            n = self._next(run)
+            self.assertEqual(("checkpoint", "our_answers"), (n["kind"], n.get("checkpoint")))
+            pipeline_state.clear_checkpoint(run, "our_answers")
+            n = self._next(run)
+            self.assertEqual("message_map_bundle", n.get("stage"))
+
+    def test_old_runs_not_retrofitted(self):
+        import our_info
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            (run / "message_map.json").write_text("{}", encoding="utf-8")
+            self.assertFalse(our_info.applies(run, {}))
+            self.assertTrue(our_info.applies(run.parent / "nope", {}))
+
+    def test_server_save_and_view(self):
+        import our_info
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            with mock.patch.object(server, "RUNS", run.parent):
+                server.our_upload(run.name, "a.txt", "data:text/plain;base64," + __import__("base64").b64encode(b"hi").decode())
+                server.our_save(run.name, "메모", None)
+                with self.assertRaises(server.RequestError):
+                    server.our_save(run.name, None, {"q1": "x"})
+                v = our_info.view(run)
+            self.assertEqual(["a.txt"], [f["name"] for f in v["files"]])
+            self.assertEqual("메모", v["memo"])
+            self.assertIn("our_files", server.SKIPPABLE_ACK_GATES)
+            self.assertIn("our_answers", pipeline_state.HUMAN_CHECKPOINTS)
+
+    def test_extract_drops_broken_chars(self):
+        import our_info
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            src = Path(td) / "x.txt"
+            src.write_text("ok", encoding="utf-8")
+            with mock.patch.object(our_info, "extract_text", return_value=("평가\udcff항목", "")):
+                rows = our_info._extract_all(run, [src], "공고")
+            self.assertEqual("평가항목", rows[0]["saved"].read_text(encoding="utf-8"))
+
+
 class OpenNoticesSmoke(unittest.TestCase):
 
     ITEM = {"source": "nipa", "id": "17037", "title": "2027년 AI 융합 실증 지원 공고", "field": "SW",
