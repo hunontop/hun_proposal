@@ -41,7 +41,7 @@ https://github.com/hunontop/hun_proposal 을 내 컴퓨터에 설치하고, 점�
 
 2. **에이전트를 이 폴더에서 열고** 「제안 시작」이라고 말합니다. 에이전트가 대시보드(http://127.0.0.1:8754)를 띄웁니다.
 3. 대시보드에서 공고를 고르거나 「브리프로 새 run 시작하기」 → 이후는 run 화면과 채팅으로 진행합니다.
-   대시보드의 공고 검색은 공공데이터포털 인증키가 있어야 됩니다(받는 법 = [`docs/처음_설정.md`](docs/처음_설정.md) 「공고 검색 인증키」). 브리프로 시작하는 길은 키 없이 됩니다.
+   검색 칸 하나가 기업마당·NIPA·KOCCA·SMTECH 공고를 **키 없이** 찾습니다. 나라장터 입찰공고까지 함께 찾으려면 공공데이터포털 인증키를 넣으세요(받는 법 = [`docs/처음_설정.md`](docs/처음_설정.md) 「공고 검색 인증키」).
 
 에이전트 없이 쓰려면 `secure` 모드 — 지시문을 복사해 웹 LLM에 붙이고 답을 다시 붙여 넣습니다.
 
@@ -56,7 +56,9 @@ python proposal_system/scripts/proposal_pipeline.py status --run <run>   # 지�
 python proposal_system/scripts/proposal_pipeline.py ship --run <run> [--pptx]
 ```
 
-## 공고 수집 (API 키 없이)
+## 공고 수집 (명령으로, API 키 없이)
+
+대시보드 검색 칸이 같은 수집기를 씁니다. 명령으로 따로 모으려면:
 
 ```powershell
 python tools/gongo_search.py "소셜벤처" --max-pages 5 -o 수집.jsonl          # 기업마당 키워드 검색 → JSONL

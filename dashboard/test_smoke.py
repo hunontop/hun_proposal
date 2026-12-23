@@ -12030,7 +12030,8 @@ class SlideFormSmoke(unittest.TestCase):
     def test_every_post_route_is_allowed(self):
         src = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
         routes = set(re.findall(r'^\s+"(/api/[\w-]+)": lambda', src, re.M))
-        head = src[src.index('"/api/open-folder", "/api/ack"') - 400:src.index('"/api/open-folder", "/api/ack"') + 400]
+        start = src.index("if self.path not in (", src.index("def do_POST"))
+        head = src[start:src.index("):", start)]
         allowed = set(re.findall(r'"(/api/[\w-]+)"', head))
         self.assertIn("/api/slide-form", routes)
         self.assertEqual(set(), routes - allowed)
@@ -12972,14 +12973,15 @@ class SearchKeySmoke(unittest.TestCase):
                 os.environ[data_key.NAME] = "envkey"
                 self.assertEqual("envkey", data_key.find_key()[0])
 
-    def test_search_without_key_explains(self):
+    def test_nara_without_key_explains(self):
         import data_key
         with mock.patch.object(data_key, "find_key", return_value=("", "")):
-            r = server.run_search("AI")
-        self.assertIn("data.go.kr", r["error"])
-        self.assertIn(".env", r["error"])
+            bids, days, note = server._nara_search("AI")
+        self.assertEqual([], bids)
+        self.assertIn("인증키", note)
+        self.assertIn("처음_설정", note)
 
-    def test_search_bad_key_hides_key(self):
+    def test_nara_bad_key_hides_key(self):
         import data_key
         import types
         bad = Exception("403 Forbidden for url: http://x/?serviceKey=SECRET123&pageNo=1")
@@ -12990,12 +12992,104 @@ class SearchKeySmoke(unittest.TestCase):
                 mock.patch("importlib.util.module_from_spec", return_value=fake), \
                 mock.patch("importlib.util.spec_from_file_location",
                            return_value=types.SimpleNamespace(loader=types.SimpleNamespace(exec_module=lambda m: None))):
-            r = server.run_search("AI")
-            self.assertIn("받지 않았습니다", r["error"])
+            self.assertIn("받지 않았습니다", server._nara_search("AI")[2])
             fake.collect_query.side_effect = net
-            r = server.run_search("AI")
-        self.assertIn("연결에 실패", r["error"])
-        self.assertNotIn("SECRET123", r["error"])
+            note = server._nara_search("AI")[2]
+        self.assertIn("연결 실패", note)
+        self.assertNotIn("SECRET123", note)
+
+
+class OpenNoticesSmoke(unittest.TestCase):
+
+    ITEM = {"source": "nipa", "id": "17037", "title": "2027년 AI 융합 실증 지원 공고", "field": "SW",
+            "org": "NIPA", "apply_start": "2027-01-04", "apply_end": "2027-01-18", "url": "https://www.nipa.kr/home/2-2/17037"}
+
+    def test_match_word_boundary(self):
+        import open_notices as o
+        g = o.parse_query("AI OR 빅데이터 구축")
+        self.assertTrue(o.matches("피지컬AI 실증", g))
+        self.assertFalse(o.matches("WHX Dubai 부스", g))
+        self.assertTrue(o.matches("빅데이터 플랫폼 구축", g))
+        self.assertFalse(o.matches("빅데이터 교육", g))
+
+    def test_to_bid_shape(self):
+        import open_notices as o
+        b = o.to_bid(self.ITEM)
+        self.assertEqual("nipa-17037", b["bid_no"])
+        self.assertEqual("2027-01-18 23:59", b["close_dt"])
+        self.assertEqual("NIPA", b["source_label"])
+        self.assertTrue(server.SAFE_BID.fullmatch(b["bid_no"]))
+
+    def test_search_one_source_fails_others_stay(self):
+        import open_notices as o
+
+        class ManualEscalation(Exception):
+            pass
+
+        def crawl(src, groups):
+            if src == "kocca":
+                raise ManualEscalation("blocked")
+            if src == "smtech":
+                raise RuntimeError("boom")
+            return [dict(self.ITEM, source=src, id=src + "1")]
+        bids, notes = o.search("AI", crawl_one=crawl)
+        self.assertEqual({"bizinfo", "nipa"}, {b["source"] for b in bids})
+        self.assertTrue(any("KOCCA" in n and "우회하지 않음" in n for n in notes))
+        self.assertTrue(any("SMTECH" in n and "실패" in n for n in notes))
+
+    def test_run_search_merges_and_notes(self):
+        import open_notices as o
+        with tempfile.TemporaryDirectory() as td:
+            nara = [{"bid_no": "R26-000", "id": "R26-000", "bid_name": "나라 공고", "close_dt": "2027-01-01 10:00",
+                     "dday": "-", "source": "nara", "source_label": "나라장터"}]
+            with mock.patch.object(server, "LAST_SEARCH", Path(td) / "last.json"), \
+                    mock.patch.object(server, "_nara_search", return_value=([], None, "나라장터: 인증키가 없어 빠졌습니다")), \
+                    mock.patch.object(o, "search", return_value=([o.to_bid(self.ITEM)], [])):
+                r = server.run_search("AI")
+                self.assertEqual(1, r["count"])
+                self.assertEqual({"NIPA": 1}, r["sources"])
+                self.assertTrue(r["notes"][0].startswith("나라장터"))
+                self.assertEqual(r["notes"], server.current_bids()[1]["notes"])
+            with mock.patch.object(server, "LAST_SEARCH", Path(td) / "last.json"), \
+                    mock.patch.object(server, "_nara_search", return_value=(nara, 30, None)), \
+                    mock.patch.object(o, "search", return_value=([o.to_bid(self.ITEM)], [])):
+                r = server.run_search("AI")
+            self.assertEqual(["R26-000", "nipa-17037"], [b["bid_no"] for b in r["bids"]])
+
+    def test_brief_text_no_outline_headings(self):
+        import open_notices as o
+        import skeleton
+        b = o.to_bid(self.ITEM)
+        text = o.brief_text(b, {"body": o._body_text("### 1. 사업 개요\n### 2. 지원 내용\n### 3. 신청 방법"),
+                                "files": [Path("x/공고문.hwp")], "notes": ["첨부 못 받음: 양식.zip (failed)"]})
+        self.assertIn("https://www.nipa.kr/home/2-2/17037", text)
+        self.assertIn("x/공고문.hwp", text)
+        self.assertIsNone(skeleton.outline_from_brief(text))
+
+    def test_start_notice_builds_brief_run(self):
+        import open_notices as o
+        import types
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            last = td / "last.json"
+            last.write_text(json.dumps({"bids": [o.to_bid(self.ITEM)]}, ensure_ascii=False), encoding="utf-8")
+            runs = td / "runs"
+            calls = []
+
+            def fake_pipeline(*args):
+                calls.append(args)
+                (runs / args[args.index("--run-name") + 1]).mkdir(parents=True)
+                return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+            with mock.patch.object(server, "LAST_SEARCH", last), mock.patch.object(server, "RUNS", runs), \
+                    mock.patch.object(server, "BRIEFS", td / "briefs"), mock.patch.object(server, "_pipeline", fake_pipeline), \
+                    mock.patch.object(o, "fetch_detail", return_value={"body": "지원 자격: 중소기업", "files": [], "notes": []}):
+                r = server.start_notice_run("nipa-17037")
+                self.assertEqual("gen_nipa-17037", r["run"])
+                self.assertIn("지원 자격: 중소기업", (td / "briefs" / "gen_nipa-17037.md").read_text(encoding="utf-8"))
+                self.assertIn("--brief", calls[0])
+                self.assertTrue(server.start_notice_run("nipa-17037")["existed"])
+                with self.assertRaises(server.RequestError):
+                    server.start_notice_run("nipa-99999")
 
 
 class AgentNeutralSmoke(unittest.TestCase):

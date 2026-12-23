@@ -22,6 +22,7 @@ proposal_system/workspace/analysis/*
 proposal_system/workspace/digest/*
 !proposal_system/workspace/digest/.gitkeep
 proposal_system/workspace/archive/
+proposal_system/workspace/briefs/
 proposal_system/vendor/proposal_core/bids.db
 *.log
 

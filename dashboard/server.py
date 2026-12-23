@@ -122,6 +122,7 @@ def current_bids() -> tuple[list, dict]:
             bids = refresh_dday(d.get("bids", []))
             return _attach_pipeline_status(bids), {
                 "query": d.get("query"), "days": d.get("days"), "ts": d.get("ts"),
+                "notes": d.get("notes") or [], "sources": d.get("sources") or {},
                 "expired": sum(1 for b in bids if b.get("expired")),
             }
         except (json.JSONDecodeError, OSError):
@@ -132,41 +133,54 @@ def current_bids() -> tuple[list, dict]:
     }
 
 
-def run_search(query: str) -> dict:
-    import datetime as _dt
+def _nara_search(query: str) -> "tuple[list, int | None, str | None]":
     import importlib.util
-
     import data_key
     key, _where = data_key.find_key()
     if not key:
-        return {"error": "인증키가 아직 없습니다.\n" + data_key.HOWTO}
-
+        return [], None, "나라장터: 인증키가 없어 빠졌습니다 — 받는 법 = docs/처음_설정.md 「공고 검색 인증키」"
     spec = importlib.util.spec_from_file_location("_collector_run", CORE / "collector.py")
     col = importlib.util.module_from_spec(spec)
     try:
         spec.loader.exec_module(col)
     except ImportError as e:
-        return {"error": f"검색에 쓰는 파이썬 패키지가 없습니다({e.name}). "
-                         "pip install -r requirements.txt 를 실행한 뒤 다시 검색하세요."}
-
+        return [], None, f"나라장터: 검색에 쓰는 파이썬 패키지가 없습니다({e.name}) — pip install -r requirements.txt"
     try:
         days, merged = col.collect_query(key, query)
     except Exception as e:
         status = getattr(getattr(e, "response", None), "status_code", None)
         if isinstance(e, ValueError) or status in (401, 403):
-            return {"error": "나라장터가 이 인증키를 받지 않았습니다. 활용신청 직후면 1~2시간 뒤 다시 해 보고, "
-                             "「일반 인증키(Decoding)」를 넣었는지 확인하세요.\n" + data_key.HOWTO}
+            return [], None, ("나라장터: 이 인증키를 받지 않았습니다 — 활용신청 직후면 1~2시간 뒤 다시, "
+                              "「일반 인증키(Decoding)」인지 확인(docs/처음_설정.md)")
         msg = re.sub(r"serviceKey=[^&\s]+", "serviceKey=…", str(e))
-        return {"error": f"나라장터 연결에 실패했습니다({type(e).__name__}: {msg}). 네트워크를 확인하고 다시 검색하세요."}
+        return [], None, f"나라장터: 연결 실패({type(e).__name__}: {msg[:160]})"
     con = col.init_db()
     try:
         new_rows = col.upsert(con, merged)
         col.write_digest(days, new_rows, len(merged), keyword_label=query)
     finally:
         con.close()
-    bids = _attach_pipeline_status(items_to_bids(merged))
-    out = {"query": query, "days": days, "count": len(bids),
-           "ts": _now(), "bids": bids}
+    bids = items_to_bids(merged)
+    for b in bids:
+        b["source"], b["source_label"] = "nara", "나라장터"
+    return bids, days, None
+
+
+def run_search(query: str) -> dict:
+    import open_notices
+    box: dict = {}
+    th = threading.Thread(target=lambda: box.update(r=open_notices.search(query)), daemon=True)
+    th.start()
+    nara, days, nara_note = _nara_search(query)
+    th.join(open_notices.TIMEOUT + 10)
+    open_bids, notes = box.get("r") or ([], ["키 없는 네 곳: 응답이 늦어 이번엔 빠짐"])
+    notes = ([nara_note] if nara_note else []) + list(notes)
+    bids = _attach_pipeline_status(refresh_dday(nara + open_bids))
+    counts: dict = {}
+    for b in bids:
+        counts[b.get("source_label") or "?"] = counts.get(b.get("source_label") or "?", 0) + 1
+    out = {"query": query, "days": days, "count": len(bids), "ts": _now(), "bids": bids,
+           "notes": notes, "sources": counts}
     LAST_SEARCH.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     return out
 
@@ -426,6 +440,21 @@ def _attach_pipeline_status(bids: list) -> list:
     return enriched
 
 
+def _brief_title(ref) -> str:
+    if not ref:
+        return ""
+    for base in (ROOT / "proposal_system", ROOT):
+        p = base / str(ref)
+        if p.is_file():
+            try:
+                for line in p.read_text(encoding="utf-8").splitlines()[:5]:
+                    if line.startswith("# "):
+                        return line[2:].strip()[:120]
+            except OSError:
+                pass
+            return ""
+    return ""
+
 def brief_runs() -> list:
     out = []
     if not RUNS.is_dir():
@@ -443,7 +472,7 @@ def brief_runs() -> list:
         summ = _run_status_summary(run) or {}
         out.append({
             "id": f"run:{run.name}", "kind": "brief", "bid_no": run.name,
-            "bid_name": f"[브리프] {Path(str(inp.get('ref') or run.name)).name}",
+            "bid_name": f"[브리프] {_brief_title(inp.get('ref')) or Path(str(inp.get('ref') or run.name)).name}",
             "inst_name": "브리프로 시작한 run", "budget_label": "-", "dday": "진행", "close_dt": "",
             "detail_url": "", "has_card": False, "has_deck": False, "deck_url": None,
             "run_name": run.name, "stage_label": summ.get("label"), "next_cli": summ.get("cli"),
@@ -1096,6 +1125,40 @@ def start_bid_run(bid_no) -> dict:
             "next": f"착수했습니다. 세션(에이전트)에게 「{name} run go」라고 하면 이어 갑니다."}
 
 
+def start_notice_run(bid_no) -> dict:
+    import open_notices
+    safe = _validated_bid_no(bid_no)
+    name = f"gen_{safe}"
+    from urllib.parse import quote
+    url = f"/run/{quote(name)}"
+    if (RUNS / name).is_dir():
+        return {"ok": True, "run": name, "url": url, "existed": True, "next": "이미 시작한 공고입니다 - run 화면으로 갑니다."}
+    try:
+        found = json.loads(LAST_SEARCH.read_text(encoding="utf-8")).get("bids") or []
+    except (OSError, ValueError):
+        found = []
+    bid = next((b for b in found if b.get("bid_no") == safe and b.get("source") in open_notices.SOURCES), None)
+    if not bid:
+        raise RequestError("마지막 검색 결과에서 이 공고를 찾지 못했습니다 - 다시 검색한 뒤 착수하세요")
+    BRIEFS.mkdir(parents=True, exist_ok=True)
+    files = BRIEFS / f"{name}_files"
+    detail = open_notices.fetch_detail(bid, files)
+
+    def rel(p):
+        try:
+            return Path(p).resolve().relative_to(ROOT).as_posix()
+        except ValueError:
+            return str(p)
+    brief = BRIEFS / f"{name}.md"
+    brief.write_text(open_notices.brief_text(bid, detail, rel), encoding="utf-8")
+    proc = _pipeline("start", "--brief", str(brief), "--mode", "direct", "--run-name", name, "--selected-by", "dashboard")
+    if proc.returncode != 0 or not (RUNS / name).is_dir():
+        raise RequestError("착수하지 못했습니다: " + (proc.stderr or proc.stdout)[-400:])
+    got = f"본문 {'받음' if detail['body'] else '못 받음'} · 첨부 {len(detail['files'])}개"
+    return {"ok": True, "run": name, "url": url, "brief": rel(brief),
+            "next": f"착수했습니다({got}). 세션(에이전트)에게 「{name} run go」라고 하면 이어 갑니다."}
+
+
 def list_runs() -> list:
     out = []
     if not RUNS.is_dir():
@@ -1349,7 +1412,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/deck-form", "/api/ref-board-pick", "/api/style-pick", "/api/start-brief",
             "/api/start-bid", "/api/skeleton", "/api/go", "/api/slide-verdict", "/api/slide-form",
             "/api/ref-add", "/api/ref-drop", "/api/look", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
-            "/api/ref-page-big",
+            "/api/ref-page-big", "/api/start-notice",
         ):
             self._json(404, {"error": "not found"})
             return
@@ -1389,6 +1452,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/start-brief": lambda: start_brief_run(payload.get("name"), payload.get("text"),
                                                         payload.get("mode") or "direct"),
             "/api/start-bid": lambda: start_bid_run(payload.get("bid_no")),
+            "/api/start-notice": lambda: start_notice_run(payload.get("bid_no")),
             "/api/skeleton": lambda: save_skeleton(payload.get("run_id"), payload.get("slides")),
             "/api/go": lambda: start_go(payload.get("run_id")),
             "/api/slide-verdict": lambda: set_slide_verdict(payload.get("run_id"), payload.get("key"),

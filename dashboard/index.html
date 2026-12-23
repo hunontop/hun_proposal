@@ -66,6 +66,8 @@
   .copyBidBtn:hover{background:var(--accent);color:#fff}
   .startBidBtn{border:1px solid var(--navy);background:var(--navy);color:#fff;border-radius:999px;padding:2px 10px;font-size:11px;font-weight:700;cursor:pointer;margin-left:4px}
   .startBidBtn:disabled{opacity:.6}
+  .srcTag{display:inline-block;border:1px solid var(--muted);color:var(--muted);border-radius:6px;padding:0 6px;font-size:11px;font-weight:700;margin-right:6px;vertical-align:1px}
+  .srcTag.nara{border-color:var(--navy);color:var(--navy)}
   .bidHint{color:var(--muted);font-size:10px;font-family:inherit}
   .copyBidMsg{font-size:10.5px;color:var(--go);font-family:inherit}
   .pipelineStatus{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-top:6px}
@@ -176,6 +178,7 @@
   <div class="bar"></div>
   <h1>실공고 선별 대시보드</h1>
   <div class="sub" id="sub">불러오는 중…</div>
+  <div class="sub" id="searchNotes" style="display:none;color:#ffd58a;white-space:pre-line"></div>
   <div id="engineStale" role="alert" style="display:none;margin:8px 0;padding:10px 12px;border-radius:8px;background:#fff4e5;color:#8a4b00;font-weight:600"></div>
   <div class="summary" id="summary"></div>
   <div class="viewTabs" id="viewTabs" role="tablist" aria-label="대시보드 보기">
@@ -309,8 +312,9 @@ function card(b){
   el.innerHTML=`
     <div class="dday ${ddayClass(b.dday)}">${esc(ddayParts)||"-"}<small>${esc((b.close_dt||"").slice(5,16))||"미정"}</small></div>
     <div class="meta">
-      <div class="name">${nameHtml}</div>
-      <div class="row"><b>${esc(b.inst_name)}</b> · 사업금액 ${esc(b.budget_label)}</div>
+      <div class="name">${b.source_label?`<span class="srcTag ${b.source==="nara"?"nara":""}">${esc(b.source_label)}</span>`:""}${nameHtml}</div>
+      <div class="row"><b>${esc(b.inst_name)}</b> · ${b.source&&b.source!=="nara"
+        ?`접수 ${esc(b.period||"-")}${b.field?` · ${esc(b.field)}`:""}`:`사업금액 ${esc(b.budget_label)}`}</div>
       <div class="bidno">${esc(b.bid_no)}
         <button type="button" class="copyBidBtn" title="복사해서 Claude 채팅창에 붙여넣으면 착수 여부를 판단해드립니다">📋 번호 복사</button>
         <button type="button" class="startBidBtn" title="이 공고로 run을 시작하고 여정 화면으로 갑니다">${b.run_name?"🧭 run 화면":"▶ 착수"}</button>
@@ -363,13 +367,20 @@ function card(b){
       el.querySelector(".pipelineStatus").appendChild(tip);
     }
   }
+  const open=b.source&&b.source!=="nara";   // 1.44: 키 없는 네 곳 — 분석카드·번호 붙여넣기는 나라장터 전용
+  if(open){
+    ["analyzeBtn","bidHint","copyBidBtn"].forEach(c=>{ const x=el.querySelector("."+c); if(x) x.style.display="none"; });
+    const ps=el.querySelector(".pipelineStatus .statusTag"); if(ps) ps.style.display="none";
+  }
   const sb=el.querySelector(".startBidBtn");
   if(b.kind==="brief"){ sb.style.display="none"; }
   else sb.onclick=async()=>{   // 1.16: 웹에서는 클릭으로도 착수(정책 변경 2026-12-21)
     if(b.run_name){ location.href="/run/"+encodeURIComponent(b.run_name); return; }
-    if(!confirm(`이 공고로 착수할까요?\n${b.bid_name}\n(run을 만들고 여정 화면으로 갑니다)`)) return;
-    sb.disabled=true; sb.textContent="착수 중…";
-    const r=await api("/api/start-bid",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({bid_no:b.bid_no})});
+    if(!confirm(open
+      ?`이 공고로 착수할까요?\n${b.bid_name}\n(공고 본문과 첨부를 받아 브리프로 run을 만들고 여정 화면으로 갑니다 — 몇십 초 걸릴 수 있습니다)`
+      :`이 공고로 착수할까요?\n${b.bid_name}\n(run을 만들고 여정 화면으로 갑니다)`)) return;
+    sb.disabled=true; sb.textContent=open?"본문·첨부 받는 중…":"착수 중…";
+    const r=await api(open?"/api/start-notice":"/api/start-bid",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({bid_no:b.bid_no})});
     if(r.error){ sb.disabled=false; sb.textContent="▶ 착수"; alert(r.error); return; }
     location.href=r.url;
   };
@@ -617,8 +628,11 @@ function setSub(meta){
   const ver=eng.version?` · 엔진 ${eng.version}`:"";
   const when=(meta&&meta.ts)?` · ${String(meta.ts).slice(0,10)} 검색`:"";
   const gone=(meta&&meta.expired)?` · 마감 지난 공고 ${meta.expired}건은 맨 뒤`:"";
+  const srcs=(meta&&meta.sources)?Object.entries(meta.sources).map(([k,v])=>`${k} ${v}`).join(" · "):"";
+  const notesEl=document.getElementById("searchNotes");   // 1.44: 빠진 출처·막힌 곳을 한 줄씩
+  if(notesEl){ const ns=(meta&&meta.notes)||[]; notesEl.style.display=ns.length?"block":"none"; notesEl.textContent=ns.join("\n"); }
   document.getElementById("sub").textContent= q
-    ? `검색 「${q}」${when} · ${BIDS.length}건 · 최근 ${meta.days||"?"}일 · 마감 임박순${gone}${ver}`
+    ? `검색 「${q}」${when} · ${BIDS.length}건${srcs?` (${srcs})`:""}${meta.days?` · 나라장터 최근 ${meta.days}일`:""} · 마감 임박순${gone}${ver}`
     : `나라장터 수집 실공고 ${BIDS.length}건 · ${(BIDS[0]||{}).digest_date||""} 기준 · 마감 임박순${gone}${ver}`;
 }
 
@@ -637,7 +651,7 @@ async function doSearch(){
     BIDS=res.bids||[]; FB=res.feedback||FB;
     FILTER="all";
     [...document.getElementById("filters").children].forEach(b=>b.classList.toggle("active",b.dataset.f==="all"));
-    setSub({query:res.query,days:res.days,ts:res.ts});
+    setSub({query:res.query,days:res.days,ts:res.ts,notes:res.notes,sources:res.sources});
     rerender();
   }catch(e){ sub.textContent="검색 오류: "+e; }
   finally{ btn.disabled=false; btn.textContent=old; }
