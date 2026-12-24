@@ -29,6 +29,7 @@ import deck_form
 import slide_form
 import look
 import ref_table
+import review_resolve
 import design_contract
 import ref_board
 import style_review
@@ -849,6 +850,7 @@ def run_summary(run_id: str) -> dict:
                    if gate else None},
         "slide_form": slide_form.view(run),
         "ref_table": ref_table.view(run, current_key),
+        "review": _review_view(run, gate, nxt),
         "look": {**look.view(run, SKINS_DIR), "refs": look.list_refs(run),
                  "frozen": design_contract.path(run).is_file()},
         "deck_form": {"value": df, "text": deck_form.describe(df), "allow": deck_form.allowed(run),
@@ -915,6 +917,39 @@ def upload_reference(run_id, name, data_b64) -> dict:
     return {"ok": True, "path": str(f), **th,
             "next": f"올렸습니다: {f.name}" + (f" ({th['pages']}쪽)" if th["pages"] else "")
             + f" — 쓰임새는 AI가 추천합니다: 「다음 단계 진행」을 누르거나 채팅에 「{ref_table.ASK}」라고 한 뒤 새로고침"}
+
+
+def _review_mode(run: Path) -> str:
+    return "resolve" if pipeline_state.read_ack(run, "decision") is None else "accept"
+
+
+def _review_view(run: Path, gate, nxt: dict) -> dict:
+    where = "05" if gate == "decision" else ("ship" if nxt.get("kind") == "done" else None)
+    items = review_resolve.open_items(run) if where else []
+    return {"where": where, "open": items, "mode": _review_mode(run)}
+
+
+def review_waive(run_id) -> dict:
+    run = _validated_run_dir(run_id)
+    if _review_mode(run) == "resolve":
+        n = review_resolve.waive_all(run)
+        return {"ok": True, "n": n, "next": f"확인 필요 {n}건을 이대로 넘깁니다 — 다음 진행 때 그 자리 줄을 빼고 다시 그립니다"}
+    n = review_resolve.accept_all(run)
+    return {"ok": True, "n": n, "next": f"확인 필요 {n}건을 이대로 확정했습니다 — 덱은 그대로이고, 다시 묻지 않습니다"}
+
+
+def review_fill(run_id, slide_id, tag, fact) -> dict:
+    run = _validated_run_dir(run_id)
+    fact = str(fact or "").strip()
+    if not fact:
+        raise RequestError("채울 내용을 적어 주세요")
+    if _review_mode(run) != "resolve":
+        raise RequestError("내용 동결(05) 뒤에는 여기서 채우지 않습니다 - 채팅에 고칠 내용을 말하세요")
+    try:
+        review_resolve.fill(run, slide_id, str(tag or ""), fact)
+    except KeyError as exc:
+        raise RequestError("그 항목을 찾지 못했습니다 - 새로고침해 주세요") from exc
+    return {"ok": True, "next": "채웠습니다 — 다음 진행 때 본문에 넣어 다시 그립니다"}
 
 
 def ref_table_confirm(run_id, picks) -> dict:
@@ -1540,7 +1575,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/deck-form", "/api/ref-board-pick", "/api/style-pick", "/api/start-brief",
             "/api/start-bid", "/api/skeleton", "/api/go", "/api/slide-verdict", "/api/slide-form",
             "/api/ref-add", "/api/ref-drop", "/api/look", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
-            "/api/ref-page-big", "/api/ref-table-confirm", "/api/ref-file-drop", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/our-save", "/api/run-hide", "/api/rewind",
+            "/api/ref-page-big", "/api/ref-table-confirm", "/api/ref-file-drop", "/api/review-waive", "/api/review-fill", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/our-save", "/api/run-hide", "/api/rewind",
         ):
             self._json(404, {"error": "not found"})
             return
@@ -1573,6 +1608,8 @@ class Handler(BaseHTTPRequestHandler):
             "/api/ref-upload": lambda: upload_reference(payload.get("run_id"), payload.get("name"), payload.get("data")),
             "/api/ref-table-confirm": lambda: ref_table_confirm(payload.get("run_id"), payload.get("picks")),
             "/api/ref-file-drop": lambda: ref_table_drop_file(payload.get("run_id"), payload.get("name")),
+            "/api/review-waive": lambda: review_waive(payload.get("run_id")),
+            "/api/review-fill": lambda: review_fill(payload.get("run_id"), payload.get("slide_id"), payload.get("tag"), payload.get("fact")),
             "/api/free-revert": lambda: revert_free_edit(payload.get("run_id"), payload.get("n")),
             "/api/ref-pages": lambda: reference_pages(payload.get("run_id"), payload.get("path")),
             "/api/ref-page-big": lambda: reference_page_big(payload.get("run_id"), payload.get("path"), payload.get("page")),

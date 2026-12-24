@@ -333,9 +333,10 @@ def _flags_of(slide: dict) -> list[str]:
     flags: list[str] = []
     if slide.get("example"):
         flags.append("[예시]")
-    flags += _flag_texts(slide.get("flag"))
+
+
     blob = json.dumps(slide, ensure_ascii=False)
-    for token in ("[검토요망]", "[예시]"):
+    for token in ("[예시]",):
         if token in blob and token not in flags:
             flags.append(token)
     return flags
@@ -3035,6 +3036,8 @@ def _flag_pills(flags: list[str]) -> str:
     pills = []
     for f in flags:
         label = str(f).strip("[]")
+        if label != "예시":
+            continue
         cls = "flag example" if label == "예시" else "flag"
         pills.append(f'<span class="{cls}">{_esc(label)}</span>')
     return f'<div class="flags">{"".join(pills)}</div>' if pills else ""

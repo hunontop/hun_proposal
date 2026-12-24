@@ -261,6 +261,7 @@
       <span class="msg" id="ackMsg"></span>
     </div>
     <div class="muted" id="checkHint"></div>
+    <div id="reviewBox"></div>
     <div class="gobox" id="goBox">
       <div class="row"><button class="primary" id="goBtn">다음 단계 진행</button>
         <span class="who" id="goWhy"></span></div>
@@ -743,7 +744,7 @@ function paintLook(){
   document.querySelectorAll("#refList [data-drop]").forEach(b=>b.onclick=async()=>{const [use,key]=b.dataset.drop.split("|");await post("/api/ref-drop",{run_id:RUN,use,key});load();});
   const ub=document.getElementById("refUses"); if(!ub.children.length) ub.innerHTML=Object.entries(R.uses||{}).map(([k,v])=>`<label><input type="checkbox" data-use="${k}"> ${esc(v)}</label>`).join("");   // 
   const cur=L.current||{}; document.getElementById("lookNow").textContent="— 지금: "+(cur.key?cur.key+(cur.from?" ("+cur.from+"에서)":""):cur.skin?("스킨 "+cur.skin):cur.kind==="neutral"?"중립":"안 정함(중립 회색)")+(L.frozen?" · 테마 동결됨(바꾸면 다시 동결)":"");
-  paintSuggest(); paintRefTable(); if(gridMode()) paintThumbs();   // · 1.46 레퍼런스 표
+  paintSuggest(); paintRefTable(); paintReview(); if(gridMode()) paintThumbs();   // · 1.46 레퍼런스 표
   const CV=L.cover||{}, rec=(CV.recommend||{}).tone;   // 표지 밝기 — 추천이 기본 선택
   if(COVER===null) COVER=CV.tone||rec||"dark";
   document.getElementById("coverNow").textContent="— 지금: "+((CV.options||{})[CV.tone]||"?")+(CV.by==="human"?" (사람이 고름)":" (추천대로)")+(rec?` · 추천: ${(CV.options||{})[rec]} — ${(CV.recommend||{}).why||""}`:"");
@@ -838,6 +839,24 @@ function paintCropBig(){
       if(c.w>=.03&&c.h>=.03)(CROPS[pg]=CROPS[pg]||[]).push(c);}
     markDirty(document.getElementById("refPath")); paintCropBig();};
   cb.onmouseup=end; cb.onmouseleave=e=>{if(st) end(e);};
+}
+function paintReview(){   // 1.46: 확인 필요 — 05 관문·출하 직전에만 보인다(장 위 딱지 대신)
+  const R=D.review, box=document.getElementById("reviewBox"); if(!box) return;
+  if(!R||!R.where||!R.open.length){box.innerHTML="";return;}
+  const fill=R.mode==="resolve";
+  let h=`<div class="subcard"><div class="subhead"><h3>확인 필요 ${R.open.length}건</h3><span class="muted">${R.where==="05"?"내용을 굳히기 전에 채우거나, 이대로 넘어갈 수 있습니다":"출하 전 마지막 확인 — 이대로 확정하면 다시 묻지 않습니다"}</span></div>
+    <table><thead><tr><th style="width:44px">장</th><th>무엇이 비었나</th>${fill?'<th style="width:38%">채울 내용</th>':""}</tr></thead><tbody>`;
+  R.open.forEach((x,i)=>{h+=`<tr><td>${esc(x.slide_id)}</td><td>${esc(x.tag)}<div class="muted" style="font-size:12px">${esc(x.slide_title)}</div></td>`+
+    (fill?`<td><div class="row" style="margin:0"><input data-rvi="${i}" placeholder="알면 적기" style="flex:1;padding:6px;border:1px solid var(--line);border-radius:8px"><button data-rvf="${i}">채우기</button></div></td>`:"")+`</tr>`;});
+  h+=`</tbody></table><div class="row actbar sub"><span class="msg" id="reviewMsg"></span><button id="reviewWaive">${R.where==="05"?"남은 것 이대로 넘어가기":"이대로 확정"}</button></div>`
+    +(fill?"":`<div class="muted" style="font-size:12px">내용 동결(05) 뒤에는 여기서 채우지 않습니다 — 고칠 내용은 채팅에 말하세요.</div>`)+`</div>`;
+  box.innerHTML=h;
+  const say=r=>{const m=document.getElementById("reviewMsg"); m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next;};
+  box.querySelectorAll("[data-rvf]").forEach(b=>b.onclick=async()=>{const x=R.open[+b.dataset.rvf], v=box.querySelector(`[data-rvi="${b.dataset.rvf}"]`).value;
+    const r=await post("/api/review-fill",{run_id:RUN,slide_id:x.slide_id,tag:x.tag,fact:v}); say(r); if(!r.error) b.disabled=true;});
+  document.getElementById("reviewWaive").onclick=async()=>{
+    if(!confirm(R.where==="05"?"남은 확인 필요를 이대로 넘깁니다 — 목록에서 빼고 본문의 「(확인 필요)」 자리 줄도 뺍니다. 넘어갈까요?":"남은 확인 필요를 이대로 확정합니다(덱은 그대로, 다시 묻지 않음). 확정할까요?")) return;
+    const r=await post("/api/review-waive",{run_id:RUN}); say(r); if(!r.error) load();};
 }
 let RT_PICK=null;   // 1.46: 지금 칸 체크 상태 {"이름|쪽|쓰임새": true}
 function paintRefTable(){
@@ -1054,6 +1073,13 @@ async function ack(decision){
     if((unseen>0||S.fix>0)&&!confirm(`장표 정독이 끝나지 않았습니다 — ${unseen>0?`판정 안 한 장 ${unseen}장`:""}${unseen>0&&S.fix>0?", ":""}${S.fix>0?`「고칠 곳 있음」 ${S.fix}장`:""}.\n\n이대로 승인하면 그 장들이 그대로 완성 덱에 들어갑니다.\n\n[확인] 그래도 승인\n[취소] 돌아가서 11에서 장마다 판정하기`)){
       const s=document.getElementById("slidesSec"); s.open=true; s.scrollIntoView({behavior:"smooth"}); return;}
   }
+  if(decision==="confirm"&&D.status.human_gate==="decision"&&D.review&&D.review.open.length){
+    const R=D.review.open, list=R.slice(0,8).map(x=>`· ${x.slide_id}장: ${x.tag}`).join("\n")+(R.length>8?`\n… 외 ${R.length-8}건`:"");
+    if(!confirm(`확인 필요 ${R.length}건이 남았습니다:\n${list}\n\n[확인] 이대로 넘어가기 — 목록에서 빼고, 본문의 「(확인 필요)」 자리 줄도 뺍니다(지어내지 않습니다)\n[취소] 돌아가서 채우기`)){
+      document.getElementById("reviewBox").scrollIntoView({behavior:"smooth",block:"center"}); return;}
+    const w=await post("/api/review-waive",{run_id:RUN});
+    if(w.error){m.className="msg err";m.textContent=w.error;return;}
+  }
   if(OUR_ACK[D.status.human_gate]){ if(!(await ourBeforeAck(decision))) return; }
   else if(decision==="skip"&&!confirm(`「${label}」을(를) 건너뜁니다.\n\n이 확인 단계를 보지 않고 다음으로 넘어갑니다. 저장한 선택은 그대로 반영되고, 나중에 공정이 다시 이 자리에 오면 다시 묻습니다.\n\n건너뛸까요?`)) return;
   const r=await post("/api/ack",{run_id:RUN,gate:D.status.human_gate,decision});
@@ -1231,7 +1257,8 @@ let SIG=null;
 function sig(d){return JSON.stringify([d.status&&d.status.label,d.status&&d.status.human_gate,d.status&&d.status.human_acked,
   d.go&&d.go.can,d.go&&d.go.who,d.go&&d.go.why,d.go&&d.go.running,d.deck_mtime,
   d.reading&&d.reading.slides&&d.reading.slides.rows&&d.reading.slides.rows.length,
-  !!d.ref_board,!!d.style,d.look&&JSON.stringify([d.look.current,d.look.refs,d.look.frozen]),d.preview&&(d.preview.url+"|"+d.preview.mtime),d.slide_form&&d.slide_form.decided_at,!!d.slide_form,!!(d.reading&&d.reading.theme),!!(d.reading&&d.reading.prompts)]);}
+  !!d.ref_board,!!d.style,d.look&&JSON.stringify([d.look.current,d.look.refs,d.look.frozen]),d.preview&&(d.preview.url+"|"+d.preview.mtime),d.slide_form&&d.slide_form.decided_at,!!d.slide_form,!!(d.reading&&d.reading.theme),!!(d.reading&&d.reading.prompts),
+  d.ref_table&&JSON.stringify([d.ref_table.rows,d.ref_table.unsuggested,d.ref_table.confirmed,d.ref_table.stage]),d.review&&JSON.stringify(d.review)]);}   // 1.46: 레퍼런스 표·확인 필요도 바뀌면 다시 그린다
 function markTurn(){
   const g=D.go||{}, mine=!!D.status.human_gate&&!D.status.human_acked;
   const btn=document.getElementById("goBtn"); btn.classList.toggle("ready",!!g.can&&!g.running);

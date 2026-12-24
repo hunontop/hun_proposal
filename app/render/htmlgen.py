@@ -244,13 +244,9 @@ def _base_css(tokens: dict) -> str:
 
 def _frame(inner: str, *, n: int, total: int, slide: dict, cls: str = "", meta: str = "",
            override: "dict | None" = None, slots_html: str = "", brand_html: str = "") -> str:
+
+
     review = ""
-    rn = slide.get("review_needed") or []
-    oq = slide.get("open_questions") or []
-    if rn or oq:
-        items = "".join(f"<div>🔴 <b>검토요망:</b> {_esc(x)}</div>" for x in rn)
-        items += "".join(f"<div>🔴 <b>미결:</b> {_esc(x)}</div>" for x in oq)
-        review = f'<div class="review">{items}</div>'
 
     example_el = ""
     if slide.get("example"):

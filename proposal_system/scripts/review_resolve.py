@@ -11,10 +11,10 @@ SCHEMA_VERSION = 1
 RESOLUTIONS_NAME = "review_resolutions.json"
 
 
-DECISIONS = ("fact_supplied", "no_basis_confirmed", "deferred")
+DECISIONS = ("fact_supplied", "no_basis_confirmed", "deferred", "waived")
 
 
-_RESOLVING = ("fact_supplied", "no_basis_confirmed")
+_RESOLVING = ("fact_supplied", "no_basis_confirmed", "waived")
 
 
 EXAMPLE_TAG_PREFIX = "[예시 데이터]"
@@ -129,6 +129,7 @@ def build_skeleton(run: Path, deck: dict, existing: dict[str, Any] | None = None
             "fact_supplied": "사실을 제공했다 → fact를 target에 기입하고 태그를 제거한다. fact 필수.",
             "no_basis_confirmed": "근거 없음을 확인했다 → 콘텐츠는 그대로, 태그만 제거한다(이 기록이 근거).",
             "deferred": "보류 → 아무것도 바꾸지 않는다(태그 유지).",
+            "waived": "이대로 넘어간다 → 태그를 빼고 그 장의 「(확인 필요)」 자리 줄도 뺀다(지어내지 않고 비운다).",
         },
         "invariant": "태그 제거는 사람의 명시 resolution 기록이 있을 때만. 창작금지 원칙의 대칭.",
         "items": items,
@@ -220,6 +221,112 @@ def _write_fact(slide: dict, item: dict[str, Any], binders: dict | None, notes: 
     return "body"
 
 
+PLACEHOLDER = re.compile(r"\(?\s*확인\s*필요\s*\)?")
+
+
+def _strip_placeholders(slide: dict) -> str:
+    removed = []
+
+    def clean_str(s: str) -> "str | None":
+        if not PLACEHOLDER.search(s):
+            return s
+        rest = re.sub(r"\s{2,}", " ", PLACEHOLDER.sub("", s)).strip(" ·—-:→\t")
+        return rest or None
+
+    def walk(v: Any) -> Any:
+        if isinstance(v, str):
+            return clean_str(v)
+        if isinstance(v, list):
+            out = []
+            for x in v:
+                if isinstance(x, str) and PLACEHOLDER.search(x):
+                    removed.append(x[:30])
+                    continue
+                y = walk(x)
+                if y is not None:
+                    out.append(y)
+            return out
+        if isinstance(v, dict):
+            out_d = {}
+            for k, x in v.items():
+                y = walk(x)
+                out_d[k] = "" if y is None else y
+            return out_d
+        return v
+
+    if isinstance(slide.get("body"), list):
+        slide["body"] = walk(slide["body"])
+    if isinstance(slide.get("fields"), dict):
+        slide["fields"] = walk(slide["fields"])
+    for k in ("title", "key_message"):
+        if isinstance(slide.get(k), str) and PLACEHOLDER.search(slide[k]):
+            slide[k] = clean_str(slide[k]) or ""
+    return f"빈 자리 {len(removed)}곳 뺌" if removed else ""
+
+
+ACCEPT_NAME = "review_accept.json"
+
+
+def accepted(run: Path) -> set[str]:
+    try:
+        doc = json.loads((Path(run) / ACCEPT_NAME).read_text(encoding="utf-8"))
+        return {str(k) for k in doc.get("keys") or []}
+    except (OSError, ValueError, AttributeError):
+        return set()
+
+
+def open_items(run: Path) -> list[dict[str, Any]]:
+    try:
+        deck = json.loads((Path(run) / "deck.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    acc = accepted(run)
+    out = []
+    for slide, tag in tags_of(deck):
+        k = _key(slide.get("slide_id"), tag)
+        if k in acc:
+            continue
+        out.append({"slide_id": slide.get("slide_id"), "slide_title": slide.get("title") or "", "tag": tag, "key": k})
+    return out
+
+
+def waive_all(run: Path, by: str = "dashboard") -> int:
+    run = Path(run)
+    deck = json.loads((run / "deck.json").read_text(encoding="utf-8"))
+    doc, _added = build_skeleton(run, deck, load(run))
+    n = 0
+    for item in doc.get("items") or []:
+        if item.get("stale") or item.get("decision") in _RESOLVING:
+            continue
+        item.update({"decision": "waived", "decided_at": _now(), "decided_by": by})
+        n += 1
+    if n:
+        save(run, doc)
+    return n
+
+
+def accept_all(run: Path, by: str = "dashboard") -> int:
+    run = Path(run)
+    keys = sorted(accepted(run) | {i["key"] for i in open_items(run)})
+    (run / ACCEPT_NAME).write_text(json.dumps({"keys": keys, "by": by, "at": _now(),
+                                               "note": "출하 직전 사람이 이대로 확정한 확인 필요 항목 — 덱 내용은 그대로"},
+                                              ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return len(keys)
+
+
+def fill(run: Path, slide_id: Any, tag: str, fact: str, by: str = "dashboard") -> None:
+    run = Path(run)
+    deck = json.loads((run / "deck.json").read_text(encoding="utf-8"))
+    doc, _added = build_skeleton(run, deck, load(run))
+    k = _key(slide_id, tag)
+    for item in doc.get("items") or []:
+        if _key(item.get("slide_id"), str(item.get("tag") or "")) == k and not item.get("stale"):
+            item.update({"decision": "fact_supplied", "fact": fact, "decided_at": _now(), "decided_by": by})
+            save(run, doc)
+            return
+    raise KeyError(k)
+
+
 def apply(deck: dict, doc: dict[str, Any] | None, *, binders: dict | None = None) -> dict[str, Any]:
     counts = {k: 0 for k in DECISIONS}
     counts.update({"pending": 0, "invalid": 0, "stale": 0})
@@ -266,6 +373,8 @@ def apply(deck: dict, doc: dict[str, Any] | None, *, binders: dict | None = None
             if tag.startswith(EXAMPLE_TAG_PREFIX) and slide.get("example"):
                 slide.pop("example", None)
                 example_cleared = True
+        if bucket == "waived":
+            where = _strip_placeholders(slide)
         slide["review_needed"] = [t for t in slide["review_needed"] if str(t) != tag]
         tags_removed += 1
         applied.append({
@@ -294,8 +403,9 @@ def summarize(report: dict[str, Any], path: Path | str | None) -> dict[str, Any]
     return {
         "resolutions_file": str(path) if path else None,
         "items_total": report.get("items_total", 0),
-        "resolved": counts.get("fact_supplied", 0) + counts.get("no_basis_confirmed", 0),
+        "resolved": counts.get("fact_supplied", 0) + counts.get("no_basis_confirmed", 0) + counts.get("waived", 0),
         "fact_supplied": counts.get("fact_supplied", 0),
+        "waived": counts.get("waived", 0),
         "no_basis_confirmed": counts.get("no_basis_confirmed", 0),
         "deferred": counts.get("deferred", 0),
         "pending": counts.get("pending", 0),
@@ -315,8 +425,8 @@ def summary_line(rep: dict[str, Any]) -> str:
     def g(k: str) -> int:
         return int((c.get(k) if isinstance(c, dict) else 0) or 0)
     return (
-        f"해소 {g('fact_supplied') + g('no_basis_confirmed')}건 "
-        f"(사실기입 {g('fact_supplied')} · 근거없음확정 {g('no_basis_confirmed')}) / "
+        f"해소 {g('fact_supplied') + g('no_basis_confirmed') + g('waived')}건 "
+        f"(사실기입 {g('fact_supplied')} · 근거없음확정 {g('no_basis_confirmed')} · 이대로 {g('waived')}) / "
         f"보류 {g('deferred')} / 미결 {g('pending')} / 무효 {g('invalid')} "
         f"→ 태그 제거 {int(rep.get('tags_removed') or 0)}건"
     )

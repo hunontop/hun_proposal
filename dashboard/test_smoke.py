@@ -1310,8 +1310,9 @@ class DocViewSmoke(unittest.TestCase):
             out = Path(td) / "deck.doc.html"
             docgen.render_doc(deck, out)
             text = out.read_text(encoding="utf-8")
-        self.assertIn("doc-badge--review", text)
-        self.assertIn("검토요망", text)
+        body = text.split("<body>", 1)[1]
+        self.assertNotIn("doc-badge--review", body)
+        self.assertNotIn("검토요망", body)
         self.assertIn("doc-badge--example", text)
         self.assertIn("예시 데이터", text)
 
@@ -6407,7 +6408,7 @@ class ResolvedFlagsAndNotesSmoke(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
             m = json.loads((run / imagedeck.MANIFEST_NAME).read_text(encoding="utf-8"))
-            self.assertEqual(["확인 필요: 남은 것"], m["slides"][0]["flags"])
+            self.assertEqual([], m["slides"][0]["flags"])
             self.assertNotIn("정리된 것", (run / imagedeck.PROMPTS_DIR / "01.md").read_text(encoding="utf-8"))
 
             doc = json.loads((run / "review_resolutions.json").read_text(encoding="utf-8"))
@@ -6420,7 +6421,7 @@ class ResolvedFlagsAndNotesSmoke(unittest.TestCase):
                      for sh in sl.shapes if sh.has_text_frame]
         pills = " ".join(re.findall(r'<span class="flag[^"]*">([^<]*)</span>', html))
         for out in (pills, " ".join(texts)):
-            self.assertIn("확인 필요: 남은 것", out)
+            self.assertNotIn("확인 필요: 남은 것", out)
             self.assertNotIn("정리된 것", out)
             self.assertNotIn("글 하나", out)
             self.assertNotIn("['", out)
@@ -13547,6 +13548,73 @@ class RefTableSmoke(unittest.TestCase):
             pipeline_state.init(run, mode="direct", input_kind="brief", input_ref="b.md")
             with self.assertRaises(server.RequestError):
                 server.ref_table_confirm("rr", [])
+
+
+class ReviewWarnSmoke(unittest.TestCase):
+
+    def _run(self, td):
+        run = Path(td) / "r"
+        run.mkdir()
+        deck = {"slides": [
+            {"slide_id": 1, "role": "x", "title": "(확인 필요) 센터 명칭", "body": ["실적 12건", "(확인 필요)"],
+             "fields": {"items": ["가", "확인 필요"], "lead": "면적 (확인 필요) 기준"},
+             "review_needed": ["센터 명칭 확인 필요", "면적 확인 필요"]},
+            {"slide_id": 2, "role": "x", "title": "끝", "review_needed": []}]}
+        (run / "deck.json").write_text(json.dumps(deck, ensure_ascii=False), encoding="utf-8")
+        return run, deck
+
+    def test_waive_strips_tag_and_placeholder_lines(self):
+        import review_resolve as rr
+        with tempfile.TemporaryDirectory() as td:
+            run, deck = self._run(td)
+            self.assertEqual(2, len(rr.open_items(run)))
+            self.assertEqual(2, rr.waive_all(run))
+            rep = rr.apply(deck, rr.load(run))
+            s = deck["slides"][0]
+            self.assertEqual([], s["review_needed"])
+            self.assertEqual(["실적 12건"], s["body"])
+            self.assertEqual(["가"], s["fields"]["items"])
+            self.assertEqual("면적 기준", s["fields"]["lead"])
+            self.assertEqual("센터 명칭", s["title"])
+            self.assertEqual(2, rep["counts"]["waived"])
+
+    def test_fill_and_accept_after_freeze(self):
+        import review_resolve as rr
+        with tempfile.TemporaryDirectory() as td:
+            run, deck = self._run(td)
+            rr.fill(run, 1, "면적 확인 필요", "640㎡")
+            item = [i for i in rr.load(run)["items"] if i["tag"] == "면적 확인 필요"][0]
+            self.assertEqual(("fact_supplied", "640㎡"), (item["decision"], item["fact"]))
+            mtime = (run / "deck.json").stat().st_mtime
+            self.assertEqual(2, rr.accept_all(run))
+            self.assertEqual([], rr.open_items(run))
+            self.assertEqual(mtime, (run / "deck.json").stat().st_mtime)
+
+    def test_no_tags_on_slides_and_web_hooks(self):
+        src = (REPO_ROOT / "app" / "render" / "htmlgen.py").read_text(encoding="utf-8")
+        self.assertNotIn("<b>검토요망:</b>", src)
+        html = (Path(server.__file__).parent / "run.html").read_text(encoding="utf-8")
+        for s in ("function paintReview", "/api/review-waive", "/api/review-fill", "확인 필요 ${R.length}건이 남았습니다",
+                  'D.status.human_gate==="decision"&&D.review'):
+            self.assertIn(s, html)
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(server, "RUNS", Path(td)):
+            run, _ = self._run(td)
+            pipeline_state.init(run, mode="direct", input_kind="brief", input_ref="b.md")
+            v = server._review_view(run, "decision", {})
+            self.assertEqual(("05", 2, "resolve"), (v["where"], len(v["open"]), v["mode"]))
+            self.assertIsNone(server._review_view(run, None, {"kind": "llm"})["where"])
+            self.assertEqual("ship", server._review_view(run, None, {"kind": "done"})["where"])
+
+
+class SchemaCarrySmoke(unittest.TestCase):
+
+    def test_adapter_keys_are_in_schema(self):
+        src = (REPO_ROOT / "app" / "adapt_storyline.py").read_text(encoding="utf-8")
+        keys = set(re.findall(r'out\["([a-z_]+)"\]', src))
+        props = json.loads((REPO_ROOT / "app" / "schemas" / "slide_model.schema.json").read_text(encoding="utf-8"))
+        allowed = set(props["$defs"]["slide"]["properties"])
+        self.assertTrue(keys)
+        self.assertEqual(set(), keys - allowed)
 
 
 if __name__ == "__main__":

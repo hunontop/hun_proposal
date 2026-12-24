@@ -4013,12 +4013,12 @@ def ship_cmd(args: argparse.Namespace) -> int:
     _require_human_ack(run, "design")
 
 
-    residual = pipeline_state.review_needed_total(run)
-    if residual:
-        res = (_gating(run).get("review_resolution") or {})
-        print(f"[SHIP 경고] 검토요망 {residual}건이 남은 채 승인한다 "
-              f"(해소 {res.get('resolved', 0)} · 보류 {res.get('deferred', 0)} · 미결 {res.get('pending', 0)}) "
-              f"— {review_resolve.resolutions_path(run)}", file=sys.stderr)
+    _open = review_resolve.open_items(run)
+    if _open:
+        print(f"[SHIP 경고] 확인 필요 {len(_open)}건이 남은 채 승인한다 — 사람에게 목록을 보이고 물어라"
+              f"(run 화면 「확인 필요」에서 채우거나 「이대로 확정」하면 다시 묻지 않는다):", file=sys.stderr)
+        for it in _open[:20]:
+            print(f"  - {it['slide_id']}장 {it['slide_title'][:24]}: {it['tag'][:70]}", file=sys.stderr)
 
 
     _ex_slides = (_gating(run).get("example_slides") or [])

@@ -154,10 +154,7 @@ def _slide_html_inner(slide: dict, n: int, total: int) -> str:
     badges = []
     if slide.get("example"):
         badges.append('<span class="doc-badge doc-badge--example">⚠ 예시 데이터</span>')
-    rn = slide.get("review_needed") or []
-    oq = slide.get("open_questions") or []
-    if rn or oq:
-        badges.append(f'<span class="doc-badge doc-badge--review">🔴 검토요망 {len(rn) + len(oq)}건</span>')
+
     badge_html = ("" if not badges else f' <span class="doc-badges">{"".join(badges)}</span>')
 
     eyebrow_html = f'<div class="doc-slide__eyebrow">{role} · {n:02d}/{total:02d}</div>' if role else ""
@@ -187,10 +184,6 @@ def _slide_html_inner(slide: dict, n: int, total: int) -> str:
     fields_html = "".join(field_parts)
 
     review_html = ""
-    if rn or oq:
-        items = "".join(f'<li>🔴 <b>검토요망:</b> {_esc(x)}</li>' for x in rn)
-        items += "".join(f'<li>🔴 <b>미결:</b> {_esc(x)}</li>' for x in oq)
-        review_html = f'<ul class="doc-review">{items}</ul>'
 
     return (f'<section class="doc-slide" id="doc-slide-{_esc(sid)}">'
             f'{eyebrow_html}{header_html}{msg_html}{body_html}{fields_html}{review_html}'
