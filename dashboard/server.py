@@ -935,6 +935,9 @@ def run_summary(run_id: str) -> dict:
         "review": _review_view(run, gate, nxt),
         "look": {**look.view(run, SKINS_DIR), "refs": look.list_refs(run),
                  "frozen": design_contract.path(run).is_file()},
+
+
+        "skip_06": pipeline_state.render_route(run) == ("image_infographic", "off"),
         "deck_form": {"value": df, "text": deck_form.describe(df), "allow": deck_form.allowed(run),
                       "allow_labels": deck_form.ALLOW,
                       "draw_options": deck_form.DRAW, "ask": deck_form.ASK},
@@ -1044,7 +1047,7 @@ def ref_table_confirm(run_id, picks) -> dict:
            or journey_folders._current_folder_key({"next": nxt}))
     uses = ref_table.STAGE_USES.get(key or "")
     if not uses:
-        raise RequestError("지금 단계에선 레퍼런스 칸을 고르지 않습니다(06 구성 · 07 「전체 디자인」·「상자 디자인」 · 08 「이미지 화풍」·「맞춤 슬라이드」 참고)")
+        raise RequestError("지금 단계에선 레퍼런스 칸을 고르지 않습니다(06 「배치」 · 07 「전체 디자인」·「상자 디자인」 · 08 「이미지 화풍」·「맞춤 슬라이드 참고」)")
     if not isinstance(picks, list):
         raise RequestError("picks는 목록이어야 합니다")
     got = ref_table.confirm(run, uses, picks)
@@ -1055,8 +1058,21 @@ def ref_table_confirm(run_id, picks) -> dict:
     return {"ok": True, **got, "next": msg}
 
 
+def _ref_done_guard(run: Path, use: str) -> None:
+    try:
+        nxt = pipeline_state.resolve(run).get("next") or {}
+    except Exception:
+        return
+    key = (journey_check.GATE_FOLDER_KEY.get(nxt.get("checkpoint") or "")
+           or journey_folders._current_folder_key({"next": nxt}))
+    if ref_table.column_state(run, key).get(use) == "done":
+        st = dict(ref_table.COLUMNS).get(use, "")
+        raise RequestError(f"「{look.USE_SHORT.get(use, use)}」 칸은 {st}에서 확정이 끝났습니다 - 바꾸려면 {st} 단계 화면의 🔓 다시 열기 버튼으로 되돌아가세요")
+
+
 def ref_table_drop(run_id, name, page, use) -> dict:
     run = _validated_run_dir(run_id)
+    _ref_done_guard(run, str(use or ""))
     n = ref_table.drop(run, str(name or ""), page or 0, str(use or ""))
     if not n:
         raise RequestError("그 칸에 넣은 것이 없습니다 - 새로고침해 주세요")
@@ -1065,6 +1081,7 @@ def ref_table_drop(run_id, name, page, use) -> dict:
 
 def ref_table_drop_legacy(run_id, use, key) -> dict:
     run = _validated_run_dir(run_id)
+    _ref_done_guard(run, str(use or ""))
     try:
         ref_table.drop_legacy(run, str(use or ""), str(key or ""))
     except (look.LookError, ValueError) as exc:

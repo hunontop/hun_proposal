@@ -12154,6 +12154,24 @@ class LookAndRefsSmoke(unittest.TestCase):
         self.assertIn('"11":"slidesSec,lookSec,keySec11"', page)
         self.assertIn("function placeKeyCard", page)
 
+        self.assertIn('"05":"styleSec,skelSec","06":"lookSec,boardSec,formSec,sfSec,skelSec"', page)
+        self.assertIn('if(view==="05"&&D.skip_06){ids.add("formSec");ids.add("sfSec");}', page)
+        sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
+        self.assertIn('"skip_06": pipeline_state.render_route(run) == ("image_infographic", "off")', sv)
+
+    def test_done_reference_column_cannot_be_dropped(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            at08 = {"next": {"kind": "checkpoint", "checkpoint": "imagedeck_prompt_ack"}}
+            with mock.patch.object(server.pipeline_state, "resolve", return_value=at08):
+                with self.assertRaises(server.RequestError) as cm:
+                    server._ref_done_guard(run, "layout")
+                self.assertIn("다시 열기", str(cm.exception))
+                server._ref_done_guard(run, "style")
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        self.assertIn('${c.state==="done"?"":drop}', page)
+
     def test_record_writes_contract_channels(self):
         import look, design_contract
         skins = REPO_ROOT / "skins"

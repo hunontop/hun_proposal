@@ -281,7 +281,7 @@
 
   <details class="read" id="lookSec">
     <summary>레퍼런스와 디자인 <span class="muted" id="lookNote"></span></summary>
-    <div class="muted" style="margin-top:8px">참고할 이미지·PDF는 <b>올리기만</b> 하면 됩니다 — AI가 쪽마다 쓰임새를 추천하고, 아래 표가 <b>지금 단계 칸만</b> 열어 보여 줍니다(06 구성 → 07 「전체 디자인」·「상자 디자인」 → 08 「이미지 화풍」·「맞춤 슬라이드」 참고). 「이미지 화풍」·상자는 쪽 전체가 아니라 영역(삽화·「상자 디자인」 부분)으로 넣습니다.</div>
+    <div class="muted" style="margin-top:8px">참고할 이미지·PDF는 <b>올리기만</b> 하면 됩니다 — AI가 쪽마다 쓰임새를 추천하고, 아래 표가 <b>지금 단계 칸만</b> 열어 보여 줍니다(06 「배치」 → 07 「전체 디자인」·「상자 디자인」 → 08 「이미지 화풍」·「맞춤 슬라이드 참고」). 「이미지 화풍」·상자는 쪽 전체가 아니라 영역(삽화·「상자 디자인」 부분)으로 넣습니다.</div>
     <div class="subcard">
       <div class="subhead"><h3>레퍼런스</h3><span class="muted" id="refCount"></span><span class="sp"></span>
         <button id="refPick">파일 올리기</button><button id="refPathBtn">경로로 올리기</button><button id="refReload">새로고침</button>
@@ -854,7 +854,7 @@ function paintRefTable(){
       if(r.page===null){h+=`<td class="c-${c.state}">?</td>`;return;}
       const reg=c.region&&(c.state==="open"||st==="added")?`<div class="rgbox" ${c.state==="open"&&st!=="added"?`data-reg="${esc(k)}" title="눌러서 영역 고치기"`:""}>${regionHtml(r,c.use,base)}</div>`:"";
       const drop=`<button class="mini" data-rtx="${esc(k)}" title="이 칸에서 빼기">빼기</button>`;
-      if(st==="added") h+=`<td class="c-${c.state}"><span class="rec">✓ 넣음</span> ${drop}${reg}</td>`;
+      if(st==="added") h+=`<td class="c-${c.state}"><span class="rec">✓ 넣음</span> ${c.state==="done"?"":drop}${reg}</td>`;   // 1.49: 확정 끝난 칸은 빼지 않는다
       else if(c.state==="open") h+=`<td class="c-open"><input type="checkbox" data-rt="${esc(k)}" ${RT_PICK[k]?"checked":""}>${st==="rec"?' <span class="rec">추천</span>':""}${reg}</td>`;
       else if(c.state==="done") h+=`<td class="c-done">–</td>`;
       else h+=`<td class="c-later">${st==="rec"?"☆":"–"}</td>`;});
@@ -866,8 +866,8 @@ function paintRefTable(){
   });
   T.legacy.forEach(x=>{
     h+=`<tr><td><img src="${base+x.img.split("/").map(encodeURIComponent).join("/")}" alt="">${esc(x.label)} <span class="muted" style="font-size:11px">전에 넣은 것</span></td>`+
-      cols.map(c=>`<td class="c-${c.state}">${c.use===x.use?`<span class="rec">✓</span> <button class="mini" data-lgx="${esc(x.drop_use)}|${esc(x.key)}">빼기</button>`:""}</td>`).join("")+"<td></td></tr>";});
-  h+=`</tbody></table><div class="muted" style="font-size:12px">☆ = AI가 이미 추천해 둔 것(그 단계가 오면 체크된 채 열림) · ✓ = 넣음 · 「이미지 화풍」·상자는 칸 안의 영역 이미지를 눌러 고칩니다 · ${esc(T.to_hint)}</div>`;
+      cols.map(c=>`<td class="c-${c.state}">${c.use===x.use?`<span class="rec">✓</span>${c.state==="done"?"":` <button class="mini" data-lgx="${esc(x.drop_use)}|${esc(x.key)}">빼기</button>`}`:""}</td>`).join("")+"<td></td></tr>";});
+  h+=`</tbody></table><div class="muted" style="font-size:12px">☆ = AI가 이미 추천해 둔 것(그 단계가 오면 체크된 채 열림) · ✓ = 넣음${cols.some(c=>c.state==="done")?" · 확정이 끝난 칸은 뺄 수 없습니다(바꾸려면 그 단계 화면의 🔓 다시 열기 버튼)":""} · 「이미지 화풍」·상자는 칸 안의 영역 이미지를 눌러 고칩니다 · ${esc(T.to_hint)}</div>`;
   h+=open.length?`<div class="row actbar sub"><span class="msg" id="refTblMsg"></span><button class="primary" id="rtConfirm">${esc(open.map(c=>c.label).join("·"))} 확정</button></div>`
     :`<div class="row actbar sub"><span class="msg" id="refTblMsg"></span><span class="muted">지금 단계엔 고를 칸이 없습니다 — 06·07·08에서 차례로 열립니다</span></div>`;
   box.innerHTML=h;
@@ -1222,7 +1222,7 @@ async function poll(){
   }catch(e){}
   setTimeout(poll,4000);
 }
-const STAGE_SECS={"12":"freeSec","04":"ourSec,skelSec,formSec","05":"styleSec,sfSec,formSec,skelSec","06":"lookSec,boardSec,sfSec,skelSec",
+const STAGE_SECS={"12":"freeSec","04":"ourSec,skelSec,formSec","05":"styleSec,skelSec","06":"lookSec,boardSec,formSec,sfSec,skelSec",
   "07":"themeSec,lookSec","08":"promptSec,lookSec","11":"slidesSec,lookSec,keySec11"};
 const STAGE_LOOK_HINT={"06":"지금(06 「슬라이드 배치」)은 레퍼런스 표의 「배치」 칸만 고릅니다 — 「전체 디자인」은 07, 「이미지 화풍」은 08, 「상자 디자인」은 07에서 그 칸이 열립니다. 「키 컬러」·표지 밝기는 07 테마 칸에서 정합니다.",
   "07":"지금(07 테마)은 레퍼런스 표의 「전체 디자인」·「상자 디자인」 칸을 확정합니다 — 「키 컬러」·표지 밝기는 아래 07 테마 칸에서 견본과 함께 정합니다. 「상자 디자인」은 덱 전체의 카드·「칸 제목」 모양이라 테마와 함께 정합니다.",
@@ -1296,6 +1296,7 @@ function applyStage(){
   placeKeyCard(view,cur);
   const keys=D.journey.map(j=>j.key), vi=keys.indexOf(view), ci=keys.indexOf(cur);
   const ids=new Set((STAGE_SECS[view]||"").split(",").filter(Boolean));
+  if(view==="05"&&D.skip_06){ids.add("formSec");ids.add("sfSec");}   // 1.49: 「덱 제작 방식」·「슬라이드별 제작 방식」은 06 칸(04에서 처음 묻는다) — 06을 건너뛰는 run만 05에서
   document.querySelectorAll(".pane > section, .pane > details").forEach(el=>{
     if(el.id==="statusSec") { el.classList.toggle("stage-off", view!==cur); return; }
     el.classList.toggle("stage-off", !ids.has(el.id));
