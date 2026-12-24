@@ -29,6 +29,8 @@ import design_brief
 import review_resolve
 import pipeline_state
 import proposal_pipeline
+import image_setup
+image_setup.FILE = Path(tempfile.mkdtemp()) / "image_setup.json"
 import skeleton
 import message_map
 import bind as _bind
@@ -13759,6 +13761,18 @@ class GlossarySmoke(unittest.TestCase):
         self.assertIn('"/help/terms"', (REPO_ROOT / "dashboard/server.py").read_text(encoding="utf-8"))
         if (REPO_ROOT / "build_dist.py").is_file():
             self.assertIn('"docs/용어.md"', (REPO_ROOT / "build_dist.py").read_text(encoding="utf-8"))
+
+
+class RunsTabSmoke(unittest.TestCase):
+
+    def test_runs_live_in_own_tab(self):
+        html = (REPO_ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('data-view="runs"', html)
+        bids = html[html.index('id="bidsView"'):html.index('id="runsView"')]
+        self.assertNotIn('id="briefList"', bids)
+        runs = html[html.index('id="runsView"'):html.index('id="cockpitView"')]
+        self.assertIn('id="briefList"', runs)
+        self.assertIn('id="runsCount"', html)
 
 
 class VersionCheckSmoke(unittest.TestCase):

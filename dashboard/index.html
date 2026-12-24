@@ -192,6 +192,7 @@
   <div class="summary" id="summary"></div>
   <div class="viewTabs" id="viewTabs" role="tablist" aria-label="대시보드 보기">
     <button type="button" class="active" data-view="bids" role="tab" aria-selected="true" aria-controls="bidsView">공고</button>
+    <button type="button" data-view="runs" role="tab" aria-selected="false" aria-controls="runsView">내 run<span id="runsCount"></span></button>
     <button type="button" data-view="cockpit" role="tab" aria-selected="false" aria-controls="cockpitView">콕핏</button>
   </div>
 </header>
@@ -219,13 +220,15 @@
           <span id="sbMsg" role="status" aria-live="polite" style="margin-left:8px;font-size:13px"></span></div>
       </div>
     </details>
-    <section id="briefSection" style="display:none;margin-bottom:18px">
-      <h3 style="margin:4px 0 8px;font-size:15px">브리프로 시작한 run <small style="color:var(--muted);font-weight:500">공고 목록에 없는 진행 중 작업 — 검토 버튼은 여기서</small></h3>
-      <div id="briefList"></div>
-    </section>
     <div id="list"></div>
     <div class="empty" id="empty" style="display:none">해당 항목이 없습니다.</div>
   </div>
+  <section id="runsView" class="viewPanel" role="tabpanel" hidden>
+    <section id="briefSection" style="margin-bottom:18px">
+      <h3 style="margin:4px 0 8px;font-size:15px">내 run <small style="color:var(--muted);font-weight:500">시작한 작업 — 진행 중인 것은 카드로, 끝났거나 오래된 것은 아래 목록으로</small></h3>
+      <div id="briefList"></div>
+    </section>
+  </section>
   <section id="cockpitView" class="viewPanel cockpit" role="tabpanel" hidden>
     <p class="secureNote">이 도구들은 <b>외부 LLM(secure) 모드</b> 전용입니다 — 프롬프트를 복사해 외부 LLM에 붙여넣는 수동 방식. Claude Code 등 <b>자동화 정주행에서는 사용하지 않으므로 기본 숨김</b>입니다. (안쪽 프롬프트 문구는 옛 공정 기준이라 secure 모드 재사용 시 현행화 필요.)</p>
     <details class="secureOnly">
@@ -483,7 +486,8 @@ function renderBriefs(){   // 1.45: 진행 중인 run만 카드로, 끝난·숨�
   const sec=document.getElementById("briefSection"), box=document.getElementById("briefList");
   const live=BRIEFS.filter(b=>!b.folded), old=BRIEFS.filter(b=>b.folded);
   box.innerHTML=""; live.forEach(b=>{const el=card(b); addHide(el,b); box.appendChild(el);});
-  if(!live.length&&old.length){const p=document.createElement("div");p.className="runStatus";p.textContent="진행 중인 run이 없습니다.";box.appendChild(p);}
+  if(!live.length){const p=document.createElement("div");p.className="runStatus";p.textContent=old.length?"진행 중인 run이 없습니다.":"아직 시작한 run이 없습니다 — 공고 탭에서 착수하거나 브리프로 시작하세요.";box.appendChild(p);}
+  const rc=document.getElementById("runsCount"); if(rc) rc.textContent=live.length?` · 진행 중 ${live.length}`:"";
   if(old.length){
     const d=document.createElement("details"); d.className="oldRuns"; d.open=OLD_OPEN;
     d.ontoggle=()=>{OLD_OPEN=d.open;};
@@ -494,9 +498,8 @@ function renderBriefs(){   // 1.45: 진행 중인 run만 카드로, 끝난·숨�
     box.appendChild(d);
     d.querySelectorAll("[data-unhide]").forEach(x=>x.onclick=()=>setHidden(x.dataset.unhide,false));
   }
-  sec.style.display=BRIEFS.length?"block":"none";
 }
-let OLD_OPEN=false; const FOLD_DAYS=14;
+let OLD_OPEN=true; const FOLD_DAYS=14;   // 1.48: 「내 run」 탭 안에서는 지난 run도 펼쳐 둔다
 function addHide(el,b){
   const row=el.querySelector(".bidno"); if(!row) return;
   const h=document.createElement("button"); h.type="button"; h.className="hideRunBtn"; h.textContent="목록에서 숨기기";
@@ -539,15 +542,17 @@ async function copyFromTextarea(textareaId,msgId){
 }
 
 document.getElementById("viewTabs").onclick=e=>{
-  if(e.target.tagName!=="BUTTON")return;
-  const view=e.target.dataset.view;
+  const tb=e.target.closest("button"); if(!tb)return;   // 버튼 안 글자(진행 중 N)를 눌러도 된다
+  const view=tb.dataset.view;
   [...e.currentTarget.children].forEach(btn=>{
-    const on=btn===e.target;
+    const on=btn===tb;
     btn.classList.toggle("active",on);
     btn.setAttribute("aria-selected",on?"true":"false");
   });
   document.getElementById("bidsView").classList.toggle("active",view==="bids");
   document.getElementById("bidsView").hidden=view!=="bids";
+  document.getElementById("runsView").classList.toggle("active",view==="runs");   // 1.48: run 목록은 탭으로 — 검색 화면과 섞지 않는다
+  document.getElementById("runsView").hidden=view!=="runs";
   document.getElementById("cockpitView").classList.toggle("active",view==="cockpit");
   document.getElementById("cockpitView").hidden=view!=="cockpit";
   if(view==="cockpit"){ renderCockpitPrompts(); }
