@@ -17,7 +17,9 @@ PATCH_NAME = "wireframe_patch.json"
 PATCH_PROMPT = "wireframe_prompt/patch_prompt.md"
 ROLE_LABEL = {"style": "그림체", "layout": "구성", "box": "상자"}
 
-ROLE_WORDS = {"그림체": ["style"], "구성": ["layout"], "둘다": ["style", "layout"], "상자": ["box"]}
+ROLE_WORDS = {"그림체": ["style"], "구성": ["layout"], "둘다": ["style", "layout"], "상자": ["box"],
+
+              "화풍": ["style"], "이미지화풍": ["style"], "이미지 화풍": ["style"], "배치": ["layout"], "상자 디자인": ["box"]}
 MAX_PER_ROLE = 2
 
 

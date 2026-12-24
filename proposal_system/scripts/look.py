@@ -360,7 +360,8 @@ USES = {
 
     "box": "상자 — 카드·칸 머리·띠 처리(테두리·그림자·질감) · 07 테마에서 정함(덱 전체 상자 모양) · 그림 장과 맞춤장이 씀 · 배치는 안 빌림",
 }
-USE_SHORT = {"layout": "구성", "look": "전체 룩", "style": "그림체", "drawn": "맞춤장 참고", "box": "상자"}
+
+USE_SHORT = {"layout": "배치", "look": "전체 디자인", "style": "이미지 화풍", "drawn": "맞춤 슬라이드 참고", "box": "상자 디자인"}
 POOL_DIR = "imagedeck_refs/layout_pool"
 DRAWN_REFS = "drawn/_refs.json"
 _IMG = (".png", ".jpg", ".jpeg", ".webp")

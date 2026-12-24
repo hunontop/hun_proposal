@@ -186,6 +186,8 @@
   <div class="sub" id="sub">불러오는 중…</div>
   <div class="sub" id="searchNotes" style="display:none;color:#ffd58a;white-space:pre-line"></div>
   <div id="updateNote" style="display:none;margin:8px 0;padding:10px 12px;border-radius:8px;background:#eef4ff;color:#1d4fb0;font-weight:600"></div>
+  <div id="imageRoute" style="display:none;margin:8px 0;padding:12px 14px;border-radius:8px;background:#fff;color:#222;border:2px solid #2b6cb0"></div>
+  <div class="sub" id="imageRouteLine" style="display:none"></div>
   <div id="engineStale" role="alert" style="display:none;margin:8px 0;padding:10px 12px;border-radius:8px;background:#fff4e5;color:#8a4b00;font-weight:600"></div>
   <div class="summary" id="summary"></div>
   <div class="viewTabs" id="viewTabs" role="tablist" aria-label="대시보드 보기">
@@ -212,7 +214,7 @@
       <summary style="cursor:pointer;font-weight:700">브리프로 새 run 시작하기 <small style="color:var(--muted);font-weight:500">공고가 아닌 작업(강의 덱 등) — 공고 착수는 번호 복사 → 채팅</small></summary>
       <div style="margin-top:8px;display:grid;gap:8px">
         <input id="sbName" placeholder="run 이름(예: 신입교육-0105)" style="padding:8px;border:1px solid #dfe3e8;border-radius:8px">
-        <textarea id="sbText" rows="8" placeholder="# 요구사항 — 무엇을 만들지&#10;## 만들 것&#10;- …&#10;(장 목록을 「### 1. 제목」 꼴로 적으면 그 목록이 그대로 골격이 됩니다)" style="padding:8px;border:1px solid #dfe3e8;border-radius:8px;font:inherit"></textarea>
+        <textarea id="sbText" rows="8" placeholder="# 요구사항 — 무엇을 만들지&#10;## 만들 것&#10;- …&#10;(슬라이드 목록을 「### 1. 제목」 꼴로 적으면 그 목록이 그대로 「슬라이드 구성」이 됩니다)" style="padding:8px;border:1px solid #dfe3e8;border-radius:8px;font:inherit"></textarea>
         <div><button type="button" id="sbGo" style="padding:7px 14px;border-radius:8px;border:1px solid #e8590c;background:#e8590c;color:#fff;font-weight:700">시작하기</button>
           <span id="sbMsg" role="status" aria-live="polite" style="margin-left:8px;font-size:13px"></span></div>
       </div>
@@ -670,6 +672,50 @@ function setSub(meta){
     : `나라장터 수집 실공고 ${BIDS.length}건 · ${(BIDS[0]||{}).digest_date||""} 기준 · 마감 임박순${gone}${ver}`;
 }
 
+let IR_OPEN=false, IR_INSTALL="";
+async function loadImageRoute(){
+  let d; try{ d=await api("/api/image-setup"); }catch(e){ return; }
+  paintImageRoute(d);
+}
+function paintImageRoute(d){
+  const box=document.getElementById("imageRoute"), line=document.getElementById("imageRouteLine");
+  if(!box||!line) return;
+  const open=IR_OPEN||!d.chosen||d.missing;
+  line.style.display=d.chosen&&!d.missing?"block":"none";
+  line.innerHTML=d.chosen?`이미지 생성 방식: <b>${esc(d.summary)}</b> <button type="button" id="irToggle">${open?"닫기":"바꾸기"}</button>`:"";
+  box.style.display=open?"block":"none";
+  if(!open){ box.innerHTML=""; }
+  else {
+    const rows=(d.options||[]).map(o=>{
+      const cli=o.route==="codex"||o.route==="agy";
+      const state=cli?(o.installed?`<span style="color:#1a7f37">설치됨</span>`:`<span style="color:#b35900">미설치</span>`):"";
+      const act=o.chosen?`<b style="color:#1a7f37">✓ 지금 쓰는 방식</b>`
+        :`<button type="button" data-ir="${o.route}" data-act="${o.installed?"use":"install"}">${esc(o.action)}</button>`;
+      const ins=(cli&&!o.installed&&IR_INSTALL===o.route)?`<div style="margin:6px 0 0 18px;font-size:13px;line-height:1.6">
+        설치 명령(필요: ${esc(o.install.needs)}): <code>${esc(o.install.cmd)}</code><br>
+        · 에이전트에게 맡기기: 채팅창에 “${o.route} 설치해줘” — 에이전트가 허락을 받고 설치합니다.<br>
+        · 직접 설치: 터미널에서 위 명령을 실행한 뒤 <button type="button" data-ir-rescan="1">다시 찾기</button><br>
+        · 로그인은 직접: <code>${esc(o.install.login)}</code> · 안내: ${esc(o.install.doc)}</div>`:"";
+      return `<div style="padding:6px 0;border-top:1px solid #eee"><b>${esc(o.route)}</b>${o.recommended?' <span style="background:#2b6cb0;color:#fff;border-radius:4px;padding:0 6px;font-size:12px">권장</span>':""}
+        ${state} — ${esc(o.label)} <span style="float:right">${act}</span>${ins}</div>`;
+    }).join("");
+    const tip=d.chosen==="codex"||d.chosen==="agy"
+      ?`<div style="margin-top:8px;font-size:13px">시험 이미지 한 슬라이드(권장): 채팅창에 “이미지 생성 시험해줘” 또는 <code>${esc(d.test_cmd)}</code></div>`:"";
+    const warn=d.missing?`<div style="margin:0 0 6px;padding:6px 10px;border-radius:6px;background:#fff4e5;color:#8a4b00;font-weight:600">정해 둔 ${esc(d.chosen)} CLI를 찾지 못했습니다 — 그동안 이미지는 수동 방식(지시문 복붙)으로 갑니다. 다시 설치한 뒤 다시 찾기 버튼을 누르거나 다른 방식을 고르세요.</div>`:"";
+    box.innerHTML=warn+`<div style="font-weight:700;margin-bottom:4px">이미지 생성 방식 정하기 — 슬라이드 이미지를 누가 그릴지 고릅니다 (CLI 방식 권장: 엔진이 슬라이드마다 자동으로 이미지)</div>${rows}${tip}
+      <div style="margin-top:6px"><button type="button" data-ir-rescan="1">다시 찾기</button> <span id="irMsg"></span></div>`;
+  }
+  const t=document.getElementById("irToggle"); if(t) t.onclick=()=>{ IR_OPEN=!IR_OPEN; paintImageRoute(d); };
+  box.querySelectorAll("[data-ir]").forEach(b=>b.onclick=async()=>{
+    const r=b.dataset.ir;
+    if(b.dataset.act==="install"){ IR_INSTALL=IR_INSTALL===r?"":r; paintImageRoute(d); return; }
+    const res=await api("/api/image-setup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({route:r})});
+    if(res.error){ const m=document.getElementById("irMsg"); if(m) m.textContent=res.error; return; }
+    IR_OPEN=false; paintImageRoute(res);
+  });
+  box.querySelectorAll("[data-ir-rescan]").forEach(b=>b.onclick=async()=>{ b.disabled=true; b.textContent="찾는 중…"; await loadImageRoute(); });
+}
+
 async function doSearch(){
   const q=document.getElementById("q").value.trim();
   if(!q) return;
@@ -709,7 +755,19 @@ document.getElementById("q").addEventListener("keydown",e=>{ if(e.key==="Enter")
   BIDS=data.bids; BRIEFS=data.brief_runs||[]; FB=data.feedback||{};
   setSub(data.meta);
   rerender();
+  loadImageRoute();   // 1.48
 })();
+</script>
+
+<button type="button" id="termsBtn" title="이 화면에 나오는 용어" style="position:fixed;right:16px;bottom:16px;z-index:60;border-radius:20px;padding:6px 14px;border:1px solid #2b6cb0;background:#fff;color:#2b6cb0;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.15);cursor:pointer">? 용어</button>
+<div id="termsBox" style="display:none;position:fixed;right:16px;bottom:58px;z-index:60;width:min(640px,calc(100vw - 32px));height:min(70vh,620px);background:#fff;border:1px solid #c9d3e3;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.2);overflow:hidden">
+  <div style="display:flex;align-items:center;padding:6px 10px;border-bottom:1px solid #e5e9f0;background:#f6f8fb;color:#222"><b>용어</b><span style="flex:1"></span><button type="button" id="termsClose">닫기</button></div>
+  <iframe id="termsFrame" title="용어표" style="border:0;width:100%;height:calc(100% - 38px)"></iframe>
+</div>
+<script>
+(()=>{ const b=document.getElementById("termsBtn"), box=document.getElementById("termsBox"), fr=document.getElementById("termsFrame");
+  b.onclick=()=>{ const open=box.style.display==="none"; box.style.display=open?"block":"none"; if(open&&!fr.src) fr.src="/help/terms"; };
+  document.getElementById("termsClose").onclick=()=>{ box.style.display="none"; }; })();
 </script>
 </body>
 </html>

@@ -2332,12 +2332,18 @@ def detect_producers() -> dict:
     return {"codex": shutil.which("codex"), "agy": shutil.which("agy")}
 
 
-PRODUCERS = ("auto", "codex", "session", "manual")
+PRODUCERS = ("auto", "codex", "agy", "session", "manual")
 SESSION_GUIDE_NAME = "이미지_세션생산_지시.md"
 SESSION_OUT_DIR = "imagedeck/_session_out"
 
 
 def producer_setting() -> str:
+    try:
+        import image_setup
+        if image_setup.chosen():
+            return image_setup.chosen()
+    except Exception:
+        pass
     try:
         cfg = json.loads((Path(__file__).resolve().parents[1] / "config" / "pipeline.config.json")
                          .read_text(encoding="utf-8"))
@@ -2350,13 +2356,25 @@ def producer_setting() -> str:
 def resolve_producer(choice: "str | None" = None) -> dict:
     setting = (choice or producer_setting()).lower()
     det = detect_producers()
-    if setting == "codex":
-        return {"setting": setting, "route": "codex" if det.get("codex") else "manual",
-                "why": "설정=codex" + ("" if det.get("codex") else " · 그런데 codex CLI가 감지되지 않아 수동으로 간다")}
+    if setting in ("codex", "agy"):
+        ok = det.get(setting) or _saved_exe(setting)
+        return {"setting": setting, "route": setting if ok else "manual",
+                "why": f"설정={setting}" + ("" if ok else f" · 그런데 {setting} CLI가 감지되지 않아 수동으로 간다"
+                                                         " - 설치한 뒤 `image-setup`로 다시 찾기")}
     if setting in ("session", "manual"):
         return {"setting": setting, "route": setting, "why": f"설정={setting}"}
     return {"setting": "auto", "route": "codex" if det.get("codex") else "manual",
             "why": "자동: codex CLI " + ("감지 → codex" if det.get("codex") else "미감지 → 수동(세션이 직접 그리려면 설정을 session으로)")}
+
+
+def _saved_exe(route: str) -> "str | None":
+    try:
+        import image_setup
+        d = image_setup.load()
+    except Exception:
+        return None
+    exe = d.get("exe") if d.get("route") == route else None
+    return exe if exe and Path(exe).is_file() else None
 
 
 def _session_guide_path(run: Path) -> Path:

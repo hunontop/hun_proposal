@@ -25,7 +25,7 @@ VIA_HELP = ("그림 장의 밑그림 — 배치를 먼저 맞춤장(세션이 �
 UNDERLAY_DIR = "imagedeck_refs/underlay"
 MOTION_HELP = "발표 때 차례로 움직인다(움직이는 덱) — 표·목록·흐름이 하나씩 나오는 장. 그림 장은 움직이지 않는다"
 
-CHOICES = {"image": "그림", "html": "HTML 조판", "motion": "움직이는 장", "drawn": "맞춤장"}
+CHOICES = {"image": "이미지", "html": "템플릿 슬라이드", "motion": "움직이는 슬라이드", "drawn": "맞춤 슬라이드"}
 HTML_LIKE = {"html", "drawn", "motion"}
 DRAWN_DIR = "drawn"
 DRAWN_PROMPTS = "drawn_prompts"

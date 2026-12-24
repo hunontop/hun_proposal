@@ -112,6 +112,62 @@ def engine_status() -> dict:
     }
 
 
+GLOSSARY = HERE.parent / "docs" / "용어.md"
+
+
+def glossary_html() -> str:
+    import html as _h
+    try:
+        md = GLOSSARY.read_text(encoding="utf-8")
+    except OSError:
+        md = "# 용어\n\n용어표 파일(docs/용어.md)이 없습니다."
+
+    def inline(t: str) -> str:
+        t = _h.escape(t)
+        t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
+        return re.sub(r"`(.+?)`", r"<code>\1</code>", t)
+
+    out, rows, ul = [], [], False
+    for line in md.splitlines() + [""]:
+        if line.startswith("|"):
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if not all(set(c) <= set("-: ") for c in cells):
+                rows.append(cells)
+            continue
+        if rows:
+            head, *body = rows
+            out.append("<table><tr>" + "".join(f"<th>{inline(c)}</th>" for c in head) + "</tr>"
+                       + "".join("<tr>" + "".join(f"<td>{inline(c)}</td>" for c in r) + "</tr>" for r in body) + "</table>")
+            rows = []
+        if line.startswith("- "):
+            if not ul:
+                out.append("<ul>"); ul = True
+            out.append(f"<li>{inline(line[2:])}</li>")
+            continue
+        if ul:
+            out.append("</ul>"); ul = False
+        if line.startswith("## "):
+            out.append(f"<h2>{inline(line[3:])}</h2>")
+        elif line.startswith("# "):
+            out.append(f"<h1>{inline(line[2:])}</h1>")
+        elif line.strip():
+            out.append(f"<p>{inline(line)}</p>")
+    css = ("body{font-family:system-ui,'Malgun Gothic',sans-serif;margin:16px;color:#222;font-size:14px;line-height:1.55}"
+           "h1{font-size:18px;margin:0 0 8px}h2{font-size:15px;margin:16px 0 6px}"
+           "table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:5px 8px;text-align:left;vertical-align:top}"
+           "th{background:#f3f5f9}td:first-child{white-space:nowrap;font-weight:600}")
+    return f"<!doctype html><html lang='ko'><meta charset='utf-8'><title>용어</title><style>{css}</style><body>{''.join(out)}</body></html>"
+
+
+def image_setup_view() -> dict:
+    import image_setup
+    chosen = image_setup.chosen()
+
+    missing = chosen in image_setup.CLI_ROUTES and not image_setup.exe_for(chosen)
+    return {"options": image_setup.options(), "chosen": chosen, "summary": image_setup.summary(), "missing": missing,
+            "test_cmd": "python proposal_system/scripts/proposal_pipeline.py image-setup --test"}
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
@@ -379,7 +435,7 @@ def _run_status_summary(run: Path) -> "dict | None":
                     dec = gates.decide(run, cp)
                     if dec.get("mode") == "auto" and dec.get("action") == "stop" and (dec.get("signal") or {}).get("reasons"):
                         reopen = ("보통은 자동으로 넘어가는 확인인데 이번엔 멈췄습니다 — "
-                                  + "; ".join(dec["signal"]["reasons"]) + ". 보고 괜찮으면 「검토 완료」를 누르세요.")
+                                  + "; ".join(dec["signal"]["reasons"]) + ". 보고 괜찮으면 검토 완료 버튼을 누르세요.")
                 except Exception:
                     pass
             ack_stale = pipeline_state.is_stale(run, cp, ack["at"]) if ack is not None else None
@@ -391,11 +447,11 @@ def _run_status_summary(run: Path) -> "dict | None":
             opt = cp in getattr(pipeline_state, "OPTIONAL_CHECKPOINTS", ())
             label = ("선택 관문 대기: " if opt else "관문 대기: ") + pipeline_state.CHECKPOINT_LABEL.get(cp, cp or "관문")
     elif kind == "llm" and nxt.get("awaiting_human") == "ref_board":
-        label = "사람 차례 · 아래 「레퍼런스 장 표」에서 장마다 고르고 저장합니다"
+        label = "「사람 차례」 · 아래 「레퍼런스 배정표」에서 슬라이드마다 고르고 저장합니다"
     elif kind == "llm" and nxt.get("awaiting_human") == "ref_table":
-        label = "사람 차례 · 「레퍼런스」 표에서 지금 단계 칸을 보고 확정합니다"
+        label = "「사람 차례」 · 「레퍼런스 표」에서 지금 단계 칸을 보고 확정합니다"
     elif kind == "llm":
-        label = "세션 차례 · 세션(에이전트)이 글·그림을 만듭니다"
+        label = "「에이전트 차례」 · 세션(에이전트)이 글·이미지를 만듭니다"
     elif kind == "command":
         stg = nxt.get("stage")
         label = "진행 중 · 다음: " + pipeline_state.STAGE_LABEL.get(stg, stg or "다음 단계")
@@ -611,7 +667,7 @@ def _prompts_view(run: Path) -> "dict | None":
             continue
         if s.get("render") == "html_form":
             rows.append({"n": n, "title": title, "html_only": True,
-                         "kind": "장별 선택: " + slide_form.CHOICES.get(s.get("form_choice"), "HTML 조판")})
+                         "kind": "슬라이드별 선택: " + slide_form.CHOICES.get(s.get("form_choice"), "「템플릿 슬라이드」")})
             continue
         model, src = imagedeck.model_for(run, n, default, plan)
         refs = [{"file": r.get("file") or Path(str(r.get("path") or "")).name,
@@ -622,7 +678,7 @@ def _prompts_view(run: Path) -> "dict | None":
         rows.append({"n": n, "variant": s.get("variant") or "", "title": title, "model": model, "model_src": src,
                      "background": s.get("background") or "", "refs": refs,
                      "frame_attached": bool(s.get("frame_attached")),
-                     "underlay": ({"via": "맞춤장" if s["underlay"].get("via") == "drawn" else "엔진 조판",
+                     "underlay": ({"via": "「맞춤 슬라이드」" if s["underlay"].get("via") == "drawn" else "「템플릿 슬라이드」",
                                    "url": _rel_url(run, run / str(s["underlay"].get("png") or ""))}
                                   if isinstance(s.get("underlay"), dict) else None),
                      "missing": list(s.get("missing_binds") or []), "flags": list(s.get("flags") or []),
@@ -702,7 +758,7 @@ def _style_refs_stale(run: Path, entry: dict, img: Path) -> str:
         import body_refs
         rp = run / body_refs.BODY_DIR / body_refs.REFS_FILE
         if rp.is_file() and rp.stat().st_mtime > img.stat().st_mtime + 1:
-            return ("이 그림은 지금 레퍼런스를 넣기 전에 그려졌습니다 — 바뀐 그림체로 다시 그리려면 채팅에 "
+            return ("이 이미지는 지금 레퍼런스를 넣기 전에 그려졌습니다 — 바뀐 「이미지 화풍」로 다시 그리려면 채팅에 "
                     f"「{entry.get('n')}장 다시 그려」라고 말하세요")
     except Exception:
         pass
@@ -713,7 +769,7 @@ def _color_stale(run: Path, entry: dict, img: Path) -> str:
     cp = run / "design_contract.json"
     try:
         if cp.is_file() and img.is_file() and cp.stat().st_mtime > img.stat().st_mtime + 1:
-            return (f"이 장은 지금 키 컬러로 바꾸기 전에 그려졌습니다(옛 색) — 새 색으로 다시 그리려면 채팅에 "
+            return (f"이 슬라이드는 지금 「키 컬러」로 바꾸기 전에 그려졌습니다(옛 색) — 새 색으로 다시 그리려면 채팅에 "
                     f"「{entry.get('n')}장 다시 그려」라고 말하세요")
     except OSError:
         pass
@@ -771,7 +827,7 @@ def set_slide_verdict(run_id, key, verdict, note) -> dict:
     view = _slides_view(run) or {"rows": []}
     row = next((r for r in view["rows"] if r["key"] == key), None)
     if row is None:
-        raise RequestError(f"그림이 있는 장이 아닙니다: {key}")
+        raise RequestError(f"이미지가 있는 슬라이드가 아닙니다: {key}")
     note = str(note or "").strip()[:1000]
     if verdict == "fix" and not note:
         raise RequestError("고칠 곳을 한 줄 적어 주세요(어디가 어떻게 틀렸는지)")
@@ -851,7 +907,7 @@ def run_summary(run_id: str) -> dict:
                  "slides": [{"n": str(e.get("n")), "title": titles.get(str(e.get("n")), ""),
                              "recommended": e.get("recommended"), "chosen": chosen.get(str(e.get("n"))),
                              "candidates": [{"key": str(c.get("key")),
-                                             "approach": ("맞춤장 — 레퍼런스 배치를 따름" if c.get("approach") == "bespoke" and c.get("ref")
+                                             "approach": ("「맞춤 슬라이드」 — 레퍼런스 배치를 따름" if c.get("approach") == "bespoke" and c.get("ref")
                                                           else ref_board.APPROACHES.get(c.get("approach"), c.get("approach"))),
                                              "why": c.get("why") or ""} for c in e.get("candidates") or []]}
                             for e in doc.get("slides") or [] if isinstance(e, dict)]}
@@ -911,9 +967,9 @@ def add_reference(run_id, path, use, pages=None, to=None, note=None, crops=None)
     except (look.LookError, ValueError) as exc:
         raise RequestError(str(exc)) from exc
     return {"ok": True, **got, "next": f"{len(got['files'])}개를 「{look.USE_SHORT.get(got['use'], got['use'])}」으로 넣었습니다"
-            + (" (장은 06 레퍼런스 장 표가 찾습니다)" if got.get("pool") else "")
+            + (" (슬라이드는 06 「레퍼런스 배정표」가 찾습니다)" if got.get("pool") else "")
             + _style_limit_note(run, got)
-            + (" - 그림 단계 지시문은 다음 번들 때 반영됩니다" if (run / imagedeck.MANIFEST_NAME).is_file() else "")}
+            + (" - 이미지 단계 지시문은 다음 번들 때 반영됩니다" if (run / imagedeck.MANIFEST_NAME).is_file() else "")}
 
 
 def _style_limit_note(run: Path, got: dict) -> str:
@@ -927,7 +983,7 @@ def _style_limit_note(run: Path, got: dict) -> str:
     if len(allst) <= body_refs.MAX_PER_ROLE:
         return ""
     keep = ", ".join(i["file"] for i in allst[:body_refs.MAX_PER_ROLE])
-    return (f" - 주의: 그림체는 장마다 {body_refs.MAX_PER_ROLE}장까지만 붙습니다(지금 {len(allst)}장 → 앞의 {keep}만 쓰임). "
+    return (f" - 주의: 「이미지 화풍」은 슬라이드마다 {body_refs.MAX_PER_ROLE}장까지만 붙습니다(지금 {len(allst)}장 → 앞의 {keep}만 쓰임). "
             "가장 닮게 하고 싶은 쪽만 남기고 나머지는 빼 주세요(삽화가 큰 쪽이 잘 먹힙니다)")
 
 
@@ -942,7 +998,7 @@ def upload_reference(run_id, name, data_b64) -> dict:
         raise RequestError(str(exc)) from exc
     return {"ok": True, "path": str(f), **th,
             "next": f"올렸습니다: {f.name}" + (f" ({th['pages']}쪽)" if th["pages"] else "")
-            + f" — 쓰임새는 AI가 추천합니다: 「다음 단계 진행」을 누르거나 채팅에 「{ref_table.ASK}」라고 한 뒤 새로고침"}
+            + f" — 쓰임새는 AI가 추천합니다: 다음 단계 진행 버튼을 누르거나 채팅에 「{ref_table.ASK}」라고 한 뒤 새로고침"}
 
 
 def _review_mode(run: Path) -> str:
@@ -959,9 +1015,9 @@ def review_waive(run_id) -> dict:
     run = _validated_run_dir(run_id)
     if _review_mode(run) == "resolve":
         n = review_resolve.waive_all(run)
-        return {"ok": True, "n": n, "next": f"확인 필요 {n}건을 이대로 넘깁니다 — 다음 진행 때 그 자리 줄을 빼고 다시 그립니다"}
+        return {"ok": True, "n": n, "next": f"「확인 필요」 {n}건을 이대로 넘깁니다 — 다음 진행 때 그 자리 줄을 빼고 다시 그립니다"}
     n = review_resolve.accept_all(run)
-    return {"ok": True, "n": n, "next": f"확인 필요 {n}건을 이대로 확정했습니다 — 덱은 그대로이고, 다시 묻지 않습니다"}
+    return {"ok": True, "n": n, "next": f"「확인 필요」 {n}건을 이대로 확정했습니다 — 덱은 그대로이고, 다시 묻지 않습니다"}
 
 
 def review_fill(run_id, slide_id, tag, fact) -> dict:
@@ -988,12 +1044,12 @@ def ref_table_confirm(run_id, picks) -> dict:
            or journey_folders._current_folder_key({"next": nxt}))
     uses = ref_table.STAGE_USES.get(key or "")
     if not uses:
-        raise RequestError("지금 단계에선 레퍼런스 칸을 고르지 않습니다(06 구성 · 07 전체 룩·상자 · 08 그림체·맞춤장 참고)")
+        raise RequestError("지금 단계에선 레퍼런스 칸을 고르지 않습니다(06 구성 · 07 「전체 디자인」·「상자 디자인」 · 08 「이미지 화풍」·「맞춤 슬라이드」 참고)")
     if not isinstance(picks, list):
         raise RequestError("picks는 목록이어야 합니다")
     got = ref_table.confirm(run, uses, picks)
     names = "·".join(look.USE_SHORT[u] for u in uses)
-    msg = f"「{names}」 확정 — {len(got['added'])}개 넣었습니다" + (" - 「다음 단계 진행」을 누르세요" if not got["errors"] else "")
+    msg = f"「{names}」 확정 — {len(got['added'])}개 넣었습니다" + (" - 다음 단계 진행 버튼을 누르세요" if not got["errors"] else "")
     if got["errors"]:
         msg += " · 못 넣은 것: " + "; ".join(got["errors"][:3])
     return {"ok": True, **got, "next": msg}
@@ -1019,7 +1075,7 @@ def ref_table_drop_legacy(run_id, use, key) -> dict:
 def ref_table_crop(run_id, name, page, use, crops) -> dict:
     run = _validated_run_dir(run_id)
     if use not in ref_table.REGION_USES:
-        raise RequestError("영역은 그림체·상자 칸만 고칩니다")
+        raise RequestError("영역은 「이미지 화풍」·「상자 디자인」 칸만 고칩니다")
     if crops != "whole" and not isinstance(crops, list):
         raise RequestError("crops는 네모 목록이거나 whole이어야 합니다")
     ref_table.set_crops(run, str(name or ""), page or 0, use, crops)
@@ -1045,7 +1101,7 @@ def ref_upload_path(run_id, path) -> dict:
         f = look.save_upload(run, src.name, src.read_bytes())
     except look.LookError as exc:
         raise RequestError(str(exc)) from exc
-    return {"ok": True, "path": str(f), "next": f"올렸습니다: {f.name} — 쓰임새는 AI가 추천합니다(「다음 단계 진행」 또는 채팅에 「{ref_table.ASK}」)"}
+    return {"ok": True, "path": str(f), "next": f"올렸습니다: {f.name} — 쓰임새는 AI가 추천합니다(다음 단계 진행 버튼 또는 채팅에 「{ref_table.ASK}」)"}
 
 
 def ref_table_drop_file(run_id, name) -> dict:
@@ -1124,7 +1180,7 @@ def set_look(run_id, choice) -> dict:
         if nxt.get("checkpoint") == "theme_confirm":
             msg = "정했고 테마를 다시 동결했습니다 - 07 테마 확정에서 새 색을 확인해 주세요"
             if (run / imagedeck.MANIFEST_NAME).is_file():
-                msg += "(그림 단계는 다음 진행 때 새 색으로 다시 묶습니다)"
+                msg += "(이미지 단계는 다음 진행 때 새 색으로 다시 묶습니다)"
         elif nxt.get("kind") == "done" or "승인" in str(nxt.get("why") or ""):
             msg = ("계약에는 새 색을 넣었지만 이 run은 이미 승인돼 공정이 다시 열리지 않습니다 - "
                    "새 색으로 다시 만들려면 새 run에서 정해 주세요")
@@ -1143,8 +1199,8 @@ def set_slide_form(run_id, picks) -> dict:
         got = slide_form.record(run, picks, by="dashboard")
     except slide_form.SlideFormError as exc:
         raise RequestError(str(exc)) from exc
-    route = {"image_infographic": "그림 장이 있어 그림 경로로 만든다(나머지 장은 검토 덱에서 찍어 섞는다)",
-             "html_editable": "그림 장이 없어 HTML 경로로 만든다"}.get(got["route"], "")
+    route = {"image_infographic": "이미지 슬라이드가 있어 이미지 경로로 만든다(나머지 슬라이드는 검토 덱에서 찍어 섞는다)",
+             "html_editable": "이미지 슬라이드가 없어 HTML 경로로 만든다"}.get(got["route"], "")
     return {"ok": True, "saved": got["saved"], "route": got["route"],
             "next": f"{got['saved']}장을 정했습니다. {route}".strip()}
 
@@ -1187,16 +1243,16 @@ def _go_next(run: Path) -> dict:
     say = f"「{run.name} run go」"
     if kind == "done":
         return {"can": False, "who": "done", "why": "공정이 끝났습니다 - 출하(ship)만 남았습니다.", "command": cmd}
-    if kind == "llm" and str(nxt.get("why") or "").startswith("[세션 차례] 전체 룩 레퍼런스"):
+    if kind == "llm" and str(nxt.get("why") or "").startswith("「에이전트 차례」 「전체 디자인」 레퍼런스"):
         return {"can": False, "who": "session", "say": say,
                 "why": "세션(에이전트)이 레퍼런스에서 테마 적용안(배경 모양·제목 띠·색)을 읽어 올 차례입니다 - 채팅에 go라고 치세요."}
     if kind == "llm" and nxt.get("awaiting_human") == "ref_table":
         return {"can": False, "who": "pick",
-                "why": "사람 차례입니다 - 「레퍼런스」 표의 지금 단계 칸에 세션 추천이 체크돼 있습니다. 보고 고친 뒤 "
-                       "칸 아래 「확정」을 누르면 다음으로 갑니다(안 쓰면 체크를 풀고 확정)."}
+                "why": "「사람 차례」입니다 - 「레퍼런스 표」의 지금 단계 칸에 세션 추천이 체크돼 있습니다. 보고 고친 뒤 "
+                       "칸 아래 확정 버튼을 누르면 다음으로 갑니다(안 쓰면 체크를 풀고 확정)."}
     if kind == "llm" and nxt.get("awaiting_human") == "ref_board":
         return {"can": False, "who": "pick",
-                "why": "사람 차례입니다 - 아래 「레퍼런스 장 표」에서 고르고 저장한 뒤 다음으로 갑니다."}
+                "why": "「사람 차례」입니다 - 아래 「레퍼런스 배정표」에서 고르고 저장한 뒤 다음으로 갑니다."}
     if kind == "llm":
         return {"can": False, "who": "session",
                 "why": "세션(에이전트) 차례입니다 - 위 파란 띠대로 채팅에 go라고 치세요.", "say": say,
@@ -1207,8 +1263,8 @@ def _go_next(run: Path) -> dict:
             if summ.get("human_acked"):
                 return {"can": True, "confirm": False, "label": "다음 단계 진행",
                         "why": "확인이 기록됐습니다 - 이어 갈 수 있습니다."}
-            btn = {"our_files": "「다 올렸어요」(또는 「자료 없이 진행」)",
-                   "our_answers": "「답 다 했어요」(또는 「답 없이 진행」)"}.get(cp, "「검토 완료」(또는 건너뛰기)")
+            btn = {"our_files": "다 올렸어요 버튼(또는 자료 없이 진행 버튼)",
+                   "our_answers": "답 다 했어요 버튼(또는 답 없이 진행 버튼)"}.get(cp, "검토 완료 버튼(또는 건너뛰기)")
             return {"can": False, "who": "human",
                     "why": f"사람 확인 차례입니다 - 위 {btn}를 먼저 눌러 주세요."}
         if cp == "research":
@@ -1216,7 +1272,7 @@ def _go_next(run: Path) -> dict:
             who = f"「{inst}」" if inst else "발주처"
             return {"can": True, "confirm": True, "label": "조사 없이 진행", "say": f"「{run.name} 발주처 조사해줘」",
                     "why": (f"선택: {who}의 공개 자료(미션·사업 방향·대표색)를 찾아 제안 도입부와 색에 씁니다. "
-                            "하려면 채팅에 아래 말을 세션에게 하고, 안 하면 「조사 없이 진행」을 누르세요.")}
+                            "하려면 채팅에 아래 말을 세션에게 하고, 안 하면 조사 없이 진행 버튼을 누르세요.")}
         label = pipeline_state.CHECKPOINT_LABEL.get(cp, cp)
         return {"can": True, "confirm": True, "label": "이 관문 넘기고 진행",
                 "why": f"자동 관문 「{label}」에서 멈춰 있습니다 - 넘기고 이어 갑니다."}
@@ -1295,19 +1351,19 @@ def pick_ref_board(run_id, spec) -> dict:
         ref_board.apply(run, folder if folder.is_dir() else None)
     except ref_board.RefBoardError as exc:
         raise RequestError(str(exc)) from exc
-    sw = (f" {', '.join(switched)}장은 맞춤장으로 바꿨습니다(레퍼런스 배치를 따르도록)." if switched else "")
+    sw = (f" {', '.join(switched)}장은 「맞춤 슬라이드」로 바꿨습니다(레퍼런스 배치를 따르도록)." if switched else "")
 
     if (run / "deck.json").is_file() and not (run / "wireframe.json").is_file():
         proc = _pipeline("wireframe", "--bundle", "--run", run.name)
         if proc.returncode != 0:
             return {"ok": True, "chosen": chosen,
-                    "next": "골랐습니다. 뼈대 지시문은 다시 만들지 못했습니다: " + (proc.stderr or proc.stdout)[-300:]}
+                    "next": "골랐습니다. 「슬라이드 배치」 지시문은 다시 만들지 못했습니다: " + (proc.stderr or proc.stdout)[-300:]}
         return {"ok": True, "chosen": chosen, "rebundled": True, "switched": switched,
-                "next": "골랐습니다." + sw + " 뼈대 지시문에 반영했습니다 — 세션에게 「go」라고 하면 이 선택으로 뼈대를 정합니다."}
+                "next": "골랐습니다." + sw + " 「슬라이드 배치」 지시문에 반영했습니다 — 세션에게 “go”라고 하면 이 선택으로 「슬라이드 배치」를 정합니다."}
     if (run / "wireframe.json").is_file():
         return {"ok": True, "chosen": chosen, "switched": switched,
-                "next": "골랐습니다." + sw + " 뼈대가 이미 있어 그대로입니다 — 바꾼 장을 다시 정하려면 세션에게 알려 주세요."}
-    return {"ok": True, "chosen": chosen, "switched": switched, "next": "골랐습니다." + sw + " 뼈대 단계에서 쓰입니다."}
+                "next": "골랐습니다." + sw + " 「슬라이드 배치」가 이미 있어 그대로입니다 — 바꾼 슬라이드를 다시 정하려면 세션에게 알려 주세요."}
+    return {"ok": True, "chosen": chosen, "switched": switched, "next": "골랐습니다." + sw + " 「슬라이드 배치」 단계에서 쓰입니다."}
 
 
 def start_bid_run(bid_no) -> dict:
@@ -1444,18 +1500,18 @@ def save_skeleton(run_id, rows) -> dict:
     if not p.is_file():
         raise RequestError("아직 골격(skeleton.json)이 없습니다")
     if (run / "storyline.json").is_file():
-        raise RequestError("이미 내용(storyline)이 만들어졌습니다 - 골격 대신 내용을 고쳐야 합니다")
+        raise RequestError("이미 내용(storyline)이 만들어졌습니다 - 「슬라이드 구성」 대신 내용을 고쳐야 합니다")
     if not isinstance(rows, list) or not rows:
-        raise RequestError("장이 하나도 없습니다")
+        raise RequestError("슬라이드가 하나도 없습니다")
     doc = json.loads(p.read_text(encoding="utf-8"))
     by_src = {s.get("n"): s for s in doc.get("slides") or [] if isinstance(s, dict)}
     out = []
     for i, r in enumerate(rows, 1):
         if not isinstance(r, dict):
-            raise RequestError("장 형식이 잘못됐습니다")
+            raise RequestError("슬라이드 형식이 잘못됐습니다")
         title = str(r.get("title") or "").strip()
         if not title:
-            raise RequestError(f"{i}번째 장에 제목이 없습니다")
+            raise RequestError(f"{i}번째 슬라이드에 제목이 없습니다")
         base = dict(by_src.get(r.get("src")) or {"bullets": [], "example": True, "flag": ["실데이터로 교체 필요"]})
         base.update({"n": i, "title": title, "message": str(r.get("message") or "").strip(),
                      "section": str(r.get("section") or "").strip()})
@@ -1585,6 +1641,10 @@ class Handler(BaseHTTPRequestHandler):
             meta["engine"] = engine_status()
             self._json(200, {"bids": bids, "feedback": load_feedback(), "meta": meta,
                              "brief_runs": brief_runs()})
+        elif path == "/help/terms":
+            self._send(200, glossary_html().encode("utf-8"), "text/html; charset=utf-8")
+        elif path == "/api/image-setup":
+            self._json(200, image_setup_view())
         elif path == "/api/feedback":
             self._json(200, load_feedback())
         elif path.startswith("/run/"):
@@ -1650,7 +1710,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/deck-form", "/api/ref-board-pick", "/api/style-pick", "/api/start-brief",
             "/api/start-bid", "/api/skeleton", "/api/go", "/api/slide-verdict", "/api/slide-form",
             "/api/ref-add", "/api/ref-drop", "/api/look", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
-            "/api/ref-page-big", "/api/ref-table-confirm", "/api/ref-file-drop", "/api/review-waive", "/api/review-fill", "/api/ref-table-drop", "/api/ref-table-legacy-drop", "/api/ref-table-crop", "/api/ref-table-page", "/api/ref-upload-path", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/our-save", "/api/run-hide", "/api/rewind",
+            "/api/ref-page-big", "/api/ref-table-confirm", "/api/ref-file-drop", "/api/review-waive", "/api/review-fill", "/api/ref-table-drop", "/api/ref-table-legacy-drop", "/api/ref-table-crop", "/api/ref-table-page", "/api/ref-upload-path", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/our-save", "/api/run-hide", "/api/rewind", "/api/image-setup",
         ):
             self._json(404, {"error": "not found"})
             return
@@ -1659,6 +1719,15 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(n).decode("utf-8")) if n else {}
         except (ValueError, json.JSONDecodeError):
             self._json(400, {"error": "bad json"})
+            return
+        if self.path == "/api/image-setup":
+            import image_setup
+            try:
+                image_setup.save(str(payload.get("route") or ""))
+            except ValueError as e:
+                self._json(400, {"error": str(e)})
+                return
+            self._json(200, image_setup_view())
             return
         if self.path == "/api/ack":
             try:

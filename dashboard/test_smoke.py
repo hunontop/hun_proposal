@@ -1450,7 +1450,7 @@ class WireframeGateSmoke(unittest.TestCase):
         self.assertEqual("wireframe_bundle", view["next"].get("stage"))
 
 
-class ImageRouteSmoke(unittest.TestCase):
+class ImageSetupSmoke(unittest.TestCase):
 
     SKINS_DIR = Path(__file__).resolve().parent.parent / "skins"
 
@@ -6042,7 +6042,7 @@ class BodyRefsSmoke(unittest.TestCase):
             args = SimpleNamespace(body_ref=str(run / "b.png"), body_as="구성", ref_to="3", pages="", body_note="")
             with mock.patch("sys.stdout", new=io.StringIO()) as out:
                 proposal_pipeline._body_ref_cmd(run, args)
-            self.assertIn("장 3의 뼈대를 다시 정해야", out.getvalue())
+            self.assertIn("슬라이드 3의 「슬라이드 배치」를 다시 정해야", out.getvalue())
             text = (run / br.PATCH_PROMPT).read_text(encoding="utf-8")
             self.assertIn("### slide 3", text)
             self.assertNotIn("### slide 4", text)
@@ -6937,7 +6937,7 @@ class RefreezeDownstreamNoticeSmoke(unittest.TestCase):
             os.utime(manifest_path, (1_000_000_000, 1_000_000_000))
             os.utime(contract_path, (1_000_000_100, 1_000_000_100))
             warnings = pipeline_state.resolve(run)["warnings"]
-        self.assertTrue(any("[하류 stale]" in w for w in warnings))
+        self.assertTrue(any("뒤 단계 다시 필요 ·" in w for w in warnings))
 
     def test_status_silent_when_manifest_is_fresh(self):
         with tempfile.TemporaryDirectory() as td:
@@ -6945,7 +6945,7 @@ class RefreezeDownstreamNoticeSmoke(unittest.TestCase):
             imagedeck.bundle(run, None, wireframe_mode="off")
 
             warnings = pipeline_state.resolve(run)["warnings"]
-        self.assertFalse(any("[하류 stale]" in w for w in warnings))
+        self.assertFalse(any("뒤 단계 다시 필요 ·" in w for w in warnings))
 
 
 class PromptOverlayDesignSignalSmoke(unittest.TestCase):
@@ -7779,7 +7779,7 @@ class W31EmphasisHeroAxisBSmoke(unittest.TestCase):
             journey_folders.sync(run)
             view = (journey_folders.folder_path(run, "05")
                     / journey_folders.STORYLINE_VIEW_NAME).read_text(encoding="utf-8")
-            self.assertIn("이 단계에서 디자인 강조(hero) 장을 확정한다", view)
+            self.assertIn("이 단계에서 디자인 강조(hero) 슬라이드를 확정한다", view)
             self.assertIn("⭐ 강조 후보", view)
             self.assertIn("⭐ 강조 확정", view)
 
@@ -7794,7 +7794,7 @@ class W31EmphasisHeroAxisBSmoke(unittest.TestCase):
             journey_folders.sync(run)
             manual = (journey_folders.folder_path(run, "05")
                       / journey_folders.MANUAL_NAME).read_text(encoding="utf-8")
-            self.assertIn("디자인 강조 장 확정", manual)
+            self.assertIn("디자인 강조 슬라이드 확정", manual)
             self.assertIn("emphasis", manual)
 
     def test_adapt_storyline_carries_emphasis_and_schema_accepts_hero(self):
@@ -11189,7 +11189,7 @@ class BriefOutlineSkeletonSmoke(unittest.TestCase):
             doc = json.loads(skeleton.skeleton_path(run).read_text(encoding="utf-8"))
         self.assertEqual(4, len(doc["slides"]))
         self.assertEqual(skeleton.OUTLINE_SCENARIO, doc["meta"]["scenario"])
-        self.assertIn("장 목록 4장", out.getvalue())
+        self.assertIn("슬라이드 목록 4장", out.getvalue())
 
 
 class RefBoardSmoke(unittest.TestCase):
@@ -12218,7 +12218,7 @@ class TurnAndReopenWordsSmoke(unittest.TestCase):
 
     def test_run_page_turn_banner_and_rule(self):
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
-        for k in ('id="turn"', "function paintTurn", "사람 차례입니다", "세션 차례입니다", "규칙 한 줄",
+        for k in ('id="turn"', "function paintTurn", "「사람 차례」입니다", "「에이전트 차례」입니다", "규칙 한 줄",
                   'id="reopen"', 'id="lookConflict"', "turnShort()"):
             self.assertIn(k, page)
         self.assertNotIn('("사람 확인: "+(s.human_label', page)
@@ -12444,7 +12444,7 @@ class BespokeForReferenceLayoutSmoke(unittest.TestCase):
         self.assertIn(" ", src)
         sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
         self.assertIn("ref_board.sync_slide_form(run)", sv)
-        self.assertIn("맞춤장 — 레퍼런스 배치를 따름", sv)
+        self.assertIn("「맞춤 슬라이드」 — 레퍼런스 배치를 따름", sv)
 
 
 class RefPageUseGridSmoke(unittest.TestCase):
@@ -12465,7 +12465,7 @@ class RefPageUseGridSmoke(unittest.TestCase):
 
     def test_page_grid_wiring(self):
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
-        for k in ("function paintRefTable", "data-addpg", "쪽 더 보기", "SAVE_HINT", "레퍼런스는 표의 「확정」",
+        for k in ("function paintRefTable", "data-addpg", "쪽 더 보기", "SAVE_HINT", "레퍼런스는 표의 확정 버튼",
                   'UNSAVED.delete("lookSec")'):
             self.assertIn(k, page)
         pp = (REPO_ROOT / "proposal_system" / "scripts" / "proposal_pipeline.py").read_text(encoding="utf-8")
@@ -12611,7 +12611,7 @@ class RefCropSmoke(unittest.TestCase):
 
     def test_wiring(self):
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
-        for k in ("function openRegion", "function regionHtml", "/api/ref-table-crop", "이 장이 따른 그림체"):
+        for k in ("function openRegion", "function regionHtml", "/api/ref-table-crop", "이 슬라이드가 따른 「이미지 화풍」"):
             self.assertIn(k, page)
         sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
         self.assertIn('payload.get("crops")', sv)
@@ -12713,7 +12713,7 @@ class Rehearsal7Round3Smoke(unittest.TestCase):
         for k in ("/api/ref-page-big", "_style_refs_stale", '"body_refs" in e', '"underlay":'):
             self.assertIn(k, src)
         ps = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
-        self.assertIn("[레퍼런스] 본문 레퍼런스", ps)
+        self.assertIn("레퍼런스 · 본문 레퍼런스", ps)
 
 
 class FreeEditSmoke(unittest.TestCase):
@@ -12815,7 +12815,7 @@ class Rehearsal3FixesSmoke(unittest.TestCase):
             (run / "gating_report.json").write_text(json.dumps({"review_needed_total": 4}), encoding="utf-8")
             self.assertFalse(gates._skeleton_signal(run)["bad"])
             self.assertTrue(gates._generic_signal(run)["bad"])
-            self.assertIn("골격 자리 표시", pipeline_state._review_needed_warnings(run)[0])
+            self.assertIn("「슬라이드 구성」 자리 표시", pipeline_state._review_needed_warnings(run)[0])
             (run / "storyline.json").write_text("{}", encoding="utf-8")
             self.assertIn("의사결정 관문에서", pipeline_state._review_needed_warnings(run)[0])
 
@@ -12846,7 +12846,7 @@ class Rehearsal3FixesSmoke(unittest.TestCase):
 
     def test_state_reopens_theme_and_rebundles_after_refreeze(self):
         src = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
-        for k in ("테마가 다시 동결됐다(키 컬러·스킨 변경)", "[재동결] 테마가 그림 번들보다 새롭다",
+        for k in ("테마가 다시 동결됐다(「키 컬러」·스킨 변경)", "테마 다시 확정 · 테마가 이미지 번들보다 새롭다",
                   "imagedeck/produce_log.jsonl", "file_sha(wf_json) != _sha"):
             self.assertIn(k, src)
 
@@ -12865,7 +12865,7 @@ class Rehearsal3FixesSmoke(unittest.TestCase):
 
     def test_run_page_confirms_key_color_and_unjudged_slides(self):
         html = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
-        for k in ("키 컬러를 고르지 않았습니다", "장표 정독이 끝나지 않았습니다"):
+        for k in ("「키 컬러」를 고르지 않았습니다", "슬라이드 정독이 끝나지 않았습니다"):
             self.assertIn(k, html)
 
 
@@ -12919,7 +12919,7 @@ class Rehearsal8Smoke(unittest.TestCase):
             self.assertEqual((["3", "7"], []), pipeline_state.drawn_state(run))
             self.assertEqual((["7"], []), pipeline_state.drawn_state(run, only="underlay"))
         ps = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
-        self.assertLess(ps.index("[밑그림] 그림 장"), ps.index('"checkpoint": "imagedeck_prompt_ack",'))
+        self.assertLess(ps.index("「배치 가안」 이미지 슬라이드"), ps.index('"checkpoint": "imagedeck_prompt_ack",'))
         import journey_folders
         self.assertEqual("08", journey_folders._current_folder_key(
             {"next": {"kind": "command", "stage": "imagedeck_drawn", "folder": "08"}}))
@@ -12946,11 +12946,11 @@ class Rehearsal8Smoke(unittest.TestCase):
 
     def test_markers(self):
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
-        for k in ('formSec:"덱 형태"', "function seeName(", "data-fslide", 'data-view="${esc(r.n)}장 후'):
+        for k in ('formSec:"「덱 제작 방식」"', "function seeName(", "data-fslide", 'data-view="${esc(r.n)}장 후'):
             self.assertIn(k, page)
         self.assertNotIn("height:110px", page)
         src = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
-        self.assertIn("사람 차례 · 아래 「레퍼런스 장 표」", src)
+        self.assertIn("「사람 차례」 · 아래 「레퍼런스 배정표」", src)
         lk = (REPO_ROOT / "proposal_system" / "scripts" / "look.py").read_text(encoding="utf-8")
         self.assertIn("background_plan.register_source(run, src, pg)", lk)
         idk = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
@@ -13405,7 +13405,7 @@ class AgentNeutralSmoke(unittest.TestCase):
         out = io.StringIO()
         with mock.patch("sys.stdout", out), mock.patch("importlib.util.find_spec", return_value=None):
             code = pp.doctor_cmd(SimpleNamespace())
-        self.assertIn("그림 생산 길", out.getvalue())
+        self.assertIn("이미지 생성 방식", out.getvalue())
         self.assertEqual(1, code)
         self.assertIn("✗ 패키지 python-pptx", out.getvalue())
         self.assertIn("· 패키지 playwright", out.getvalue())
@@ -13421,7 +13421,7 @@ class AgentNeutralSmoke(unittest.TestCase):
         self.assertTrue((REPO_ROOT / "docs" / "처음_설정.md").is_file())
         m = REPO_ROOT / "docs" / "dist_MANUAL.md"
         man = (m if m.is_file() else REPO_ROOT / "MANUAL.md").read_text(encoding="utf-8")
-        for k in ("그림 생산 — 세 길", "8. 지식", "사람 관문"):
+        for k in ("이미지 생성 방식 — 네 가지", "8. 지식", "사람 관문"):
             self.assertIn(k, man)
         for bad in ("마찰", "CONTEXT/"):
             self.assertNotIn(bad, man)
@@ -13621,7 +13621,7 @@ class ReviewWarnSmoke(unittest.TestCase):
         src = (REPO_ROOT / "app" / "render" / "htmlgen.py").read_text(encoding="utf-8")
         self.assertNotIn("<b>검토요망:</b>", src)
         html = (Path(server.__file__).parent / "run.html").read_text(encoding="utf-8")
-        for s in ("function paintReview", "/api/review-waive", "/api/review-fill", "확인 필요 ${R.length}건이 남았습니다",
+        for s in ("function paintReview", "/api/review-waive", "/api/review-fill", "「확인 필요」 ${R.length}건이 남았습니다",
                   'D.status.human_gate==="decision"&&D.review'):
             self.assertIn(s, html)
         with tempfile.TemporaryDirectory() as td, mock.patch.object(server, "RUNS", Path(td)):
@@ -13631,6 +13631,134 @@ class ReviewWarnSmoke(unittest.TestCase):
             self.assertEqual(("05", 2, "resolve"), (v["where"], len(v["open"]), v["mode"]))
             self.assertIsNone(server._review_view(run, None, {"kind": "llm"})["where"])
             self.assertEqual("ship", server._review_view(run, None, {"kind": "done"})["where"])
+
+
+class ImageSetupSmoke(unittest.TestCase):
+
+    def setUp(self):
+        import image_setup
+        self.td = tempfile.TemporaryDirectory()
+        self.p = mock.patch.object(image_setup, "FILE", Path(self.td.name) / "image_setup.json")
+        self.p.start()
+
+    def tearDown(self):
+        self.p.stop()
+        self.td.cleanup()
+
+    def test_options_show_all_with_state(self):
+        import image_setup
+        opts = image_setup.options({"codex": None, "agy": "<개발 원본 전용 경로>"})
+        self.assertEqual(["codex", "agy", "session", "manual"], [o["route"] for o in opts])
+        by = {o["route"]: o for o in opts}
+        self.assertEqual("설치하기", by["codex"]["action"])
+        self.assertEqual("사용하기", by["agy"]["action"])
+        self.assertTrue(by["codex"]["recommended"] and by["agy"]["recommended"])
+        self.assertFalse(by["session"]["recommended"])
+        self.assertIn("npm install -g @openai/codex", by["codex"]["install"]["cmd"])
+        self.assertIn("antigravity.google", by["agy"]["install"]["cmd"])
+
+    def test_save_and_precedence(self):
+        import image_setup, imagedeck
+        self.assertIsNone(image_setup.chosen())
+        with mock.patch.object(image_setup, "detect", return_value={"codex": None, "agy": None}):
+            with self.assertRaises(ValueError):
+                image_setup.save("codex")
+        exe = Path(self.td.name) / "agy.exe"
+        exe.write_bytes(b"x")
+        image_setup.save("agy", str(exe))
+        self.assertEqual("agy", image_setup.chosen())
+        self.assertEqual("agy", imagedeck.producer_setting())
+        with mock.patch.object(imagedeck, "detect_producers", return_value={"codex": None, "agy": None}):
+            self.assertEqual("agy", imagedeck.resolve_producer()["route"])
+        exe.unlink()
+        import server
+        with mock.patch.object(image_setup, "detect", return_value={"codex": None, "agy": None}):
+            self.assertTrue(server.image_setup_view()["missing"])
+        with mock.patch.object(imagedeck, "detect_producers", return_value={"codex": None, "agy": None}):
+            self.assertEqual("manual", imagedeck.resolve_producer()["route"])
+        image_setup.save("manual")
+        self.assertEqual("manual", imagedeck.resolve_producer()["route"])
+
+    def test_agy_runner_collects_from_brain(self):
+        import subprocess
+        import agy_runner
+        from PIL import Image
+        td = Path(self.td.name)
+        brain = td / "brain"
+        cid = "abc-123"
+        (brain / cid / ".user_uploaded").mkdir(parents=True)
+        Image.new("RGB", (50, 50)).save(brain / cid / ".user_uploaded" / "ref.png")
+        ref = td / "refs" / "r.png"
+        ref.parent.mkdir()
+        Image.new("RGB", (10, 10)).save(ref)
+        seen = {}
+
+        def fake_run(cmd, **kw):
+            seen["cmd"] = cmd
+            Image.new("RGB", (1344, 756), "orange").save(brain / cid / "slide_1.jpg")
+            stream = (json.dumps({"event": "init", "conversation_id": cid}) + "\n"
+                      + json.dumps({"event": "result", "result": {"conversation_id": cid, "status": "SUCCESS"}}))
+            return subprocess.CompletedProcess(cmd, 0, stream, "")
+
+        out = td / "run" / "imagedeck" / "slides" / "05.png"
+        with mock.patch.object(agy_runner.subprocess, "run", side_effect=fake_run):
+            agy_runner.make_agy_runner(cwd=td / "run", agy_exe=str(ref), brain=brain)(
+                "본문", {"out": str(out), "expected_px": {"w": 1600, "h": 900}, "images": [str(ref)]})
+        with Image.open(out) as im:
+            self.assertEqual((1600, 900), im.size)
+        cmd = seen["cmd"]
+        self.assertNotIn("--dangerously-skip-permissions", cmd)
+        self.assertIn("stream-json", cmd)
+        self.assertIn(str(ref.resolve()), cmd[2])
+        self.assertIn("--add-dir", cmd)
+        self.assertEqual(["a", "b"], agy_runner.conversation_ids(
+            '{"conversation_id":"a","x":{"conversation_id":"b"}}\nnot json\n{"conversation_id":"a"}'))
+
+    def test_wiring(self):
+        pp = (REPO_ROOT / "proposal_system/scripts/proposal_pipeline.py").read_text(encoding="utf-8")
+        self.assertIn('add_parser("image-setup"', pp)
+        self.assertIn("def _produce_agy", pp)
+        self.assertIn('"이미지 생성 방식"', pp)
+        srv = (REPO_ROOT / "dashboard/server.py").read_text(encoding="utf-8")
+        self.assertIn('"/api/image-setup"', srv)
+        idx = (REPO_ROOT / "dashboard/index.html").read_text(encoding="utf-8")
+        self.assertIn("loadImageRoute();", idx)
+        self.assertIn("다시 찾기", idx)
+        self.assertIn("proposal_system/config/image_setup.json", (REPO_ROOT / ".gitignore").read_text(encoding="utf-8"))
+        if (REPO_ROOT / "build_dist.py").is_file():
+            self.assertIn("proposal_system/config/image_setup.json", (REPO_ROOT / "build_dist.py").read_text(encoding="utf-8"))
+        entry = REPO_ROOT / "docs/agent_entry.md"
+        self.assertIn("image-setup", (entry if entry.is_file() else REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8"))
+
+
+class GlossarySmoke(unittest.TestCase):
+
+    OLD = ("장표", "맞춤장", "골격", "뼈대", "밑그림", "그림체", "덱 형태", "장 표", "전체 룩", "그림 길")
+
+    def _visible(self, html: str) -> str:
+        html = re.sub(r"<style.*?</style>", "", html, flags=re.S)
+        html = re.sub(r"/\*.*?\*/", "", html, flags=re.S)
+        return re.sub(r"(?m)^\s*//.*$", "", html)
+
+    def test_no_old_words_on_screens(self):
+        for name in ("run.html", "index.html"):
+            text = self._visible((REPO_ROOT / "dashboard" / name).read_text(encoding="utf-8"))
+            text = text.replace("장표정독", "")
+            for w in self.OLD:
+                self.assertNotIn(w, text, f"{name}에 옛 말 「{w}」")
+
+    def test_glossary_page_and_corner_button(self):
+        import server
+        page = server.glossary_html()
+        for k in ("「슬라이드 구성」", "「배치 가안」", "「맞춤 슬라이드」", "<table>", "다시 찾기 버튼"):
+            self.assertIn(k, page)
+        for name in ("run.html", "index.html"):
+            html = (REPO_ROOT / "dashboard" / name).read_text(encoding="utf-8")
+            self.assertIn('id="termsBtn"', html)
+            self.assertIn("/help/terms", html)
+        self.assertIn('"/help/terms"', (REPO_ROOT / "dashboard/server.py").read_text(encoding="utf-8"))
+        if (REPO_ROOT / "build_dist.py").is_file():
+            self.assertIn('"docs/용어.md"', (REPO_ROOT / "build_dist.py").read_text(encoding="utf-8"))
 
 
 class VersionCheckSmoke(unittest.TestCase):

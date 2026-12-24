@@ -33,6 +33,10 @@ dashboard/hidden_runs.json
 dashboard/analysis_cache/
 dashboard/runtime/
 
+# 이미지 생성 방식 정하기(1.48) — 기계마다 다른 선택·실행 파일 경로·시험 그림
+proposal_system/config/image_setup.json
+proposal_system/workspace/image_setup_test/
+
 # playwright / 로컬 캐시
 .cache/
 
