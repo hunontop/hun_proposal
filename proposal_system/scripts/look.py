@@ -107,10 +107,106 @@ def skin_options(skins_dir: Path) -> list[dict]:
     return out
 
 
+_LOGO_WORDS = ("logo", "로고", "ci", "bi", "심벌", "symbol")
+
+
+def _top_color(img: Path) -> "str | None":
+    try:
+        cols = _dominant(img)
+    except Exception:
+        return None
+    return cols[0][0] if cols else None
+
+
+def _ref_sources(run: Path) -> list[dict]:
+    import ref_table
+    out = []
+    try:
+        rows = [r for r in ref_table.rows(run) if r.get("page") is not None]
+    except Exception:
+        rows = []
+    for i, r in enumerate(rows, 1):
+        if not r.get("thumb"):
+            continue
+        hx = _top_color(Path(run) / r["thumb"])
+        if hx:
+            where = r["name"] + (f" {r['page']}쪽" if r.get("page") else "")
+            lk = (r.get("cells") or {}).get("look")
+            out.append({"group": "ref", "kind": "ref", "hex": hx, "n": i, "label": f"레퍼런스 {i} 추천색", "from": where,
+                        "short": f"{r['page']}쪽" if r.get("page") else r["name"],
+                        "_w": 2 if lk == "added" else 1 if lk == "rec" else 0})
+    if not rows:
+        for i, c in enumerate(candidates(run), 1):
+            fr = c.get("from") or []
+            out.append({"group": "ref", "kind": "ref", "hex": c["hex"], "label": f"전에 넣은 레퍼런스 색 {i}",
+                        "from": ", ".join(fr), "short": f"그림 {len(fr)}개에서"})
+    return out
+
+
+def _client_sources(run: Path) -> list[dict]:
+    try:
+        res = json.loads((Path(run) / "institution_research.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    colors = ((res.get("brand_tokens") or {}).get("colors") or {}) if isinstance(res, dict) else {}
+    who = str(res.get("institution") or "발주처").strip()
+    out = []
+    for key, word in (("primary", "대표색"), ("accent", "강조색")):
+        try:
+            hx = norm_hex(colors.get(key))
+        except LookError:
+            continue
+        if not any(o["hex"] == hx for o in out):
+            out.append({"group": "client", "kind": "client", "hex": hx, "label": f"발주처 {word}", "from": f"{who} · 발주처 조사"})
+    return out
+
+
+def _company_sources(run: Path) -> list[dict]:
+    out = []
+    try:
+        import company
+        cid = (company.load_selection(run) or {}).get("company_id")
+        prof = company.load(cid) if cid else None
+    except Exception:
+        prof = None
+    for c in (prof or {}).get("brand_colors") or []:
+        hx = c.get("hex") if isinstance(c, dict) else c
+        try:
+            hx = norm_hex(hx)
+        except LookError:
+            continue
+        out.append({"group": "company", "kind": "company", "hex": hx, "label": "회사 고유색상",
+                    "from": (c.get("label") if isinstance(c, dict) else None) or "회사 정보"})
+    d = Path(run) / "our_info" / "files"
+    if d.is_dir():
+        for f in sorted(d.iterdir()):
+            words = set(re.split(r"[^0-9a-z가-힣]+", f.stem.lower())) | {f.stem.lower()}
+            if f.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") and (words & set(_LOGO_WORDS) or "로고" in f.stem):
+                hx = _top_color(f)
+                if hx and not any(o["hex"] == hx for o in out):
+                    out.append({"group": "company", "kind": "company", "hex": hx, "label": "회사 고유색상", "from": f"{f.name}(로고)"})
+    return out
+
+
+def sources(run: Path) -> list[dict]:
+    refs = _ref_sources(run)
+    out = refs + _client_sources(run) + _company_sources(run)
+    if out:
+        best = max(refs, key=lambda o: o.get("_w", 0)) if refs else out[0]
+        best["rec"] = True
+        best["why"] = ("「전체 디자인」으로 넣은 레퍼런스라서" if best.get("_w") == 2 else
+                       "「전체 디자인」 추천 레퍼런스라서" if best.get("_w") == 1 else
+                       "첫 레퍼런스라서" if best["group"] == "ref" else
+                       "레퍼런스가 없어 발주처 색으로" if best["group"] == "client" else "레퍼런스·발주처 색이 없어 회사 색으로")
+    for o in out:
+        o.pop("_w", None)
+    return out
+
+
 def view(run: Path, skins_dir: Path) -> dict:
     doc = load(run)
     cands = candidates(run)
-    return {"current": doc, "candidates": cands, "skins": skin_options(skins_dir),
+    return {"current": doc, "candidates": cands, "sources": sources(run), "skins": skin_options(skins_dir),
             "refs": [str(p.relative_to(run)).replace("\\", "/") for p in _ref_images(run)],
             "conflict": conflict_note(run, skins_dir, cands),
             "cover": {**cover_tone(run, skins_dir), "recommend": cover_recommend(run, skins_dir), "options": COVER_TONES}}
@@ -256,7 +352,7 @@ def record(run: Path, choice: dict, *, skins_dir: Path, by: str = "dashboard") -
                            "kind": kind, "by": by, "at": now}
     if (load(run) or {}).get("cover"):
         doc["cover"] = load(run)["cover"]
-    if kind in ("ref", "manual"):
+    if kind in ("ref", "manual", "client", "company"):
         doc["key"] = norm_hex(choice.get("hex"))
         if choice.get("from"):
             doc["from"] = str(choice["from"])
@@ -273,7 +369,7 @@ def record(run: Path, choice: dict, *, skins_dir: Path, by: str = "dashboard") -
         _set_accent(run, None)
         _set_brief_skin(run, None, only_if=None)
     else:
-        raise LookError("kind는 ref · manual · skin · neutral 중 하나")
+        raise LookError("kind는 ref · client · company · manual · skin · neutral 중 하나")
     path(run).write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return doc
 

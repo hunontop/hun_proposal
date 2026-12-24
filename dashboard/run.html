@@ -292,20 +292,6 @@
       <div id="refTbl"></div>
       <div id="cropBig"></div>
     </div>
-    <div class="subcard">
-      <div class="subhead"><h3>「키 컬러」</h3><span class="muted" id="lookNow"></span><span class="sp"></span><span class="tag">07 테마에서 정함</span></div>
-      <div class="muted">레퍼런스에서 뽑은 후보·스킨·중립 중에서 고르거나 직접 넣습니다 — 이미지 슬라이드·「맞춤 슬라이드」·「템플릿 슬라이드」가 같은 색을 씁니다.</div>
-      <div class="row" id="lookChips"></div>
-      <div class="warnline" id="lookConflict" style="display:none"></div>
-      <div class="row actbar sub"><span class="msg" id="lookMsg"></span><input id="lookHex" placeholder="#RRGGBB 직접" style="width:130px;padding:7px;border:1px solid var(--line);border-radius:8px">
-        <button class="primary" id="lookSave">이렇게 정하기</button></div>
-    </div>
-    <div class="subcard">
-      <div class="subhead"><h3>표지 밝기</h3><span class="muted" id="coverNow"></span></div>
-      <div class="muted">「키 컬러」가 표지 바탕(어둡게) 또는 표지 왼쪽 띠(밝게)가 됩니다. 표지에 테마 이미지를 깔면 그 위에 같은 톤의 덧칠이 얹힙니다.</div>
-      <div class="row" id="coverChips"></div>
-      <div class="row actbar sub"><span class="msg" id="coverMsg"></span><button class="primary" id="coverSave">표지 정하기</button></div>
-    </div>
   </details>
 
   <section id="ourSec" style="display:none">
@@ -372,6 +358,22 @@
     <summary>07 테마 확정 — 대표 슬라이드 이미지 <span class="muted" id="themeNote"></span></summary>
     <div class="muted">이 run의 실제 제목으로 표지·간지·본문을 그린 견본입니다. 색과 틀이 맞는지 봅니다.</div>
     <div class="stagehint" id="themeRefHint" style="display:none"></div>
+    <div id="keyCard">
+    <div class="subcard">
+      <div class="subhead"><h3>「키 컬러」</h3><span class="muted" id="lookNow"></span></div>
+      <div class="muted">후보마다 어디서 온 색인지 적혀 있습니다(레퍼런스 n 추천색 · 발주처 색 · 회사 고유색상). 고르거나 직접 골라 이렇게 정하기 버튼을 누르면 테마가 그 색으로 다시 동결되고 07 대표 슬라이드 이미지가 다시 찍힙니다 — 이미지 슬라이드·「맞춤 슬라이드」·「템플릿 슬라이드」가 모두 같은 색을 씁니다.</div>
+      <div class="row" id="lookChips"></div>
+      <div class="warnline" id="lookConflict" style="display:none"></div>
+      <div class="row actbar sub"><span class="msg" id="lookMsg"></span><span class="muted">직접 고르기</span><input type="color" id="lookPick" value="#2563EB" title="눌러서 색 고르기" style="width:42px;height:34px;padding:2px;border:1px solid var(--line);border-radius:8px;cursor:pointer"><input id="lookHex" placeholder="#RRGGBB" style="width:100px;padding:7px;border:1px solid var(--line);border-radius:8px">
+        <button class="primary" id="lookSave">이렇게 정하기</button></div>
+    </div>
+    <div class="subcard">
+      <div class="subhead"><h3>표지 밝기</h3><span class="muted" id="coverNow"></span></div>
+      <div class="muted">「키 컬러」가 표지 바탕(어둡게) 또는 표지 왼쪽 띠(밝게)가 됩니다. 표지에 테마 이미지를 깔면 그 위에 같은 톤의 덧칠이 얹힙니다.</div>
+      <div class="row" id="coverChips"></div>
+      <div class="row actbar sub"><span class="msg" id="coverMsg"></span><button class="primary" id="coverSave">표지 정하기</button></div>
+    </div>
+    </div>
     <div class="subcard"><div class="subhead"><h3>대표 슬라이드 이미지</h3><span class="sp"></span><span class="muted" id="themeLinks"></span></div>
     <div class="thumbs" id="themeThumbs"></div>
     <div class="row actbar gateHere" data-gate="theme_confirm"></div>
@@ -386,6 +388,13 @@
       <tbody id="promptRows"></tbody></table>
     <div class="row actbar gateHere" data-gate="imagedeck_prompt_ack"></div>
     </div>
+  </details>
+
+  <details class="read" id="keySec11">
+    <summary>「키 컬러」 바꾸기 (07이 지난 뒤)</summary>
+    <div class="stagehint" style="display:block">여기서 바꾸면 — 테마를 새 색으로 다시 동결하고 07 테마 확인을 한 번 더 받습니다. 「템플릿 슬라이드」는 새 색을 따라가지만, <b>이미 그린 이미지 슬라이드·「맞춤 슬라이드」와 11 판정 메모는 그대로</b>입니다(옛 색으로 남음). 옛 색으로 그려진 슬라이드를 11에서 알려 주니, 다시 그릴 슬라이드만 채팅에 말하면 됩니다 — 사용량이 적습니다.<br>
+    <b>07로 되돌아가기</b>(07 단계 화면의 🔓 다시 열기 버튼)는 다릅니다 — 07을 확정하던 순간으로 통째 돌아가고, 지금까지 만든 것은 보관 폴더로 옮긴 뒤 08 프롬프트 확인부터 다시 거칩니다. 이미지를 전부 새로 그려 색은 확실히 하나로 맞지만 사용량이 크고, 11 판정도 처음부터 다시 합니다.</div>
+    <div id="keyHost11"></div>
   </details>
 
   <details class="read" id="slidesSec" style="display:none">
@@ -464,10 +473,10 @@ document.addEventListener("click",e=>{
 });
 document.getElementById("vClose").onclick=closeViewer;
 document.getElementById("viewer").onclick=e=>{if(e.target.id==="viewer")closeViewer();};
-const SEC_NAMES={ourSec:"우리 쪽 정보(메모·답)",skelSec:"「슬라이드 구성」",sfSec:"「슬라이드별 제작 방식」",formSec:"「덱 제작 방식」",lookSec:"레퍼런스와 디자인(「키 컬러」)",
+const SEC_NAMES={ourSec:"우리 쪽 정보(메모·답)",skelSec:"「슬라이드 구성」",sfSec:"「슬라이드별 제작 방식」",formSec:"「덱 제작 방식」",lookSec:"레퍼런스와 디자인",themeSec:"「키 컬러」·표지 밝기",keySec11:"「키 컬러」 바꾸기",
   boardSec:"「레퍼런스 배정표」",styleSec:"문체 교정",slidesSec:"11 슬라이드 판정 메모"};
 const UNSAVED=new Set();
-const SAVE_HINT={lookSec:"● 반영 안 됨 — 레퍼런스는 표의 확정 버튼, 「키 컬러」는 이렇게 정하기 버튼, 표지는 표지 정하기 버튼을 눌러야 반영됩니다"};
+const SAVE_HINT={keySec11:"● 반영 안 됨 — 「키 컬러」는 이렇게 정하기 버튼, 표지는 표지 정하기 버튼을 눌러야 반영됩니다",lookSec:"● 반영 안 됨 — 레퍼런스는 표의 확정 버튼을 눌러야 반영됩니다",themeSec:"● 반영 안 됨 — 「키 컬러」는 이렇게 정하기 버튼, 표지는 표지 정하기 버튼을 눌러야 반영됩니다"};
 const SEC_SEL="#"+Object.keys(SEC_NAMES).join(",#");
 function markDirty(el){const s=el&&el.closest?el.closest(SEC_SEL):null;if(s&&!UNSAVED.has(s.id)){UNSAVED.add(s.id);paintUnsaved();}}
 Object.defineProperty(window,"DIRTY",{get(){return UNSAVED.size>0;},set(v){if(!v){UNSAVED.clear();paintUnsaved();}}});
@@ -737,13 +746,22 @@ function paintLook(){
   document.querySelectorAll("#coverChips .chip").forEach(el=>el.onclick=()=>{COVER=el.dataset.tone;DIRTY=true;paintLook();});
   const lc=document.getElementById("lookConflict"); lc.style.display=L.conflict?"block":"none"; lc.textContent=L.conflict?("⚠ "+L.conflict):"";   // 
   const nref=D.ref_table?D.ref_table.rows.reduce((a,r)=>a+Object.values(r.cells).filter(v=>v==="added").length,0)+D.ref_table.legacy.length:0;
-  document.getElementById("lookNote").textContent=`— 넣은 레퍼런스 ${nref}개 · 「키 컬러」 ${cur.key||cur.skin||"안 정함"}`;
-  const chips=[...(L.candidates||[]).map((c,i)=>({kind:"ref",hex:c.hex,from:(c.from||[])[0],label:`${c.hex} · 레퍼런스${i===0?" (추천)":""}`,rec:i===0})),
-    ...(L.skins||[]).map(s=>({kind:"skin",skin:s.name,hex:s.hex,label:`${s.label}`})),{kind:"neutral",hex:"#6B7280",label:"중립(회색)"}];
+  document.getElementById("lookNote").textContent=`— 넣은 레퍼런스 ${nref}개`;
+  const src=L.sources||[];
+  const chips=[...src.map(c=>({...c,label:c.label+(c.rec?" (추천)":"")})),
+    ...(L.skins||[]).map(s=>({kind:"skin",group:"skin",skin:s.name,hex:s.hex,label:s.label,from:"스킨 창고"})),
+    {kind:"neutral",group:"neutral",hex:"#6B7280",label:"중립(회색)",from:""}];
   if(!LOOK) LOOK=cur.kind?{kind:cur.kind,hex:cur.key,skin:cur.skin}:null;
   const same=c=>LOOK&&LOOK.kind===c.kind&&(c.kind==="skin"?LOOK.skin===c.skin:c.kind==="neutral"||LOOK.hex===c.hex);
-  document.getElementById("lookChips").innerHTML=chips.map((c,i)=>`<span class="chip ${same(c)?"on":""} ${c.rec?"rec":""}" data-i="${i}" title="${esc(c.from||"")}"><i style="background:${esc(c.hex)}"></i>${esc(c.label)}</span>`).join("")||'<span class="muted">레퍼런스를 넣으면 색 후보가 나옵니다</span>';
+  const GROUPS=[["ref","레퍼런스에서"],["client","발주처 조사에서"],["company","회사(우리) 고유색상"],["skin","다른 스킨"],["neutral",""]];
+  const chipHtml=c=>{const i=chips.indexOf(c);return `<span class="chip ${same(c)?"on":""} ${c.rec?"rec":""}" data-i="${i}" title="${esc(c.from||"")}${c.why?" · 추천: "+esc(c.why):""}"><i style="background:${esc(c.hex)}"></i>${esc(c.label)}${(c.short||c.from)&&c.group!=="skin"?` <small class="muted">${esc(c.short||c.from)}</small>`:""}</span>`;};
+  const skinOpen=chips.some(c=>c.group==="skin"&&same(c));
+  document.getElementById("lookChips").innerHTML=GROUPS.map(([g,t])=>{const cs=chips.filter(c=>c.group===g); if(!cs.length) return "";
+    if(g==="skin") return `<details class="lookgrp" ${skinOpen?"open":""}><summary class="muted">${t} ${cs.length}개</summary><div class="row">${cs.map(chipHtml).join("")}</div></details>`;
+    return `<div class="lookgrp">${t?`<div class="muted" style="font-size:12px;margin:4px 0 2px">${t}</div>`:""}<div class="row">${cs.map(chipHtml).join("")}</div></div>`;}).join("")
+    +(src.length?"":'<div class="muted" style="font-size:12px">레퍼런스를 넣거나 발주처 조사를 하면 그 색이 후보로 나옵니다 — 없으면 직접 고르기로 정해도 됩니다.</div>');
   document.querySelectorAll("#lookChips .chip").forEach(el=>el.onclick=()=>{LOOK={...chips[+el.dataset.i]};DIRTY=true;paintLook();});
+  const pk=document.getElementById("lookPick"); if(LOOK&&LOOK.hex&&/^#[0-9a-fA-F]{6}$/.test(LOOK.hex)&&!document.getElementById("lookHex").value) pk.value=LOOK.hex;
 }
 let REG=null;
 async function openRegion(r,use){
@@ -911,15 +929,17 @@ function makeDrop(dz,onFiles){
     const r=await post("/api/ref-upload-path",{run_id:RUN,path:v}); if(!r.error){document.getElementById("refPathIn").value="";await load();}
     const m=document.getElementById("refTblMsg"); if(m){m.className="msg"+(r.error?" err":"");m.textContent=r.error||r.next;}};
 })();
+document.getElementById("lookPick").oninput=e=>{document.getElementById("lookHex").value=e.target.value.toUpperCase();markDirty(e.target);};
+document.getElementById("lookHex").oninput=e=>{const v=e.target.value.trim(), m=/^#?([0-9a-fA-F]{6})$/.exec(v); if(m) document.getElementById("lookPick").value="#"+m[1];};
 let COVER=null;
 document.getElementById("coverSave").onclick=async()=>{
-  if(!guard("저장","lookSec")) return;
+  if(!guard("저장",keyCardSec())) return;
   const m=document.getElementById("coverMsg"); m.className="msg"; m.textContent="정하는 중…";
   const r=await post("/api/look",{run_id:RUN,choice:{kind:"cover",tone:COVER}});
   m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next; if(!r.error){COVER=null;DIRTY=false;load();}
 };
 document.getElementById("lookSave").onclick=async()=>{
-  if(!guard("저장","lookSec")) return;
+  if(!guard("저장",keyCardSec())) return;
   const m=document.getElementById("lookMsg"), hx=document.getElementById("lookHex").value.trim();
   const choice=hx?{kind:"manual",hex:hx}:LOOK;
   if(!choice){m.className="msg err";m.textContent="색을 하나 고르거나 직접 넣어 주세요";return;}
@@ -980,11 +1000,11 @@ document.getElementById("formSave").onclick=async()=>{
 async function ack(decision){
   const m=document.getElementById("ackMsg"), label=D.status.human_label||D.status.human_gate||"이 확인";
   if(!OUR_ACK[D.status.human_gate]&&!guard(decision==="skip"?"건너뛰기":"검토 완료")) return;
-  if(decision==="confirm"&&["theme_confirm","imagedeck_prompt_ack","wireframe_review"].includes(D.status.human_gate)
+  if(decision==="confirm"&&D.status.human_gate==="theme_confirm"
      &&D.look&&!D.look.current){
-    const nref=((D.look.refs||{}).look||[]).length+((D.look.refs||{}).drawn||[]).length;
-    if(!confirm(`「키 컬러」를 고르지 않았습니다 — 테마가 중립 회색으로 확정됩니다.${nref?`\n(레퍼런스 ${nref}개에서 뽑은 색 후보가 「레퍼런스와 디자인」에 있습니다.)`:""}\n\n[확인] 회색 그대로 진행\n[취소] 돌아가서 「키 컬러」 고르기`)){
-      const s=document.getElementById("lookSec"); s.open=true; s.scrollIntoView({behavior:"smooth"}); return;}
+    const ncand=(D.look.sources||[]).length;
+    if(!confirm(`「키 컬러」를 고르지 않았습니다 — 테마가 중립 회색으로 확정됩니다.${ncand?`\n(색 후보 ${ncand}개가 이 칸 위 「키 컬러」에 있습니다.)`:""}\n\n[확인] 회색 그대로 진행\n[취소] 돌아가서 「키 컬러」 고르기`)){
+      const s=document.getElementById("themeSec"); s.open=true; s.scrollIntoView({behavior:"smooth"}); return;}
   }
   if(decision==="confirm"&&D.status.human_gate==="imagedeck_ack"&&D.reading&&D.reading.slides){
     const S=D.reading.slides, total=S.rows.length, unseen=total-S.seen;
@@ -1095,7 +1115,8 @@ function gateHere(){
 function paintReading(){
   const R=D.reading||{}, gate=D.status.human_gate;
   const T=R.theme, ts=document.getElementById("themeSec");
-  ts.style.display=T?"block":"none";
+  ts.style.display="block";   // 1.49: 「키 컬러」·표지 밝기가 이 칸에 산다 — 견본이 아직 없어도 07이면 보인다(단계 밖은 stage-off)
+  if(!T){document.getElementById("themeThumbs").innerHTML='<div class="muted">견본은 테마를 동결하면 여기 찍힙니다.</div>';}
   if(T){
     ts.classList.toggle("cur",gate==="theme_confirm"); if(gate==="theme_confirm") ts.open=true;
     document.getElementById("themeNote").textContent=`— ${T.items.length}장`+(T.from_ref?" · 레퍼런스 적용안":"");
@@ -1202,13 +1223,13 @@ async function poll(){
   setTimeout(poll,4000);
 }
 const STAGE_SECS={"12":"freeSec","04":"ourSec,skelSec,formSec","05":"styleSec,sfSec,formSec,skelSec","06":"lookSec,boardSec,sfSec,skelSec",
-  "07":"themeSec,lookSec","08":"promptSec,lookSec","11":"slidesSec,lookSec"};
-const STAGE_LOOK_HINT={"06":"지금(06 「슬라이드 배치」)은 레퍼런스 표의 「배치」 칸만 고릅니다 — 「전체 디자인」은 07, 「이미지 화풍」은 08, 「상자 디자인」은 07에서 그 칸이 열립니다. 「키 컬러」·표지 밝기는 07에서 정합니다(지금 골라도 됩니다).",
-  "07":"지금(07 테마)은 레퍼런스 표의 「전체 디자인」·「상자 디자인」 칸을 확정하고, 「키 컬러」·표지 밝기를 봅니다. 「상자 디자인」은 덱 전체의 카드·「칸 제목」 모양이라 테마와 함께 정합니다.",
+  "07":"themeSec,lookSec","08":"promptSec,lookSec","11":"slidesSec,lookSec,keySec11"};
+const STAGE_LOOK_HINT={"06":"지금(06 「슬라이드 배치」)은 레퍼런스 표의 「배치」 칸만 고릅니다 — 「전체 디자인」은 07, 「이미지 화풍」은 08, 「상자 디자인」은 07에서 그 칸이 열립니다. 「키 컬러」·표지 밝기는 07 테마 칸에서 정합니다.",
+  "07":"지금(07 테마)은 레퍼런스 표의 「전체 디자인」·「상자 디자인」 칸을 확정합니다 — 「키 컬러」·표지 밝기는 아래 07 테마 칸에서 견본과 함께 정합니다. 「상자 디자인」은 덱 전체의 카드·「칸 제목」 모양이라 테마와 함께 정합니다.",
   "08":"지금(08 이미지 지시문)은 레퍼런스 표의 「이미지 화풍」·「맞춤 슬라이드 참고」 칸을 확정하고, 지시문에 어떻게 실렸는지 봅니다(더 넣으면 다시 묶습니다).",
   "11":"지금(11 정독)은 「이미지 화풍」을 더 넣고 그 슬라이드만 다시 그릴 수 있습니다 — 넣은 뒤 채팅에 어느 슬라이드를 다시 그릴지 말하세요(「이미지 화풍」은 삽화가 큰 쪽이 잘 먹힙니다)."};
 let VIEW=null;   // null = 지금 단계 화면
-const SEE_NAMES={ourSec:"우리 쪽 정보",skelSec:"「슬라이드 구성」",styleSec:"문체 교정",boardSec:"「레퍼런스 배정표」",lookSec:"레퍼런스와 디자인",sfSec:"「슬라이드별 제작 방식」",themeSec:"테마 미리보기",promptSec:"이미지 지시문",slidesSec:"슬라이드 판정",formSec:"「덱 제작 방식」",freeSec:"완성 뒤 자유 수정"};
+const SEE_NAMES={ourSec:"우리 쪽 정보",skelSec:"「슬라이드 구성」",styleSec:"문체 교정",boardSec:"「레퍼런스 배정표」",lookSec:"레퍼런스와 디자인",sfSec:"「슬라이드별 제작 방식」",themeSec:"테마 미리보기",keySec11:"「키 컬러」 바꾸기",promptSec:"이미지 지시문",slidesSec:"슬라이드 판정",formSec:"「덱 제작 방식」",freeSec:"완성 뒤 자유 수정"};
 function seeName(id){ if(SEE_NAMES[id]) return SEE_NAMES[id]; const el=document.getElementById(id); const h=el&&el.querySelector("h2,h3,summary"); return h?h.textContent.trim().slice(0,24):"이 칸"; }
 function paintFree(){
   const F=D.free_edit||[]; document.getElementById("freeNote").textContent=F.length?`— 고친 슬라이드 ${F.length}`:"— 아직 없음";
@@ -1263,8 +1284,16 @@ async function reopen(gate, view, cur){
   if(r.error){alert(r.error);return;}
   VIEW=null; UNSAVED.clear(); await load(); alert(r.next);
 }
+function keyCardSec(){const k=document.getElementById("keyCard");const s=k&&k.closest("section,details");return s?s.id:"themeSec";}
+function placeKeyCard(view,cur){
+  const k=document.getElementById("keyCard"), at11=view==="11"&&cur==="11";
+  const host=at11?document.getElementById("keyHost11"):document.getElementById("themeRefHint");
+  if(at11){ if(k.parentElement!==host) host.appendChild(k); }
+  else if(k.previousElementSibling!==host) host.after(k);
+}
 function applyStage(){
   const cur=(D.journey.find(j=>j.current)||{}).key, view=VIEW||cur;
+  placeKeyCard(view,cur);
   const keys=D.journey.map(j=>j.key), vi=keys.indexOf(view), ci=keys.indexOf(cur);
   const ids=new Set((STAGE_SECS[view]||"").split(",").filter(Boolean));
   document.querySelectorAll(".pane > section, .pane > details").forEach(el=>{

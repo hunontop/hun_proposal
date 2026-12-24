@@ -12115,6 +12115,45 @@ class LookAndRefsSmoke(unittest.TestCase):
             self.assertTrue(look._close(c[0]["hex"], "#0E7C86"))
             self.assertEqual(["ref.png"], c[0]["from"])
 
+    def test_key_color_sources_named_by_origin(self):
+        import look
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            (run / "institution_research.json").write_text(json.dumps(
+                {"institution": "가상기관", "brand_tokens": {"colors": {"primary": "#0091DB", "accent": "#2460A2"}}},
+                ensure_ascii=False), encoding="utf-8")
+            self._png(run / "our_info" / "files" / "우리회사_로고.png", (200, 30, 40))
+            self._png(run / "our_info" / "files" / "bid_notice.png", (10, 200, 40))
+            src = look.sources(run)
+            labels = [(o["label"], o["group"]) for o in src]
+            self.assertIn(("발주처 대표색", "client"), labels)
+            self.assertIn(("발주처 강조색", "client"), labels)
+            self.assertEqual(1, sum(1 for o in src if o["group"] == "company"))
+            self.assertEqual("회사 고유색상", next(o for o in src if o["group"] == "company")["label"])
+            rec = [o for o in src if o.get("rec")]
+            self.assertEqual(1, len(rec))
+            self.assertEqual("#0091DB", rec[0]["hex"])
+            doc = look.record(run, {"kind": "client", "hex": "#0091DB", "from": "가상기관"}, skins_dir=REPO_ROOT / "skins")
+            self.assertEqual("#0091DB", doc["key"])
+
+    def test_key_color_lives_in_theme_section(self):
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        look_sec = page[page.index('id="lookSec"'):page.index('id="ourSec"')]
+        theme_sec = page[page.index('id="themeSec"'):page.index('id="promptSec"')]
+        self.assertNotIn('id="lookChips"', look_sec)
+        self.assertIn('id="lookChips"', theme_sec)
+        self.assertIn('id="coverChips"', theme_sec)
+        self.assertIn('type="color" id="lookPick"', theme_sec)
+        self.assertNotIn("지금 골라도 됩니다", page)
+        self.assertNotIn('["theme_confirm","imagedeck_prompt_ack","wireframe_review"]', page)
+
+        k11 = page[page.index('id="keySec11"'):page.index('id="slidesSec"')]
+        self.assertIn('id="keyHost11"', k11)
+        for k in ("이미 그린 이미지 슬라이드", "07로 되돌아가기", "보관 폴더", "사용량"):
+            self.assertIn(k, k11)
+        self.assertIn('"11":"slidesSec,lookSec,keySec11"', page)
+        self.assertIn("function placeKeyCard", page)
+
     def test_record_writes_contract_channels(self):
         import look, design_contract
         skins = REPO_ROOT / "skins"
@@ -12201,7 +12240,7 @@ class RunPageUnsavedAndFabSmoke(unittest.TestCase):
             self.assertIn(k, html)
 
         for k in ('if(!guard("다음 단계 진행")) return;', 'if(!guard("저장","sfSec")) return;',
-                  'if(!guard("저장","formSec")) return;', 'if(!guard("저장","lookSec")) return;',
+                  'if(!guard("저장","formSec")) return;', 'if(!guard("저장",keyCardSec())) return;',
                   'if(!guard("저장","skelSec")) return;', 'if(!guard("저장","boardSec")) return;'):
             self.assertIn(k, html)
 
@@ -12362,7 +12401,7 @@ class Rehearsal6FrictionsSmoke(unittest.TestCase):
             self.assertIn(k, sv)
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
         for k in ('id="refTbl"', 'id="refDrop"', "function bringCurrent", "STAGE_SECS",
-                  'id="seeLinks"', 'id="lookStageHint"', 'g.who==="pick"', "07 테마에서 정함"):
+                  'id="seeLinks"', 'id="lookStageHint"', 'g.who==="pick"'):
             self.assertIn(k, page)
         self.assertNotIn('id="refUse"', page)
 
