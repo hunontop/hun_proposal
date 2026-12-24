@@ -8,10 +8,12 @@ from typing import Any
 import look
 
 FILE = "ref_table.json"
-COLUMNS = [("layout", "06"), ("look", "07"), ("style", "08"), ("box", "08"), ("drawn", "08")]
-STAGE_USES = {"06": ["layout"], "07": ["look"], "08": ["style", "box", "drawn"], "11": ["style", "box", "drawn"]}
+COLUMNS = [("layout", "06"), ("look", "07"), ("box", "07"), ("style", "08"), ("drawn", "08")]
+REGION_USES = ("style", "box")
+STAGE_USES = {"06": ["layout"], "07": ["look", "box"], "08": ["style", "drawn"], "11": ["style"]}
 STAGE_NAME = {"06": "06 뼈대", "07": "07 테마", "08": "08 그림 지시문", "11": "11 정독"}
 ASK = "레퍼런스 추천해줘"
+TO_HINT = "특정 장에만 쓰려면 채팅에 말하세요 (예: 「업무보고 8쪽 구성을 5장에만」)"
 
 
 def _now() -> str:
@@ -25,8 +27,8 @@ def load(run: Path) -> dict:
         doc = {}
     if not isinstance(doc, dict):
         doc = {}
-    doc.setdefault("added", {})
-    doc.setdefault("confirmed", {})
+    for k, v in (("refs", []), ("confirmed", {}), ("crops", {}), ("extra_pages", {})):
+        doc.setdefault(k, v)
     return doc
 
 
@@ -34,8 +36,59 @@ def _save(run: Path, doc: dict) -> None:
     (Path(run) / FILE).write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
-def _key(name: str, page: int, use: str) -> str:
-    return f"{name}|{page}|{use}"
+def _k(name: str, page: Any, use: str) -> str:
+    return f"{name}|{int(page or 0)}|{use}"
+
+
+def record(run: Path, source: "str | Path", page: Any, use: str, crops: "list | None", handles: list[dict]) -> None:
+    run = Path(run)
+    doc = load(run)
+    name = Path(str(source)).name
+    doc["refs"].append({"name": name, "source": str(source), "page": int(page or 0), "use": use,
+                        "crops": crops or None, "handles": handles, "at": _now()})
+    _save(run, doc)
+
+
+def _recorded(doc: dict) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for r in doc["refs"]:
+        out.setdefault(_k(r["name"], r["page"], r["use"]), []).append(r)
+    return out
+
+
+def drop(run: Path, name: str, page: Any, use: str) -> int:
+    run = Path(run)
+    doc = load(run)
+    k = _k(name, page, use)
+    hit = [r for r in doc["refs"] if _k(r["name"], r["page"], r["use"]) == k]
+    for r in hit:
+        for h in r.get("handles") or []:
+            try:
+                look.drop_ref(run, h["use"], str(h["key"]))
+            except Exception:
+                pass
+    doc = load(run)
+    doc["refs"] = [r for r in doc["refs"] if _k(r["name"], r["page"], r["use"]) != k]
+    _save(run, doc)
+    return len(hit)
+
+
+def drop_legacy(run: Path, use: str, key: str) -> None:
+    look.drop_ref(Path(run), use, key)
+
+
+def set_crops(run: Path, name: str, page: Any, use: str, crops: "list | str") -> None:
+    doc = load(run)
+    doc["crops"][_k(name, page, use)] = "whole" if crops == "whole" else look._norm_crops(crops)
+    _save(run, doc)
+
+
+def add_page(run: Path, name: str, page: int) -> None:
+    doc = load(run)
+    pages = set(doc["extra_pages"].get(name) or [])
+    pages.add(int(page))
+    doc["extra_pages"][name] = sorted(pages)
+    _save(run, doc)
 
 
 def suggestions(run: Path) -> list[dict]:
@@ -45,14 +98,7 @@ def suggestions(run: Path) -> list[dict]:
     except (OSError, ValueError):
         return []
     items = doc.get("files") if isinstance(doc, dict) and isinstance(doc.get("files"), list) else [doc]
-    out = []
-    for it in items:
-        if not isinstance(it, dict):
-            continue
-        sg = _norm_one(it)
-        if sg:
-            out.append(sg)
-    return out
+    return [sg for it in items if isinstance(it, dict) and (sg := _norm_one(it))]
 
 
 def _norm_one(it: dict) -> "dict | None":
@@ -94,55 +140,98 @@ def _uploads(run: Path) -> list[Path]:
 
 
 def unsuggested(run: Path) -> list[Path]:
-    have = {s["name"] for s in suggestions(run)}
+    have = {s["name"] for s in suggestions(run)} | {r["name"] for r in load(run)["refs"]}
     return [f for f in _uploads(run) if f.name not in have]
+
+
+def _region(doc: dict, sg_crops: dict, rec: "list[dict] | None", name: str, page: int, use: str) -> "list | str | None":
+    k = _k(name, page, use)
+    if k in doc["crops"]:
+        return doc["crops"][k]
+    for r in rec or []:
+        if r.get("crops"):
+            return r["crops"]
+    cs = [{x: c[x] for x in ("x", "y", "w", "h", "note") if x in c} for c in sg_crops.get(str(page), []) if c["use"] == use]
+    return cs or None
 
 
 def rows(run: Path) -> list[dict]:
     run = Path(run)
     doc = load(run)
+    recs = _recorded(doc)
     sgs = {s["name"]: s for s in suggestions(run)}
-    files = {f.name: f for f in _uploads(run)}
+    files: dict[str, Path] = {f.name: f for f in _uploads(run)}
     for n, s in sgs.items():
         if n not in files and s["exists"]:
             files[n] = Path(s["source"])
+    for r in doc["refs"]:
+        if r["name"] not in files and Path(r["source"]).is_file():
+            files[r["name"]] = Path(r["source"])
     out = []
     for name, f in files.items():
         sg = sgs.get(name)
         is_pdf = f.suffix.lower() == ".pdf"
-        added_pages = {int(k.split("|")[1]) for k in doc["added"] if k.split("|")[0] == name}
         if is_pdf:
-            pages = sorted({int(p) for p in (sg or {}).get("pages", {})} | (added_pages - {0}))
+            pages = sorted({int(p) for p in (sg or {}).get("pages", {})} | set(doc["extra_pages"].get(name) or [])
+                           | {r["page"] for r in doc["refs"] if r["name"] == name and r["page"]})
         else:
             pages = [0]
-        thumbs = []
-        if is_pdf and pages:
+        thumbs, npages = [], 0
+        if is_pdf:
             try:
-                thumbs = look.page_thumbs(run, str(f)).get("thumbs") or []
+                th = look.page_thumbs(run, str(f))
+                thumbs, npages = th.get("thumbs") or [], th.get("pages") or 0
             except Exception:
-                thumbs = []
+                pass
         if not pages:
-            out.append({"source": str(f), "name": name, "page": None, "thumb": None, "cells": {},
-                        "crops": {}, "pending": True})
+            out.append({"source": str(f), "name": name, "page": None, "thumb": None, "cells": {}, "regions": {},
+                        "pending": sg is None, "pdf": is_pdf, "npages": npages, "thumbs": thumbs})
             continue
         for pg in pages:
-            recs = (sg or {}).get("pages", {}).get(str(pg)) if is_pdf else (sg or {}).get("uses")
-            cells = {}
+            sugg = (sg or {}).get("pages", {}).get(str(pg)) if is_pdf else (sg or {}).get("uses")
+            cells, regions = {}, {}
             for use, _st in COLUMNS:
-                if _key(name, pg, use) in doc["added"]:
+                rec = recs.get(_k(name, pg, use))
+                if rec:
                     cells[use] = "added"
-                elif recs and use in recs:
+                elif sugg and use in sugg:
                     cells[use] = "rec"
-            crops: dict[str, list] = {}
-            for c in (sg or {}).get("crops", {}).get(str(pg), []):
-                crops.setdefault(c["use"], []).append(c)
-            thumb = None
-            if is_pdf and 0 < pg <= len(thumbs):
-                thumb = thumbs[pg - 1]
-            elif not is_pdf and f.parent == run / look.UPLOAD_DIR:
-                thumb = f"{look.UPLOAD_DIR}/{name}"
-            out.append({"source": str(f), "name": name, "page": pg, "thumb": thumb, "cells": cells,
-                        "crops": crops, "pending": sg is None})
+                if use in REGION_USES:
+                    regions[use] = _region(doc, (sg or {}).get("crops", {}), rec, name, pg, use)
+            if is_pdf:
+                thumb = thumbs[pg - 1] if 0 < pg <= len(thumbs) else None
+            else:
+                try:
+                    thumb = f.relative_to(run).as_posix()
+                except ValueError:
+                    thumb = None
+            out.append({"source": str(f), "name": name, "page": pg, "thumb": thumb, "cells": cells, "regions": regions,
+                        "pending": sg is None and not any(c == "added" for c in cells.values()),
+                        "pdf": is_pdf, "npages": npages, "thumbs": thumbs if is_pdf else []})
+    return out
+
+
+def legacy(run: Path) -> list[dict]:
+    run = Path(run)
+    known = {(h["use"], str(h["key"])) for r in load(run)["refs"] for h in r.get("handles") or []}
+    lst = look.list_refs(run)
+    out = []
+    for x in lst.get("pool") or []:
+        if ("pool", x["file"]) not in known:
+            out.append({"use": "layout", "drop_use": "pool", "key": x["file"], "label": x["file"], "img": x["path"]})
+    for x in lst.get("look") or []:
+        if ("look", x["file"]) not in known:
+            out.append({"use": "look", "drop_use": "look", "key": x["file"], "label": x["file"], "img": x["path"]})
+    for x in lst.get("body") or []:
+        roles = x.get("roles") or []
+        use = "layout" if "layout" in roles else "box" if "box" in roles else "style"
+        if not any((u, str(x.get("id"))) in known for u in ("layout", "style", "box")):
+            out.append({"use": use, "drop_use": use, "key": str(x.get("id")), "label": x.get("file") or "",
+                        "img": f"imagedeck_refs/body/{x.get('file')}"})
+    for x in lst.get("drawn") or []:
+        if ("drawn", x.get("file")) not in known:
+            out.append({"use": "drawn", "drop_use": "drawn", "key": x.get("file"), "label": x.get("file"),
+                        "img": f"drawn/_refs/{x.get('file')}"})
     return out
 
 
@@ -163,9 +252,9 @@ def column_state(run: Path, stage: "str | None") -> dict[str, str]:
 def view(run: Path, stage: "str | None") -> dict:
     cs = column_state(run, stage)
     return {"columns": [{"use": u, "label": look.USE_SHORT[u], "stage": st, "stage_name": STAGE_NAME.get(st, st),
-                         "state": cs[u]} for u, st in COLUMNS],
-            "rows": rows(run), "unsuggested": [f.name for f in unsuggested(run)],
-            "confirmed": load(run)["confirmed"], "ask": ASK, "stage": stage}
+                         "state": cs[u], "region": u in REGION_USES} for u, st in COLUMNS],
+            "rows": rows(run), "legacy": legacy(run), "unsuggested": [f.name for f in unsuggested(run)],
+            "confirmed": load(run)["confirmed"], "ask": ASK, "to_hint": TO_HINT, "stage": stage}
 
 
 def waiting(run: Path, uses: list[str]) -> "str | None":
@@ -181,7 +270,6 @@ def waiting(run: Path, uses: list[str]) -> "str | None":
 
 def confirm(run: Path, uses: list[str], picks: list[dict]) -> dict:
     run = Path(run)
-    doc = load(run)
     by = {(r["name"], r["page"]): r for r in rows(run)}
     done, errs = [], []
     for p in picks or []:
@@ -189,19 +277,17 @@ def confirm(run: Path, uses: list[str], picks: list[dict]) -> dict:
         if use not in uses:
             continue
         r = by.get((str(p.get("name")), p.get("page")))
-        if not r or r["page"] is None:
+        if not r or r["page"] is None or r["cells"].get(use) == "added":
             continue
-        k = _key(r["name"], r["page"], use)
-        if k in doc["added"]:
-            continue
+        region = r["regions"].get(use) if use in REGION_USES else None
+        crops = region if isinstance(region, list) and region else None
         try:
-            look.add_ref(run, r["source"], use, pages=str(r["page"]) if r["page"] else "",
-                         crops=r["crops"].get(use) or None)
+            look.add_ref(run, r["source"], use, pages=str(r["page"]) if r["page"] else "", crops=crops)
         except look.LookError as exc:
-            errs.append(f"{r['name']} {r['page']}쪽: {exc}")
+            errs.append(f"{r['name']} {r['page'] or ''}쪽: {exc}")
             continue
-        doc["added"][k] = _now()
-        done.append(k)
+        done.append(_k(r["name"], r["page"], use))
+    doc = load(run)
     for u in uses:
         doc["confirmed"][u] = _now()
     _save(run, doc)

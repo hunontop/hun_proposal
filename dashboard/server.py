@@ -86,11 +86,24 @@ STARTED_VERSION = _engine_version()
 STARTED_MTIME = _engine_mtime()
 
 
+UPDATE: dict = {"state": "checking", "text": ""}
+
+
+def _check_update() -> None:
+    try:
+        import version_check
+        UPDATE.update(version_check.check())
+    except Exception:
+        UPDATE.update({"state": "unknown", "text": ""})
+    if UPDATE.get("state") == "behind":
+        print(f"[dashboard] {UPDATE['text']}")
+
+
 def engine_status() -> dict:
     now_version = _engine_version()
     changed = now_version != STARTED_VERSION or _engine_mtime() > STARTED_MTIME + 1
     return {
-        "version": STARTED_VERSION, "disk_version": now_version, "stale": changed,
+        "version": STARTED_VERSION, "disk_version": now_version, "stale": changed, "update": dict(UPDATE),
         "message": ((f"엔진이 바뀌었습니다(켤 때 {STARTED_VERSION} → 지금 {now_version}). "
                      if now_version != STARTED_VERSION else
                      f"대시보드를 켠 뒤에 엔진 파일이 바뀌었습니다(엔진 {now_version}). ")
@@ -696,6 +709,17 @@ def _style_refs_stale(run: Path, entry: dict, img: Path) -> str:
     return ""
 
 
+def _color_stale(run: Path, entry: dict, img: Path) -> str:
+    cp = run / "design_contract.json"
+    try:
+        if cp.is_file() and img.is_file() and cp.stat().st_mtime > img.stat().st_mtime + 1:
+            return (f"이 장은 지금 키 컬러로 바꾸기 전에 그려졌습니다(옛 색) — 새 색으로 다시 그리려면 채팅에 "
+                    f"「{entry.get('n')}장 다시 그려」라고 말하세요")
+    except OSError:
+        pass
+    return ""
+
+
 def _slides_view(run: Path) -> "dict | None":
     man = _json_or(run / imagedeck.MANIFEST_NAME, None)
     if not isinstance(man, dict) or not man.get("slides"):
@@ -727,11 +751,13 @@ def _slides_view(run: Path) -> "dict | None":
                      "image_url": _rel_url(run, img), "verdict": verdict, "note": h.get("note") or "",
                      "redrawn": redrawn, "session": session.get(key) or {},
                      "style_refs": _style_refs_urls(run, s.get("n"), s),
-                     "style_stale": _style_refs_stale(run, s, img)})
+                     "style_stale": _style_refs_stale(run, s, img),
+                     "color_stale": _color_stale(run, s, img)})
     if not rows:
         return None
     only = ",".join(dict.fromkeys(fix))
     return {"rows": rows, "seen": sum(1 for r in rows if r["verdict"]), "fix": len(fix),
+            "color_stale": [r["n"] for r in rows if r["color_stale"]],
             "redo_cli": f"python proposal_system/scripts/proposal_pipeline.py imagedeck --run {run.name} "
                         f"--produce --redo --only {only}" if only else None}
 
@@ -962,7 +988,7 @@ def ref_table_confirm(run_id, picks) -> dict:
            or journey_folders._current_folder_key({"next": nxt}))
     uses = ref_table.STAGE_USES.get(key or "")
     if not uses:
-        raise RequestError("지금 단계에선 레퍼런스 칸을 고르지 않습니다(06 구성 · 07 전체 룩 · 08 그림체·상자)")
+        raise RequestError("지금 단계에선 레퍼런스 칸을 고르지 않습니다(06 구성 · 07 전체 룩·상자 · 08 그림체·맞춤장 참고)")
     if not isinstance(picks, list):
         raise RequestError("picks는 목록이어야 합니다")
     got = ref_table.confirm(run, uses, picks)
@@ -971,6 +997,55 @@ def ref_table_confirm(run_id, picks) -> dict:
     if got["errors"]:
         msg += " · 못 넣은 것: " + "; ".join(got["errors"][:3])
     return {"ok": True, **got, "next": msg}
+
+
+def ref_table_drop(run_id, name, page, use) -> dict:
+    run = _validated_run_dir(run_id)
+    n = ref_table.drop(run, str(name or ""), page or 0, str(use or ""))
+    if not n:
+        raise RequestError("그 칸에 넣은 것이 없습니다 - 새로고침해 주세요")
+    return {"ok": True, "next": f"「{look.USE_SHORT.get(str(use), use)}」에서 뺐습니다"}
+
+
+def ref_table_drop_legacy(run_id, use, key) -> dict:
+    run = _validated_run_dir(run_id)
+    try:
+        ref_table.drop_legacy(run, str(use or ""), str(key or ""))
+    except (look.LookError, ValueError) as exc:
+        raise RequestError(str(exc)) from exc
+    return {"ok": True, "next": "뺐습니다"}
+
+
+def ref_table_crop(run_id, name, page, use, crops) -> dict:
+    run = _validated_run_dir(run_id)
+    if use not in ref_table.REGION_USES:
+        raise RequestError("영역은 그림체·상자 칸만 고칩니다")
+    if crops != "whole" and not isinstance(crops, list):
+        raise RequestError("crops는 네모 목록이거나 whole이어야 합니다")
+    ref_table.set_crops(run, str(name or ""), page or 0, use, crops)
+    return {"ok": True, "next": "영역을 저장했습니다 — 칸을 체크하고 확정하면 이 영역으로 넣습니다"}
+
+
+def ref_table_page(run_id, name, page) -> dict:
+    run = _validated_run_dir(run_id)
+    try:
+        pg = int(page)
+    except (TypeError, ValueError) as exc:
+        raise RequestError("쪽 번호가 필요합니다") from exc
+    ref_table.add_page(run, Path(str(name or "")).name, pg)
+    return {"ok": True, "next": f"{pg}쪽을 표에 더했습니다"}
+
+
+def ref_upload_path(run_id, path) -> dict:
+    run = _validated_run_dir(run_id)
+    src = Path(str(path or "").strip().strip('"'))
+    if not src.is_file():
+        raise RequestError(f"파일이 없습니다: {src}")
+    try:
+        f = look.save_upload(run, src.name, src.read_bytes())
+    except look.LookError as exc:
+        raise RequestError(str(exc)) from exc
+    return {"ok": True, "path": str(f), "next": f"올렸습니다: {f.name} — 쓰임새는 AI가 추천합니다(「다음 단계 진행」 또는 채팅에 「{ref_table.ASK}」)"}
 
 
 def ref_table_drop_file(run_id, name) -> dict:
@@ -1575,7 +1650,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/deck-form", "/api/ref-board-pick", "/api/style-pick", "/api/start-brief",
             "/api/start-bid", "/api/skeleton", "/api/go", "/api/slide-verdict", "/api/slide-form",
             "/api/ref-add", "/api/ref-drop", "/api/look", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
-            "/api/ref-page-big", "/api/ref-table-confirm", "/api/ref-file-drop", "/api/review-waive", "/api/review-fill", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/our-save", "/api/run-hide", "/api/rewind",
+            "/api/ref-page-big", "/api/ref-table-confirm", "/api/ref-file-drop", "/api/review-waive", "/api/review-fill", "/api/ref-table-drop", "/api/ref-table-legacy-drop", "/api/ref-table-crop", "/api/ref-table-page", "/api/ref-upload-path", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/our-save", "/api/run-hide", "/api/rewind",
         ):
             self._json(404, {"error": "not found"})
             return
@@ -1609,6 +1684,11 @@ class Handler(BaseHTTPRequestHandler):
             "/api/ref-table-confirm": lambda: ref_table_confirm(payload.get("run_id"), payload.get("picks")),
             "/api/ref-file-drop": lambda: ref_table_drop_file(payload.get("run_id"), payload.get("name")),
             "/api/review-waive": lambda: review_waive(payload.get("run_id")),
+            "/api/ref-table-drop": lambda: ref_table_drop(payload.get("run_id"), payload.get("name"), payload.get("page"), payload.get("use")),
+            "/api/ref-table-legacy-drop": lambda: ref_table_drop_legacy(payload.get("run_id"), payload.get("use"), payload.get("key")),
+            "/api/ref-table-crop": lambda: ref_table_crop(payload.get("run_id"), payload.get("name"), payload.get("page"), payload.get("use"), payload.get("crops")),
+            "/api/ref-table-page": lambda: ref_table_page(payload.get("run_id"), payload.get("name"), payload.get("page")),
+            "/api/ref-upload-path": lambda: ref_upload_path(payload.get("run_id"), payload.get("path")),
             "/api/review-fill": lambda: review_fill(payload.get("run_id"), payload.get("slide_id"), payload.get("tag"), payload.get("fact")),
             "/api/free-revert": lambda: revert_free_edit(payload.get("run_id"), payload.get("n")),
             "/api/ref-pages": lambda: reference_pages(payload.get("run_id"), payload.get("path")),
@@ -1734,6 +1814,7 @@ def main():
     ap.add_argument("--host", default="127.0.0.1")
     args = ap.parse_args()
     srv = ThreadingHTTPServer((args.host, args.port), Handler)
+    threading.Thread(target=_check_update, daemon=True).start()
     n = len(load_bids())
     print(f"[dashboard] {n} bids · http://{args.host}:{args.port}  (feedback → {FEEDBACK})")
     try:

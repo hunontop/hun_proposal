@@ -1049,6 +1049,21 @@ def _master_reference_block(run: Path) -> str:
     return "\n".join(lines)
 
 
+def _master_box_block(run: Path) -> str:
+    try:
+        import body_refs
+        items = [i for i in body_refs.load(run)["items"] if "box" in (i.get("roles") or [])]
+    except Exception:
+        items = []
+    if not items:
+        return ""
+    lines = ["", "", "### 상자 레퍼런스 (07 — 덱 전체의 카드·칸 머리·띠 모양)",
+             "아래 그림의 상자 **모양과 색 자리**를 맞춤 테마(`theme/theme.css`)의 카드·칸 머리·띠에 옮겨라 — 테두리 유무와 굵기, "
+             "그림자, 모서리, 칸 머리 모양·질감, 어느 부분에 색이 들어가는지. 색 자체는 빌리지 않고 색 가족 변수로 둔다(아래 「색 가족과 상자」)."]
+    lines += [f"- {Path(run) / body_refs.BODY_DIR / i['file']}" + (f" — {i['note']}" if i.get("note") else "") for i in items]
+    return "\n".join(lines)
+
+
 _MASTER_KNOWLEDGE_BLOCK = """### (5) 디자인지식 pull — 능동 조회(자동 주입 아님)
 공유뇌 `ref/디자인지식/`을 능동 조회하라(wireframe·디자인 고도화 루프와 같은 기존 pull
 프로토콜 — 필드가 요구할 때 세션이 직접 검색해 인용한다, 자동 배선 아님). 특히 배경·여백·
@@ -1184,6 +1199,7 @@ def build_master_prompt(run: Path, *, skins_dir: Path) -> str:
         run_name=run.name,
     )
     text = text + "\n\n" + THEME_VOCAB
+    text = text + _master_box_block(run)
     return text + _background_sections(run) if background_plan_applies(run) else text
 
 
@@ -3540,6 +3556,7 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
     family = typo.get("family") or "Pretendard"
     colors = skin.get("colors") or {}
     root_vars = ";".join(f"{cssvar}:{_hexcolor(colors.get(key), d)}" for key, cssvar, d in _VAR_MAP)
+    root_vars += ";" + look.family_decls(_hexcolor(colors.get("accent"), "E8590C"))
     _so, _sc, _scss = _stage_wrap(W, H, enabled=body_placeholder is None)
     if skin.get(background_plan.PLAN_KEY):
         _scss += _PLAN_CSS
@@ -3944,11 +3961,19 @@ THEME_VOCAB = """### 맞춤 테마 — 엔진 테마로 안 나오는 레퍼런�
 맞춤장이 「엔진 틀 대신 세션이 짠 장」이듯, 맞춤 테마는 「엔진 테마(띠 색·바탕 색·원호) 대신 세션이 짠 테마」다.
 레퍼런스의 띠 장식(큰 숫자 상자)·띠와 본문 판의 부드러운 연결·바탕 장식·표지 배치·상자 모양처럼 엔진 값으로 안 나오는 것이
 있으면 맞춤 테마를 짠다. 도구는 **같은 급의 둘** — 섞어도 된다:
-- **CSS**(`theme/theme.css`): 상자·둥근 판·그라데이션·빛 번짐처럼 모양이 단순한 장식. 고치기 쉽고 계약 변수(`var(--accent)`)를
+- **CSS**(`theme/theme.css`): 상자·둥근 판·그라데이션·빛 번짐처럼 모양이 단순한 장식. 고치기 쉽고 색 가족 변수를
   쓰면 키 컬러를 따라간다. ← 아래 예시처럼.
 - **배경 그림**(배경 계획 `images` + `place`): 일러스트·사진 질감처럼 CSS로 흉내 내기 어려운 장식. 아래 배경 계획 절의
   「배경 그림 방식」.
 저장하고 go 하면 07 견본에 실제 장으로 보인다(표지·그림 장 자리·HTML 조판 장 한 장). 사람이 채팅으로 고쳐 달라면 고치고 다시 go.
+
+색 가족과 상자 (1.46 — 키 컬러를 바꾸면 상자 전체가 같은 가족으로 따라가게)
+- 강조색에서 나온 색은 **색 코드(#…) 대신 변수만** 쓴다: `var(--accent)` 강조 · `var(--accent-strong)` 진한 톤(칸 머리 바탕·제목 글자)
+  · `var(--accent-soft)` 옅은 톤(카드 바탕) · `var(--accent-line)` 선 톤(테두리·구분선) · `var(--on-accent)` 진한 바탕 위 글자.
+  무채색(흰·회·검)과 레퍼런스 고유의 장식색(예: 남색 띠처럼 키 컬러와 무관한 색)만 색 코드로 쓴다.
+- **상자 레퍼런스(07에서 고른 것)가 상자의 모양과 색 자리를 정한다** — 테두리 유무·굵기, 그림자, 모서리, 칸 머리 모양과 질감,
+  그리고 **어느 부분에 색이 들어가는지**(예: 칸 머리만 진한 톤, 테두리는 회색). 그 자리에 맞는 가족 변수를 쓴다.
+  상자 레퍼런스가 없으면 엔진 기본(테두리 없이 칸 머리 글자만 진한 톤)을 둔다 — 테두리를 일부러 더하지 않는다.
 
 CSS 규칙
 - **칸의 자리·크기·순서는 바꾸지 않는다** — 본문 칸(`.body` 안)·HTML 조판 장의 칸을 옮기거나 없애지 않는다(움직이는 덱과 글 넘침
@@ -4043,10 +4068,11 @@ def _contract_accent_css(run: Path) -> str:
     if not re.fullmatch(r"[0-9A-Fa-f]{6}", acc):
         return ""
     a = "#" + acc
-    return (f":root{{--accent:{a};--c-section-default:{a}}}"
-            f".cp-pillar__n,.cp-agenda__n,.card h4,.twocol b,.cp-flow__n{{color:{a}!important}}"
-            f".cp-pillar__col,.card,.twocol .col{{border-top:4px solid {a}!important}}"
-            f"table thead th{{background:{a}!important}}")
+
+
+    return (f":root{{--accent:{a};--c-section-default:{a};{look.family_decls(a)}}}"
+            f".cp-pillar__n,.cp-agenda__n,.card h4,.twocol b,.cp-flow__n{{color:var(--accent-strong)!important}}"
+            f"table thead th{{background:var(--accent-strong)!important;color:var(--on-accent)!important}}")
 
 
 def _shoot_review_deck(deck: Path, out: Path, w: int, h: int, body_only: bool = False,
@@ -4173,6 +4199,7 @@ def render_deck_preview(run: Path) -> dict:
     family = typo.get("family") or "Pretendard"
     colors = chrome_skin.get("colors") or {}
     root_vars = ";".join(f"{cssvar}:{_hexcolor(colors.get(key), d)}" for key, cssvar, d in _VAR_MAP)
+    root_vars += ";" + look.family_decls(_hexcolor(colors.get("accent"), "E8590C"))
     frame_color = _hexcolor((colors.get(frame_spec.get("color") or "")) or frame_spec.get("color"),
                             "E8590C")
 

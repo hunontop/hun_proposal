@@ -90,6 +90,11 @@
   .rtbl .c-open{background:#eef4ff}.rtbl th.c-open{border-bottom:2px solid #3b6fd8;color:#1d4fb0}
   .rtbl .c-done{color:#777}.rtbl .c-later{color:#aaa}
   .rtbl img{width:44px;height:30px;object-fit:cover;border:1px solid var(--line);border-radius:4px;vertical-align:middle;margin-right:6px}
+  .rtbl .rgbox{margin-top:4px;cursor:pointer}.rtbl .rg{display:inline-block;width:46px;height:34px;border:1px solid #9bb5e3;border-radius:4px;margin:1px;background-repeat:no-repeat;vertical-align:middle}
+  .rtbl .rgwhole,.rtbl .rgnone{font-size:11px;color:#1d4fb0;border:1px dashed #9bb5e3;border-radius:4px;padding:1px 5px}
+  .rtbl button.mini{padding:1px 7px;font-size:11px}
+  .pgpick{display:flex;flex-wrap:wrap;gap:6px}.pgpick .pp{cursor:pointer;text-align:center;font-size:11px;border:1px solid var(--line);border-radius:4px;padding:2px}
+  .pgpick .pp.on{opacity:.45;cursor:default}.pgpick img{display:block;width:64px;height:46px;object-fit:cover}
   .rtbl .rec{font-size:11px;color:#1d4fb0}.rtbl .newtag{font-size:11px;color:#b26200}
   .rtblbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#eef4ff;border:1px solid #c9d8f5;border-radius:6px;padding:6px 10px;font-size:13px;color:#1d4fb0}
   .stagehint{font-size:13px;background:#fff6ef;border:1px solid #f0c9a8;border-radius:6px;padding:6px 10px;margin:8px 0}
@@ -276,27 +281,16 @@
 
   <details class="read" id="lookSec">
     <summary>레퍼런스와 룩 <span class="muted" id="lookNote"></span></summary>
-    <div class="muted" style="margin-top:8px">참고할 그림·PDF는 <b>올리기만</b> 하면 됩니다 — AI가 쪽마다 쓰임새를 추천하고, 아래 표가 <b>지금 단계 칸만</b> 열어 보여 줍니다(06 구성 → 07 전체 룩 → 08 그림체·상자·맞춤장 참고).</div>
+    <div class="muted" style="margin-top:8px">참고할 그림·PDF는 <b>올리기만</b> 하면 됩니다 — AI가 쪽마다 쓰임새를 추천하고, 아래 표가 <b>지금 단계 칸만</b> 열어 보여 줍니다(06 구성 → 07 전체 룩·상자 → 08 그림체·맞춤장 참고). 그림체·상자는 쪽 전체가 아니라 영역(삽화·상자 부분)으로 넣습니다.</div>
     <div class="subcard">
       <div class="subhead"><h3>레퍼런스</h3><span class="muted" id="refCount"></span><span class="sp"></span>
-        <button id="refPick">파일 올리기</button><button id="refReload">새로고침</button>
+        <button id="refPick">파일 올리기</button><button id="refPathBtn">경로로 올리기</button><button id="refReload">새로고침</button>
         <input type="file" id="refFile" accept=".pdf,.png,.jpg,.jpeg,.webp" multiple style="display:none"></div>
+      <div class="row" id="refPathRow" style="display:none"><input id="refPathIn" placeholder="파일 경로 (예: <개발 원본 전용 경로>)" style="flex:1;min-width:320px;padding:7px;border:1px solid var(--line);border-radius:8px"><button id="refPathGo">올리기</button></div>
       <div class="drop" id="refDrop" tabindex="0" data-idle="여기를 누른 뒤 <b>Ctrl+V</b>로 그림 붙여넣기 · 그림·PDF를 끌어다 놓기 · 「파일 올리기」"></div>
       <div class="stagehint" id="lookStageHint" style="display:none"></div>
       <div id="refTbl"></div>
-      <details id="refAdded" style="margin-top:8px"><summary class="muted">넣은 레퍼런스 <span id="refAddedN"></span> — 보기·빼기</summary><div id="refList"></div></details>
-      <details id="refManual" style="margin-top:4px"><summary class="muted">직접 넣기 — 경로 붙여 넣기 · 쪽·장 지정 · 잘라 넣기</summary>
-      <div class="row"><input id="refPath" placeholder="파일 경로 (예: <개발 원본 전용 경로>)" style="flex:1;min-width:320px;padding:7px;border:1px solid var(--line);border-radius:8px">
-        <input id="refPages" placeholder="PDF 쪽 (예: 1,4,13)" style="width:150px;padding:7px;border:1px solid var(--line);border-radius:8px"></div>
-      <div class="stagehint" id="refSuggest" style="display:none"></div>
-      <div class="pgthumbs" id="refThumbs"></div>
       <div id="cropBig"></div>
-      <div class="muted" id="refUsesHead" style="margin-top:6px">쓰임새 — 여러 개 켜도 됩니다(같은 파일을 쓰임새마다 따로 넣지 않아도 됨). 각 단계는 제 쓰임새로만 씁니다.</div>
-      <div id="refUses" class="uses"></div>
-      <div class="row actbar sub"><input id="refTo" placeholder="장 (모르면 비움)" title="이미 짝을 아는 장만 적습니다. 구성을 비우면 06 레퍼런스 장 표가 장마다 맞는 쪽을 찾습니다. 전체 룩은 장을 쓰지 않습니다." style="width:200px;padding:7px;border:1px solid var(--line);border-radius:8px">
-        <input id="refNote" placeholder="무엇을 빌릴지 한 줄(선택)" style="flex:1;min-width:200px;padding:7px;border:1px solid var(--line);border-radius:8px">
-        <button class="primary" id="refAdd">넣기</button><span class="msg" id="refMsg"></span></div>
-      </details>
     </div>
     <div class="subcard">
       <div class="subhead"><h3>키 컬러</h3><span class="muted" id="lookNow"></span><span class="sp"></span><span class="tag">07 테마에서 정함</span></div>
@@ -473,7 +467,7 @@ document.getElementById("viewer").onclick=e=>{if(e.target.id==="viewer")closeVie
 const SEC_NAMES={ourSec:"우리 쪽 정보(메모·답)",skelSec:"골격",sfSec:"장마다 그리는 방식",formSec:"덱 형태",lookSec:"레퍼런스와 룩(키 컬러)",
   boardSec:"레퍼런스 장 표",styleSec:"문체 교정",slidesSec:"11 장표 판정 메모"};
 const UNSAVED=new Set();
-const SAVE_HINT={lookSec:"● 반영 안 됨 — 레퍼런스는 「넣기」, 키 컬러는 「이렇게 정하기」, 표지는 「표지 정하기」를 눌러야 반영됩니다"};
+const SAVE_HINT={lookSec:"● 반영 안 됨 — 레퍼런스는 표의 「확정」, 키 컬러는 「이렇게 정하기」, 표지는 「표지 정하기」를 눌러야 반영됩니다"};
 const SEC_SEL="#"+Object.keys(SEC_NAMES).join(",#");
 function markDirty(el){const s=el&&el.closest?el.closest(SEC_SEL):null;if(s&&!UNSAVED.has(s.id)){UNSAVED.add(s.id);paintUnsaved();}}
 Object.defineProperty(window,"DIRTY",{get(){return UNSAVED.size>0;},set(v){if(!v){UNSAVED.clear();paintUnsaved();}}});
@@ -734,24 +728,16 @@ function paintLook(){
   const L=D.look; if(!L) return;
   const sec=document.getElementById("lookSec"), atTheme=D.status.human_gate==="theme_confirm";
   sec.classList.toggle("cur",atTheme); if(atTheme) sec.open=true;
-  const R=L.refs||{}, base="/runs/"+encodeURIComponent(D.run)+"/";
-  const rows=[...(R.pool||[]).map(x=>({use:"pool",key:x.file,label:"구성(장 미정)",img:base+encodeURI(x.path),txt:x.file+" · 06 장 표가 장을 찾음"})),
-    ...(R.look||[]).map(x=>({use:"look",key:x.file,label:"전체 룩",img:base+encodeURI(x.path),txt:x.file})),
-    ...(R.body||[]).map(x=>({use:(x.roles||[]).includes("layout")?"layout":(x.roles||[]).includes("box")?"box":"style",key:String(x.id),label:(x.roles||[]).includes("layout")?"구성":(x.roles||[]).includes("box")?"상자":"그림체",img:base+"imagedeck_refs/body/"+encodeURI(x.file),txt:x.file+" · 장 "+(x.slides==="all"?"전체":(x.slides||[]).join(","))})),
-    ...(R.drawn||[]).map(x=>({use:"drawn",key:x.file,label:"맞춤장 참고",img:base+"drawn/_refs/"+encodeURI(x.file),txt:x.file+" · 장 "+(x.slides==="all"?"전체":(x.slides||[]).join(","))}))];
-  document.getElementById("refAddedN").textContent=rows.length?`${rows.length}개`:"없음";
-  document.getElementById("refList").innerHTML=rows.length?rows.map(r=>`<div class="refrow"><a href="${esc(r.img)}" data-view="${esc(r.txt)}"><img src="${esc(r.img)}" alt=""></a><b>${esc(r.label)}</b><span>${esc(r.txt)}</span><button data-drop="${esc(r.use)}|${esc(r.key)}" style="margin-left:auto;padding:2px 8px">빼기</button></div>`).join(""):'<div class="muted">아직 없음 — 없으면 기본 시드 그림을 쓰고, 테마는 중립(회색)입니다</div>';
-  document.querySelectorAll("#refList [data-drop]").forEach(b=>b.onclick=async()=>{const [use,key]=b.dataset.drop.split("|");await post("/api/ref-drop",{run_id:RUN,use,key});load();});
-  const ub=document.getElementById("refUses"); if(!ub.children.length) ub.innerHTML=Object.entries(R.uses||{}).map(([k,v])=>`<label><input type="checkbox" data-use="${k}"> ${esc(v)}</label>`).join("");   // 
   const cur=L.current||{}; document.getElementById("lookNow").textContent="— 지금: "+(cur.key?cur.key+(cur.from?" ("+cur.from+"에서)":""):cur.skin?("스킨 "+cur.skin):cur.kind==="neutral"?"중립":"안 정함(중립 회색)")+(L.frozen?" · 테마 동결됨(바꾸면 다시 동결)":"");
-  paintSuggest(); paintRefTable(); paintReview(); if(gridMode()) paintThumbs();   // · 1.46 레퍼런스 표
+  paintRefTable(); paintReview();   // 1.46 레퍼런스 표 하나 · 확인 필요
   const CV=L.cover||{}, rec=(CV.recommend||{}).tone;   // 표지 밝기 — 추천이 기본 선택
   if(COVER===null) COVER=CV.tone||rec||"dark";
   document.getElementById("coverNow").textContent="— 지금: "+((CV.options||{})[CV.tone]||"?")+(CV.by==="human"?" (사람이 고름)":" (추천대로)")+(rec?` · 추천: ${(CV.options||{})[rec]} — ${(CV.recommend||{}).why||""}`:"");
   document.getElementById("coverChips").innerHTML=Object.entries(CV.options||{}).map(([k,v])=>`<span class="chip ${COVER===k?"on":""} ${k===rec?"rec":""}" data-tone="${k}">${esc(v)}${k===rec?' <span class="tag">추천</span>':""}</span>`).join("");
   document.querySelectorAll("#coverChips .chip").forEach(el=>el.onclick=()=>{COVER=el.dataset.tone;DIRTY=true;paintLook();});
   const lc=document.getElementById("lookConflict"); lc.style.display=L.conflict?"block":"none"; lc.textContent=L.conflict?("⚠ "+L.conflict):"";   // 
-  document.getElementById("lookNote").textContent=`— 레퍼런스 ${rows.length}개 · 키 컬러 ${cur.key||cur.skin||"안 정함"}`;
+  const nref=D.ref_table?D.ref_table.rows.reduce((a,r)=>a+Object.values(r.cells).filter(v=>v==="added").length,0)+D.ref_table.legacy.length:0;
+  document.getElementById("lookNote").textContent=`— 넣은 레퍼런스 ${nref}개 · 키 컬러 ${cur.key||cur.skin||"안 정함"}`;
   const chips=[...(L.candidates||[]).map((c,i)=>({kind:"ref",hex:c.hex,from:(c.from||[])[0],label:`${c.hex} · 레퍼런스${i===0?" (추천)":""}`,rec:i===0})),
     ...(L.skins||[]).map(s=>({kind:"skin",skin:s.name,hex:s.hex,label:`${s.label}`})),{kind:"neutral",hex:"#6B7280",label:"중립(회색)"}];
   if(!LOOK) LOOK=cur.kind?{kind:cur.kind,hex:cur.key,skin:cur.skin}:null;
@@ -759,86 +745,57 @@ function paintLook(){
   document.getElementById("lookChips").innerHTML=chips.map((c,i)=>`<span class="chip ${same(c)?"on":""} ${c.rec?"rec":""}" data-i="${i}" title="${esc(c.from||"")}"><i style="background:${esc(c.hex)}"></i>${esc(c.label)}</span>`).join("")||'<span class="muted">레퍼런스를 넣으면 색 후보가 나옵니다</span>';
   document.querySelectorAll("#lookChips .chip").forEach(el=>el.onclick=()=>{LOOK={...chips[+el.dataset.i]};DIRTY=true;paintLook();});
 }
-let PGU={}, PGREC={}, PGLAST=null, CROPS={}, CROP_USE="style";
-function gridMode(){return !!(PGLAST&&PGLAST.thumbs&&PGLAST.thumbs.length);}
-function addedUses(pg){   // 이미 넣은 쪽 표시(파일 이름 …_pNN.png)
-  const R=(D.look||{}).refs||{}, tg="_p"+String(pg).padStart(2,"0"), out=[];
-  const has=f=>f.includes(tg+".")||f.includes(tg+"_c");   // 1.38: 잘라 넣은 조각(…_pNN_c1.png)도
-  if((R.look||[]).some(x=>has(x.file))) out.push("룩");
-  if((R.pool||[]).some(x=>has(x.file))||(R.body||[]).some(x=>(x.roles||[]).includes("layout")&&has(x.file))) out.push("구성");
-  if((R.body||[]).some(x=>(x.roles||[]).includes("style")&&has(x.file))) out.push("그림체");
-  if((R.body||[]).some(x=>(x.roles||[]).includes("box")&&has(x.file))) out.push("상자");   // 
-  if((R.drawn||[]).some(x=>has(x.file))) out.push("맞춤장");
-  return out;
+let REG=null;
+async function openRegion(r,use){
+  const g=await post("/api/ref-page-big",{run_id:RUN,path:r.source,page:r.page||1});
+  if(g.error){alert(g.error);return;}
+  const cur=r.regions[use];
+  REG={name:r.name,page:r.page,use,url:g.url,crops:Array.isArray(cur)?cur.map(c=>({...c})):[]};
+  document.getElementById("cropBig").style.display="flex"; paintRegion();
 }
-function paintThumbs(r){
-  if(r!==undefined) PGLAST=r;
-  const box=document.getElementById("refThumbs"), base="/runs/"+encodeURIComponent(D.run)+"/";
-  const grid=gridMode();
-  ["refPages","refUses","refUsesHead"].forEach(id=>{const e=document.getElementById(id); if(e) e.style.display=grid?"none":"";});
-  if(!grid){box.innerHTML="";return;}
-  const SH=((D.look||{}).refs||{}).short||{look:"전체 룩",layout:"구성",style:"그림체",drawn:"맞춤장 참고"};
-  box.innerHTML='<div class="muted" style="width:100%">쪽마다 쓰임새를 눌러 켜세요(여러 개 가능 · 다시 누르면 끔). 쪽 그림 위를 끌면 <b>그 부분만 잘라</b> 넣습니다(✂ — 그림체는 삽화만 자르면 잘 먹힙니다) · 잘라 넣을 쓰임새 <select id="cropUse">'+Object.keys(SH).map(u=>`<option value="${u}" ${u===CROP_USE?"selected":""}>${esc(SH[u])}</option>`).join("")+'</select>. 다 정한 뒤 아래 「넣기」 한 번이면 쓰임새별로 나눠 들어갑니다. — PDF '+PGLAST.pages+'쪽</div>'
-    +PGLAST.thumbs.map((t,i)=>{const pg=String(i+1), on=PGU[pg]||new Set(), rec=PGREC[pg]||[], ad=addedUses(pg);
-      const cs=CROPS[pg]||[];
-      return `<div class="th ${on.size||cs.length?"on":""}" data-pg="${pg}"><div class="cb" data-pg="${pg}"><img src="${base+t.split("/").map(encodeURIComponent).join("/")}" alt="">${cs.map((c,k)=>`<div class="crop ${c.rec?"rec":""}" style="left:${c.x*100}%;top:${c.y*100}%;width:${c.w*100}%;height:${c.h*100}%"><b>✂ ${esc((SH[c.use]||c.use).replace(" 참고",""))}</b><i data-del="${k}" title="이 네모 빼기">×</i></div>`).join("")}</div><div>${pg}쪽 <a href="#" class="big" data-big="${pg}" title="크게 보고 네모를 옮기거나 크기를 바꿉니다">🔍 크게</a>${ad.length?` <span class="added">✓넣음 ${esc(ad.join("·"))}</span>`:""}</div>
-        <div class="uc">${Object.keys(SH).map(u=>`<span class="${on.has(u)?"on":""} ${rec.includes(u)?"rec":""}" data-u="${u}" title="${rec.includes(u)?"세션 추천":""}">${esc(SH[u].replace(" 참고",""))}</span>`).join("")}</div></div>`;}).join("");
-  document.getElementById("cropUse").onchange=e=>{CROP_USE=e.target.value;};
-  box.querySelectorAll("[data-big]").forEach(a=>a.onclick=e=>{e.preventDefault();e.stopPropagation();openCropBig(a.dataset.big);});
-  box.querySelectorAll(".crop i").forEach(el=>el.onclick=e=>{e.stopPropagation();
-    const pg=el.closest(".cb").dataset.pg; CROPS[pg].splice(+el.dataset.del,1); markDirty(document.getElementById("refPath")); paintThumbs();});
-  box.querySelectorAll(".cb").forEach(cb=>{   // 끌어서 네모 그리기
-    let st=null, tmp=null;
-    const pos=e=>{const r=cb.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};};
-    cb.onmousedown=e=>{if(e.target.tagName==="I")return; e.preventDefault(); st=pos(e); tmp=document.createElement("div"); tmp.className="crop"; cb.appendChild(tmp);};
-    cb.onmousemove=e=>{if(!st)return; const p=pos(e); Object.assign(tmp.style,{left:Math.min(st.x,p.x)*100+"%",top:Math.min(st.y,p.y)*100+"%",width:Math.abs(p.x-st.x)*100+"%",height:Math.abs(p.y-st.y)*100+"%"});};
-    const end=e=>{if(!st)return; const p=pos(e), c={x:Math.min(st.x,p.x),y:Math.min(st.y,p.y),w:Math.abs(p.x-st.x),h:Math.abs(p.y-st.y),use:CROP_USE};
-      st=null; if(c.w>=.03&&c.h>=.03){const pg=cb.dataset.pg;(CROPS[pg]=CROPS[pg]||[]).push(c);markDirty(document.getElementById("refPath"));} paintThumbs();};
-    cb.onmouseup=end; cb.onmouseleave=e=>{if(st) end(e);};
-  });
-  box.querySelectorAll(".uc span").forEach(el=>el.onclick=()=>{
-    const pg=el.closest(".th").dataset.pg, u=el.dataset.u; PGU[pg]=PGU[pg]||new Set();
-    PGU[pg].has(u)?PGU[pg].delete(u):PGU[pg].add(u); markDirty(document.getElementById("refPath")); paintThumbs();
-  });
-}
-async function openCropBig(pg){
-  const ov=document.getElementById("cropBig"), src=document.getElementById("refPath").value.trim();
-  const r=await post("/api/ref-page-big",{run_id:RUN,path:src,page:pg});
-  if(r.error){alert(r.error);return;}
-  ov.style.display="flex"; ov.dataset.pg=pg; ov.dataset.url=r.url; paintCropBig();
-}
-function paintCropBig(){
-  const ov=document.getElementById("cropBig"), pg=ov.dataset.pg, cs=CROPS[pg]||[];
-  const SH=((D.look||{}).refs||{}).short||{look:"전체 룩",layout:"구성",style:"그림체",drawn:"맞춤장 참고"};
-  ov.innerHTML=`<div class="cbbox"><div><b>${esc(pg)}쪽</b> — 빈 곳을 끌면 새 네모 · 네모를 끌면 옮기기 · 오른쪽 아래 모서리로 크기 · × 빼기 · 새 네모 쓰임새 <select id="cropUseBig">${Object.keys(SH).map(u=>`<option value="${u}" ${u===CROP_USE?"selected":""}>${esc(SH[u])}</option>`).join("")}</select> <button id="cbClose">닫기</button></div>
-    <div class="cbig"><img src="${esc(ov.dataset.url)}" alt="">${cs.map((c,k)=>`<div class="crop ${c.rec?"rec":""}" data-k="${k}" style="left:${c.x*100}%;top:${c.y*100}%;width:${c.w*100}%;height:${c.h*100}%"><b>${k+1} ✂ ${esc((SH[c.use]||c.use).replace(" 참고",""))}</b><i data-del="${k}" title="이 네모 빼기">×</i><u data-rs="${k}" title="크기"></u></div>`).join("")}</div>
-    <div class="cbnotes">${cs.length?cs.map((c,k)=>`<div>${k+1}. ${esc(SH[c.use]||c.use)}${c.rec?" (세션 추천)":""}${c.note?" — "+esc(c.note):""}</div>`).join(""):'<span class="muted">아직 네모가 없습니다 — 그림 위를 끌어 그리세요.</span>'}
-    <div class="muted" style="margin-top:4px">고친 뒤 닫고 아래 「넣기」를 누르면 들어갑니다.</div></div></div>`;
-  document.getElementById("cbClose").onclick=()=>{ov.style.display="none";paintThumbs();};
-  document.getElementById("cropUseBig").onchange=e=>{CROP_USE=e.target.value;};
+function paintRegion(){
+  const ov=document.getElementById("cropBig"), cs=REG.crops, U={style:"그림체",box:"상자"}[REG.use];
+  ov.innerHTML=`<div class="cbbox"><div><b>${esc(REG.name)}${REG.page?` ${REG.page}쪽`:""} · ${U} 영역</b> — 빈 곳을 끌면 새 네모 · 네모를 끌면 옮기기 · 오른쪽 아래 모서리로 크기 · × 빼기</div>
+    <div class="cbig"><img src="${esc(REG.url)}" alt="">${cs.map((c,k)=>`<div class="crop" data-k="${k}" style="left:${c.x*100}%;top:${c.y*100}%;width:${c.w*100}%;height:${c.h*100}%"><b>${k+1}</b><i data-del="${k}" title="이 네모 빼기">×</i><u data-rs="${k}" title="크기"></u></div>`).join("")}</div>
+    <div class="cbnotes">${cs.length?cs.map((c,k)=>`<div>${k+1}.${c.note?" "+esc(c.note):""}</div>`).join(""):'<span class="muted">아직 네모가 없습니다 — 그림 위를 끌어 그리세요. 삽화가 쪽을 꽉 채웠으면 「쪽 전체를 영역으로」.</span>'}</div>
+    <div class="row actbar sub"><span class="msg" id="regMsg"></span><button id="regClose">닫기</button><button id="regWhole">쪽 전체를 영역으로</button><button class="primary" id="regSave">이 영역으로 저장</button></div></div>`;
+  const save=async crops=>{const r=await post("/api/ref-table-crop",{run_id:RUN,name:REG.name,page:REG.page,use:REG.use,crops});
+    if(r.error){const m=document.getElementById("regMsg");m.className="msg err";m.textContent=r.error;return;}
+    ov.style.display="none"; REG=null; load();};
+  document.getElementById("regClose").onclick=()=>{ov.style.display="none";REG=null;};
+  document.getElementById("regWhole").onclick=()=>save("whole");
+  document.getElementById("regSave").onclick=()=>save(REG.crops.map(({x,y,w,h,note})=>({x,y,w,h,...(note?{note}:{})})));
   const cb=ov.querySelector(".cbig");
   const pos=e=>{const r=cb.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};};
   let st=null;
   cb.onmousedown=e=>{
     e.preventDefault(); const p=pos(e), t=e.target;
-    if(t.dataset.del!==undefined){CROPS[pg].splice(+t.dataset.del,1);markDirty(document.getElementById("refPath"));paintCropBig();return;}
+    if(t.dataset.del!==undefined){REG.crops.splice(+t.dataset.del,1);paintRegion();return;}
     if(t.dataset.rs!==undefined){st={mode:"rs",k:+t.dataset.rs};return;}
     const box=t.closest(".crop");
-    if(box){const c=CROPS[pg][+box.dataset.k];st={mode:"mv",k:+box.dataset.k,dx:p.x-c.x,dy:p.y-c.y};return;}
+    if(box){const c=REG.crops[+box.dataset.k];st={mode:"mv",k:+box.dataset.k,dx:p.x-c.x,dy:p.y-c.y};return;}
     const tmp=document.createElement("div"); tmp.className="crop"; cb.appendChild(tmp); st={mode:"new",x:p.x,y:p.y,tmp};
   };
   cb.onmousemove=e=>{if(!st)return; const p=pos(e);
     if(st.mode==="new"){Object.assign(st.tmp.style,{left:Math.min(st.x,p.x)*100+"%",top:Math.min(st.y,p.y)*100+"%",width:Math.abs(p.x-st.x)*100+"%",height:Math.abs(p.y-st.y)*100+"%"});return;}
-    const c=CROPS[pg][st.k], el=cb.querySelector(`.crop[data-k="${st.k}"]`);
+    const c=REG.crops[st.k], el=cb.querySelector(`.crop[data-k="${st.k}"]`);
     if(st.mode==="mv"){c.x=Math.max(0,Math.min(1-c.w,p.x-st.dx));c.y=Math.max(0,Math.min(1-c.h,p.y-st.dy));}
     else{c.w=Math.max(.03,Math.min(1-c.x,p.x-c.x));c.h=Math.max(.03,Math.min(1-c.y,p.y-c.y));}
     Object.assign(el.style,{left:c.x*100+"%",top:c.y*100+"%",width:c.w*100+"%",height:c.h*100+"%"});
   };
   const end=e=>{if(!st)return; const s0=st; st=null;
-    if(s0.mode==="new"){const p=pos(e),c={x:Math.min(s0.x,p.x),y:Math.min(s0.y,p.y),w:Math.abs(p.x-s0.x),h:Math.abs(p.y-s0.y),use:CROP_USE};
-      if(c.w>=.03&&c.h>=.03)(CROPS[pg]=CROPS[pg]||[]).push(c);}
-    markDirty(document.getElementById("refPath")); paintCropBig();};
+    if(s0.mode==="new"){const p=pos(e),c={x:Math.min(s0.x,p.x),y:Math.min(s0.y,p.y),w:Math.abs(p.x-s0.x),h:Math.abs(p.y-s0.y)};
+      if(c.w>=.03&&c.h>=.03) REG.crops.push(c);}
+    paintRegion();};
   cb.onmouseup=end; cb.onmouseleave=e=>{if(st) end(e);};
+}
+function regionHtml(r,use,base){   // 칸 안의 작은 영역 그림 — 쪽 썸네일을 그 네모만큼 확대해 보인다
+  const g=r.regions[use];
+  if(g==="whole") return '<span class="rgwhole">쪽 전체</span>';
+  if(!Array.isArray(g)||!g.length) return '<span class="rgnone">영역 정하기</span>';
+  const img=r.thumb?base+r.thumb.split("/").map(encodeURIComponent).join("/"):"";
+  return g.map(c=>{const bx=c.w>=.999?0:c.x/(1-c.w)*100, by=c.h>=.999?0:c.y/(1-c.h)*100;
+    return `<span class="rg" title="${esc(c.note||"")}" style="background-image:url('${img}');background-size:${100/c.w}% ${100/c.h}%;background-position:${bx}% ${by}%"></span>`;}).join("");
 }
 function paintReview(){   // 1.46: 확인 필요 — 05 관문·출하 직전에만 보인다(장 위 딱지 대신)
   const R=D.review, box=document.getElementById("reviewBox"); if(!box) return;
@@ -858,84 +815,74 @@ function paintReview(){   // 1.46: 확인 필요 — 05 관문·출하 직전에
     if(!confirm(R.where==="05"?"남은 확인 필요를 이대로 넘깁니다 — 목록에서 빼고 본문의 「(확인 필요)」 자리 줄도 뺍니다. 넘어갈까요?":"남은 확인 필요를 이대로 확정합니다(덱은 그대로, 다시 묻지 않음). 확정할까요?")) return;
     const r=await post("/api/review-waive",{run_id:RUN}); say(r); if(!r.error) load();};
 }
-let RT_PICK=null;   // 1.46: 지금 칸 체크 상태 {"이름|쪽|쓰임새": true}
+let RT_PICK=null, PAGES_OPEN={};   // 1.46: 지금 칸 체크 상태 · 「쪽 더 보기」 펼친 파일
 function paintRefTable(){
-  const T=D.ref_table, box=document.getElementById("refTbl"); if(!box) return;
-  const files=T?new Set(T.rows.map(r=>r.name)).size:0;
-  document.getElementById("refCount").textContent=files?`올린 파일 ${files}개`:"";
-  if(!T||(!T.rows.length&&!T.unsuggested.length)){box.innerHTML="";return;}
+  const T=D.ref_table, box=document.getElementById("refTbl"); if(!box||!T) return;
   const base="/runs/"+encodeURIComponent(D.run)+"/", cols=T.columns, open=cols.filter(c=>c.state==="open");
+  const nfiles=new Set(T.rows.map(r=>r.name)).size;
+  document.getElementById("refCount").textContent=nfiles?`올린 파일 ${nfiles}개`:"";
+  if(!T.rows.length&&!T.legacy.length){box.innerHTML='<div class="muted">아직 없음 — 없으면 기본 시드 그림을 쓰고, 테마는 중립(회색)입니다</div>';return;}
   if(RT_PICK===null||RT_PICK._stage!==T.stage){RT_PICK={_stage:T.stage};
-    T.rows.forEach(r=>open.forEach(c=>{if(r.cells[c.use]==="rec"||r.cells[c.use]==="added") RT_PICK[r.name+"|"+r.page+"|"+c.use]=true;}));}
+    T.rows.forEach(r=>open.forEach(c=>{if(r.cells[c.use]==="rec") RT_PICK[r.name+"|"+r.page+"|"+c.use]=true;}));}
   const ask=`「${D.run} ${T.ask}」`;
-  let h=`<div class="rtblbar"><span>새로 올린 파일은 AI가 쓰임새를 추천합니다 — 「다음 단계 진행」을 누르거나 채팅에 ${esc(ask)}라고 한 뒤 새로고침</span><span style="flex:1"></span>
-    <button id="rtAsk">말 복사</button></div>`;
-  h+=`<table class="rtbl"><thead><tr><th style="width:34%">쪽</th>`+cols.map(c=>`<th class="c-${c.state}">${esc(c.stage)} ${esc(c.label)}<small>${c.state==="open"?"지금 고르는 칸":c.state==="done"?"확정":esc(c.stage)+"에서 열림"}</small></th>`).join("")+`<th></th></tr></thead><tbody>`;
+  let h=T.unsuggested.length?`<div class="rtblbar"><span>새로 올린 파일은 AI가 쓰임새를 추천합니다 — 「다음 단계 진행」을 누르거나 채팅에 ${esc(ask)}라고 한 뒤 「새로고침」</span><span style="flex:1"></span><button id="rtAsk">말 복사</button></div>`:"";
+  h+=`<table class="rtbl"><thead><tr><th style="width:30%">쪽</th>`+cols.map(c=>`<th class="c-${c.state}">${esc(c.stage)} ${esc(c.label)}<small>${c.state==="open"?"지금 고르는 칸":c.state==="done"?"확정":esc(c.stage)+"에서 열림"}${c.region?" · 영역":""}</small></th>`).join("")+`<th></th></tr></thead><tbody>`;
   const seen=new Set();
   T.rows.forEach(r=>{
+    const first=!seen.has(r.name); seen.add(r.name);
     const label=r.page===null?esc(r.name):`${esc(r.name)}${r.page?` ${r.page}쪽`:""}`;
-    h+=`<tr><td>${r.thumb?`<img src="${base+r.thumb}" alt="">`:""}${label}${r.pending?' <span class="newtag">새로 올림 · 추천 전</span>':""}${Object.keys(r.crops||{}).length?' <span class="muted" style="font-size:11px">(잘라 넣기)</span>':""}</td>`;
+    h+=`<tr><td>${r.thumb?`<img src="${base+r.thumb.split("/").map(encodeURIComponent).join("/")}" alt="">`:""}${label}${r.pending?' <span class="newtag">새로 올림 · 추천 전</span>':""}${first&&r.pdf?` <a href="#" data-more="${esc(r.name)}" class="muted" style="font-size:12px">${PAGES_OPEN[r.name]?"쪽 접기":"쪽 더 보기"}</a>`:""}</td>`;
     cols.forEach(c=>{const st=r.cells[c.use], k=r.name+"|"+r.page+"|"+c.use;
       if(r.page===null){h+=`<td class="c-${c.state}">?</td>`;return;}
-      if(c.state==="open") h+=`<td class="c-open"><input type="checkbox" data-rt="${esc(k)}" ${RT_PICK[k]?"checked":""} ${st==="added"?"disabled title=\"이미 넣었습니다\"":""}>${st==="rec"?' <span class="rec">추천</span>':st==="added"?' <span class="rec">넣음</span>':""}</td>`;
-      else if(c.state==="done") h+=`<td class="c-done">${st==="added"?"✓":"–"}</td>`;
+      const reg=c.region&&(c.state==="open"||st==="added")?`<div class="rgbox" ${c.state==="open"&&st!=="added"?`data-reg="${esc(k)}" title="눌러서 영역 고치기"`:""}>${regionHtml(r,c.use,base)}</div>`:"";
+      const drop=`<button class="mini" data-rtx="${esc(k)}" title="이 칸에서 빼기">빼기</button>`;
+      if(st==="added") h+=`<td class="c-${c.state}"><span class="rec">✓ 넣음</span> ${drop}${reg}</td>`;
+      else if(c.state==="open") h+=`<td class="c-open"><input type="checkbox" data-rt="${esc(k)}" ${RT_PICK[k]?"checked":""}>${st==="rec"?' <span class="rec">추천</span>':""}${reg}</td>`;
+      else if(c.state==="done") h+=`<td class="c-done">–</td>`;
       else h+=`<td class="c-later">${st==="rec"?"☆":"–"}</td>`;});
-    h+=seen.has(r.name)?"<td></td>":`<td><button data-rtdrop="${esc(r.name)}" title="이 파일을 표에서 뺍니다(파일은 그대로)">빼기</button></td>`; seen.add(r.name);
-    h+="</tr>";});
-  h+=`</tbody></table><div class="muted" style="font-size:12px">☆ = AI가 이미 추천해 둔 것(그 단계가 오면 체크된 채 열림) · ✓ = 넣음</div>`;
-  if(open.length) h+=`<div class="row actbar sub"><span class="msg" id="refTblMsg"></span><button class="primary" id="rtConfirm">${esc(open.map(c=>c.label).join("·"))} 확정</button></div>`;
-  else h+=`<div class="row actbar sub"><span class="msg" id="refTblMsg"></span><span class="muted">지금 단계엔 고를 칸이 없습니다 — 06·07·08에서 차례로 열립니다</span></div>`;
+    h+=first?`<td><button class="mini" data-rtdrop="${esc(r.name)}" title="이 파일을 표에서 뺍니다(파일은 그대로)">파일 빼기</button></td>`:"<td></td>";
+    h+="</tr>";
+    if(first&&r.pdf&&PAGES_OPEN[r.name]){
+      const have=new Set(T.rows.filter(x=>x.name===r.name).map(x=>x.page));
+      h+=`<tr><td colspan="${cols.length+2}"><div class="muted" style="font-size:12px;margin-bottom:4px">눌러서 표에 더할 쪽을 고르세요 (전체 ${r.npages}쪽)</div><div class="pgpick">${(r.thumbs||[]).map((tb,i)=>`<span class="pp ${have.has(i+1)?"on":""}" data-addpg="${esc(r.name)}|${i+1}"><img src="${base+tb.split("/").map(encodeURIComponent).join("/")}" alt=""><b>${i+1}</b></span>`).join("")}</div></td></tr>`;}
+  });
+  T.legacy.forEach(x=>{
+    h+=`<tr><td><img src="${base+x.img.split("/").map(encodeURIComponent).join("/")}" alt="">${esc(x.label)} <span class="muted" style="font-size:11px">전에 넣은 것</span></td>`+
+      cols.map(c=>`<td class="c-${c.state}">${c.use===x.use?`<span class="rec">✓</span> <button class="mini" data-lgx="${esc(x.drop_use)}|${esc(x.key)}">빼기</button>`:""}</td>`).join("")+"<td></td></tr>";});
+  h+=`</tbody></table><div class="muted" style="font-size:12px">☆ = AI가 이미 추천해 둔 것(그 단계가 오면 체크된 채 열림) · ✓ = 넣음 · 그림체·상자는 칸 안의 영역 그림을 눌러 고칩니다 · ${esc(T.to_hint)}</div>`;
+  h+=open.length?`<div class="row actbar sub"><span class="msg" id="refTblMsg"></span><button class="primary" id="rtConfirm">${esc(open.map(c=>c.label).join("·"))} 확정</button></div>`
+    :`<div class="row actbar sub"><span class="msg" id="refTblMsg"></span><span class="muted">지금 단계엔 고를 칸이 없습니다 — 06·07·08에서 차례로 열립니다</span></div>`;
   box.innerHTML=h;
+  const say=r=>{const m=document.getElementById("refTblMsg"); m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next;};
+  const row=k=>{const [name,page,use]=k.split("|");return {r:T.rows.find(x=>x.name===name&&String(x.page)===page),name,page:page==="null"?null:Number(page),use};};
   box.querySelectorAll("[data-rt]").forEach(i=>i.onchange=()=>{RT_PICK[i.dataset.rt]=i.checked;markDirty(i);});
-  document.getElementById("rtAsk").onclick=async()=>{try{await navigator.clipboard.writeText(ask.replace(/^「|」$/g,""));document.getElementById("refTblMsg").textContent="복사했습니다 — 채팅에 붙여 넣으세요";}catch(e){}};
+  box.querySelectorAll("[data-reg]").forEach(el=>el.onclick=()=>{const x=row(el.dataset.reg); if(x.r) openRegion(x.r,x.use);});
+  box.querySelectorAll("[data-rtx]").forEach(b=>b.onclick=async()=>{const x=row(b.dataset.rtx);
+    if(!confirm(`${x.name}${x.page?` ${x.page}쪽`:""}을(를) 「${(cols.find(c=>c.use===x.use)||{}).label}」에서 뺄까요?`)) return;
+    const r=await post("/api/ref-table-drop",{run_id:RUN,name:x.name,page:x.page,use:x.use}); say(r); if(!r.error) load();});
+  box.querySelectorAll("[data-lgx]").forEach(b=>b.onclick=async()=>{const [use,key]=b.dataset.lgx.split("|");
+    if(!confirm("전에 넣은 이 레퍼런스를 뺄까요?")) return;
+    const r=await post("/api/ref-table-legacy-drop",{run_id:RUN,use,key}); say(r); if(!r.error) load();});
+  box.querySelectorAll("[data-more]").forEach(a=>a.onclick=e=>{e.preventDefault();PAGES_OPEN[a.dataset.more]=!PAGES_OPEN[a.dataset.more];paintRefTable();});
+  box.querySelectorAll("[data-addpg]").forEach(s=>s.onclick=async()=>{if(s.classList.contains("on")) return; const [name,pg]=s.dataset.addpg.split("|");
+    const r=await post("/api/ref-table-page",{run_id:RUN,name,page:+pg}); say(r); if(!r.error) load();});
+  const ab=document.getElementById("rtAsk"); if(ab) ab.onclick=async()=>{try{await navigator.clipboard.writeText(ask.replace(/^「|」$/g,""));say({next:"복사했습니다 — 채팅에 붙여 넣으세요"});}catch(e){}};
   box.querySelectorAll("[data-rtdrop]").forEach(b=>b.onclick=async()=>{
-    if(!confirm(b.dataset.rtdrop+"을(를) 표에서 뺄까요? (파일은 그대로 두고, 다시 추천을 묻지 않습니다)")) return;
-    const r=await post("/api/ref-file-drop",{run_id:RUN,name:b.dataset.rtdrop}); const m=document.getElementById("refTblMsg");
-    m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next; if(!r.error) load();});
+    if(!confirm(b.dataset.rtdrop+"을(를) 표에서 뺄까요? (파일은 그대로 두고, 다시 추천을 묻지 않습니다 · 이미 넣은 칸은 그대로)")) return;
+    const r=await post("/api/ref-file-drop",{run_id:RUN,name:b.dataset.rtdrop}); say(r); if(!r.error) load();});
   const cb=document.getElementById("rtConfirm"); if(cb) cb.onclick=async()=>{
-    const picks=Object.keys(RT_PICK).filter(k=>k!=="_stage"&&RT_PICK[k]).map(k=>{const [name,page,use]=k.split("|");return {name,page:page==="null"?null:Number(page),use};});
+    const picks=Object.keys(RT_PICK).filter(k=>k!=="_stage"&&RT_PICK[k]).map(k=>{const x=row(k);return {name:x.name,page:x.page,use:x.use};});
     const cnt=picks.filter(p=>open.some(c=>c.use===p.use)).length;
     if(!cnt&&!confirm("하나도 체크하지 않았습니다 — 이 칸은 레퍼런스 없이 확정합니다. 넘어갈까요?")) return;
-    cb.disabled=true; const r=await post("/api/ref-table-confirm",{run_id:RUN,picks}); cb.disabled=false;
-    const m=document.getElementById("refTblMsg"); m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next;
+    cb.disabled=true; const r=await post("/api/ref-table-confirm",{run_id:RUN,picks}); cb.disabled=false; say(r);
     if(!r.error){UNSAVED.delete("lookSec"); paintUnsaved(); RT_PICK=null; await load();}};
 }
-let SUGGEST_AUTO=false;
-function paintSuggest(){
-  const S=((D.look||{}).refs||{}).suggest, el=document.getElementById("refSuggest");
-  if(!S){   // 올렸는데 추천이 아직 없으면 — 세션에게 맡기는 길을 알린다
-    const up=document.getElementById("refPath").value.trim();
-    if(up){el.style.display="block";el.innerHTML='쓰임새는 비워 두고 「다음 단계 진행」(또는 채팅에 「'+esc(D.run)+' run go」)을 누르면, 세션이 '+(gridMode()?"쪽마다 ":"")+'보고 추천을 여기 칠해 둡니다 — 이 화면은 스스로 갱신됩니다. 직접 칠해 넣어도 됩니다.';}
-    else el.style.display="none";
-    return;
-  }
-  el.style.display="block";
-  const SC=S.crops||{}, n=Object.entries(S.pages||{}).filter(([pg,us])=>us.some(u=>!(SC[pg]||[]).some(c=>c.use===u))).length;
-  const nc=Object.values(SC).reduce((a,cs)=>a+cs.length,0), ncp=Object.keys(SC).length;
-  const UN={layout:"구성",look:"전체 룩",style:"그림체",box:"상자",drawn:"맞춤장 참고"}, cnt={};
-  Object.values(S.pages||{}).forEach(us=>us.forEach(u=>cnt[u]=(cnt[u]||0)+1)); (S.uses||[]).forEach(u=>cnt[u]=(cnt[u]||0)+1);
-  const byUse=Object.keys(UN).map(u=>cnt[u]?`${UN[u]} ${cnt[u]}`:null).filter(Boolean).join(" · ");
-  const miss=["style","look"].filter(u=>!cnt[u]).map(u=>UN[u]);
-  el.innerHTML=`세션 추천이 있습니다: ${esc((S.source||"").split(/[\\/]/).pop())}${byUse?` (${byUse})`:""}${n?` · ${n}쪽 통째로`:""}${nc?` · ${ncp}쪽에서 잘라 넣기 네모 ${nc}개`:""}${S.note?" — "+esc(S.note):""}${miss.length?` <span class="muted">· ${miss.join("·")} 추천 없음 — 쓸 쪽이 있으면 직접 칠하세요</span>`:""} <button id="refSuggestLoad">추천 불러오기</button> <span class="muted">(미리 골라 보여 드릴 뿐 — 보고 고친 뒤 「넣기」를 누르면 들어갑니다)</span>`;
-  if(!S.exists) el.innerHTML+=' <span class="err">추천한 파일이 그 경로에 없습니다 — 파일을 직접 올려 주세요</span>';
-  const R0=((D.look||{}).refs||{}), none=!(R0.look||[]).length&&!(R0.body||[]).length&&!(R0.pool||[]).length&&!(R0.drawn||[]).length;
-  document.getElementById("refSuggestLoad").onclick=async()=>{
-    document.getElementById("refPath").value=S.source; PGU={}; PGREC={}; CROPS={};
-    Object.entries(S.pages||{}).forEach(([pg,us])=>{PGU[pg]=new Set(us);PGREC[pg]=us;});
-    Object.entries(S.crops||{}).forEach(([pg,cs])=>{CROPS[pg]=cs.map(c=>({...c,rec:true}));});   // 세션이 고른 잘라 넣기 네모
-    if(/\.pdf$/i.test(S.source)){const r=await post("/api/ref-pages",{run_id:RUN,path:S.source}); if(!r.error) paintThumbs(r);}
-    else{document.querySelectorAll("#refUses input").forEach(i=>i.checked=(S.uses||[]).includes(i.dataset.use));paintThumbs(null);}
-    markDirty(document.getElementById("refPath"));
-  };
-}
 async function uploadRef(file){
-  const m=document.getElementById("refMsg"); m.className="msg"; m.textContent="올리는 중…";
+  const m=document.getElementById("refTblMsg")||document.getElementById("lookMsg"); if(m){m.className="msg"; m.textContent="올리는 중…";}
   const data=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=no;fr.readAsDataURL(file);});
   const r=await post("/api/ref-upload",{run_id:RUN,name:file.name,data});
-  m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next;
-  const tm=document.getElementById("refTblMsg"); if(tm){tm.className="msg"+(r.error?" err":"");tm.textContent=r.error||r.next;}
-  if(!r.error) load();   // 1.46: 표에 「새로 올림 · 추천 전」 줄로
-  if(!r.error){document.getElementById("refPath").value=r.path;document.getElementById("refPages").value="";PGU={};PGREC={};CROPS={};paintThumbs(r.pages?r:null);paintSuggest();markDirty(document.getElementById("refPath"));}
+  if(!r.error) await load();   // 1.46: 표에 「새로 올림 · 추천 전」 줄로
+  const m2=document.getElementById("refTblMsg"); if(m2){m2.className="msg"+(r.error?" err":"");m2.textContent=r.error||r.next;}
 }
 function pastedName(f,i){const d=new Date(),z=n=>String(n).padStart(2,"0");
   const ext=(f.type.split("/")[1]||"png").replace("jpeg","jpg");
@@ -959,40 +906,11 @@ function makeDrop(dz,onFiles){
   document.getElementById("refReload").onclick=()=>load();
   fi.onchange=async()=>{for(const f of [...fi.files]) await uploadRef(f); fi.value="";};
   makeDrop(document.getElementById("refDrop"),async files=>{for(const f of files) await uploadRef(f);});
-  document.getElementById("refPath").addEventListener("change",async()=>{
-    const v=document.getElementById("refPath").value.trim(); PGU={}; PGREC={}; CROPS={}; if(!/\.pdf"?$/i.test(v)){paintThumbs(null);return;}
-    const r=await post("/api/ref-pages",{run_id:RUN,path:v}); if(!r.error) paintThumbs(r);
-  });
+  document.getElementById("refPathBtn").onclick=()=>{const r=document.getElementById("refPathRow"); r.style.display=r.style.display==="none"?"flex":"none";};
+  document.getElementById("refPathGo").onclick=async()=>{const v=document.getElementById("refPathIn").value.trim(); if(!v) return;
+    const r=await post("/api/ref-upload-path",{run_id:RUN,path:v}); if(!r.error){document.getElementById("refPathIn").value="";await load();}
+    const m=document.getElementById("refTblMsg"); if(m){m.className="msg"+(r.error?" err":"");m.textContent=r.error||r.next;}};
 })();
-document.getElementById("refAdd").onclick=async()=>{
-  if(!guard("레퍼런스 넣기","lookSec")) return;
-  const m=document.getElementById("refMsg"); m.className="msg"; m.textContent="넣는 중…";
-  const groups={}, cropJobs=[];
-  if(gridMode()){
-    Object.entries(CROPS).forEach(([pg,cs])=>{const byU={};cs.forEach(c=>{(byU[c.use]=byU[c.use]||[]).push({x:c.x,y:c.y,w:c.w,h:c.h,note:c.note||""});});   // 네모 메모도
-      Object.entries(byU).forEach(([u,list])=>cropJobs.push({use:u,pg:+pg,crops:list}));});
-    Object.entries(PGU).forEach(([pg,us])=>us.forEach(u=>{if(!(CROPS[pg]||[]).some(c=>c.use===u))(groups[u]=groups[u]||[]).push(+pg);}));
-  }
-  else{[...document.querySelectorAll("#refUses input:checked")].forEach(i=>{groups[i.dataset.use]=String(document.getElementById("refPages").value||"").split(/[ ,]+/).filter(Boolean).map(Number);});}
-  const uses=Object.keys(groups);
-  if(!uses.length&&!cropJobs.length){m.className="msg err";m.textContent=gridMode()?"쪽마다 쓰임새를 하나 이상 켜 주세요":"쓰임새를 하나 이상 켜 주세요";return;}
-  const done=[],errs=[];
-  for(const use of uses){
-    const r=await post("/api/ref-add",{run_id:RUN,path:document.getElementById("refPath").value,pages:groups[use].sort((a,b)=>a-b).join(","),
-      use,to:use==="look"?"all":(document.getElementById("refTo").value||"all"),note:document.getElementById("refNote").value});
-    (r.error?errs:done).push(r.error?`${use}: ${r.error}`:`${(((D.look||{}).refs||{}).short||{})[use]||use} ${groups[use].length}쪽`);
-  }
-  for(const j of cropJobs){
-    const r=await post("/api/ref-add",{run_id:RUN,path:document.getElementById("refPath").value,pages:String(j.pg),use:j.use,crops:j.crops,
-      to:j.use==="look"?"all":(document.getElementById("refTo").value||"all"),note:document.getElementById("refNote").value});
-    (r.error?errs:done).push(r.error?`${j.use} ${j.pg}쪽 ✂: ${r.error}`:`${(((D.look||{}).refs||{}).short||{})[j.use]||j.use} ${j.pg}쪽 ✂${j.crops.length}`);
-  }
-  m.className="msg"+(errs.length?" err":""); m.textContent=(done.length?`넣었습니다 — ${done.join(" · ")}`:"")+(errs.length?" · 못 넣음 — "+errs.join(" / "):"");
-  if(done.length){   // 올린 파일·썸네일은 남긴다(같은 파일로 이어 넣기) · 이 칸의 「반영 안 됨」 표시를 지운다
-    PGU={}; PGREC={}; CROPS={}; document.querySelectorAll("#refUses input").forEach(i=>i.checked=false);
-    UNSAVED.delete("lookSec"); paintUnsaved(); await load(); paintThumbs();
-  }
-};
 let COVER=null;
 document.getElementById("coverSave").onclick=async()=>{
   if(!guard("저장","lookSec")) return;
@@ -1214,7 +1132,7 @@ function paintReading(){
   gateHere();
 }
 function paintSlides(S){
-  document.getElementById("slidesNote").textContent=`— ${S.rows.length}장 중 ${S.seen}장 봄 · 고칠 곳 ${S.fix}장`;
+  document.getElementById("slidesNote").textContent=`— ${S.rows.length}장 중 ${S.seen}장 봄 · 고칠 곳 ${S.fix}장`+((S.color_stale||[]).length?` · 옛 색으로 그려진 장 ${S.color_stale.length}장(${S.color_stale.join(", ")}) — 다시 그릴까요? 채팅에 「${S.color_stale.join(",")}장 다시 그려」`:"");   // 1.46
   const rr=document.getElementById("redoRow"); rr.style.display=S.redo_cli?"flex":"none";
   document.getElementById("redoCli").textContent=S.redo_cli||"";
   document.getElementById("redoCopy").onclick=async()=>{try{await navigator.clipboard.writeText(S.redo_cli);document.getElementById("redoMsg").textContent="복사했습니다 - 세션에게 맡기거나 터미널에서";}catch(e){}};
@@ -1236,6 +1154,7 @@ function paintSlides(S){
       <span class="msg"></span>
       ${(r.style_refs||[]).length?`<div class="muted">이 장이 따른 그림체: ${r.style_refs.map(u=>`<a href="${esc(u)}" data-view="${esc(r.n)}장이 따른 그림체" title="크게 보기"><img class="sref" src="${esc(u)}" alt=""></a>`).join("")}</div>`:""}
       ${r.style_stale?`<div class="warnline">${esc(r.style_stale)}</div>`:""}
+      ${r.color_stale?`<div class="warnline">${esc(r.color_stale)}</div>`:""}
       ${r.session&&r.session.verdict?`<div class="sess">세션 대조 의견(참고): ${esc(r.session.verdict)}${r.session.note?" — "+esc(r.session.note):""}</div>`:""}
     </div></div>`).join("");
   document.querySelectorAll(".seeAsm").forEach(b=>b.onclick=()=>{pvGo(+b.dataset.n,true);document.getElementById("pvWrap").scrollIntoView({behavior:"smooth",block:"center"});});
@@ -1285,8 +1204,8 @@ async function poll(){
 const STAGE_SECS={"12":"freeSec","04":"ourSec,skelSec,formSec","05":"styleSec,sfSec,formSec,skelSec","06":"lookSec,boardSec,sfSec,skelSec",
   "07":"themeSec,lookSec","08":"promptSec,lookSec","11":"slidesSec,lookSec"};
 const STAGE_LOOK_HINT={"06":"지금(06 뼈대)은 레퍼런스 표의 「구성」 칸만 고릅니다 — 전체 룩은 07, 그림체·상자는 08에서 그 칸이 열립니다. 키 컬러·표지 밝기는 07에서 정합니다(지금 골라도 됩니다).",
-  "07":"지금(07 테마)은 레퍼런스 표의 「전체 룩」 칸을 확정하고, 키 컬러·표지 밝기를 봅니다.",
-  "08":"지금(08 그림 지시문)은 레퍼런스 표의 「그림체·상자·맞춤장 참고」 칸을 확정하고, 지시문에 어떻게 실렸는지 봅니다(더 넣으면 다시 묶습니다).",
+  "07":"지금(07 테마)은 레퍼런스 표의 「전체 룩·상자」 칸을 확정하고, 키 컬러·표지 밝기를 봅니다. 상자는 덱 전체의 카드·칸 머리 모양이라 테마와 함께 정합니다.",
+  "08":"지금(08 그림 지시문)은 레퍼런스 표의 「그림체·맞춤장 참고」 칸을 확정하고, 지시문에 어떻게 실렸는지 봅니다(더 넣으면 다시 묶습니다).",
   "11":"지금(11 정독)은 그림체를 더 넣고 그 장만 다시 그릴 수 있습니다 — 넣은 뒤 채팅에 어느 장을 다시 그릴지 말하세요(그림체는 삽화가 큰 쪽이 잘 먹힙니다)."};
 let VIEW=null;   // null = 지금 단계 화면
 const SEE_NAMES={ourSec:"우리 쪽 정보",skelSec:"골격",styleSec:"문체 교정",boardSec:"레퍼런스 장 표",lookSec:"레퍼런스와 룩",sfSec:"장마다 그리는 방식",themeSec:"테마 미리보기",promptSec:"그림 지시문",slidesSec:"장표 판정",formSec:"덱 형태",freeSec:"완성 뒤 자유 수정"};

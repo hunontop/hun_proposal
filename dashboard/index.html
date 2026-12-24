@@ -185,6 +185,7 @@
   <h1>실공고 선별 대시보드</h1>
   <div class="sub" id="sub">불러오는 중…</div>
   <div class="sub" id="searchNotes" style="display:none;color:#ffd58a;white-space:pre-line"></div>
+  <div id="updateNote" style="display:none;margin:8px 0;padding:10px 12px;border-radius:8px;background:#eef4ff;color:#1d4fb0;font-weight:600"></div>
   <div id="engineStale" role="alert" style="display:none;margin:8px 0;padding:10px 12px;border-radius:8px;background:#fff4e5;color:#8a4b00;font-weight:600"></div>
   <div class="summary" id="summary"></div>
   <div class="viewTabs" id="viewTabs" role="tablist" aria-label="대시보드 보기">
@@ -655,7 +656,10 @@ function setSub(meta){
   const eng=window.__ENGINE||{};
   const warn=document.getElementById("engineStale");
   if(warn){ warn.style.display=eng.stale?"block":"none"; warn.textContent=eng.message||""; }
-  const ver=eng.version?` · 엔진 ${eng.version}`:"";
+  const up=document.getElementById("updateNote"), U=eng.update||{};   // 1.46: 켤 때 공개판과 비교한 결과
+  if(up){ up.style.display=U.state==="behind"?"block":"none"; up.textContent=U.state==="behind"?U.text:""; }
+  const U2=eng.update||{}, vtag=U2.state==="latest"?" (최신)":U2.state==="behind"?` (새 버전 ${U2.remote})`:"";
+  const ver=eng.version?` · 엔진 ${eng.version}${vtag}`:"";
   const when=(meta&&meta.ts)?` · ${String(meta.ts).slice(0,10)} 검색`:"";
   const gone=(meta&&meta.expired)?` · 마감 지난 공고 ${meta.expired}건은 맨 뒤`:"";
   const srcs=(meta&&meta.sources)?Object.entries(meta.sources).map(([k,v])=>`${k} ${v}`).join(" · "):"";

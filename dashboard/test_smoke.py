@@ -12186,7 +12186,7 @@ class LookAndRefsSmoke(unittest.TestCase):
                 with self.assertRaises(server.RequestError):
                     server.add_reference("lecture-룩", str(src), "nope")
         html = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
-        for k in ('id="lookSec"', "/api/ref-add", "/api/look", "function paintLook("):
+        for k in ('id="lookSec"', "/api/ref-table-confirm", "/api/look", "function paintLook("):
             self.assertIn(k, html)
 
 
@@ -12359,7 +12359,7 @@ class Rehearsal6FrictionsSmoke(unittest.TestCase):
         for k in ('"/api/ref-upload"', '"/api/ref-pages"', "render_theme_preview(run, image_route=", "보통은 자동으로 넘어가는 확인"):
             self.assertIn(k, sv)
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
-        for k in ('id="refUses"', 'id="refDrop"', 'id="refThumbs"', "function bringCurrent", "STAGE_SECS",
+        for k in ('id="refTbl"', 'id="refDrop"', "function bringCurrent", "STAGE_SECS",
                   'id="seeLinks"', 'id="lookStageHint"', 'g.who==="pick"', "07 테마에서 정함"):
             self.assertIn(k, page)
         self.assertNotIn('id="refUse"', page)
@@ -12465,8 +12465,8 @@ class RefPageUseGridSmoke(unittest.TestCase):
 
     def test_page_grid_wiring(self):
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
-        for k in ("function gridMode", "PGU", 'id="refSuggest"', "추천 불러오기", "SAVE_HINT", "레퍼런스는 「넣기」",
-                  'UNSAVED.delete("lookSec")', "function addedUses"):
+        for k in ("function paintRefTable", "data-addpg", "쪽 더 보기", "SAVE_HINT", "레퍼런스는 표의 「확정」",
+                  'UNSAVED.delete("lookSec")'):
             self.assertIn(k, page)
         pp = (REPO_ROOT / "proposal_system" / "scripts" / "proposal_pipeline.py").read_text(encoding="utf-8")
         self.assertIn("ref_suggest.json", pp)
@@ -12517,7 +12517,7 @@ class Rehearsal7ThemeSmoke(unittest.TestCase):
         ps = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
         self.assertIn("사람이 웹에 올렸지만 아직 안 넣은 레퍼런스", ps)
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
-        self.assertIn("SUGGEST_AUTO", page)
+        self.assertIn("function paintRefTable", page)
 
 
 class BackgroundPicturePlaceSmoke(unittest.TestCase):
@@ -12611,7 +12611,7 @@ class RefCropSmoke(unittest.TestCase):
 
     def test_wiring(self):
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
-        for k in ("CROPS", 'id="cropUse"', "cropJobs", "이 장이 따른 그림체", 'f.includes(tg+"_c")'):
+        for k in ("function openRegion", "function regionHtml", "/api/ref-table-crop", "이 장이 따른 그림체"):
             self.assertIn(k, page)
         sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
         self.assertIn('payload.get("crops")', sv)
@@ -12685,7 +12685,8 @@ class Rehearsal7Round3Smoke(unittest.TestCase):
                 drawn = look.prompt_block(run)
             self.assertIn("서로 다른 색", img)
             self.assertNotIn("하나다", img)
-            self.assertIn("하나다", drawn)
+            self.assertIn("색 가족 변수만", drawn)
+            self.assertIn("나머지는 무채색", drawn)
         block = imagedeck._reference_block_set({"underlay": ["u/06.png"], "underlay_via": "drawn", "frame": [],
                                                 "design": [], "body": []})
         self.assertIn("Image 1 (밑그림 - 배치 정답", block)
@@ -12705,8 +12706,8 @@ class Rehearsal7Round3Smoke(unittest.TestCase):
 
     def test_page_markers(self):
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
-        for k in ("function openCropBig(", "data-big=", "c.dataset.lockdis", "img.sref", "r.style_stale",
-                  "data-v=", "잘라 넣기 네모", "r.underlay"):
+        for k in ("function openRegion(", "data-reg=", "c.dataset.lockdis", "img.sref", "r.style_stale",
+                  "data-v=", "쪽 전체를 영역으로", "r.underlay"):
             self.assertIn(k, page)
         src = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
         for k in ("/api/ref-page-big", "_style_refs_stale", '"body_refs" in e', '"underlay":'):
@@ -13481,73 +13482,99 @@ class RefTableSmoke(unittest.TestCase):
         run.mkdir()
         return run
 
-    def test_flow_suggest_then_confirm_by_stage(self):
+    def _png(self, run, name):
+        from PIL import Image
+        import look
+        f = look.UPLOAD_DIR
+        (run / f).mkdir(exist_ok=True)
+        Image.new("RGB", (80, 60), (200, 100, 50)).save(run / f / name)
+        return run / f / name
+
+    def test_flow_suggest_confirm_by_stage_box_at_07(self):
         import look, ref_table
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
             self.assertIsNone(pipeline_state._ref_table_next(run, "r", "direct", "06", "wireframe_apply"))
-            a = look.save_upload(run, "무드.png", b"\x89PNG fake")
-            b = look.save_upload(run, "배치.png", b"\x89PNG fake")
+            a = self._png(run, "무드.png")
+            b = self._png(run, "배치.png")
             step = pipeline_state._ref_table_next(run, "r", "direct", "06", "wireframe_apply")
             self.assertEqual("llm", step["kind"])
             self.assertNotIn("awaiting_human", step)
             self.assertIn("쓰임새 전부를 한 번에", step["why"])
             (run / look.SUGGEST_FILE).write_text(json.dumps({"files": [
-                {"source": str(a), "uses": ["look", "style"]}, {"source": str(b), "uses": ["layout"]}]}), encoding="utf-8")
-            self.assertEqual([], look.pending_uploads(run))
-            step = pipeline_state._ref_table_next(run, "r", "direct", "06", "wireframe_apply")
-            self.assertEqual("ref_table", step.get("awaiting_human"))
-            v = ref_table.view(run, "06")
-            self.assertEqual({"layout": "open", "look": "later", "style": "later", "box": "later", "drawn": "later"},
+                {"source": str(a), "uses": ["look", "box", "style"]}, {"source": str(b), "uses": ["layout"]}]}), encoding="utf-8")
+            self.assertEqual("ref_table", pipeline_state._ref_table_next(run, "r", "direct", "06", "x").get("awaiting_human"))
+            v = ref_table.view(run, "07")
+            self.assertEqual({"layout": "done", "look": "open", "box": "open", "style": "later", "drawn": "later"},
                              {c["use"]: c["state"] for c in v["columns"]})
-            cells = {r["name"]: r["cells"] for r in v["rows"]}
-            self.assertEqual({"look": "rec", "style": "rec"}, cells["무드.png"])
-            with mock.patch.object(look, "add_ref", return_value={"use": "layout", "files": ["x"]}) as add:
-                got = ref_table.confirm(run, ["layout"], [{"name": "배치.png", "page": 0, "use": "layout"},
-                                                          {"name": "무드.png", "page": 0, "use": "look"}])
-            self.assertEqual(1, add.call_count)
+            got = ref_table.confirm(run, ["layout"], [{"name": "배치.png", "page": 0, "use": "layout"},
+                                                      {"name": "무드.png", "page": 0, "use": "look"}])
             self.assertEqual(["배치.png|0|layout"], got["added"])
-            self.assertIsNone(pipeline_state._ref_table_next(run, "r", "direct", "06", "wireframe_apply"))
+            cells = {r["name"]: r["cells"] for r in ref_table.rows(run)}
+            self.assertEqual("added", cells["배치.png"]["layout"])
+            self.assertIsNone(pipeline_state._ref_table_next(run, "r", "direct", "06", "x"))
             self.assertEqual("ref_table", pipeline_state._ref_table_next(run, "r", "direct", "07", "x").get("awaiting_human"))
-            self.assertEqual("done", {c["use"]: c["state"] for c in ref_table.view(run, "07")["columns"]}["layout"])
-            ref_table.confirm(run, ["look"], [])
+            ref_table.confirm(run, ["look", "box"], [])
             self.assertIsNone(pipeline_state._ref_table_next(run, "r", "direct", "07", "x"))
             self.assertEqual("ref_table", pipeline_state._ref_table_next(run, "r", "direct", "08", "x").get("awaiting_human"))
 
-    def test_drop_file_and_pdf_pages(self):
+    def test_region_crop_drop_and_chat_path(self):
         import look, ref_table
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td)
-            f = look.save_upload(run, "a.png", b"\x89PNG fake")
-            look.decline_upload(run, "a.png")
-            self.assertEqual([], ref_table.rows(run))
-            self.assertIsNone(ref_table.waiting(run, ["layout"]))
-            (run / look.SUGGEST_FILE).write_text(json.dumps({"source": str(Path(td) / "doc.pdf"),
-                                                             "pages": {"4": ["layout"], "8": {"uses": [], "crops": [
-                                                                 {"x": .1, "y": .1, "w": .5, "h": .5, "use": "style"}]}}}),
-                                                 encoding="utf-8")
-            sg = ref_table.suggestions(run)[0]
-            self.assertEqual({"4": ["layout"], "8": ["style"]}, sg["pages"])
-            self.assertEqual("style", sg["crops"]["8"][0]["use"])
+            a = self._png(run, "삽화.png")
+            (run / look.SUGGEST_FILE).write_text(json.dumps({"source": str(a), "uses": ["style"]}), encoding="utf-8")
+            r = ref_table.rows(run)[0]
+            self.assertIsNone(r["regions"]["style"])
+            ref_table.set_crops(run, "삽화.png", 0, "style", [{"x": .1, "y": .1, "w": .5, "h": .5}])
+            self.assertEqual(.5, ref_table.rows(run)[0]["regions"]["style"][0]["w"])
+            ref_table.confirm(run, ["style"], [{"name": "삽화.png", "page": 0, "use": "style"}])
+            rec = ref_table.load(run)["refs"]
+            self.assertEqual(("style", 1), (rec[0]["use"], len(rec[0]["crops"])))
+            self.assertTrue(rec[0]["handles"])
+            self.assertEqual(1, ref_table.drop(run, "삽화.png", 0, "style"))
+            self.assertEqual([], ref_table.load(run)["refs"])
+            self.assertEqual([], look.list_refs(run)["body"])
+
+            args = SimpleNamespace(run_dir=str(run), add=str(a), use="전체룩", pages=None, crop=None, to=None, note=None)
+            with mock.patch.object(proposal_pipeline, "_render_run_dir", return_value=run), \
+                    mock.patch("sys.stdout", io.StringIO()):
+                self.assertEqual(0, proposal_pipeline.ref_cmd(args))
+            self.assertEqual("added", ref_table.rows(run)[0]["cells"]["look"])
+            ref_table.set_crops(run, "삽화.png", 0, "box", "whole")
+            self.assertEqual("whole", ref_table.rows(run)[0]["regions"]["box"])
+
+    def test_legacy_and_extra_page(self):
+        import look, ref_table
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            g = run / "imagedeck_refs" / "global"
+            g.mkdir(parents=True)
+            from PIL import Image
+            Image.new("RGB", (20, 20)).save(g / "old.png")
+            lg = ref_table.legacy(run)
+            self.assertEqual([("look", "old.png")], [(x["use"], x["key"]) for x in lg])
+            ref_table.drop_legacy(run, "look", "old.png")
+            self.assertEqual([], ref_table.legacy(run))
+            ref_table.add_page(run, "doc.pdf", 7)
+            self.assertEqual([7], ref_table.load(run)["extra_pages"]["doc.pdf"])
 
     def test_web_and_server(self):
         html = (Path(server.__file__).parent / "run.html").read_text(encoding="utf-8")
-        for s in ("function paintRefTable", "/api/ref-table-confirm", "/api/ref-file-drop", "지금 고르는 칸", "새로고침"):
+        for s in ("function paintRefTable", "/api/ref-table-confirm", "/api/ref-table-drop", "/api/ref-table-crop",
+                  "/api/ref-table-page", "/api/ref-upload-path", "/api/ref-file-drop", "지금 고르는 칸", "새로고침",
+                  "쪽 전체를 영역으로", "function openRegion", "to_hint"):
             self.assertIn(s, html)
-        self.assertNotIn("ref-suggest-skip", html)
-        for s in ('function makeDrop', 'id="refDrop" tabindex="0"', 'id="ourDrop" tabindex="0"', "Ctrl+V", "붙여넣기_",
-                  'makeDrop(document.getElementById("ourDrop")', 'class="subcard"'):
-            self.assertIn(s, html)
-        import collections
-        markup = html[:html.index("<script>")]
-        dup = [k for k, n in collections.Counter(re.findall(r'\sid="([^"$]+)"', markup)).items() if n > 1]
-        self.assertEqual([], dup)
+        for gone in ('id="refManual"', 'id="refAdded"', 'id="refUses"', "직접 넣기"):
+            self.assertNotIn(gone, html)
         with tempfile.TemporaryDirectory() as td, mock.patch.object(server, "RUNS", Path(td)):
             run = Path(td) / "rr"
             run.mkdir()
             pipeline_state.init(run, mode="direct", input_kind="brief", input_ref="b.md")
             with self.assertRaises(server.RequestError):
                 server.ref_table_confirm("rr", [])
+            with self.assertRaises(server.RequestError):
+                server.ref_table_crop("rr", "x.png", 0, "layout", [])
 
 
 class ReviewWarnSmoke(unittest.TestCase):
@@ -13604,6 +13631,86 @@ class ReviewWarnSmoke(unittest.TestCase):
             self.assertEqual(("05", 2, "resolve"), (v["where"], len(v["open"]), v["mode"]))
             self.assertIsNone(server._review_view(run, None, {"kind": "llm"})["where"])
             self.assertEqual("ship", server._review_view(run, None, {"kind": "done"})["where"])
+
+
+class VersionCheckSmoke(unittest.TestCase):
+
+    def test_states(self):
+        import version_check as vc
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "VERSION").write_text("hun_proposal 1.46\n\n빌드 날짜: x\n", encoding="utf-8")
+            self.assertEqual("latest", vc.check(root, fetch=lambda: (1, 46))["state"])
+            r = vc.check(root, fetch=lambda: (1, 47))
+            self.assertEqual(("behind", "1.47"), (r["state"], r["remote"]))
+            self.assertIn("main.zip", r["howto"])
+            (root / ".git").mkdir()
+            self.assertEqual("git pull", vc.check(root, fetch=lambda: (1, 47))["howto"])
+            self.assertEqual("unknown", vc.check(root, fetch=lambda: None)["state"])
+            self.assertEqual("ahead", vc.check(root, fetch=lambda: (1, 45))["state"])
+            with mock.patch.dict(os.environ, {"AUTOPROPOSAL_NO_UPDATE_CHECK": "1"}):
+                self.assertEqual("off", vc.check(root, fetch=lambda: (1, 47))["state"])
+        self.assertEqual((1, 46), vc.parse("1.46\n# notes 1.45"))
+
+    def test_wired_into_server_and_index(self):
+        src = Path(server.__file__).read_text(encoding="utf-8")
+        self.assertIn("threading.Thread(target=_check_update", src)
+        self.assertIn('"update": dict(UPDATE)', src)
+        html = (Path(server.__file__).parent / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="updateNote"', html)
+
+
+class ColorFamilySmoke(unittest.TestCase):
+
+    def test_family_and_css(self):
+        import look
+        f = look.family("#E8590C")
+        self.assertEqual({"--accent", "--accent-strong", "--accent-soft", "--accent-line", "--on-accent"}, set(f))
+        self.assertTrue(look._lum(f["--accent-soft"]) > look._lum(f["--accent-line"]) > look._lum(f["--accent-strong"]))
+        self.assertEqual("#FFFFFF", f["--on-accent"])
+        self.assertEqual("#1F2937", look.family("#FFE066")["--on-accent"])
+        self.assertEqual({}, look.family("nope"))
+        self.assertNotIn("--accent:", look.family_decls("#E8590C"))
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            (run / "design_contract.json").write_text(json.dumps({"chrome_contract": {"colors": {"accent": "#E8590C"}}}),
+                                                      encoding="utf-8")
+            css = imagedeck._contract_accent_css(run)
+        self.assertIn("--accent-soft:", css)
+        self.assertNotIn("border-top:4px", css)
+
+    def test_prompts_use_family_and_box_slots(self):
+        import look, body_refs
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            with mock.patch.object(look, "key_color", return_value="#3366CC"):
+                drawn = look.prompt_block(run, "drawn")
+                image = look.prompt_block(run, "image")
+            self.assertIn("var(--accent-soft)", drawn)
+            self.assertIn("색 코드(#…)를 직접 쓰지 마라", drawn)
+            self.assertIn("상자 레퍼런스에 그 자리가 있을 때만", image)
+            self.assertIn("칸 머리가 글자뿐이면 글자만", image)
+            self.assertIn("없으면 그리지 않는다", image)
+            from PIL import Image
+            Image.new("RGB", (30, 20)).save(run / "box.png")
+            body_refs.add(run, run / "box.png", "상자", "all", note="둥근 카드")
+            blk = imagedeck._master_box_block(run)
+            self.assertIn("상자 레퍼런스 (07", blk)
+            self.assertIn("둥근 카드", blk)
+        self.assertIn("색 가족과 상자", imagedeck.THEME_VOCAB)
+
+    def test_color_stale(self):
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            img = run / "01.png"
+            img.write_bytes(b"x")
+            old = time.time() - 100
+            os.utime(img, (old, old))
+            (run / "design_contract.json").write_text("{}", encoding="utf-8")
+            self.assertIn("옛 색", server._color_stale(run, {"n": 1}, img))
+            os.utime(img, None)
+            os.utime(run / "design_contract.json", (old, old))
+            self.assertEqual("", server._color_stale(run, {"n": 1}, img))
 
 
 class SchemaCarrySmoke(unittest.TestCase):

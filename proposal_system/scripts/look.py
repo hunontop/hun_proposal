@@ -172,6 +172,43 @@ def _darken(hx: str, k: float = 0.45) -> str:
     return "#%02X%02X%02X" % tuple(int(c * (1 - k)) for c in (r, g, b))
 
 
+def _mix(hx: str, other: str, k: float) -> str:
+    a = [int(hx[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(other[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#%02X%02X%02X" % tuple(round(x + (y - x) * k) for x, y in zip(a, b))
+
+
+FAMILY_ROLES = {
+    "--accent": "강조(본색) — 핵심 강조·숫자·아이콘",
+    "--accent-strong": "진한 톤 — 칸 머리 바탕·제목 글자",
+    "--accent-soft": "옅은 톤 — 카드·칸 바탕",
+    "--accent-line": "선 톤 — 테두리·구분선",
+    "--on-accent": "강조 위 글자 — 진한 톤·본색 바탕 위 글자",
+}
+
+
+def family(hex_: str) -> dict[str, str]:
+    try:
+        h = norm_hex(hex_)
+    except LookError:
+        return {}
+    if not h:
+        return {}
+    strong = _mix(h, "#000000", 0.30)
+    return {"--accent": h, "--accent-strong": strong, "--accent-soft": _mix(h, "#FFFFFF", 0.90),
+            "--accent-line": _mix(h, "#FFFFFF", 0.55),
+            "--on-accent": "#FFFFFF" if _lum(strong) < 0.6 else "#1F2937"}
+
+
+def family_decls(hex_: str) -> str:
+    return ";".join(f"{k}:{v}" for k, v in family(hex_).items() if k != "--accent")
+
+
+def family_text(hex_: str) -> str:
+    f = family(hex_)
+    return "\n".join(f"  - `var({k})` = {v} — {FAMILY_ROLES[k]}" for k, v in f.items())
+
+
 def cover_style(run: Path, skins_dir: "Path | None" = None) -> "dict | None":
     if not path(run).is_file():
         return None
@@ -290,19 +327,29 @@ def prompt_block(run: Path, kind: str = "drawn") -> str:
     k = key_color(run)
     if not k:
         return ""
+    fam = family(k)
     if kind == "image":
 
 
         return ("## 키 컬러와 색 규칙 (사람이 정함 — run 화면 룩 정하기)\n"
-                f"- 강조색(키 컬러)은 **{k}**다 — 핵심 강조와 바깥 칸(테두리·칸 머리·옅은 바탕)에 쓴다. 위 「이 장의 배경」에 "
-                "다른 강조색이 적혀 있어도 이 색이 이긴다.\n"
+                f"- 강조색(키 컬러)은 **{k}**다. 위 「이 장의 배경」에 다른 강조색이 적혀 있어도 이 색이 이긴다.\n"
+                "- 상자(카드·칸 머리·띠)의 색은 이 가족에서 고르되, **상자 레퍼런스에 그 자리가 있을 때만** 칠한다 — "
+                "어느 자리에 색을 둘지는 레퍼런스의 모양을 따르고, 이 목록은 자리를 새로 만들지 않는다(1.46 실측: 자리를 못 박으면 "
+                "레퍼런스에 없는 칸 머리 띠를 칠했다):\n"
+                f"  · 칸 머리에 바탕(띠·알약·탭)이 있으면 그 바탕은 {fam['--accent-strong']}, 그 위 글자는 {fam['--on-accent']}. "
+                f"칸 머리가 글자뿐이면 글자만 {fam['--accent-strong']} — 바탕을 만들지 않는다.\n"
+                f"  · 카드에 바탕색이 있으면 {fam['--accent-soft']}. 흰 카드면 흰색 그대로.\n"
+                f"  · 테두리·구분선이 있으면 {fam['--accent-line']}. 없으면 그리지 않는다.\n"
                 "- 의미가 갈리는 것(좋음/나쁨·전/후·사람/AI·단계·주체 등)은 **서로 다른 색**으로 구분한다 — 강조색 하나로 "
                 "모든 칸·아이콘을 칠하지 않는다. 그림 속 사물은 제 색으로 그린다.\n"
                 "- 여러 색을 쓰되 채도·밝기를 맞춰 강조색과 어울리게 한다. 바탕은 밝게.\n"
-                "- 레퍼런스 그림에서는 선·채색 방식·질감·상자 처리를 빌리고, 색 자체는 이 규칙을 따른다.")
-    head = ("## 키 컬러 (사람이 정함 — run 화면 룩 정하기)\n"
-            f"- 강조색은 **{k}** 하나다. 레퍼런스 그림의 색이 달라도 이 색을 쓴다(레퍼런스는 구성·질감·상자 처리만 빌린다).\n")
-    return head + "- 나머지는 무채색(검정·회색·흰색)과 이 색의 옅은 톤만 쓴다."
+                "- 레퍼런스 그림에서는 선·채색 방식·질감·상자 모양을 빌리고, 색 자체는 이 규칙을 따른다.")
+    head = ("## 키 컬러와 색 가족 (사람이 정함 — run 화면 룩 정하기)\n"
+            f"- 강조색은 **{k}**이고, 아래 **색 가족 변수만** 쓴다 — 색 코드(#…)를 직접 쓰지 마라. 키 컬러를 바꾸면 "
+            "변수가 함께 바뀌어 상자 전체가 같은 가족으로 따라간다(장 HTML에 변수가 이미 깔린다).\n"
+            + family_text(k) + "\n"
+            "- 상자의 모양과 색 자리(테두리 유무·칸 머리만 색인지 등)는 상자 레퍼런스·맞춤 테마를 따른다. 레퍼런스 그림의 색은 빌리지 않는다.\n")
+    return head + "- 나머지는 무채색(검정·회색·흰색)."
 
 
 USES = {
@@ -311,7 +358,7 @@ USES = {
     "style": "그림체 — 09 그림 장을 그리는 방식",
     "drawn": "맞춤장 참고 — 맞춤장을 짤 때",
 
-    "box": "상자 — 카드·칸 머리·띠 처리(테두리·그림자·질감) · 09 그림 장과 맞춤장이 씀 · 배치는 안 빌림",
+    "box": "상자 — 카드·칸 머리·띠 처리(테두리·그림자·질감) · 07 테마에서 정함(덱 전체 상자 모양) · 그림 장과 맞춤장이 씀 · 배치는 안 빌림",
 }
 USE_SHORT = {"layout": "구성", "look": "전체 룩", "style": "그림체", "drawn": "맞춤장 참고", "box": "상자"}
 POOL_DIR = "imagedeck_refs/layout_pool"
@@ -552,7 +599,25 @@ def crop_pages(run: Path, source: str, pg: int, crops: list[dict]) -> list[Path]
 
 
 def add_ref(run: Path, source: str, use: str, *, pages: Any = "", to: str = "all", note: str = "",
-            crops: Any = None) -> dict:
+            crops: Any = None, _record: bool = True) -> dict:
+    got = _add_ref(run, source, use, pages=pages, to=to, note=note, crops=crops)
+    if _record:
+        try:
+            import ref_table
+            src = Path(str(source or "").strip().strip('"'))
+            pg = parse_pages(pages) if src.suffix.lower() == ".pdf" else [0]
+            hs = got.get("handles") or []
+            for p_ in (pg or [0]):
+                mine = [h for h in hs if len(pg) <= 1 or f"_p{int(p_):02d}" in str(h.get("file") or "")]
+                ref_table.record(run, src, p_, use, _norm_crops(crops) or None,
+                                 [{"use": h["use"], "key": h["key"]} for h in mine])
+        except Exception:
+            pass
+    return got
+
+
+def _add_ref(run: Path, source: str, use: str, *, pages: Any = "", to: str = "all", note: str = "",
+             crops: Any = None) -> dict:
     run = Path(run)
     src = Path(str(source or "").strip().strip('"'))
     if not src.is_file():
@@ -572,10 +637,12 @@ def add_ref(run: Path, source: str, use: str, *, pages: Any = "", to: str = "all
         if is_pdf and len(pg) != 1:
             raise LookError("잘라 넣기는 한 쪽씩 합니다(쪽 번호 하나)")
         files: list[str] = []
+        handles: list[dict] = []
         for f, c in zip(crop_pages(run, str(src), pg[0] if pg else 1, cr), cr):
-            got = add_ref(run, str(f), use, to=to, note=c.get("note") or note)
+            got = _add_ref(run, str(f), use, to=to, note=c.get("note") or note)
             files += got["files"]
-        return {"use": use, "files": files, "cropped": len(cr)}
+            handles += got.get("handles") or []
+        return {"use": use, "files": files, "cropped": len(cr), "handles": handles}
     if is_pdf and not pg:
         raise LookError("PDF는 쪽 번호를 넣어 주세요(예: 1,4,13 또는 3-5)")
     if not is_pdf and src.suffix.lower() not in _IMG:
@@ -590,7 +657,8 @@ def add_ref(run: Path, source: str, use: str, *, pages: Any = "", to: str = "all
             name = re.sub(r"[^\w가-힣.\-]+", "_", name)
             (dest / name).write_bytes(data)
             names.append(name)
-        return {"use": use, "files": names, "pool": True}
+        return {"use": use, "files": names, "pool": True,
+                "handles": [{"use": "pool", "key": n, "file": n} for n in names]}
     if use in ("layout", "style", "box"):
         import body_refs
         try:
@@ -598,7 +666,8 @@ def add_ref(run: Path, source: str, use: str, *, pages: Any = "", to: str = "all
                                 pages=pg or None, note=note)
         except body_refs.BodyRefError as exc:
             raise LookError(str(exc)) from exc
-        return {"use": use, "files": [g["file"] for g in got]}
+        return {"use": use, "files": [g["file"] for g in got],
+                "handles": [{"use": use, "key": str(g.get("id")), "file": g["file"]} for g in got]}
     files = _pdf_pages_png(src, pg) if is_pdf else [(src.name, src.read_bytes())]
     dest = run / ("imagedeck_refs/global" if use == "look" else "drawn/_refs")
     dest.mkdir(parents=True, exist_ok=True)
@@ -617,7 +686,7 @@ def add_ref(run: Path, source: str, use: str, *, pages: Any = "", to: str = "all
             items = [i for i in items if i.get("file") != name]
             items.append({"id": nid + k, "file": name, "slides": slides, "note": note.strip()})
         (run / DRAWN_REFS).write_text(json.dumps({"items": items}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    return {"use": use, "files": names}
+    return {"use": use, "files": names, "handles": [{"use": use, "key": n, "file": n} for n in names]}
 
 
 def drop_ref(run: Path, use: str, key: str) -> None:

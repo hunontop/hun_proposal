@@ -263,7 +263,13 @@ def theme_ref_pending(run: Path) -> bool:
     if (run / "master_design.json").is_file() or (run / "master_design.none").is_file():
         return False
     g = run / "imagedeck_refs" / "global"
-    if not (g.is_dir() and any(p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") for p in g.iterdir())):
+    has_look = g.is_dir() and any(p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") for p in g.iterdir())
+    try:
+        _items = json.loads((run / "imagedeck_refs" / "body" / "refs.json").read_text(encoding="utf-8")).get("items") or []
+        has_box = any("box" in (i.get("roles") or []) for i in _items if isinstance(i, dict))
+    except (OSError, ValueError, AttributeError):
+        has_box = False
+    if not (has_look or has_box):
         return False
     try:
         c = json.loads((run / "design_contract.json").read_text(encoding="utf-8"))
@@ -1879,7 +1885,7 @@ def format_status(view: dict[str, Any]) -> str:
     if ups:
         lines.append("\n## 사람이 웹에 올렸지만 아직 안 넣은 레퍼런스 — 세션: 쪽마다 보고 쓰임새를 추천하라")
         lines.append("- 1.46: 지금 단계와 상관없이 이 파일을 어디에 쓸지 **쓰임새 전부를 한 번에** 추천하라 — 06(뼈대)은 구성만 쓰지만 그림체·상자·전체 룩·맞춤장 참고도 지금 넣어 두면 07 테마·08 그림 지시문·09 그림이 그대로 가져다 쓴다(06에서 안 쓴다고 빼지 말 것).")
-        lines.append("- 1.46: 파일이 여럿이면 {\"files\": [{\"source\": …, \"pages\": …, \"note\": …}, …]}. 화면은 단계마다 그 칸만 연다(06 구성 · 07 전체 룩 · 08 그림체·상자·맞춤장 참고).")
+        lines.append("- 1.46: 파일이 여럿이면 {\"files\": [{\"source\": …, \"pages\": …, \"note\": …}, …]}. 화면은 단계마다 그 칸만 연다(06 구성 · 07 전체 룩·상자 · 08 그림체·맞춤장 참고).")
         for u in ups:
             lines.append(f"- {u['path']}" + (f" ({u['pages']}쪽 · 썸네일 {u['thumbs_dir']})" if u["pages"] else ""))
         lines.append(f"- 추천은 {Path(run_dir) / 'ref_suggest.json'}에: {{\"source\": \"위 경로\", \"pages\": {{\"1\": [\"look\"], "

@@ -1709,6 +1709,12 @@ def doctor_cmd(args: argparse.Namespace) -> int:
     def add(ok: "bool | None", item: str, note: str) -> None:
         rows.append(("✓" if ok else "✗" if ok is False else "·", item, note))
 
+    try:
+        import version_check
+        _vc = version_check.check(REPO_ROOT)
+        add(True if _vc["state"] in ("latest", "ahead") else None, "버전", _vc["text"].removeprefix("버전 "))
+    except Exception:
+        pass
     v = sys.version_info
     add(v >= (3, 10), "Python", f"{v.major}.{v.minor}.{v.micro}" + ("" if v >= (3, 10) else " — 3.10 이상이 필요하다"))
     for mod, pip, need in (("pptx", "python-pptx", True), ("lxml", "lxml", True), ("PIL", "Pillow", True),
@@ -2051,6 +2057,15 @@ def _body_ref_cmd(run: Path, args: argparse.Namespace) -> int:
         if getattr(args, "body_ref", None):
             touched = br.add(run, args.body_ref, getattr(args, "body_as", None) or "", args.ref_to,
                              pages=_parse_pages(args), note=getattr(args, "body_note", None) or "")
+            try:
+                import ref_table
+                for it in touched:
+                    m = re.search(r"_p(\d{2})", str(it.get("file") or ""))
+                    for role in it.get("roles") or []:
+                        ref_table.record(run, args.body_ref, int(m.group(1)) if m else 0, role, None,
+                                         [{"use": role, "key": str(it.get("id"))}])
+            except Exception:
+                pass
             print(f"[본문 레퍼런스] {len(touched)}건 기록" + ("" if touched else " (이미 있던 항목이라 메모만 갱신)"))
         elif getattr(args, "body_ref_drop", None):
             touched = [br.drop(run, args.body_ref_drop)]
@@ -2485,6 +2500,30 @@ def _research_apply(run: Path, args: argparse.Namespace) -> dict:
         print("  design_brief.json이 아직 없다 — 이후 생성 기본값이 이 스킨을 skin.value 초안으로 조회한다"
               "(B1에서 재확정 가능). 즉시 지정하려면 render --skins <id>.")
     return {"skin_id": skin_id, "skin_path": skin_written, "brief_updated": brief_updated}
+
+
+_REF_USE_WORDS = {"구성": "layout", "전체룩": "look", "전체 룩": "look", "룩": "look", "그림체": "style", "상자": "box",
+                  "맞춤장": "drawn", "맞춤장참고": "drawn", "맞춤장 참고": "drawn"}
+
+
+def ref_cmd(args: argparse.Namespace) -> int:
+    import look
+    run = _render_run_dir(args.run_dir, must_exist=True)
+    use = _REF_USE_WORDS.get(str(args.use or "").strip(), str(args.use or "").strip())
+    crops = []
+    for c in args.crop or []:
+        try:
+            x, y, w, h = (float(v) for v in str(c).split(","))
+        except ValueError as exc:
+            raise PipelineInputError(f"--crop은 x,y,w,h(쪽 비율 0~1): {c}") from exc
+        crops.append({"x": x, "y": y, "w": w, "h": h})
+    try:
+        got = look.add_ref(run, str(args.add), use, pages=args.pages or "", to=str(args.to or "all"),
+                           note=args.note or "", crops=crops or None)
+    except look.LookError as exc:
+        raise PipelineInputError(str(exc)) from exc
+    print(f"[레퍼런스] {len(got['files'])}개를 「{look.USE_SHORT.get(use, use)}」으로 넣었다 — run 화면 표에 ✓로 보인다(새로고침)")
+    return 0
 
 
 def research_cmd(args: argparse.Namespace) -> int:
@@ -3477,7 +3516,9 @@ def _go_background_plan(run: Path) -> None:
 
         _mp = run / "master_design_prompt.md"
         _ver = Path(__file__).resolve().parents[2] / "VERSION"
-        if _mp.is_file() and _ver.is_file() and _mp.stat().st_mtime < _ver.stat().st_mtime:
+        _br = run / "imagedeck_refs" / "body" / "refs.json"
+        if _mp.is_file() and ((_ver.is_file() and _mp.stat().st_mtime < _ver.stat().st_mtime)
+                              or (_br.is_file() and _mp.stat().st_mtime < _br.stat().st_mtime)):
             imagedeck.master_bundle(run, skins_dir=SKINS_DIR)
             print(f"[THEME] 엔진이 바뀌어 테마 적용안 지시문을 새 판으로 다시 만들었다: {_mp} — "
                   "세션은 새 절(맞춤 테마 등)을 읽고 필요하면 적용안·theme.css를 고쳐 go.")
@@ -4923,6 +4964,14 @@ def main() -> int:
     p_research.add_argument("--apply", action="store_true", help="institution_research.json 검증 → skins/<id>.json 등록 → design_brief 승계")
     p_research.add_argument("--skin-id", dest="skin_id", help="스킨 id(기본: 기관명 슬러그)")
 
+    p_ref = sub.add_parser("ref", help="1.46 레퍼런스 넣기(채팅 길) - 웹 레퍼런스 표와 같은 기록: --add 파일 --use 구성|전체룩|상자|그림체|맞춤장")
+    p_ref.add_argument("--run", "--run-dir", dest="run_dir", required=True)
+    p_ref.add_argument("--add", required=True, help="그림 또는 PDF 경로(웹에 올린 파일은 run/_uploads/ 아래)")
+    p_ref.add_argument("--use", required=True, help="구성|전체룩|상자|그림체|맞춤장 (layout|look|box|style|drawn도 된다)")
+    p_ref.add_argument("--pages", help="PDF 쪽(예: 4 또는 1,4)")
+    p_ref.add_argument("--crop", action="append", help="영역 x,y,w,h(쪽 비율 0~1) — 그림체·상자. 여러 번 줄 수 있다")
+    p_ref.add_argument("--to", help="특정 장에만(예: 5 또는 3,7-9) — 모르면 빼라")
+    p_ref.add_argument("--note", help="무엇을 빌릴지 한 줄")
     p_company = sub.add_parser(
         "company",
         help="제안사(자사) 프로필 창고 --list(창고 표) / --bundle --id(인테이크 프롬프트) / --apply --id --file(검증·병합)",
@@ -5046,6 +5095,12 @@ def main() -> int:
     if args.cmd == "refine":
         try:
             return refine_cmd(args)
+        except PipelineInputError as exc:
+            print(f"[ERROR] {exc}", file=sys.stderr)
+            return 2
+    if args.cmd == "ref":
+        try:
+            return ref_cmd(args)
         except PipelineInputError as exc:
             print(f"[ERROR] {exc}", file=sys.stderr)
             return 2
