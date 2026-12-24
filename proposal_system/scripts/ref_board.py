@@ -104,18 +104,16 @@ def _look_only_block(inv: list[dict]) -> list[str]:
 
 
 def pending_refs_warning(run: Path) -> str:
-    run = Path(run)
     try:
-        import look
-        sg = look.suggestion(run)
+        import ref_table
+        w = ref_table.waiting(Path(run), ["layout"])
     except Exception:
-        sg = None
-    if not sg:
+        w = None
+    if not w:
         return ""
-    if any(not r.get("look_only") for r in inventory(run)):
-        return ""
-    return ("레퍼런스 추천(ref_suggest.json)은 올라가 있는데 아직 하나도 넣지 않았다 - 지금 묶으면 장 표에 레퍼런스 후보가 "
-            "빠진다. 사람이 run 화면 「레퍼런스와 룩」에서 「추천 불러오기 → 넣기」를 누른 뒤 다시 refboard --bundle 하라.")
+    return ("레퍼런스 표의 06 구성 칸이 아직 확정 전이다 - 지금 묶으면 장 표에 레퍼런스 후보가 빠진다. "
+            + ("세션이 먼저 올린 파일의 쓰임새를 ref_suggest.json에 추천하고, " if w == "suggest" else "")
+            + "사람이 run 화면 「레퍼런스」 표에서 확정한 뒤 다시 refboard --bundle 하라.")
 
 
 def _slide_form_block(run: Path) -> list[str]:

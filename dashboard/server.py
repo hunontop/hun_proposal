@@ -28,6 +28,7 @@ import pipeline_state
 import deck_form
 import slide_form
 import look
+import ref_table
 import design_contract
 import ref_board
 import style_review
@@ -377,6 +378,8 @@ def _run_status_summary(run: Path) -> "dict | None":
             label = ("선택 관문 대기: " if opt else "관문 대기: ") + pipeline_state.CHECKPOINT_LABEL.get(cp, cp or "관문")
     elif kind == "llm" and nxt.get("awaiting_human") == "ref_board":
         label = "사람 차례 · 아래 「레퍼런스 장 표」에서 장마다 고르고 저장합니다"
+    elif kind == "llm" and nxt.get("awaiting_human") == "ref_table":
+        label = "사람 차례 · 「레퍼런스」 표에서 지금 단계 칸을 보고 확정합니다"
     elif kind == "llm":
         label = "세션 차례 · 세션(에이전트)이 글·그림을 만듭니다"
     elif kind == "command":
@@ -389,6 +392,7 @@ def _run_status_summary(run: Path) -> "dict | None":
         "label": label, "cli": nxt.get("command"), "kind": kind,
         "human_gate": human_gate, "human_label": human_label, "human_acked": human_acked, "reopen": reopen,
         "human_skippable": human_skippable,
+        "awaiting_human": nxt.get("awaiting_human") if kind == "llm" else None,
         "image_workorder": workorder,
     }
 
@@ -840,9 +844,11 @@ def run_summary(run_id: str) -> dict:
         "status": {"label": summ.get("label"), "next_cli": summ.get("cli"), "human_gate": gate,
                    "human_label": summ.get("human_label"), "human_skippable": summ.get("human_skippable", False),
                    "human_acked": summ.get("human_acked", False),
+                   "awaiting_human": summ.get("awaiting_human"),
                    "check_path": pipeline_state.human_check_path(run, {"kind": "checkpoint", "checkpoint": gate})
                    if gate else None},
         "slide_form": slide_form.view(run),
+        "ref_table": ref_table.view(run, current_key),
         "look": {**look.view(run, SKINS_DIR), "refs": look.list_refs(run),
                  "frozen": design_contract.path(run).is_file()},
         "deck_form": {"value": df, "text": deck_form.describe(df), "allow": deck_form.allowed(run),
@@ -906,7 +912,39 @@ def upload_reference(run_id, name, data_b64) -> dict:
         th = look.page_thumbs(run, str(f))
     except (look.LookError, ValueError) as exc:
         raise RequestError(str(exc)) from exc
-    return {"ok": True, "path": str(f), **th, "next": f"올렸습니다: {f.name}" + (f" ({th['pages']}쪽 — 아래에서 쪽을 눌러 고르세요)" if th["pages"] else "")}
+    return {"ok": True, "path": str(f), **th,
+            "next": f"올렸습니다: {f.name}" + (f" ({th['pages']}쪽)" if th["pages"] else "")
+            + f" — 쓰임새는 AI가 추천합니다: 「다음 단계 진행」을 누르거나 채팅에 「{ref_table.ASK}」라고 한 뒤 새로고침"}
+
+
+def ref_table_confirm(run_id, picks) -> dict:
+    run = _validated_run_dir(run_id)
+    try:
+        nxt = pipeline_state.resolve(run).get("next") or {}
+    except Exception:
+        nxt = {}
+    key = (journey_check.GATE_FOLDER_KEY.get(nxt.get("checkpoint") or "")
+           or journey_folders._current_folder_key({"next": nxt}))
+    uses = ref_table.STAGE_USES.get(key or "")
+    if not uses:
+        raise RequestError("지금 단계에선 레퍼런스 칸을 고르지 않습니다(06 구성 · 07 전체 룩 · 08 그림체·상자)")
+    if not isinstance(picks, list):
+        raise RequestError("picks는 목록이어야 합니다")
+    got = ref_table.confirm(run, uses, picks)
+    names = "·".join(look.USE_SHORT[u] for u in uses)
+    msg = f"「{names}」 확정 — {len(got['added'])}개 넣었습니다" + (" - 「다음 단계 진행」을 누르세요" if not got["errors"] else "")
+    if got["errors"]:
+        msg += " · 못 넣은 것: " + "; ".join(got["errors"][:3])
+    return {"ok": True, **got, "next": msg}
+
+
+def ref_table_drop_file(run_id, name) -> dict:
+    run = _validated_run_dir(run_id)
+    name = Path(str(name or "")).name
+    if not name or not (run / look.UPLOAD_DIR / name).is_file():
+        raise RequestError("그 파일이 올린 목록에 없습니다")
+    look.decline_upload(run, name)
+    return {"ok": True, "next": f"{name}을(를) 표에서 뺐습니다"}
 
 
 def reference_page_big(run_id, path, page) -> dict:
@@ -1042,6 +1080,10 @@ def _go_next(run: Path) -> dict:
     if kind == "llm" and str(nxt.get("why") or "").startswith("[세션 차례] 전체 룩 레퍼런스"):
         return {"can": False, "who": "session", "say": say,
                 "why": "세션(에이전트)이 레퍼런스에서 테마 적용안(배경 모양·제목 띠·색)을 읽어 올 차례입니다 - 채팅에 go라고 치세요."}
+    if kind == "llm" and nxt.get("awaiting_human") == "ref_table":
+        return {"can": False, "who": "pick",
+                "why": "사람 차례입니다 - 「레퍼런스」 표의 지금 단계 칸에 세션 추천이 체크돼 있습니다. 보고 고친 뒤 "
+                       "칸 아래 「확정」을 누르면 다음으로 갑니다(안 쓰면 체크를 풀고 확정)."}
     if kind == "llm" and nxt.get("awaiting_human") == "ref_board":
         return {"can": False, "who": "pick",
                 "why": "사람 차례입니다 - 아래 「레퍼런스 장 표」에서 고르고 저장한 뒤 다음으로 갑니다."}
@@ -1059,6 +1101,12 @@ def _go_next(run: Path) -> dict:
                    "our_answers": "「답 다 했어요」(또는 「답 없이 진행」)"}.get(cp, "「검토 완료」(또는 건너뛰기)")
             return {"can": False, "who": "human",
                     "why": f"사람 확인 차례입니다 - 위 {btn}를 먼저 눌러 주세요."}
+        if cp == "research":
+            inst = pipeline_state.notice_institution(run)
+            who = f"「{inst}」" if inst else "발주처"
+            return {"can": True, "confirm": True, "label": "조사 없이 진행", "say": f"「{run.name} 발주처 조사해줘」",
+                    "why": (f"선택: {who}의 공개 자료(미션·사업 방향·대표색)를 찾아 제안 도입부와 색에 씁니다. "
+                            "하려면 채팅에 아래 말을 세션에게 하고, 안 하면 「조사 없이 진행」을 누르세요.")}
         label = pipeline_state.CHECKPOINT_LABEL.get(cp, cp)
         return {"can": True, "confirm": True, "label": "이 관문 넘기고 진행",
                 "why": f"자동 관문 「{label}」에서 멈춰 있습니다 - 넘기고 이어 갑니다."}
@@ -1492,7 +1540,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/deck-form", "/api/ref-board-pick", "/api/style-pick", "/api/start-brief",
             "/api/start-bid", "/api/skeleton", "/api/go", "/api/slide-verdict", "/api/slide-form",
             "/api/ref-add", "/api/ref-drop", "/api/look", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
-            "/api/ref-page-big", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/our-save", "/api/run-hide", "/api/rewind",
+            "/api/ref-page-big", "/api/ref-table-confirm", "/api/ref-file-drop", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/our-save", "/api/run-hide", "/api/rewind",
         ):
             self._json(404, {"error": "not found"})
             return
@@ -1523,6 +1571,8 @@ class Handler(BaseHTTPRequestHandler):
                                                   payload.get("crops")),
             "/api/ref-drop": lambda: drop_reference(payload.get("run_id"), payload.get("use"), payload.get("key")),
             "/api/ref-upload": lambda: upload_reference(payload.get("run_id"), payload.get("name"), payload.get("data")),
+            "/api/ref-table-confirm": lambda: ref_table_confirm(payload.get("run_id"), payload.get("picks")),
+            "/api/ref-file-drop": lambda: ref_table_drop_file(payload.get("run_id"), payload.get("name")),
             "/api/free-revert": lambda: revert_free_edit(payload.get("run_id"), payload.get("n")),
             "/api/ref-pages": lambda: reference_pages(payload.get("run_id"), payload.get("path")),
             "/api/ref-page-big": lambda: reference_page_big(payload.get("run_id"), payload.get("path"), payload.get("page")),

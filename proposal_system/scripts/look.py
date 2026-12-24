@@ -369,6 +369,22 @@ def suggestion(run: Path) -> "dict | None":
 
 
 UPLOAD_DIR = "_uploads"
+DECLINED_FILE = ".declined"
+
+
+def declined_uploads(run: Path) -> set[str]:
+    p = Path(run) / UPLOAD_DIR / DECLINED_FILE
+    try:
+        return {s.strip() for s in p.read_text(encoding="utf-8").splitlines() if s.strip()}
+    except OSError:
+        return set()
+
+
+def decline_upload(run: Path, name: str) -> None:
+    d = Path(run) / UPLOAD_DIR
+    d.mkdir(exist_ok=True)
+    allv = sorted(declined_uploads(run) | {Path(name).name})
+    (d / DECLINED_FILE).write_text("\n".join(allv) + "\n", encoding="utf-8")
 
 
 def pending_uploads(run: Path) -> list[dict]:
@@ -376,8 +392,13 @@ def pending_uploads(run: Path) -> list[dict]:
     d = run / UPLOAD_DIR
     if not d.is_dir():
         return []
-    sg = suggestion(run)
-    sg_src = Path(sg["source"]).name if sg else None
+    try:
+        import ref_table
+        sg_names = {s["name"] for s in ref_table.suggestions(run)}
+    except Exception:
+        sg = suggestion(run)
+        sg_names = {Path(sg["source"]).name} if sg else set()
+    declined = declined_uploads(run)
     added = " ".join(str(p.name) for sub in ("imagedeck_refs", "drawn/_refs") for p in (run / sub).rglob("*") if p.is_file()) \
         if any((run / sub).is_dir() for sub in ("imagedeck_refs", "drawn/_refs")) else ""
     out = []
@@ -385,7 +406,7 @@ def pending_uploads(run: Path) -> list[dict]:
         if not f.is_file() or f.suffix.lower() not in _IMG + (".pdf",):
             continue
         stem = re.sub(r"[^\w가-힣.\-]+", "_", f.stem)
-        if f.name == sg_src or (stem and stem in added):
+        if f.name in sg_names or f.name in declined or (stem and stem in added):
             continue
         th = page_thumbs(run, str(f)) if f.suffix.lower() == ".pdf" else {"pages": 0, "thumbs": []}
         out.append({"path": str(f), "pages": th["pages"],

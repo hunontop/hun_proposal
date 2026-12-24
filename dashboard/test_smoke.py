@@ -12890,16 +12890,19 @@ class Rehearsal8Smoke(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             (run / "storyline.json").write_text(json.dumps({"slides": [{"n": 2, "title": "가"}]}), encoding="utf-8")
-            (run / "ref_suggest.json").write_text(json.dumps({"source": str(run / "x.pdf"), "pages": {"1": ["look"]}}),
-                                                  encoding="utf-8")
-            self.assertIn("넣기", ref_board.pending_refs_warning(run))
+            import ref_table
             Image.new("RGB", (40, 30)).save(run / "c.png")
+            (run / "ref_suggest.json").write_text(json.dumps({"source": str(run / "c.png"), "uses": ["look"]}),
+                                                  encoding="utf-8")
+            self.assertEqual("", ref_board.pending_refs_warning(run))
+            (run / "ref_suggest.json").write_text(json.dumps({"source": str(run / "c.png"), "uses": ["layout"]}),
+                                                  encoding="utf-8")
+            self.assertIn("확정", ref_board.pending_refs_warning(run))
             body_refs.add(run, run / "c.png", "상자", "all", note="알약 머리")
-            self.assertIn("넣기", ref_board.pending_refs_warning(run))
             p = ref_board.build_prompt(run)
             self.assertIn("참고만(배치 후보 아님", p)
             self.assertIn("(없다 — reference 방식은 쓰지 않는다)", p)
-            body_refs.add(run, run / "c.png", "구성", "2")
+            ref_table.confirm(run, ["layout"], [])
             self.assertEqual("", ref_board.pending_refs_warning(run))
 
     def test_drawn_state_underlay_only(self):
@@ -13428,6 +13431,122 @@ class AgentNeutralSmoke(unittest.TestCase):
         self.assertEqual({"draw": "image", "motion": False, "via": "drawn"}, v)
         self.assertEqual("image", slide_form.rule_recommend({"form_intent": "현장 장면 삽화"}, allow)[0]["draw"])
         self.assertNotIn("via", slide_form.rule_recommend({"form_intent": "현장 장면 삽화"}, allow)[0])
+
+
+class NoticeResearchSmoke(unittest.TestCase):
+
+    def _run(self, td, inst_line):
+        run = Path(td) / "gen_bizinfo-X"
+        run.mkdir()
+        pipeline_state.init(run, mode="direct", input_kind="brief", input_ref="briefs/x.md")
+        pipeline_state.clear_checkpoint(run, "start")
+        (run / "brief.md").write_text(f"# 창업보육센터 모집\n\n{inst_line}\n- 접수: -\n\n## 공고 본문\n\n입주 기업 모집\n",
+                                      encoding="utf-8")
+        return run
+
+    def test_institution_from_brief(self):
+        with tempfile.TemporaryDirectory() as td:
+            ns = pipeline_state.notice_institution
+            self.assertEqual("중소벤처기업부", ns(self._run(td + "", "- 공고 출처: 기업마당 · 기관: 중소벤처기업부 / 직접수행")))
+        for line, want in (("- 공고 출처: 기업마당 · 기관: 중소벤처기업부 / 창업진흥원", "창업진흥원(소관: 중소벤처기업부)"),
+                           ("- 공고 출처: NIPA · 기관: -", None), ("강의 덱을 만든다", None)):
+            with tempfile.TemporaryDirectory() as td:
+                self.assertEqual(want, pipeline_state.notice_institution(self._run(td, line)))
+
+    def test_notice_brief_offers_research_then_bundle(self):
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td, "- 공고 출처: 기업마당 · 기관: 중소벤처기업부 / 창업진흥원")
+            n = pipeline_state.resolve(run)["next"]
+            self.assertEqual(("checkpoint", "research"), (n["kind"], n.get("checkpoint")))
+            g = server._go_next(run)
+            self.assertEqual("조사 없이 진행", g["label"])
+            self.assertIn("발주처 조사해줘", g["say"])
+            with mock.patch("sys.stdout", io.StringIO()):
+                out = proposal_pipeline._research_bundle(run, SimpleNamespace(institution=None))
+            text = out.read_text(encoding="utf-8")
+            self.assertIn("창업진흥원", text)
+            self.assertIn("입주 기업 모집", text)
+
+    def test_plain_brief_no_research(self):
+        with tempfile.TemporaryDirectory() as td:
+            n = pipeline_state.resolve(self._run(td, "강의 덱을 만든다"))["next"]
+            self.assertNotEqual("research", n.get("checkpoint"))
+
+
+class RefTableSmoke(unittest.TestCase):
+
+    def _run(self, td):
+        run = Path(td) / "r"
+        run.mkdir()
+        return run
+
+    def test_flow_suggest_then_confirm_by_stage(self):
+        import look, ref_table
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            self.assertIsNone(pipeline_state._ref_table_next(run, "r", "direct", "06", "wireframe_apply"))
+            a = look.save_upload(run, "무드.png", b"\x89PNG fake")
+            b = look.save_upload(run, "배치.png", b"\x89PNG fake")
+            step = pipeline_state._ref_table_next(run, "r", "direct", "06", "wireframe_apply")
+            self.assertEqual("llm", step["kind"])
+            self.assertNotIn("awaiting_human", step)
+            self.assertIn("쓰임새 전부를 한 번에", step["why"])
+            (run / look.SUGGEST_FILE).write_text(json.dumps({"files": [
+                {"source": str(a), "uses": ["look", "style"]}, {"source": str(b), "uses": ["layout"]}]}), encoding="utf-8")
+            self.assertEqual([], look.pending_uploads(run))
+            step = pipeline_state._ref_table_next(run, "r", "direct", "06", "wireframe_apply")
+            self.assertEqual("ref_table", step.get("awaiting_human"))
+            v = ref_table.view(run, "06")
+            self.assertEqual({"layout": "open", "look": "later", "style": "later", "box": "later", "drawn": "later"},
+                             {c["use"]: c["state"] for c in v["columns"]})
+            cells = {r["name"]: r["cells"] for r in v["rows"]}
+            self.assertEqual({"look": "rec", "style": "rec"}, cells["무드.png"])
+            with mock.patch.object(look, "add_ref", return_value={"use": "layout", "files": ["x"]}) as add:
+                got = ref_table.confirm(run, ["layout"], [{"name": "배치.png", "page": 0, "use": "layout"},
+                                                          {"name": "무드.png", "page": 0, "use": "look"}])
+            self.assertEqual(1, add.call_count)
+            self.assertEqual(["배치.png|0|layout"], got["added"])
+            self.assertIsNone(pipeline_state._ref_table_next(run, "r", "direct", "06", "wireframe_apply"))
+            self.assertEqual("ref_table", pipeline_state._ref_table_next(run, "r", "direct", "07", "x").get("awaiting_human"))
+            self.assertEqual("done", {c["use"]: c["state"] for c in ref_table.view(run, "07")["columns"]}["layout"])
+            ref_table.confirm(run, ["look"], [])
+            self.assertIsNone(pipeline_state._ref_table_next(run, "r", "direct", "07", "x"))
+            self.assertEqual("ref_table", pipeline_state._ref_table_next(run, "r", "direct", "08", "x").get("awaiting_human"))
+
+    def test_drop_file_and_pdf_pages(self):
+        import look, ref_table
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            f = look.save_upload(run, "a.png", b"\x89PNG fake")
+            look.decline_upload(run, "a.png")
+            self.assertEqual([], ref_table.rows(run))
+            self.assertIsNone(ref_table.waiting(run, ["layout"]))
+            (run / look.SUGGEST_FILE).write_text(json.dumps({"source": str(Path(td) / "doc.pdf"),
+                                                             "pages": {"4": ["layout"], "8": {"uses": [], "crops": [
+                                                                 {"x": .1, "y": .1, "w": .5, "h": .5, "use": "style"}]}}}),
+                                                 encoding="utf-8")
+            sg = ref_table.suggestions(run)[0]
+            self.assertEqual({"4": ["layout"], "8": ["style"]}, sg["pages"])
+            self.assertEqual("style", sg["crops"]["8"][0]["use"])
+
+    def test_web_and_server(self):
+        html = (Path(server.__file__).parent / "run.html").read_text(encoding="utf-8")
+        for s in ("function paintRefTable", "/api/ref-table-confirm", "/api/ref-file-drop", "지금 고르는 칸", "새로고침"):
+            self.assertIn(s, html)
+        self.assertNotIn("ref-suggest-skip", html)
+        for s in ('function makeDrop', 'id="refDrop" tabindex="0"', 'id="ourDrop" tabindex="0"', "Ctrl+V", "붙여넣기_",
+                  'makeDrop(document.getElementById("ourDrop")', 'class="subcard"'):
+            self.assertIn(s, html)
+        import collections
+        markup = html[:html.index("<script>")]
+        dup = [k for k, n in collections.Counter(re.findall(r'\sid="([^"$]+)"', markup)).items() if n > 1]
+        self.assertEqual([], dup)
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(server, "RUNS", Path(td)):
+            run = Path(td) / "rr"
+            run.mkdir()
+            pipeline_state.init(run, mode="direct", input_kind="brief", input_ref="b.md")
+            with self.assertRaises(server.RequestError):
+                server.ref_table_confirm("rr", [])
 
 
 if __name__ == "__main__":

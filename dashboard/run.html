@@ -29,6 +29,13 @@
   .rule{font-size:12px;color:#666;margin:0 0 8px}
   .drop{border:2px dashed #b9c2cf;border-radius:8px;padding:10px 12px;margin:6px 0;font-size:13px;background:#fafbfc}
   .drop.over{border-color:var(--accent);background:#fff6ef}
+  .drop{cursor:pointer;outline:none;color:#555}.drop.armed{border-color:#3b6fd8;border-style:solid;background:#eef4ff;color:#1d4fb0}
+  .subcard{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:12px 0;background:#fff}
+  details.read .subcard details>summary,.subcard details>summary{font-size:13px;font-weight:400;color:#666;cursor:pointer;margin:2px 0}
+  #ourSec textarea{font-family:inherit;font-size:13px}
+  .actbar:empty{display:none}
+  .subcard > table{margin-top:4px}
+  .subhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}.subhead h3{font-size:14px;margin:0}.subhead .sp{flex:1}
   .pgthumbs{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
   .pgthumbs .th{flex:0 0 auto;width:150px;cursor:pointer;border:2px solid transparent;border-radius:6px;padding:2px;text-align:center;font-size:11px}
   .pgthumbs .th img{display:block;width:100%;height:auto;border:1px solid #ddd}
@@ -76,6 +83,15 @@
   #journeySec ol.journey li.viewing{outline:2px solid var(--navy);outline-offset:-2px}
   .uses{display:flex;flex-direction:column;gap:3px;margin:4px 0 6px;font-size:13px}
   .uses label{cursor:pointer}
+  .rtbl{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0 4px}
+  .rtbl th,.rtbl td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:center;vertical-align:middle}
+  .rtbl th:first-child,.rtbl td:first-child{text-align:left}
+  .rtbl th small{display:block;font-weight:400;font-size:11px}
+  .rtbl .c-open{background:#eef4ff}.rtbl th.c-open{border-bottom:2px solid #3b6fd8;color:#1d4fb0}
+  .rtbl .c-done{color:#777}.rtbl .c-later{color:#aaa}
+  .rtbl img{width:44px;height:30px;object-fit:cover;border:1px solid var(--line);border-radius:4px;vertical-align:middle;margin-right:6px}
+  .rtbl .rec{font-size:11px;color:#1d4fb0}.rtbl .newtag{font-size:11px;color:#b26200}
+  .rtblbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#eef4ff;border:1px solid #c9d8f5;border-radius:6px;padding:6px 10px;font-size:13px;color:#1d4fb0}
   .stagehint{font-size:13px;background:#fff6ef;border:1px solid #f0c9a8;border-radius:6px;padding:6px 10px;margin:8px 0}
   .seelinks{font-size:13px;margin:4px 0 6px}
   .seelinks a{margin-right:10px}
@@ -108,7 +124,7 @@
   .gobox .say{font-weight:700}
   pre.golog{max-height:260px;overflow:auto;background:#14233c;color:#e6edf7;font-size:12px;padding:10px;border-radius:8px;margin:8px 0 0;white-space:pre-wrap;display:none}
   
-  details.read{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 18px;margin-bottom:16px}
+  details.read{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
   details.read[open]{padding-bottom:16px}
   details.read summary{cursor:pointer;font-weight:700;font-size:16px}
   details.read.cur{border-color:var(--accent);box-shadow:0 0 0 2px #ffd9c0}
@@ -259,58 +275,83 @@
 
   <details class="read" id="lookSec">
     <summary>레퍼런스와 룩 <span class="muted" id="lookNote"></span></summary>
-    <div class="muted" style="margin-top:8px">참고할 그림·PDF의 경로를 붙여 넣고 쓰임새를 고릅니다. 키 컬러는 레퍼런스에서 뽑은 후보·스킨·중립 중에서 고르거나 직접 넣습니다 — 그림 장·맞춤장·조판 장이 같은 색을 씁니다.</div>
-    <h3 style="font-size:14px;margin:14px 0 6px">레퍼런스</h3>
-    <div id="refList"></div>
-    <div class="drop" id="refDrop">여기에 그림·PDF를 끌어다 놓거나 <button id="refPick">파일 선택</button><input type="file" id="refFile" accept=".pdf,.png,.jpg,.jpeg,.webp" style="display:none"> <span class="muted">— 또는 아래에 경로를 붙여 넣기</span></div>
-    <div class="row"><input id="refPath" placeholder="파일 경로 (예: <개발 원본 전용 경로>)" style="flex:1;min-width:320px;padding:7px;border:1px solid var(--line);border-radius:8px">
-      <input id="refPages" placeholder="PDF 쪽 (예: 1,4,13)" style="width:150px;padding:7px;border:1px solid var(--line);border-radius:8px"></div>
-    <div class="stagehint" id="refSuggest" style="display:none"></div>
-    <div class="pgthumbs" id="refThumbs"></div>
-    <div id="cropBig"></div>
-    <div class="muted" id="refUsesHead" style="margin-top:6px">쓰임새 — 여러 개 켜도 됩니다(같은 파일을 쓰임새마다 따로 넣지 않아도 됨). 각 단계는 제 쓰임새로만 씁니다.</div>
-    <div id="refUses" class="uses"></div>
-    <div class="row actbar sub"><input id="refTo" placeholder="장 (모르면 비움)" title="이미 짝을 아는 장만 적습니다. 구성을 비우면 06 레퍼런스 장 표가 장마다 맞는 쪽을 찾습니다. 전체 룩은 장을 쓰지 않습니다." style="width:200px;padding:7px;border:1px solid var(--line);border-radius:8px">
-      <input id="refNote" placeholder="무엇을 빌릴지 한 줄(선택)" style="flex:1;min-width:200px;padding:7px;border:1px solid var(--line);border-radius:8px">
-      <button class="primary" id="refAdd">넣기</button><span class="msg" id="refMsg"></span></div>
-    <div class="stagehint" id="lookStageHint" style="display:none"></div>
-    <h3 style="font-size:14px;margin:16px 0 6px">키 컬러 <span class="muted" id="lookNow"></span> <span class="tag">07 테마에서 정함</span></h3>
-    <div class="row" id="lookChips"></div>
-    <div class="warnline" id="lookConflict" style="display:none"></div>
-    <div class="row actbar sub"><input id="lookHex" placeholder="#RRGGBB 직접" style="width:130px;padding:7px;border:1px solid var(--line);border-radius:8px">
-      <button class="primary" id="lookSave">이렇게 정하기</button><span class="msg" id="lookMsg"></span></div>
-    <h3 style="font-size:14px;margin:16px 0 6px">표지 밝기 <span class="muted" id="coverNow"></span></h3>
-    <div class="muted">키 컬러가 표지 바탕(어둡게) 또는 표지 왼쪽 띠(밝게)가 됩니다. 표지에 테마 그림을 깔면 그 위에 같은 톤의 덧칠이 얹힙니다.</div>
-    <div class="row" id="coverChips"></div>
-    <div class="row actbar sub"><button class="primary" id="coverSave">표지 정하기</button><span class="msg" id="coverMsg"></span></div>
+    <div class="muted" style="margin-top:8px">참고할 그림·PDF는 <b>올리기만</b> 하면 됩니다 — AI가 쪽마다 쓰임새를 추천하고, 아래 표가 <b>지금 단계 칸만</b> 열어 보여 줍니다(06 구성 → 07 전체 룩 → 08 그림체·상자·맞춤장 참고).</div>
+    <div class="subcard">
+      <div class="subhead"><h3>레퍼런스</h3><span class="muted" id="refCount"></span><span class="sp"></span>
+        <button id="refPick">파일 올리기</button><button id="refReload">새로고침</button>
+        <input type="file" id="refFile" accept=".pdf,.png,.jpg,.jpeg,.webp" multiple style="display:none"></div>
+      <div class="drop" id="refDrop" tabindex="0" data-idle="여기를 누른 뒤 <b>Ctrl+V</b>로 그림 붙여넣기 · 그림·PDF를 끌어다 놓기 · 「파일 올리기」"></div>
+      <div class="stagehint" id="lookStageHint" style="display:none"></div>
+      <div id="refTbl"></div>
+      <details id="refAdded" style="margin-top:8px"><summary class="muted">넣은 레퍼런스 <span id="refAddedN"></span> — 보기·빼기</summary><div id="refList"></div></details>
+      <details id="refManual" style="margin-top:4px"><summary class="muted">직접 넣기 — 경로 붙여 넣기 · 쪽·장 지정 · 잘라 넣기</summary>
+      <div class="row"><input id="refPath" placeholder="파일 경로 (예: <개발 원본 전용 경로>)" style="flex:1;min-width:320px;padding:7px;border:1px solid var(--line);border-radius:8px">
+        <input id="refPages" placeholder="PDF 쪽 (예: 1,4,13)" style="width:150px;padding:7px;border:1px solid var(--line);border-radius:8px"></div>
+      <div class="stagehint" id="refSuggest" style="display:none"></div>
+      <div class="pgthumbs" id="refThumbs"></div>
+      <div id="cropBig"></div>
+      <div class="muted" id="refUsesHead" style="margin-top:6px">쓰임새 — 여러 개 켜도 됩니다(같은 파일을 쓰임새마다 따로 넣지 않아도 됨). 각 단계는 제 쓰임새로만 씁니다.</div>
+      <div id="refUses" class="uses"></div>
+      <div class="row actbar sub"><input id="refTo" placeholder="장 (모르면 비움)" title="이미 짝을 아는 장만 적습니다. 구성을 비우면 06 레퍼런스 장 표가 장마다 맞는 쪽을 찾습니다. 전체 룩은 장을 쓰지 않습니다." style="width:200px;padding:7px;border:1px solid var(--line);border-radius:8px">
+        <input id="refNote" placeholder="무엇을 빌릴지 한 줄(선택)" style="flex:1;min-width:200px;padding:7px;border:1px solid var(--line);border-radius:8px">
+        <button class="primary" id="refAdd">넣기</button><span class="msg" id="refMsg"></span></div>
+      </details>
+    </div>
+    <div class="subcard">
+      <div class="subhead"><h3>키 컬러</h3><span class="muted" id="lookNow"></span><span class="sp"></span><span class="tag">07 테마에서 정함</span></div>
+      <div class="muted">레퍼런스에서 뽑은 후보·스킨·중립 중에서 고르거나 직접 넣습니다 — 그림 장·맞춤장·조판 장이 같은 색을 씁니다.</div>
+      <div class="row" id="lookChips"></div>
+      <div class="warnline" id="lookConflict" style="display:none"></div>
+      <div class="row actbar sub"><span class="msg" id="lookMsg"></span><input id="lookHex" placeholder="#RRGGBB 직접" style="width:130px;padding:7px;border:1px solid var(--line);border-radius:8px">
+        <button class="primary" id="lookSave">이렇게 정하기</button></div>
+    </div>
+    <div class="subcard">
+      <div class="subhead"><h3>표지 밝기</h3><span class="muted" id="coverNow"></span></div>
+      <div class="muted">키 컬러가 표지 바탕(어둡게) 또는 표지 왼쪽 띠(밝게)가 됩니다. 표지에 테마 그림을 깔면 그 위에 같은 톤의 덧칠이 얹힙니다.</div>
+      <div class="row" id="coverChips"></div>
+      <div class="row actbar sub"><span class="msg" id="coverMsg"></span><button class="primary" id="coverSave">표지 정하기</button></div>
+    </div>
   </details>
 
   <section id="ourSec" style="display:none">
     <h2>우리 쪽 정보 <span class="muted" id="ourNote"></span></h2>
     <div class="muted">공고에 없는 우리 쪽 정보(회사 개요·실적·인력·이번 사업 아이디어·예산)를 받습니다. 자료를 올리면 AI가 읽고, 이 공고를 쓰는 데 모자란 것만 질문으로 묻습니다.</div>
-    <h3>① 자료 <span class="muted">회사소개서·실적표·이력서·지난 제안서 등 (pdf·hwp·hwpx·docx·pptx·xlsx·txt·그림)</span></h3>
-    <ul id="ourFiles" class="ourList"></ul>
-    <div class="row"><input type="file" id="ourPick" multiple><button id="ourUp">올리기</button><span class="msg" id="ourUpMsg"></span></div>
-    <h3>메모 <span class="muted">이번 사업 아이디어·꼭 넣을 내용·참여 인력·예산 등 자유롭게</span></h3>
-    <textarea id="ourMemo" rows="5" style="width:100%;box-sizing:border-box" placeholder="예: 작년 ○○시 사업을 수행했고, 이번엔 AI 상담 기능을 핵심으로 내세우고 싶다. PM은 김○○(경력 10년)."></textarea>
-    <div id="ourQBox" style="display:none">
-      <h3>② AI가 자료에서 이해한 것 <span class="muted">틀린 게 있으면 메모에 바로잡아 적어 주세요</span></h3>
-      <ul id="ourCovered" class="ourList"></ul>
-      <div id="ourFormBox" style="display:none"><h3>공고가 정한 작성 목차 <span class="muted">덱의 골격이 이 순서를 따릅니다 · ★ = 전략 축을 펼칠 절</span></h3>
-        <ol id="ourForm" class="ourList"></ol></div>
-      <h3>③ 질문 <span class="muted" id="ourQNote"></span></h3>
-      <div id="ourQs"></div>
+    <div class="subcard">
+      <div class="subhead"><h3>① 자료</h3><span class="muted">회사소개서·실적표·이력서·지난 제안서 등 (pdf·hwp·hwpx·docx·pptx·xlsx·txt·그림)</span><span class="sp"></span>
+        <input type="file" id="ourPick" multiple style="display:none"><button id="ourUp">파일 올리기</button></div>
+      <ul id="ourFiles" class="ourList"></ul>
+      <div class="drop" id="ourDrop" tabindex="0" data-idle="여기를 누른 뒤 <b>Ctrl+V</b>로 캡처 붙여넣기 · 파일을 끌어다 놓기 · 「파일 올리기」"></div>
+      <span class="msg" id="ourUpMsg"></span>
     </div>
-    <div class="row actbar"><button class="primary" id="ourSave">저장 (메모·답)</button><span class="msg" id="ourMsg"></span></div>
+    <div class="subcard">
+      <div class="subhead"><h3>메모</h3><span class="muted">이번 사업 아이디어·꼭 넣을 내용·참여 인력·예산 등 자유롭게</span></div>
+      <textarea id="ourMemo" rows="5" style="width:100%;box-sizing:border-box" placeholder="예: 작년 ○○시 사업을 수행했고, 이번엔 AI 상담 기능을 핵심으로 내세우고 싶다. PM은 김○○(경력 10년)."></textarea>
+    </div>
+    <div id="ourQBox" style="display:none">
+      <div class="subcard">
+        <div class="subhead"><h3>② AI가 자료에서 이해한 것</h3><span class="muted">틀린 게 있으면 메모에 바로잡아 적어 주세요</span></div>
+        <ul id="ourCovered" class="ourList"></ul>
+        <div id="ourFormBox" style="display:none"><div class="subhead" style="margin-top:10px"><h3>공고가 정한 작성 목차</h3><span class="muted">덱의 골격이 이 순서를 따릅니다 · ★ = 전략 축을 펼칠 절</span></div>
+          <ol id="ourForm" class="ourList"></ol></div>
+      </div>
+      <div class="subcard">
+        <div class="subhead"><h3>③ 질문</h3><span class="muted" id="ourQNote"></span></div>
+        <div id="ourQs"></div>
+      </div>
+    </div>
+    <div class="row actbar"><span class="msg" id="ourMsg"></span><button class="primary" id="ourSave">저장 (메모·답)</button></div>
     <div class="muted" id="ourWait"></div>
   </section>
 
   <section id="skelSec" style="display:none">
     <h2>골격 — 장 구성 <span class="muted" id="skelNote"></span></h2>
+    <div class="subcard"><div class="subhead"><h3>장 구성</h3><span class="muted">빼기·순서·제목을 고친 뒤 저장</span><span class="sp"></span></div>
     <table><thead><tr><th style="width:34px">장</th><th style="width:110px">구획</th><th>제목</th><th>핵심 한 줄</th><th style="width:118px"></th></tr></thead>
       <tbody id="skel"></tbody></table>
-    <div class="row actbar" id="skelBtns"><button id="skelAdd">장 추가</button>
-      <button class="primary" id="skelSave">저장하고 미리보기 다시 그리기</button><span class="msg" id="skelMsg"></span></div>
+    <div class="row actbar" id="skelBtns"><span class="msg" id="skelMsg"></span><button id="skelAdd">장 추가</button>
+      <button class="primary" id="skelSave">저장하고 미리보기 다시 그리기</button></div>
+    </div>
+    <div class="subcard">
     <div class="pvbar" id="pvBar">덱 미리보기
       <button type="button" data-pv="fit" title="미리보기 한 장이 칸 너비에 꼭 맞는다">화면에 맞춤</button>
       <button type="button" data-pv="zoom" title="장을 크게 — 칸 안에서 위아래·좌우로 움직여 본다">크게 보기</button>
@@ -320,69 +361,83 @@
       <span id="pvNum">-</span><button type="button" id="pvNext" title="다음 장(→)">다음 ▶</button>
       <span class="pt" id="pvTitle"></span><span class="muted">· 골격 표의 장을 누르면 그 장으로 · 키보드 ← →</span></div>
     <div class="pvwrap" id="pvWrap"><iframe id="skelPreview" title="골격 미리보기"></iframe></div>
+    </div>
   </section>
 
   <section id="sfSec" style="display:none">
     <h2>장마다 그리는 방식 <span class="muted" id="sfNote"></span></h2>
     <div class="muted" id="sfHelp"></div>
+    <div class="subcard"><div class="subhead"><h3>장 목록</h3><span class="muted">방식을 누르면 고릅니다 · 추천 표시가 AI 추천</span><span class="sp"></span><button id="sfRec">전부 추천대로</button></div>
     <table><thead><tr><th style="width:34px">장</th><th style="width:28%">제목</th><th>방식(누르면 고름)</th></tr></thead><tbody id="sfRows"></tbody></table>
-    <div class="row actbar"><button id="sfRec">전부 추천대로</button><button class="primary" id="sfSave">고른 대로 정하기</button>
-      <span class="msg" id="sfMsg"></span></div>
+    <div class="row actbar"><span class="msg" id="sfMsg"></span><button class="primary" id="sfSave">고른 대로 정하기</button></div>
+    </div>
   </section>
 
   <details class="read" id="themeSec" style="display:none">
     <summary>07 테마 확정 — 대표 장 그림 <span class="muted" id="themeNote"></span></summary>
     <div class="muted">이 run의 실제 제목으로 표지·간지·본문을 그린 견본입니다. 색과 틀이 맞는지 봅니다.</div>
     <div class="stagehint" id="themeRefHint" style="display:none"></div>
+    <div class="subcard"><div class="subhead"><h3>대표 장 그림</h3><span class="sp"></span><span class="muted" id="themeLinks"></span></div>
     <div class="thumbs" id="themeThumbs"></div>
-    <div class="row" id="themeLinks"></div>
-    <div class="row gateHere" data-gate="theme_confirm"></div>
+    <div class="row actbar gateHere" data-gate="theme_confirm"></div>
+    </div>
   </details>
 
   <details class="read" id="promptSec" style="display:none">
     <summary>08 프롬프트 확인 — 장마다 그림에 무엇을 넘기나 <span class="muted" id="promptNote"></span></summary>
     <div class="muted">장마다 쓰일 그림 모델, 붙는 레퍼런스(구성/그림체), 배경, 빠진 칸을 봅니다. 지시문 전문은 「열기」.</div>
+    <div class="subcard"><div class="subhead"><h3>장마다 넘기는 것</h3><span class="sp"></span><span class="muted" id="promptLinks"></span></div>
     <table><thead><tr><th style="width:40px">장</th><th>제목</th><th style="width:150px">모델</th><th>레퍼런스</th><th style="width:110px">배경</th><th style="width:150px">살필 것</th><th style="width:50px"></th></tr></thead>
       <tbody id="promptRows"></tbody></table>
-    <div class="row" id="promptLinks"></div>
-    <div class="row gateHere" data-gate="imagedeck_prompt_ack"></div>
+    <div class="row actbar gateHere" data-gate="imagedeck_prompt_ack"></div>
+    </div>
   </details>
 
   <details class="read" id="slidesSec" style="display:none">
     <summary>11 장표 정독 — 그림과 정본 글을 나란히 <span class="muted" id="slidesNote"></span></summary>
     <div class="muted">장마다 그림 속 글이 정본과 맞는지 보고 「맞음 / 고칠 곳 있음」을 고릅니다. 사람만 고르는 칸입니다(세션은 대신 채우지 않음). 그림을 다시 그리면 그 장의 판정은 풀립니다.</div>
     <div class="row" id="redoRow" style="display:none"><span>고칠 장 다시 그리기:</span> <code id="redoCli"></code><button id="redoCopy">복사</button><span class="msg" id="redoMsg"></span></div>
+    <div class="subcard"><div class="subhead"><h3>장마다 판정</h3><span class="muted">맞음 / 고칠 곳 있음</span><span class="sp"></span></div>
     <div id="slideRows"></div>
-    <div class="row gateHere" data-gate="imagedeck_ack"></div>
+    <div class="row actbar gateHere" data-gate="imagedeck_ack"></div>
+    </div>
   </details>
 
   <section id="freeSec">
     <h2>자유 수정 — 완성 덱을 장 단위로 고치기 <span class="muted" id="freeNote"></span></h2>
     <div class="stagehint">고칠 장이 있으면 채팅에 말하세요(예: 「6장을 그림으로 다시 그려」「8장 카드 색을 레퍼런스처럼」「표지를 가운데 큰 제목으로」). 세션이 엔진 제약 없이 고치고, 원본은 그대로 둡니다. 고친 장은 아래에 전후로 보이고, 마음에 안 들면 되돌립니다. 다 됐으면 위 「검토 완료」.</div>
+    <div class="subcard"><div class="subhead"><h3>고친 장</h3><span class="muted">장마다 원본으로 되돌릴 수 있습니다</span><span class="sp"></span></div>
     <div id="freeList"></div>
+    </div>
   </section>
   <section id="formSec">
     <h2>덱 형태 — 쓸 수 있는 방식 <span class="muted">— 켜 둔 방식 안에서만 장마다 추천합니다(여러 개 켤 수 있음)</span></h2>
-    <div class="muted" id="formNow"></div>
+    <div class="subcard"><div class="subhead"><h3>켜 둔 방식</h3><span class="muted" id="formNow"></span><span class="sp"></span></div>
     <div class="row" id="allowRow"></div>
     <div class="muted" id="allowHelp">그림 = 이미지 모델이 그림(래스터) · HTML 조판 = 틀로 짬(벡터) · 맞춤장 = 그 장만을 위해 새로 짬(벡터, 세션이 짠다) · 움직임 = 조판·맞춤장을 발표 때 차례로(그림 장은 움직이지 않음)</div>
-    <div class="row actbar"><button class="primary" id="formSave">이렇게 정하기</button><span class="msg" id="formMsg"></span></div>
+    <div class="row actbar"><span class="msg" id="formMsg"></span><button class="primary" id="formSave">이렇게 정하기</button></div>
+    </div>
   </section>
 
   <section id="boardSec" style="display:none">
-    <h2>레퍼런스 장 표 <span class="muted">— 장마다 만드는 방식을 고른다 </span></h2>
+    <h2>레퍼런스 장 표 <span class="muted">— 장마다 만드는 방식을 고릅니다</span></h2>
+    <div class="subcard"><div class="subhead"><h3>장마다 후보</h3><span class="muted">후보를 누르면 고릅니다</span><span class="sp"></span><button id="boardRec">전부 추천대로</button></div>
     <table><thead><tr><th style="width:40px">장</th><th>제목</th><th>후보(누르면 고름)</th></tr></thead><tbody id="board"></tbody></table>
-    <div class="row actbar"><button id="boardRec">전부 추천대로</button><button class="primary" id="boardSave">고른 대로 정하기</button>
-      <span class="msg" id="boardMsg"></span></div>
+    <div class="row actbar"><span class="msg" id="boardMsg"></span><button class="primary" id="boardSave">고른 대로 정하기</button></div>
+    </div>
+    <div class="subcard"><div class="subhead"><h3>후보 스케치</h3><span class="sp"></span></div>
     <iframe class="board" id="boardView" title="후보 스케치"></iframe>
+    </div>
   </section>
 
   <section id="styleSec" style="display:none">
-    <h2>문체 교정안 <span class="muted">— 한 번에 답한다 </span></h2>
-    <table><thead><tr><th style="width:36px">번호</th><th>원문</th><th>제안</th><th style="width:28%">이유</th></tr></thead><tbody id="style"></tbody></table>
-    <div class="row actbar"><span class="msg" id="styleMsg"></span><button id="styleNone">반영 안 함</button>
+    <h2>문체 교정안 <span class="muted">— 한 번에 답합니다</span></h2>
+    <div class="subcard"><div class="subhead"><h3>교정안</h3><span class="muted">번호를 골라 일부만 반영할 수도 있습니다</span><span class="sp"></span><button id="styleNone">반영 안 함</button></div>
+    <table><thead><tr><th style="width:48px">번호</th><th>원문</th><th>제안</th><th style="width:28%">이유</th></tr></thead><tbody id="style"></tbody></table>
+    <div class="row actbar"><span class="msg" id="styleMsg"></span>
       <input id="styleNums" placeholder="번호만(예: 1,3)" style="padding:7px;border:1px solid var(--line);border-radius:8px">
       <button id="styleSome">이 번호만 반영</button><button class="primary" id="styleAll">전부 반영</button></div>
+    </div>
   </section>
 </div>
 </div>
@@ -470,9 +525,9 @@ async function ourSave(quiet){
   return !r.error;
 }
 document.getElementById("ourSave").onclick=async()=>{ if(await ourSave()) load(); };
-document.getElementById("ourUp").onclick=async()=>{
-  const files=[...document.getElementById("ourPick").files], m=document.getElementById("ourUpMsg");
-  if(!files.length){m.className="msg err";m.textContent="올릴 파일을 먼저 고르세요";return;}
+async function ourUpload(files){   // 1.46: 고르면·끌어다 놓으면·붙여넣으면 바로 올린다
+  const m=document.getElementById("ourUpMsg");
+  if(!files.length) return;
   for(const [i,f] of files.entries()){
     m.className="msg"; m.textContent=`올리는 중… ${i+1}/${files.length} ${f.name}`;
     const data=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=no;fr.readAsDataURL(f);});
@@ -482,7 +537,10 @@ document.getElementById("ourUp").onclick=async()=>{
   m.textContent=`${files.length}개 올렸습니다`; document.getElementById("ourPick").value="";
   if(UNSAVED.has("ourSec")&&!document.getElementById("ourMemo").value.trim()) UNSAVED.delete("ourSec");
   load();
-};
+}
+document.getElementById("ourUp").onclick=e=>{e.preventDefault();document.getElementById("ourPick").click();};
+document.getElementById("ourPick").onchange=()=>ourUpload([...document.getElementById("ourPick").files]);
+makeDrop(document.getElementById("ourDrop"),files=>ourUpload(files));
 async function ourBeforeAck(decision){
   const O=D.our_info||{files:[],questions:[]}, gate=D.status.human_gate;
   if(UNSAVED.has("ourSec")&&!(await ourSave(true))) return false;
@@ -680,11 +738,12 @@ function paintLook(){
     ...(R.look||[]).map(x=>({use:"look",key:x.file,label:"전체 룩",img:base+encodeURI(x.path),txt:x.file})),
     ...(R.body||[]).map(x=>({use:(x.roles||[]).includes("layout")?"layout":(x.roles||[]).includes("box")?"box":"style",key:String(x.id),label:(x.roles||[]).includes("layout")?"구성":(x.roles||[]).includes("box")?"상자":"그림체",img:base+"imagedeck_refs/body/"+encodeURI(x.file),txt:x.file+" · 장 "+(x.slides==="all"?"전체":(x.slides||[]).join(","))})),
     ...(R.drawn||[]).map(x=>({use:"drawn",key:x.file,label:"맞춤장 참고",img:base+"drawn/_refs/"+encodeURI(x.file),txt:x.file+" · 장 "+(x.slides==="all"?"전체":(x.slides||[]).join(","))}))];
+  document.getElementById("refAddedN").textContent=rows.length?`${rows.length}개`:"없음";
   document.getElementById("refList").innerHTML=rows.length?rows.map(r=>`<div class="refrow"><a href="${esc(r.img)}" data-view="${esc(r.txt)}"><img src="${esc(r.img)}" alt=""></a><b>${esc(r.label)}</b><span>${esc(r.txt)}</span><button data-drop="${esc(r.use)}|${esc(r.key)}" style="margin-left:auto;padding:2px 8px">빼기</button></div>`).join(""):'<div class="muted">아직 없음 — 없으면 기본 시드 그림을 쓰고, 테마는 중립(회색)입니다</div>';
   document.querySelectorAll("#refList [data-drop]").forEach(b=>b.onclick=async()=>{const [use,key]=b.dataset.drop.split("|");await post("/api/ref-drop",{run_id:RUN,use,key});load();});
   const ub=document.getElementById("refUses"); if(!ub.children.length) ub.innerHTML=Object.entries(R.uses||{}).map(([k,v])=>`<label><input type="checkbox" data-use="${k}"> ${esc(v)}</label>`).join("");   // 
   const cur=L.current||{}; document.getElementById("lookNow").textContent="— 지금: "+(cur.key?cur.key+(cur.from?" ("+cur.from+"에서)":""):cur.skin?("스킨 "+cur.skin):cur.kind==="neutral"?"중립":"안 정함(중립 회색)")+(L.frozen?" · 테마 동결됨(바꾸면 다시 동결)":"");
-  paintSuggest(); if(gridMode()) paintThumbs();   // 
+  paintSuggest(); paintRefTable(); if(gridMode()) paintThumbs();   // · 1.46 레퍼런스 표
   const CV=L.cover||{}, rec=(CV.recommend||{}).tone;   // 표지 밝기 — 추천이 기본 선택
   if(COVER===null) COVER=CV.tone||rec||"dark";
   document.getElementById("coverNow").textContent="— 지금: "+((CV.options||{})[CV.tone]||"?")+(CV.by==="human"?" (사람이 고름)":" (추천대로)")+(rec?` · 추천: ${(CV.options||{})[rec]} — ${(CV.recommend||{}).why||""}`:"");
@@ -780,22 +839,67 @@ function paintCropBig(){
     markDirty(document.getElementById("refPath")); paintCropBig();};
   cb.onmouseup=end; cb.onmouseleave=e=>{if(st) end(e);};
 }
+let RT_PICK=null;   // 1.46: 지금 칸 체크 상태 {"이름|쪽|쓰임새": true}
+function paintRefTable(){
+  const T=D.ref_table, box=document.getElementById("refTbl"); if(!box) return;
+  const files=T?new Set(T.rows.map(r=>r.name)).size:0;
+  document.getElementById("refCount").textContent=files?`올린 파일 ${files}개`:"";
+  if(!T||(!T.rows.length&&!T.unsuggested.length)){box.innerHTML="";return;}
+  const base="/runs/"+encodeURIComponent(D.run)+"/", cols=T.columns, open=cols.filter(c=>c.state==="open");
+  if(RT_PICK===null||RT_PICK._stage!==T.stage){RT_PICK={_stage:T.stage};
+    T.rows.forEach(r=>open.forEach(c=>{if(r.cells[c.use]==="rec"||r.cells[c.use]==="added") RT_PICK[r.name+"|"+r.page+"|"+c.use]=true;}));}
+  const ask=`「${D.run} ${T.ask}」`;
+  let h=`<div class="rtblbar"><span>새로 올린 파일은 AI가 쓰임새를 추천합니다 — 「다음 단계 진행」을 누르거나 채팅에 ${esc(ask)}라고 한 뒤 새로고침</span><span style="flex:1"></span>
+    <button id="rtAsk">말 복사</button></div>`;
+  h+=`<table class="rtbl"><thead><tr><th style="width:34%">쪽</th>`+cols.map(c=>`<th class="c-${c.state}">${esc(c.stage)} ${esc(c.label)}<small>${c.state==="open"?"지금 고르는 칸":c.state==="done"?"확정":esc(c.stage)+"에서 열림"}</small></th>`).join("")+`<th></th></tr></thead><tbody>`;
+  const seen=new Set();
+  T.rows.forEach(r=>{
+    const label=r.page===null?esc(r.name):`${esc(r.name)}${r.page?` ${r.page}쪽`:""}`;
+    h+=`<tr><td>${r.thumb?`<img src="${base+r.thumb}" alt="">`:""}${label}${r.pending?' <span class="newtag">새로 올림 · 추천 전</span>':""}${Object.keys(r.crops||{}).length?' <span class="muted" style="font-size:11px">(잘라 넣기)</span>':""}</td>`;
+    cols.forEach(c=>{const st=r.cells[c.use], k=r.name+"|"+r.page+"|"+c.use;
+      if(r.page===null){h+=`<td class="c-${c.state}">?</td>`;return;}
+      if(c.state==="open") h+=`<td class="c-open"><input type="checkbox" data-rt="${esc(k)}" ${RT_PICK[k]?"checked":""} ${st==="added"?"disabled title=\"이미 넣었습니다\"":""}>${st==="rec"?' <span class="rec">추천</span>':st==="added"?' <span class="rec">넣음</span>':""}</td>`;
+      else if(c.state==="done") h+=`<td class="c-done">${st==="added"?"✓":"–"}</td>`;
+      else h+=`<td class="c-later">${st==="rec"?"☆":"–"}</td>`;});
+    h+=seen.has(r.name)?"<td></td>":`<td><button data-rtdrop="${esc(r.name)}" title="이 파일을 표에서 뺍니다(파일은 그대로)">빼기</button></td>`; seen.add(r.name);
+    h+="</tr>";});
+  h+=`</tbody></table><div class="muted" style="font-size:12px">☆ = AI가 이미 추천해 둔 것(그 단계가 오면 체크된 채 열림) · ✓ = 넣음</div>`;
+  if(open.length) h+=`<div class="row actbar sub"><span class="msg" id="refTblMsg"></span><button class="primary" id="rtConfirm">${esc(open.map(c=>c.label).join("·"))} 확정</button></div>`;
+  else h+=`<div class="row actbar sub"><span class="msg" id="refTblMsg"></span><span class="muted">지금 단계엔 고를 칸이 없습니다 — 06·07·08에서 차례로 열립니다</span></div>`;
+  box.innerHTML=h;
+  box.querySelectorAll("[data-rt]").forEach(i=>i.onchange=()=>{RT_PICK[i.dataset.rt]=i.checked;markDirty(i);});
+  document.getElementById("rtAsk").onclick=async()=>{try{await navigator.clipboard.writeText(ask.replace(/^「|」$/g,""));document.getElementById("refTblMsg").textContent="복사했습니다 — 채팅에 붙여 넣으세요";}catch(e){}};
+  box.querySelectorAll("[data-rtdrop]").forEach(b=>b.onclick=async()=>{
+    if(!confirm(b.dataset.rtdrop+"을(를) 표에서 뺄까요? (파일은 그대로 두고, 다시 추천을 묻지 않습니다)")) return;
+    const r=await post("/api/ref-file-drop",{run_id:RUN,name:b.dataset.rtdrop}); const m=document.getElementById("refTblMsg");
+    m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next; if(!r.error) load();});
+  const cb=document.getElementById("rtConfirm"); if(cb) cb.onclick=async()=>{
+    const picks=Object.keys(RT_PICK).filter(k=>k!=="_stage"&&RT_PICK[k]).map(k=>{const [name,page,use]=k.split("|");return {name,page:page==="null"?null:Number(page),use};});
+    const cnt=picks.filter(p=>open.some(c=>c.use===p.use)).length;
+    if(!cnt&&!confirm("하나도 체크하지 않았습니다 — 이 칸은 레퍼런스 없이 확정합니다. 넘어갈까요?")) return;
+    cb.disabled=true; const r=await post("/api/ref-table-confirm",{run_id:RUN,picks}); cb.disabled=false;
+    const m=document.getElementById("refTblMsg"); m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next;
+    if(!r.error){UNSAVED.delete("lookSec"); paintUnsaved(); RT_PICK=null; await load();}};
+}
 let SUGGEST_AUTO=false;
 function paintSuggest(){
   const S=((D.look||{}).refs||{}).suggest, el=document.getElementById("refSuggest");
   if(!S){   // 올렸는데 추천이 아직 없으면 — 세션에게 맡기는 길을 알린다
     const up=document.getElementById("refPath").value.trim();
-    if(gridMode()&&up){el.style.display="block";el.innerHTML='쓰임새를 직접 칠해도 되고, 채팅에 「'+esc(D.run)+' run go」라고 하면 세션이 이 PDF를 쪽마다 보고 추천을 칠해 둡니다(그다음 이 화면을 다시 열면 보입니다).';}
+    if(up){el.style.display="block";el.innerHTML='쓰임새는 비워 두고 「다음 단계 진행」(또는 채팅에 「'+esc(D.run)+' run go」)을 누르면, 세션이 '+(gridMode()?"쪽마다 ":"")+'보고 추천을 여기 칠해 둡니다 — 이 화면은 스스로 갱신됩니다. 직접 칠해 넣어도 됩니다.';}
     else el.style.display="none";
     return;
   }
   el.style.display="block";
   const SC=S.crops||{}, n=Object.entries(S.pages||{}).filter(([pg,us])=>us.some(u=>!(SC[pg]||[]).some(c=>c.use===u))).length;
   const nc=Object.values(SC).reduce((a,cs)=>a+cs.length,0), ncp=Object.keys(SC).length;
-  el.innerHTML=`세션 추천이 있습니다: ${esc((S.source||"").split(/[\\/]/).pop())}${n?` · ${n}쪽 통째로`:""}${nc?` · ${ncp}쪽에서 잘라 넣기 네모 ${nc}개`:""}${S.note?" — "+esc(S.note):""} <button id="refSuggestLoad">추천 불러오기</button> <span class="muted">(미리 골라 보여 드릴 뿐 — 보고 고친 뒤 「넣기」를 누르면 들어갑니다)</span>`;
+  const UN={layout:"구성",look:"전체 룩",style:"그림체",box:"상자",drawn:"맞춤장 참고"}, cnt={};
+  Object.values(S.pages||{}).forEach(us=>us.forEach(u=>cnt[u]=(cnt[u]||0)+1)); (S.uses||[]).forEach(u=>cnt[u]=(cnt[u]||0)+1);
+  const byUse=Object.keys(UN).map(u=>cnt[u]?`${UN[u]} ${cnt[u]}`:null).filter(Boolean).join(" · ");
+  const miss=["style","look"].filter(u=>!cnt[u]).map(u=>UN[u]);
+  el.innerHTML=`세션 추천이 있습니다: ${esc((S.source||"").split(/[\\/]/).pop())}${byUse?` (${byUse})`:""}${n?` · ${n}쪽 통째로`:""}${nc?` · ${ncp}쪽에서 잘라 넣기 네모 ${nc}개`:""}${S.note?" — "+esc(S.note):""}${miss.length?` <span class="muted">· ${miss.join("·")} 추천 없음 — 쓸 쪽이 있으면 직접 칠하세요</span>`:""} <button id="refSuggestLoad">추천 불러오기</button> <span class="muted">(미리 골라 보여 드릴 뿐 — 보고 고친 뒤 「넣기」를 누르면 들어갑니다)</span>`;
   if(!S.exists) el.innerHTML+=' <span class="err">추천한 파일이 그 경로에 없습니다 — 파일을 직접 올려 주세요</span>';
   const R0=((D.look||{}).refs||{}), none=!(R0.look||[]).length&&!(R0.body||[]).length&&!(R0.pool||[]).length&&!(R0.drawn||[]).length;
-  if(!SUGGEST_AUTO&&S.exists&&none&&!document.getElementById("refPath").value){SUGGEST_AUTO=true;setTimeout(()=>document.getElementById("refSuggestLoad").click(),0);}   // 아직 아무것도 안 넣었으면 열 때 바로 칠해 둔다
   document.getElementById("refSuggestLoad").onclick=async()=>{
     document.getElementById("refPath").value=S.source; PGU={}; PGREC={}; CROPS={};
     Object.entries(S.pages||{}).forEach(([pg,us])=>{PGU[pg]=new Set(us);PGREC[pg]=us;});
@@ -810,15 +914,32 @@ async function uploadRef(file){
   const data=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=no;fr.readAsDataURL(file);});
   const r=await post("/api/ref-upload",{run_id:RUN,name:file.name,data});
   m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next;
+  const tm=document.getElementById("refTblMsg"); if(tm){tm.className="msg"+(r.error?" err":"");tm.textContent=r.error||r.next;}
+  if(!r.error) load();   // 1.46: 표에 「새로 올림 · 추천 전」 줄로
   if(!r.error){document.getElementById("refPath").value=r.path;document.getElementById("refPages").value="";PGU={};PGREC={};CROPS={};paintThumbs(r.pages?r:null);paintSuggest();markDirty(document.getElementById("refPath"));}
 }
-(function(){
-  const dz=document.getElementById("refDrop"), fi=document.getElementById("refFile");
-  document.getElementById("refPick").onclick=e=>{e.preventDefault();fi.click();};
-  fi.onchange=()=>{if(fi.files[0]) uploadRef(fi.files[0]);};
+function pastedName(f,i){const d=new Date(),z=n=>String(n).padStart(2,"0");
+  const ext=(f.type.split("/")[1]||"png").replace("jpeg","jpg");
+  return `붙여넣기_${z(d.getMonth()+1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}${i?"_"+(i+1):""}.${ext}`;}
+function makeDrop(dz,onFiles){
+  const idle=dz.dataset.idle, paint=a=>{dz.classList.toggle("armed",a);dz.innerHTML=a?"붙여넣기 준비됨 — 지금 <b>Ctrl+V</b>를 누르세요 (다른 곳을 누르면 풀립니다)":idle;};
+  paint(false);
+  dz.addEventListener("click",()=>dz.focus());
+  dz.addEventListener("focus",()=>paint(true)); dz.addEventListener("blur",()=>paint(false));
+  dz.addEventListener("paste",e=>{const items=[...(e.clipboardData||{}).items||[]].filter(it=>it.kind==="file");
+    if(!items.length) return; e.preventDefault();
+    const files=items.map((it,i)=>{const f=it.getAsFile(); return (!f.name||/^image\.(png|jpe?g)$/i.test(f.name))?new File([f],pastedName(f,i),{type:f.type}):f;});
+    onFiles(files);});
   dz.addEventListener("dragover",e=>{e.preventDefault();dz.classList.add("over");});
   dz.addEventListener("dragleave",()=>dz.classList.remove("over"));
-  dz.addEventListener("drop",e=>{e.preventDefault();dz.classList.remove("over");if(e.dataTransfer.files[0]) uploadRef(e.dataTransfer.files[0]);});
+  dz.addEventListener("drop",e=>{e.preventDefault();dz.classList.remove("over");if(e.dataTransfer.files.length) onFiles([...e.dataTransfer.files]);});
+}
+(function(){
+  const fi=document.getElementById("refFile");
+  document.getElementById("refPick").onclick=e=>{e.preventDefault();fi.click();};
+  document.getElementById("refReload").onclick=()=>load();
+  fi.onchange=async()=>{for(const f of [...fi.files]) await uploadRef(f); fi.value="";};
+  makeDrop(document.getElementById("refDrop"),async files=>{for(const f of files) await uploadRef(f);});
   document.getElementById("refPath").addEventListener("change",async()=>{
     const v=document.getElementById("refPath").value.trim(); PGU={}; PGREC={}; CROPS={}; if(!/\.pdf"?$/i.test(v)){paintThumbs(null);return;}
     const r=await post("/api/ref-pages",{run_id:RUN,path:v}); if(!r.error) paintThumbs(r);
@@ -993,7 +1114,7 @@ function paintGo(g){
   b.disabled=!g.can; b.textContent=g.label||"다음 단계 진행";
   why.className="who"+(g.who==="error"?" err":""); why.textContent=g.why||"";
   const sayRow=document.getElementById("goSayRow"), text=g.say||(g.command?g.command:"");
-  sayRow.style.display=(!g.can&&text&&g.who!=="session")?"flex":"none";   // 1.28: 세션 차례는 위 띠가 말한다
+  sayRow.style.display=((!g.can||g.say)&&text&&g.who!=="session")?"flex":"none";   // 1.46: 발주처 조사(넘기기도 되고 조사도 되는 선택 관문)   // 1.28: 세션 차례는 위 띠가 말한다
   document.getElementById("goSay").textContent=g.say?("채팅에: "+g.say):("명령: "+(g.command||""));
   document.getElementById("goCopy").onclick=async()=>{
     try{await navigator.clipboard.writeText(g.say?g.say.replace(/^「|」$/g,""):g.command);document.getElementById("goCopied").textContent="복사했습니다";}
@@ -1023,7 +1144,7 @@ document.getElementById("goBtn").onclick=async()=>{
 function gateHere(){
   document.querySelectorAll(".gateHere").forEach(el=>{
     const here=D.status.human_gate===el.dataset.gate;
-    el.innerHTML=here?`<span>여기까지 봤으면:</span> <button class="primary" data-ack="confirm">검토 완료</button>${D.status.human_skippable?'<button data-ack="skip">건너뛰기</button>':""}<span class="msg"></span>`:"";
+    el.innerHTML=here?`<span class="msg"></span><span class="muted">여기까지 봤으면</span>${D.status.human_skippable?'<button data-ack="skip">건너뛰기</button>':""}<button class="primary" data-ack="confirm">검토 완료</button>`:"";
     el.querySelectorAll("button[data-ack]").forEach(b=>b.onclick=()=>ack(b.dataset.ack));
   });
 }
@@ -1134,11 +1255,11 @@ async function poll(){
   }catch(e){}
   setTimeout(poll,4000);
 }
-const STAGE_SECS={"12":"freeSec","04":"ourSec,skelSec,formSec","05":"styleSec,sfSec,formSec,skelSec","06":"boardSec,sfSec,skelSec,lookSec",
+const STAGE_SECS={"12":"freeSec","04":"ourSec,skelSec,formSec","05":"styleSec,sfSec,formSec,skelSec","06":"lookSec,boardSec,sfSec,skelSec",
   "07":"themeSec,lookSec","08":"promptSec,lookSec","11":"slidesSec,lookSec"};
-const STAGE_LOOK_HINT={"06":"지금(06 뼈대)은 「구성」 레퍼런스만 씁니다 — 아래 키 컬러·표지 밝기는 07 테마에서 정합니다(지금 골라도 됩니다).",
-  "07":"지금(07 테마)은 키 컬러·표지 밝기와 전체 룩 레퍼런스를 봅니다.",
-  "08":"지금(08 그림 지시문)은 그림체·전체 룩 레퍼런스가 지시문에 어떻게 실렸는지 봅니다 — 더 넣으면 다시 묶습니다.",
+const STAGE_LOOK_HINT={"06":"지금(06 뼈대)은 레퍼런스 표의 「구성」 칸만 고릅니다 — 전체 룩은 07, 그림체·상자는 08에서 그 칸이 열립니다. 키 컬러·표지 밝기는 07에서 정합니다(지금 골라도 됩니다).",
+  "07":"지금(07 테마)은 레퍼런스 표의 「전체 룩」 칸을 확정하고, 키 컬러·표지 밝기를 봅니다.",
+  "08":"지금(08 그림 지시문)은 레퍼런스 표의 「그림체·상자·맞춤장 참고」 칸을 확정하고, 지시문에 어떻게 실렸는지 봅니다(더 넣으면 다시 묶습니다).",
   "11":"지금(11 정독)은 그림체를 더 넣고 그 장만 다시 그릴 수 있습니다 — 넣은 뒤 채팅에 어느 장을 다시 그릴지 말하세요(그림체는 삽화가 큰 쪽이 잘 먹힙니다)."};
 let VIEW=null;   // null = 지금 단계 화면
 const SEE_NAMES={ourSec:"우리 쪽 정보",skelSec:"골격",styleSec:"문체 교정",boardSec:"레퍼런스 장 표",lookSec:"레퍼런스와 룩",sfSec:"장마다 그리는 방식",themeSec:"테마 미리보기",promptSec:"그림 지시문",slidesSec:"장표 판정",formSec:"덱 형태",freeSec:"완성 뒤 자유 수정"};
@@ -1238,12 +1359,11 @@ function bringCurrent(){
   const sh=document.getElementById("lookStageHint");
   sh.style.display=STAGE_LOOK_HINT[cur]?"block":"none";
   sh.textContent=STAGE_LOOK_HINT[cur]||"";
-  const S=((D.look||{}).refs||{}).suggest, nb=document.getElementById("suggestNote");
-  const pend=S&&Object.keys(S.pages||{}).some(pg=>addedUses(pg).length===0);
+  const nb=document.getElementById("suggestNote"), pend=D.status&&D.status.awaiting_human==="ref_table";
   nb.style.display=pend?"block":"none";
-  if(pend){nb.innerHTML=`세션이 레퍼런스 추천을 올렸습니다(${Object.keys(S.pages||{}).length}쪽) <button id="suggestGo">보러 가기</button>`;
+  if(pend){nb.innerHTML=`레퍼런스 표의 지금 칸에 AI 추천이 체크돼 있습니다 — 보고 확정해 주세요 <button id="suggestGo">보러 가기</button>`;
     document.getElementById("suggestGo").onclick=()=>{const l=document.getElementById("lookSec");l.classList.remove("stage-off");l.open=true;
-      document.getElementById("refSuggest").scrollIntoView({behavior:"smooth",block:"center"});};}
+      document.getElementById("refTbl").scrollIntoView({behavior:"smooth",block:"center"});};}
 }
 function jumpSec(k){
   const m={"04":"ourSec,skelSec","05":"styleSec,statusSec","06":"boardSec,lookSec,sfSec","07":"themeSec,lookSec","08":"promptSec","11":"slidesSec","12":"statusSec","13":"statusSec"};

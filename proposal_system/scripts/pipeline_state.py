@@ -925,6 +925,55 @@ def _py() -> str:
     return "python proposal_system/scripts/proposal_pipeline.py"
 
 
+def _ref_table_next(run: Path, rid: str, handoff: str, stage: str, for_stage: str) -> dict[str, Any] | None:
+    try:
+        import ref_table
+        uses = ref_table.STAGE_USES[stage]
+        w = ref_table.waiting(run, uses)
+    except Exception:
+        return None
+    if w == "suggest":
+        import ref_table
+        files = ", ".join(f.name for f in ref_table.unsuggested(run))
+        return {
+            "kind": "llm", "for_stage": for_stage, "handoff": handoff,
+            "why": f"[세션 차례] 사람이 레퍼런스를 올렸다({files}) — 쪽마다 보고 쓰임새를 추천해 {run / 'ref_suggest.json'} 에 "
+                   "쓴 뒤 go. 지금 단계와 상관없이 **쓰임새 전부를 한 번에**(구성·전체 룩·그림체·상자·맞춤장 참고) — "
+                   "화면이 단계마다 그 칸만 열어 보여 준다. 파일이 여럿이면 {\"files\": [{source, pages, note}, …]}. "
+                   "형식·잘라 넣기 네모는 status 출력의 「사람이 웹에 올렸지만」 절.",
+            "command": f"{run / 'ref_suggest.json'} 작성 → go --run {rid}",
+        }
+    if w == "confirm":
+        names = "·".join(__import__("look").USE_SHORT[u] for u in uses)
+        return {
+            "kind": "llm", "for_stage": for_stage, "handoff": handoff, "awaiting_human": "ref_table",
+            "why": f"[사람 차례] 레퍼런스 표의 「{names}」 칸에 세션 추천이 체크돼 있다 — 사람이 run 화면 「레퍼런스」 표에서 "
+                   "보고 고친 뒤 확정한다(안 쓰면 체크를 풀고 확정). 세션은 그때까지 이 단계 작업을 하지 않는다.",
+            "command": f"run 화면 /run/{rid} 의 레퍼런스 표에서 확정 (실행 명령 아님)",
+        }
+    return None
+
+
+_NOTICE_INST = re.compile(r"^-\s*공고 출처:.*?·\s*기관:\s*(.+?)\s*$", re.M)
+
+
+def notice_institution(run: Path) -> str | None:
+    p = run / "brief.md"
+    if not p.is_file():
+        return None
+    try:
+        head = p.read_text(encoding="utf-8", errors="replace")[:2000]
+    except OSError:
+        return None
+    m = _NOTICE_INST.search(head)
+    parts = [s.strip() for s in (m.group(1) if m else "").split("/") if s.strip() and s.strip() != "-"]
+
+    parts = [s for s in parts if s != "직접수행"]
+    if not parts:
+        return None
+    return parts[0] if len(parts) == 1 else f"{parts[1]}(소관: {parts[0]})"
+
+
 def _our_info_next(run: Path, stages: dict[str, dict[str, Any]], mode: str | None, rid: str,
                    cleared, checkpoint_why) -> dict[str, Any] | None:
     import our_info
@@ -1055,7 +1104,8 @@ def _next_step(
             kind = (state.get("input") or {}).get("kind")
 
 
-            if (kind == "bid" and not cleared("research")
+            if ((kind == "bid" or (kind == "brief" and notice_institution(run)))
+                    and not cleared("research")
                     and not (run / "institution_research.json").is_file()):
                 return {
                     "kind": "checkpoint",
@@ -1066,7 +1116,7 @@ def _next_step(
                             "안 해도 진행된다 — 건너뛰려면 --confirm."),
                     "command": f"{_py()} go --run {rid} --confirm   "
                                f"(또는 조사하려면: {_py()} research --run {rid} --bundle)",
-                    "review": [str(run / "analysis")],
+                    "review": [str(run / "analysis") if kind == "bid" else str(run / "brief.md")],
                 }
             oi_step = _our_info_next(run, stages, mode, rid, cleared, checkpoint_why)
             if oi_step is not None:
@@ -1238,6 +1288,9 @@ def _next_step(
                     }
                 handoff = "secure" if mode == "secure" else "direct"
                 who = "외부 LLM에 붙여넣고 결과를" if handoff == "secure" else "세션 LLM/Codex가"
+                ref_step = _ref_table_next(run, rid, handoff, "06", "wireframe_apply")
+                if ref_step is not None:
+                    return ref_step
                 if ref_board_awaiting(run):
                     return {
                         "kind": "llm",
@@ -1318,6 +1371,10 @@ def _next_step(
                 "command": f"{_py()} go --run {rid}",
                 "stage": "design_contract",
             }
+        if not cleared("theme_confirm"):
+            ref_step = _ref_table_next(run, rid, "secure" if mode == "secure" else "direct", "07", "design_contract")
+            if ref_step is not None:
+                return ref_step
         if not cleared("theme_confirm") and theme_ref_pending(run):
 
             return {
@@ -1387,6 +1444,9 @@ def _next_step(
                 "stage": "imagedeck_bundle",
             }
         if "imagedeck_bundle" not in stages or not imgd_manifest.is_file():
+            ref_step = _ref_table_next(run, rid, "secure" if mode == "secure" else "direct", "08", "imagedeck_bundle")
+            if ref_step is not None:
+                return ref_step
             return {
                 "kind": "command",
                 "why": "[이미지] 장별 프롬프트 번들이 없다 — storyline+스킨을 장별 이미지 프롬프트로 조립(D12 역산).",
@@ -1818,6 +1878,8 @@ def format_status(view: dict[str, Any]) -> str:
         ups = []
     if ups:
         lines.append("\n## 사람이 웹에 올렸지만 아직 안 넣은 레퍼런스 — 세션: 쪽마다 보고 쓰임새를 추천하라")
+        lines.append("- 1.46: 지금 단계와 상관없이 이 파일을 어디에 쓸지 **쓰임새 전부를 한 번에** 추천하라 — 06(뼈대)은 구성만 쓰지만 그림체·상자·전체 룩·맞춤장 참고도 지금 넣어 두면 07 테마·08 그림 지시문·09 그림이 그대로 가져다 쓴다(06에서 안 쓴다고 빼지 말 것).")
+        lines.append("- 1.46: 파일이 여럿이면 {\"files\": [{\"source\": …, \"pages\": …, \"note\": …}, …]}. 화면은 단계마다 그 칸만 연다(06 구성 · 07 전체 룩 · 08 그림체·상자·맞춤장 참고).")
         for u in ups:
             lines.append(f"- {u['path']}" + (f" ({u['pages']}쪽 · 썸네일 {u['thumbs_dir']})" if u["pages"] else ""))
         lines.append(f"- 추천은 {Path(run_dir) / 'ref_suggest.json'}에: {{\"source\": \"위 경로\", \"pages\": {{\"1\": [\"look\"], "

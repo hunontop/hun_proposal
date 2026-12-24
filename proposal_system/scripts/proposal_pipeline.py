@@ -1928,7 +1928,7 @@ def _ask_body_refs(run: Path) -> None:
     print(f" 사람이 웹에서 넣는다면: PDF를 쪽마다 보고 쓰임새 추천을 {run / 'ref_suggest.json'}에 적어 두라 — "
           "{\"source\": \"PDF 경로\", \"pages\": {\"1\": [\"look\"], \"4\": [\"layout\"], \"8\": [\"layout\", \"style\"]}, "
           "\"note\": \"한 줄\"} (쓰임새 = look·layout·style·drawn, 쪽은 PDF 실제 쪽). 웹이 그 추천을 미리 골라 보여 주고, "
-          "사람이 「넣기」를 누른다. (1.38) 그림체는 삽화만 잘라야 잘 먹힌다 — 쪽 값을 {\"uses\": [..], \"crops\": "
+          "사람이 「넣기」를 누른다. (1.46) 지금 단계와 상관없이 이 파일을 어디에 쓸지 **쓰임새 전부를 한 번에** 추천하라 — 06(뼈대)은 구성만 쓰지만 그림체·상자·전체 룩·맞춤장 참고도 지금 넣어 두면 07 테마·08 그림 지시문·09 그림이 그대로 가져다 쓴다(06에서 안 쓴다고 빼지 말 것). (1.38) 그림체는 삽화만 잘라야 잘 먹힌다 — 쪽 값을 {\"uses\": [..], \"crops\": "
           "[{\"x\": 0.05, \"y\": 0.3, \"w\": 0.4, \"h\": 0.5, \"use\": \"style\"}]}로(쪽 비율 0~1, 조금 넉넉히).")
 
 
@@ -2364,10 +2364,11 @@ def _guess_institution_from_analysis(run: Path) -> "str | None":
 
 def _research_bundle(run: Path, args: argparse.Namespace) -> Path:
     ir_mod = _institution_research_mod()
-    institution = args.institution or _guess_institution_from_analysis(run)
+    institution = (args.institution or _guess_institution_from_analysis(run)
+                   or pipeline_state.notice_institution(run))
     if not institution:
         raise PipelineInputError(
-            "기관명을 추정하지 못했다 — run/analysis/에 '발주처' 행이 있는 분석카드가 없다. "
+            "기관명을 추정하지 못했다 — run/analysis/에 '발주처' 행이 있는 분석카드도, brief.md에 '기관:' 줄도 없다. "
             "--institution <기관명>으로 명시하라."
         )
     analysis_md = None
@@ -2376,6 +2377,8 @@ def _research_bundle(run: Path, args: argparse.Namespace) -> Path:
         cards = sorted(analysis_dir.glob("*_분석카드.md"))
         if cards:
             analysis_md = cards[0].read_text(encoding="utf-8", errors="replace")
+    if analysis_md is None and (run / "brief.md").is_file():
+        analysis_md = (run / "brief.md").read_text(encoding="utf-8", errors="replace")
     kc_profile = gates.load_config(run)["profile"]
     prompt = ir_mod.build_prompt(run, institution=institution, analysis_md=analysis_md, profile=kc_profile)
     out_dir = run / "research_prompt"
