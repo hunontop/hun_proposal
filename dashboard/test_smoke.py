@@ -4961,7 +4961,7 @@ class JourneyFoldersSmoke(unittest.TestCase):
                  mock.patch("sys.stdout", new=out):
                 proposal_pipeline.go_cmd(SimpleNamespace(run=run.name, confirm=False, json=False))
             self.assertTrue(
-                (run / "journey" / "05_내용동결" / journey_folders.STORYLINE_VIEW_NAME).is_file()
+                (run / "journey" / "05_내용확정" / journey_folders.STORYLINE_VIEW_NAME).is_file()
             )
             self.assertIn("[JOURNEY]", out.getvalue())
 
@@ -5942,15 +5942,15 @@ class BodyRefsSmoke(unittest.TestCase):
             self.assertEqual(["03.md"], [k for k in before if before[k] != after[k]])
             lines = [x for x in after["03.md"].splitlines() if x.startswith("- Image")]
             self.assertEqual(2, len(lines))
-            self.assertIn("**그림체**", lines[0])
+            self.assertIn("**이미지 화풍**", lines[0])
             self.assertIn("배치·글자", lines[0])
-            self.assertIn("**구성**", lines[1])
-            self.assertIn("그림체·색·글자", lines[1])
+            self.assertIn("**배치**", lines[1])
+            self.assertIn("「이미지 화풍」·색·글자", lines[1])
             self.assertIn("계단처럼", lines[1])
             self.assertEqual(["a.png", "b.png"], [Path(p).name for p in by[3]["references"]])
             html = journey_folders._slide_refs_html(run, journey_folders.folder_path(run, "08"))
-            self.assertIn("본문 그림체", html)
-            self.assertIn("본문 구성 · 계단처럼", html)
+            self.assertIn("본문 이미지 화풍", html)
+            self.assertIn("본문 배치 · 계단처럼", html)
             self.assertIn("전체 공통", html)
 
     def test_layout_only_keeps_background_refs_and_all_style_adds_up(self):
@@ -5966,7 +5966,7 @@ class BodyRefsSmoke(unittest.TestCase):
             self.assertEqual(["a.png"], [Path(p).name for p in by[6]["references"]])
             (run / "d.png").write_bytes(b"d")
             br.add(run, run / "d.png", "그림체", "3")
-            self.assertIn("a.png(그림체)", self._prompts(run)[2]["body_ref_notes"][0])
+            self.assertIn("a.png(이미지 화풍)", self._prompts(run)[2]["body_ref_notes"][0])
 
     def test_style_ref_outranks_look_and_layout_note_reaches_image_prompt(self):
         br = imagedeck.body_refs
@@ -5982,8 +5982,8 @@ class BodyRefsSmoke(unittest.TestCase):
             br.add(run, run / "a.png", "그림체", "3")
             br.add(run, run / "b.png", "구성", "3")
             prompts = self._prompts(run)[0]
-            self.assertIn("가는 선 아이콘으로 통일 - 이 장에는 본문 그림체 레퍼런스가 있다", prompts["03.md"])
-            self.assertIn("구성 레퍼런스를 뼈대에 반영한 점: 계단처럼 올라가게", prompts["03.md"])
+            self.assertIn("가는 선 아이콘으로 통일 - 이 장에는 본문 「이미지 화풍」 레퍼런스가 있다", prompts["03.md"])
+            self.assertIn("「배치」 레퍼런스를 「슬라이드 배치」에 반영한 점: 계단처럼 올라가게", prompts["03.md"])
             self.assertIn("가는 선 아이콘으로 통일", prompts["06.md"])
             self.assertNotIn("그림체 레퍼런스가 있다", prompts["06.md"])
 
@@ -5994,7 +5994,7 @@ class BodyRefsSmoke(unittest.TestCase):
             br.add(run, run / "a.png", "둘다", "3")
             prompts, by, _ = self._prompts(run)
             self.assertEqual(1, len(by[3]["references"]))
-            self.assertIn("본문 레퍼런스, 그림체·구성", prompts["03.md"])
+            self.assertIn("본문 레퍼런스, 이미지 화풍·배치", prompts["03.md"])
 
     def test_rejects_what_cannot_be_used(self):
         br = imagedeck.body_refs
@@ -6033,9 +6033,9 @@ class BodyRefsSmoke(unittest.TestCase):
             deck = json.loads((run / "deck.json").read_text(encoding="utf-8"))
             self.assertEqual(mod.build_prompt(deck), mod.build_prompt(deck, layout_notes={}))
             text = mod.build_prompt(deck, layout_notes=proposal_pipeline._layout_notes(run))
-            self.assertEqual(1, text.count("구성 레퍼런스(사용자가 준 그림)"))
-            self.assertGreater(text.index("구성 레퍼런스(사용자가 준 그림)"), text.index("### slide 3"))
-            self.assertLess(text.index("구성 레퍼런스(사용자가 준 그림)"), text.index("### slide 4"))
+            self.assertEqual(1, text.count("「배치」 레퍼런스(사용자가 준 그림)"))
+            self.assertGreater(text.index("「배치」 레퍼런스(사용자가 준 그림)"), text.index("### slide 3"))
+            self.assertLess(text.index("「배치」 레퍼런스(사용자가 준 그림)"), text.index("### slide 4"))
 
     def test_late_layout_ref_redecides_only_that_slide(self):
         with tempfile.TemporaryDirectory() as td:
@@ -6073,7 +6073,7 @@ class BodyRefsSmoke(unittest.TestCase):
             self.assertFalse(p.exists())
             self.assertEqual({}, br.unreflected(run, now))
             p3 = self._prompts(run)[0]["03.md"]
-            self.assertIn("구성 레퍼런스를 뼈대에 반영한 점: 좌우로 나눴다", p3)
+            self.assertIn("「배치」 레퍼런스를 「슬라이드 배치」에 반영한 점: 좌우로 나눴다", p3)
             self.assertNotIn('"layout_ref"', p3)
 
     def test_asks_once_before_skeleton_only_on_image_route(self):
@@ -6084,7 +6084,7 @@ class BodyRefsSmoke(unittest.TestCase):
                 with mock.patch("sys.stdout", new=io.StringIO()) as out:
                     proposal_pipeline._ask_body_refs(run)
                 return out.getvalue()
-            self.assertIn("본문에 참고할 그림이 있나요?", said())
+            self.assertIn("본문에 참고할 이미지가 있나요?", said())
             imagedeck.body_refs.record_none(run)
             self.assertEqual("", said())
             (run / imagedeck.body_refs.BODY_DIR / "refs.json").unlink()
@@ -8574,7 +8574,7 @@ class BandViolationSignalSmoke(unittest.TestCase):
         joined = " ".join(warns)
         self.assertIn("분량 밴드 위반", joined)
         self.assertIn("오버플로", joined)
-        self.assertIn("08_프롬프트확인", joined)
+        self.assertIn("08_이미지프롬프트확인", joined)
 
     @_requires_build_dist
     def test_design_metrics_view_shows_band_violations_prominently(self):
@@ -10459,7 +10459,7 @@ class W32ManualProduceRouteSmoke(unittest.TestCase):
                 {"n": 3, "render": "html", "deck_class": "toc"},
             ])
             guide = imagedeck.write_manual_guide(run)
-            self.assertEqual(run / "journey" / "09_이미지생산" / imagedeck.MANUAL_GUIDE_NAME, guide)
+            self.assertEqual(run / "journey" / "09_이미지생성" / imagedeck.MANUAL_GUIDE_NAME, guide)
             text = guide.read_text(encoding="utf-8")
 
         self.assertIn("01_표지.png", text)
@@ -10502,7 +10502,7 @@ class W32ManualProduceRouteSmoke(unittest.TestCase):
             self.assertEqual([], rep2["adopted"])
             self.assertEqual(["01_표지.png", "05A_실험.png"], sorted(rep2["replaced"]))
 
-            text = (run / "journey" / "09_이미지생산" / imagedeck.MANUAL_GUIDE_NAME).read_text(encoding="utf-8")
+            text = (run / "journey" / "09_이미지생성" / imagedeck.MANUAL_GUIDE_NAME).read_text(encoding="utf-8")
         self.assertIn("| OK |", text)
 
     def test_adopt_without_pillow_raises_clear_error(self):
@@ -10529,7 +10529,7 @@ class W32ManualProduceRouteSmoke(unittest.TestCase):
                 with mock.patch.object(proposal_pipeline, "_render_run_dir", return_value=run):
                     rc = proposal_pipeline.imagedeck_cmd(args)
             self.assertEqual(0, rc)
-            guide = run / "journey" / "09_이미지생산" / imagedeck.MANUAL_GUIDE_NAME
+            guide = run / "journey" / "09_이미지생성" / imagedeck.MANUAL_GUIDE_NAME
             self.assertTrue(guide.is_file())
 
             state = pipeline_state.load(run)
@@ -10546,7 +10546,7 @@ class W32ManualProduceRouteSmoke(unittest.TestCase):
             journey_folders._populate_09(run, folder, {})
             base = (folder / journey_folders.MANUAL_NAME).read_text(encoding="utf-8")
             self.assertNotIn("수동 루트", base)
-            self.assertIn("W32", base)
+            self.assertIn("수동 생성 가이드", base)
             (folder / journey_folders.MANUAL_GUIDE_NAME_09).write_text("가이드", encoding="utf-8")
             journey_folders._populate_09(run, folder, {})
             manual = (folder / journey_folders.MANUAL_NAME).read_text(encoding="utf-8")
@@ -11868,7 +11868,7 @@ class SlideFormSmoke(unittest.TestCase):
             _runs, run = self._run(td, recs=True)
 
             self.assertEqual({"3": {"draw": "drawn", "motion": False}}, slide_form.effective_map(run))
-            self.assertIn("밑그림", slide_form.view(run)["rows"][2]["why"])
+            self.assertIn("「배치 가안」", slide_form.view(run)["rows"][2]["why"])
             deck_form.record_allow(run, {"image": True, "html": True, "drawn": True, "motion": True})
             self.assertEqual({"3": {"draw": "drawn", "motion": True}}, slide_form.effective_map(run))
             got = slide_form.record(run, {"2": {"draw": "image"}, "3": {"draw": "drawn", "motion": True}})
@@ -11883,7 +11883,7 @@ class SlideFormSmoke(unittest.TestCase):
                 slide_form.record(run, {"9": "html"})
             with self.assertRaises(slide_form.SlideFormError):
                 slide_form.record(run, {"2": "pdf"})
-            self.assertIn("3장: 맞춤장", slide_form.wireframe_block(run))
+            self.assertIn("3장: 「맞춤 슬라이드」", slide_form.wireframe_block(run))
             self.assertEqual(["3"], slide_form.drawn_missing(run))
 
             deck_form.record_allow(run, {"image": True, "html": True, "drawn": False, "motion": True})
@@ -12127,7 +12127,7 @@ class LookAndRefsSmoke(unittest.TestCase):
             src = look.sources(run)
             labels = [(o["label"], o["group"]) for o in src]
             self.assertIn(("발주처 대표색", "client"), labels)
-            self.assertIn(("발주처 강조색", "client"), labels)
+            self.assertIn(("발주처 보조색", "client"), labels)
             self.assertEqual(1, sum(1 for o in src if o["group"] == "company"))
             self.assertEqual("회사 고유색상", next(o for o in src if o["group"] == "company")["label"])
             rec = [o for o in src if o.get("rec")]
@@ -12241,7 +12241,7 @@ class LookAndRefsSmoke(unittest.TestCase):
                 self.assertTrue(s["candidates"])
                 self.assertFalse(s["frozen"])
                 r = server.set_look("lecture-룩", {"kind": "ref", "hex": s["candidates"][0]["hex"]})
-                self.assertIn("동결할 때", r["next"])
+                self.assertIn("확정할 때", r["next"])
                 with self.assertRaises(server.RequestError):
                     server.add_reference("lecture-룩", str(src), "nope")
         html = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
@@ -12496,7 +12496,7 @@ class BespokeForReferenceLayoutSmoke(unittest.TestCase):
             body_refs.add(run, src, "구성", "2")
             rows = {r["n"]: r for r in slide_form.view(run)["rows"]}
             self.assertEqual("drawn", rows["2"]["recommended"]["draw"])
-            self.assertIn("구성 레퍼런스", rows["2"]["why"])
+            self.assertIn("「배치」 레퍼런스", rows["2"]["why"])
 
     def test_prompt_and_wiring(self):
         src = (REPO_ROOT / "proposal_system" / "scripts" / "ref_board.py").read_text(encoding="utf-8")
@@ -12624,7 +12624,7 @@ class Rehearsal7RoundTwoSmoke(unittest.TestCase):
         body = slide_form.drawn_prompt({"title": "t"}, n=8, w=100, h=50, colors={"accent": "1C327B", "band": "081269"},
                                        family="P", motion=False, refs=[{"path": "imagedeck_refs/global/a.png", "why": "룩"}],
                                        layout_refs=[{"path": "imagedeck_refs/layout_pool/p09.png", "why": "장 표"}])
-        self.assertIn("구성 레퍼런스 — 이 장은 이 배치를 따른다", body)
+        self.assertIn("「배치」 레퍼런스 — 이 장은 이 배치를 따른다", body)
         self.assertIn("p09.png", body)
         self.assertNotIn("배치도 베끼지 않는다", body)
         self.assertIn("band: #081269", body)
@@ -12704,7 +12704,7 @@ class Rehearsal7Round3Smoke(unittest.TestCase):
         self.assertEqual({"draw": "image", "motion": False, "via": "drawn"},
                          slide_form.normalize({"draw": "image", "via": "drawn", "motion": True}))
         self.assertNotIn("via", slide_form.normalize({"draw": "drawn", "via": "drawn"}))
-        self.assertIn("맞춤장 밑그림", slide_form.label({"draw": "image", "motion": False, "via": "drawn"}))
+        self.assertIn("「배치 가안」(「맞춤 슬라이드」)", slide_form.label({"draw": "image", "motion": False, "via": "drawn"}))
 
         v, _why = slide_form.rule_recommend({"form_intent": "좌우 비교"}, {**allow, "drawn": False})
         self.assertEqual(v.get("via"), "html")
@@ -12748,7 +12748,7 @@ class Rehearsal7Round3Smoke(unittest.TestCase):
             self.assertIn("나머지는 무채색", drawn)
         block = imagedeck._reference_block_set({"underlay": ["u/06.png"], "underlay_via": "drawn", "frame": [],
                                                 "design": [], "body": []})
-        self.assertIn("Image 1 (밑그림 - 배치 정답", block)
+        self.assertIn("Image 1 (「배치 가안」 - 배치 정답", block)
 
     def test_drawn_state_counts_underlay(self):
         import pipeline_state
@@ -12905,7 +12905,7 @@ class Rehearsal3FixesSmoke(unittest.TestCase):
 
     def test_state_reopens_theme_and_rebundles_after_refreeze(self):
         src = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
-        for k in ("테마가 다시 동결됐다(「키 컬러」·스킨 변경)", "테마 다시 확정 · 테마가 이미지 번들보다 새롭다",
+        for k in ("테마가 다시 확정됐다(「키 컬러」·테마 변경)", "테마 다시 확정 · 테마가 이미지 프롬프트보다 새롭다",
                   "imagedeck/produce_log.jsonl", "file_sha(wf_json) != _sha"):
             self.assertIn(k, src)
 
@@ -13013,7 +13013,7 @@ class Rehearsal8Smoke(unittest.TestCase):
         lk = (REPO_ROOT / "proposal_system" / "scripts" / "look.py").read_text(encoding="utf-8")
         self.assertIn("background_plan.register_source(run, src, pg)", lk)
         idk = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
-        self.assertIn("밑그림의 색도 따르지 않는다", idk)
+        self.assertIn("「배치 가안」의 색도 따르지 않는다", idk)
         import slide_form
         self.assertIn("무채색", slide_form.UNDERLAY_NOTE)
 
@@ -13792,7 +13792,8 @@ class ImageSetupSmoke(unittest.TestCase):
 
 class GlossarySmoke(unittest.TestCase):
 
-    OLD = ("장표", "맞춤장", "골격", "뼈대", "밑그림", "그림체", "덱 형태", "장 표", "전체 룩", "그림 길")
+    OLD = ("장표", "맞춤장", "골격", "뼈대", "밑그림", "그림체", "덱 형태", "장 표", "전체 룩", "그림 길",
+           "지시문", "이미지 생산", "크롬", "스킨 창고", "다른 스킨", "동결")
 
     def _visible(self, html: str) -> str:
         html = re.sub(r"<style.*?</style>", "", html, flags=re.S)
@@ -13802,9 +13803,41 @@ class GlossarySmoke(unittest.TestCase):
     def test_no_old_words_on_screens(self):
         for name in ("run.html", "index.html"):
             text = self._visible((REPO_ROOT / "dashboard" / name).read_text(encoding="utf-8"))
-            text = text.replace("장표정독", "")
             for w in self.OLD:
                 self.assertNotIn(w, text, f"{name}에 옛 말 「{w}」")
+
+    def test_stage_folders_and_labels_use_glossary_words(self):
+        import journey_folders, pipeline_state, server
+        self.assertEqual(("05_내용확정", "06_슬라이드배치", "08_이미지프롬프트확인", "09_이미지생성", "11_슬라이드정독", "12_조립검토"),
+                         tuple(journey_folders.FOLDERS[k] for k in ("05", "06", "08", "09", "11", "12")))
+        labels = " ".join(pipeline_state.CHECKPOINT_LABEL.values()) + " ".join(pipeline_state.STAGE_LABEL.values())
+        for w in ("라우트", "재조판", "역제안", "동결", "크롬", "기관", "스킨", "지시문", "세션", "W1", "W2", "W3", "마찰"):
+            self.assertNotIn(w, labels, f"이름표에 내부 말 「{w}」")
+        import image_setup
+        for c, want in (("agy", "agy 사용량"), ("codex", "codex 사용량"), ("manual", "사람이 프롬프트"), ("session", "에이전트가 맡")):
+            with mock.patch.object(image_setup, "chosen", return_value=c):
+                self.assertIn(want, server._produce_who())
+        g = (REPO_ROOT / "docs" / "용어.md").read_text(encoding="utf-8")
+        for k in ("「슬라이드 프레임」", "06_뼈대확정 | 06_슬라이드배치", "| 프롬프트 | 지시문 |"):
+            self.assertIn(k, g)
+
+    def test_old_words_still_understood_in_one_place(self):
+        import terms, body_refs
+        for w, k in (("그림체", "style"), ("「이미지 화풍」", "style"), ("구성", "layout"), ("배치", "layout"), ("전체 룩", "look"),
+                     ("상자", "box"), ("상자 디자인", "box"), ("맞춤장", "drawn"), ("맞춤 슬라이드 참고", "drawn"), ("style", "style")):
+            self.assertEqual(k, terms.ref_use(w), w)
+        for w, k in (("그림", "image"), ("이미지", "image"), ("HTML 조판", "html"), ("「템플릿 슬라이드」", "html"),
+                     ("맞춤장", "drawn"), ("맞춤 슬라이드", "drawn"), ("움직임", "motion")):
+            self.assertEqual(k, terms.deck_form(w), w)
+        self.assertIsNone(terms.ref_use("아무말"))
+        self.assertEqual(["style", "layout"], body_refs.roles_for("둘다"))
+        self.assertEqual(["style"], body_refs.roles_for("그림체"))
+        g = (REPO_ROOT / "docs" / "용어.md").read_text(encoding="utf-8")
+        for old, new in terms.WORDS_OLD.items():
+            self.assertIn(f"| {old} | {new} |", g)
+        src = "".join((REPO_ROOT / "proposal_system" / "scripts" / f).read_text(encoding="utf-8")
+                      for f in ("proposal_pipeline.py", "body_refs.py", "deck_form.py"))
+        self.assertNotIn("_REF_USE_WORDS", src)
 
     def test_glossary_page_and_corner_button(self):
         import server

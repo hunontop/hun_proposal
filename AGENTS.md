@@ -63,7 +63,7 @@ python proposal_system/scripts/proposal_pipeline.py doctor
 | `session` | **당신이** 자기 이미지 도구로 그린다(Codex 자체 이미지 생성, Gemini·agy 이미지 하위 에이전트, Claude에 연결된 이미지 CLI·MCP 등) |
 | `manual` | 사람이 프롬프트를 웹 이미지 도구에 붙인다 |
 
-- `session`이면 `imagedeck --produce`가 `journey/09_이미지생산/이미지_세션생산_지시.md`를 만든다. 그 지시대로 그려 `imagedeck/_session_out/`에 저장하고 `imagedeck --adopt imagedeck/_session_out --run <run>` → `go`. 이미지 도구가 없으면 멈추고 사람에게 알린다.
+- `session`이면 `imagedeck --produce`가 `journey/09_이미지생성/이미지_세션생산_지시.md`를 만든다. 그 지시대로 그려 `imagedeck/_session_out/`에 저장하고 `imagedeck --adopt imagedeck/_session_out --run <run>` → `go`. 이미지 도구가 없으면 멈추고 사람에게 알린다.
 - codex·agy CLI는 **엔진의 `imagedeck --produce`만** 부른다. 당신이 직접 부르지 않는다(`session` 방식에서 당신 자신이 Codex라면 자체 이미지 생성을 쓰면 된다).
 - 이미지는 어느 방식이든 `--adopt`나 `--produce`로만 들어간다. `imagedeck/slides/`에 직접 쓰지 않는다 — 크기·이름 검사를 엔진이 한다.
 

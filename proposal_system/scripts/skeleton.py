@@ -484,7 +484,7 @@ def load_skeleton(run: Path) -> dict[str, Any] | None:
 def structure_block(skeleton: dict[str, Any]) -> str:
     lines: list[str] = [
         "[확정된 스켈레톤 구조 — 이 구성을 채우세요]",
-        "아래는 사용자가 검토·확정한 제안 덱의 뼈대입니다. 지켜야 할 규칙:",
+        "아래는 사용자가 검토·확정한 제안 덱의 「슬라이드 구성」입니다. 지켜야 할 규칙:",
         "1) 슬라이드 수·순서·section·template_id를 유지합니다(사용자가 이미 뺄/바꿀 장표를 정했습니다).",
         "2) 각 슬라이드의 예시(example) 데이터를 입력 문서의 **실제 사실**로 교체합니다.",
         "   근거가 없으면 창작하지 말고 flag(\"확인 필요\")로 남기거나, 구조가 핵심인 슬라이드는",

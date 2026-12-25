@@ -17,7 +17,7 @@ LABELS = {
     "codex": "codex CLI — 엔진이 슬라이드마다 자동으로 그린다",
     "agy": "agy(Antigravity) CLI — 엔진이 슬라이드마다 자동으로 그린다",
     "session": "지금 쓰는 에이전트가 자기 이미지 도구로 그린다",
-    "manual": "사람이 지시문을 웹 이미지 도구(ChatGPT·Gemini)에 붙여 그린다",
+    "manual": "사람이 프롬프트를 웹 이미지 도구(ChatGPT·Gemini)에 붙여 그린다",
 }
 INSTALL = {
     "codex": {"cmd": "npm install -g @openai/codex", "login": "codex login",

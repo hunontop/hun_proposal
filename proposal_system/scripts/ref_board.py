@@ -9,9 +9,9 @@ from pathlib import Path
 from typing import Any
 
 APPROACHES = {
-    "catalog": "미리 만든 틀(엔진 카탈로그 frame×piece — 그림·맞춤장의 밑그림)",
+    "catalog": "미리 만든 틀(엔진 카탈로그 frame×piece — 그림·「맞춤 슬라이드」의 「배치 가안」)",
     "reference": "준 레퍼런스의 구성(PDF 쪽·그림)",
-    "bespoke": "이 장만을 위해 그때그때 짠다(맞춤장)",
+    "bespoke": "이 장만을 위해 그때그때 짠다(「맞춤 슬라이드」)",
 }
 LEGACY_APPROACH = {"handdrawn": "bespoke"}
 DIRNAME = "ref_board"
@@ -74,7 +74,7 @@ def inventory(run: Path) -> list[dict]:
     except Exception:
         pass
     refs = run / "imagedeck_refs"
-    for sub, label in (("layout_pool", "구성 레퍼런스(장 미정 — 장마다 맞는 쪽을 찾아 짝지을 것)"),
+    for sub, label in (("layout_pool", "「배치」 레퍼런스(장 미정 — 장마다 맞는 쪽을 찾아 짝지을 것)"),
                        ("global", "전체 레퍼런스"), ("slides", "장별 레퍼런스")):
         base = refs / sub
         if base.is_dir():
@@ -87,7 +87,7 @@ def inventory(run: Path) -> list[dict]:
         for it in look.drawn_refs(run):
             sl = it.get("slides")
             out.append({"id": f"drawn/{it['file']}", "path": str(run / "drawn" / "_refs" / it["file"]),
-                        "kind": "맞춤장 참고(" + ("전체" if sl == "all" else "장 " + ",".join(sl or [])) + ")",
+                        "kind": "「맞춤 슬라이드 참고」(" + ("전체" if sl == "all" else "장 " + ",".join(sl or [])) + ")",
                         "note": it.get("note") or ""})
     except Exception:
         pass
@@ -98,7 +98,7 @@ def _look_only_block(inv: list[dict]) -> list[str]:
     lo = [r for r in inv if r.get("look_only")]
     if not lo:
         return []
-    return ["", "참고만(배치 후보 아님 — `ref`에 적지 말 것): 아래는 그림체·상자 조각이라 배치를 빌리지 않는다. "
+    return ["", "참고만(배치 후보 아님 — `ref`에 적지 말 것): 아래는 「이미지 화풍」·상자 조각이라 배치를 빌리지 않는다. "
             "그림 단계가 선·질감·상자 모양으로 쓴다.",
             *[f"- {r['kind']}" + (f" — {r['note']}" if r["note"] else "") for r in lo]]
 
@@ -112,7 +112,7 @@ def pending_refs_warning(run: Path) -> str:
     if not w:
         return ""
     return ("레퍼런스 표의 06 구성 칸이 아직 확정 전이다 - 지금 묶으면 장 표에 레퍼런스 후보가 빠진다. "
-            + ("세션이 먼저 올린 파일의 쓰임새를 ref_suggest.json에 추천하고, " if w == "suggest" else "")
+            + ("에이전트가 먼저 올린 파일의 쓰임새를 ref_suggest.json에 추천하고, " if w == "suggest" else "")
             + "사람이 run 화면 「레퍼런스」 표에서 확정한 뒤 다시 refboard --bundle 하라.")
 
 
@@ -126,13 +126,13 @@ def _slide_form_block(run: Path) -> list[str]:
         return []
     lines = ["## 장별 그리는 방식 — 사람이 이미 정했다(run 화면, 바꾸지 말 것)",
              "- HTML 조판 장인데 레퍼런스 배치가 엔진 틀 어휘로 나오지 않으면(예: 가운데 원을 네 칸이 둘러쌈) "
-             "`bespoke` + `ref`(그 레퍼런스 id)를 **추천 a**로 낸다 — 사람이 고르면 그 장은 맞춤장으로 바뀌어 레퍼런스 배치를 따른다. "
+             "`bespoke` + `ref`(그 레퍼런스 id)를 **추천 a**로 낸다 — 사람이 고르면 그 장은 「맞춤 슬라이드」로 바뀌어 레퍼런스 배치를 따른다. "
              "`why`에 「엔진 틀로는 ○○밖에 안 된다」를 한 줄로 적는다.",
-             "- 엔진 틀(`catalog`)은 최종 장이 아니라 그림·맞춤장의 **밑그림**이다 — 본문 장의 추천 a는 "
-             "`bespoke`(맞춤장)나 레퍼런스를 따르는 후보로 내고, `catalog`는 b(밑그림 대안)로만. 그림 장은 엔진 틀 배치가 그림의 밑그림으로 넘어간다.",
+             "- 엔진 틀(`catalog`)은 최종 장이 아니라 그림·「맞춤 슬라이드」의 **「배치 가안」**이다 — 본문 장의 추천 a는 "
+             "`bespoke`(「맞춤 슬라이드」)나 레퍼런스를 따르는 후보로 내고, `catalog`는 b(「배치 가안」 대안)로만. 그림 장은 엔진 틀 배치가 그림의 「배치 가안」으로 넘어간다.",
              "- 그 밖에는 이 결정과 어긋나는 방식을 후보로 내지 않는다: HTML 조판 장 → `catalog`(또는 같은 틀의 `reference`) · "
-             "맞춤장 → `bespoke`(또는 `reference`) · 그림 장 → 배치는 아무 방식이나, 그림은 그림 단계가 그린다.",
-             "- 이 표는 화풍을 정하지 않는다 — 그림 장의 화풍은 그림 단계가 정한다(그림체 레퍼런스가 있으면 그것).",
+             "「맞춤 슬라이드」 → `bespoke`(또는 `reference`) · 그림 장 → 배치는 아무 방식이나, 그림은 그림 단계가 그린다.",
+             "- 이 표는 화풍을 정하지 않는다 — 그림 장의 화풍은 그림 단계가 정한다(「이미지 화풍」 레퍼런스가 있으면 그것).",
              *[f"- {n}장: {slide_form.label(v)}" for n, v in sorted(eff.items(), key=lambda kv: int(kv[0]) if kv[0].isdigit() else 0)],
              ""]
     return lines
@@ -170,14 +170,14 @@ def build_prompt(run: Path) -> str:
         raise RefBoardError("storyline.json에 장이 없다 - 내용을 먼저 확정하라.")
     inv = inventory(run)
     parts = [
-        "# 레퍼런스 장 표 — 장마다 만드는 방식 추천 (뼈대 단계)", "",
+        "# 레퍼런스 장 표 — 장마다 만드는 방식 추천 (「슬라이드 배치」 단계)", "",
         "장마다 **어떤 방식으로 이 장을 만들지** 후보 둘(a·b)을 추천하라. 방식 셋은 **같은 급**이다 — "
         "엔진에 미리 만든 틀이 기본값이 아니다. 장의 내용(관계·강조·분량)과 레퍼런스의 특징을 보고 고른다.",
         "",
         "## 방식",
         *[f"- `{k}`: {v}" for k, v in APPROACHES.items()],
         "- `bespoke`는 미리 만든 틀에 기대지 않고 이 장 글에 맞춰 배치를 새로 짠다.",
-        "- 이 표는 **배치**만 정한다. 화풍(손그림·사진풍 같은 그림체)은 여기서 정하지 않는다.",
+        "- 이 표는 **배치**만 정한다. 화풍(손그림·사진풍 같은 「이미지 화풍」)은 여기서 정하지 않는다.",
         "- `reference`는 아래 목록의 레퍼런스 하나를 `ref`에 id로 적는다. `catalog`는 `ref`에 frame(+piece)를 적는다.",
         "",
         "## 규칙",
@@ -269,7 +269,7 @@ def validate(run: Path, doc: Any) -> "tuple[list[str], list[str]]":
                 errors.append(f"장 {n}{k}: layout_html에 스크립트·이벤트·외부 주소·내장 객체가 있다")
     missing = sorted(known - seen, key=lambda x: (len(x), x))
     if missing:
-        warnings.append(f"후보가 없는 장: {', '.join(missing)} - 그 장은 종전대로 뼈대가 정한다")
+        warnings.append(f"후보가 없는 장: {', '.join(missing)} - 그 장은 종전대로 「슬라이드 배치」가 정한다")
     return errors, warnings
 
 
@@ -321,14 +321,14 @@ def render_view(run: Path, doc: dict) -> str:
             "</style></head><body><h1>레퍼런스 장 표 — 장마다 만드는 방식</h1>"
             "<p>방식 셋(미리 만든 틀 · 준 레퍼런스 · 그때그때 짜기)은 같은 급의 후보다. "
             "보고 Claude에게 채팅으로 「추천대로」 또는 「2장은 b, 5장은 a」처럼 답하면 된다. "
-            "고른 방식과 스케치가 뼈대 지시문으로 간다.</p>"
+            "고른 방식과 스케치가 「슬라이드 배치」 프롬프트로 간다.</p>"
             + "".join(rows) + "</body></html>")
 
 
 def apply(run: Path, folder: "Path | None") -> dict:
     doc = load(run)
     if doc is None:
-        raise RefBoardError(f"{BOARD_FILE}이 없다 - refboard --bundle의 지시문으로 먼저 만들어라")
+        raise RefBoardError(f"{BOARD_FILE}이 없다 - refboard --bundle의 프롬프트로 먼저 만들어라")
     errors, warnings = validate(run, doc)
     if errors:
         return {"view": None, "errors": errors, "warnings": warnings}
@@ -416,13 +416,13 @@ def skeleton_block(c: dict, inv: "dict[str, str] | None" = None) -> str:
         lines.append(f"어휘의 frame×piece로 이 스케치에 가장 가까운 조합을 고른다(사람이 적어 둔 틀: {c.get('ref') or '-'}).")
     elif ap == "reference":
         path = (inv or {}).get(str(c.get("ref")), str(c.get("ref")))
-        lines.append(f"레퍼런스 {path} 를 열어 보고 배치·관계·강조 순서를 따른다(글·색·그림체는 빌리지 않는다).")
+        lines.append(f"레퍼런스 {path} 를 열어 보고 배치·관계·강조 순서를 따른다(글·색·「이미지 화풍」은 빌리지 않는다).")
     elif ap == "bespoke":
         lines.append("미리 만든 틀에 억지로 맞추지 말고 아래 스케치의 배치를 따른다. 어휘에 맞는 조합이 없으면 "
                      "가장 가까운 것을 고르고 catalog_gap에 선언하고 notes에 스케치와 다른 점을 적는다.")
         if c.get("ref"):
             path = (inv or {}).get(str(c.get("ref")), str(c.get("ref")))
-            lines.append(f"이 장은 맞춤장으로 짠다 — 레퍼런스 {path} 의 배치·관계·강조 순서를 따른다(글·색은 빌리지 않는다).")
+            lines.append(f"이 장은 「맞춤 슬라이드」로 짠다 — 레퍼런스 {path} 의 배치·관계·강조 순서를 따른다(글·색은 빌리지 않는다).")
     lines += ["배치 스케치(1920×1080, 제목 줄 아래 본문 자리):", "```html", str(c.get("layout_html") or ""), "```"]
     return "\n".join(lines)
 

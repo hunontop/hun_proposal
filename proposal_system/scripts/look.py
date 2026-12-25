@@ -151,7 +151,7 @@ def _client_sources(run: Path) -> list[dict]:
     colors = ((res.get("brand_tokens") or {}).get("colors") or {}) if isinstance(res, dict) else {}
     who = str(res.get("institution") or "발주처").strip()
     out = []
-    for key, word in (("primary", "대표색"), ("accent", "강조색")):
+    for key, word in (("primary", "대표색"), ("accent", "보조색")):
         try:
             hx = norm_hex(colors.get(key))
         except LookError:
@@ -254,7 +254,7 @@ def cover_tone(run: Path, skins_dir: "Path | None" = None) -> dict:
 def set_cover(run: Path, tone: "str | None", by: str = "dashboard") -> dict:
     if tone is not None and tone not in COVER_TONES:
         raise LookError("표지는 dark · light 중 하나")
-    doc = load(run) or {"_note": "사람 전속 기록 — run 화면 「룩 정하기」에서 고른 것. 세션이 대신 채우지 않는다."}
+    doc = load(run) or {"_note": "사람 전속 기록 — run 화면 「룩 정하기」에서 고른 것. 에이전트가 대신 채우지 않는다."}
     if tone is None:
         doc.pop("cover", None)
     else:
@@ -348,7 +348,7 @@ def record(run: Path, choice: dict, *, skins_dir: Path, by: str = "dashboard") -
     run = Path(run)
     kind = str((choice or {}).get("kind") or "")
     now = dt.datetime.now().isoformat(timespec="seconds")
-    doc: dict[str, Any] = {"_note": "사람 전속 기록 — run 화면 「룩 정하기」에서 고른 키 컬러. 세션이 대신 채우지 않는다.",
+    doc: dict[str, Any] = {"_note": "사람 전속 기록 — run 화면 「룩 정하기」에서 고른 키 컬러. 에이전트가 대신 채우지 않는다.",
                            "kind": kind, "by": by, "at": now}
     if (load(run) or {}).get("cover"):
         doc["cover"] = load(run)["cover"]
@@ -449,12 +449,12 @@ def prompt_block(run: Path, kind: str = "drawn") -> str:
 
 
 USES = {
-    "layout": "구성(배치) — 06 장 표·뼈대가 씀 · 장을 모르면 비우세요(06 장 표가 장마다 맞는 쪽을 찾습니다)",
-    "look": "전체 룩 — 07 테마(키 컬러 후보·표지 밝기 추천)와 그림·맞춤장 지시문의 룩",
-    "style": "그림체 — 09 그림 장을 그리는 방식",
-    "drawn": "맞춤장 참고 — 맞춤장을 짤 때",
+    "layout": "구성(배치) — 06 장 표·「슬라이드 배치」가 씀 · 장을 모르면 비우세요(06 장 표가 장마다 맞는 쪽을 찾습니다)",
+    "look": "「전체 디자인」 — 07 테마(키 컬러 후보·표지 밝기 추천)와 그림·「맞춤 슬라이드」 프롬프트의 룩",
+    "style": "「이미지 화풍」 — 09 그림 장을 그리는 방식",
+    "drawn": "「맞춤 슬라이드 참고」 — 「맞춤 슬라이드」를 짤 때",
 
-    "box": "상자 — 카드·칸 머리·띠 처리(테두리·그림자·질감) · 07 테마에서 정함(덱 전체 상자 모양) · 그림 장과 맞춤장이 씀 · 배치는 안 빌림",
+    "box": "상자 — 카드·칸 머리·띠 처리(테두리·그림자·질감) · 07 테마에서 정함(덱 전체 상자 모양) · 그림 장과 「맞춤 슬라이드」가 씀 · 배치는 안 빌림",
 }
 
 USE_SHORT = {"layout": "배치", "look": "전체 디자인", "style": "이미지 화풍", "drawn": "맞춤 슬라이드 참고", "box": "상자 디자인"}
@@ -642,11 +642,11 @@ def drawn_refs(run: Path) -> list[dict]:
 
 def drawn_refs_for(run: Path, n: Any) -> list[dict]:
     n = str(n)
-    out = [dict(i, path=f"drawn/_refs/{i['file']}", why=i.get("note") or "맞춤장 참고")
+    out = [dict(i, path=f"drawn/_refs/{i['file']}", why=i.get("note") or "「맞춤 슬라이드 참고」")
            for i in drawn_refs(run) if i.get("slides") == "all" or n in (i.get("slides") or [])]
     g = Path(run) / "imagedeck_refs" / "global"
     if g.is_dir():
-        out += [{"file": p.name, "path": f"imagedeck_refs/global/{p.name}", "why": "전체 룩 레퍼런스"}
+        out += [{"file": p.name, "path": f"imagedeck_refs/global/{p.name}", "why": "「전체 디자인」 레퍼런스"}
                 for p in sorted(g.iterdir()) if p.suffix.lower() in _IMG]
     try:
         import body_refs
@@ -759,7 +759,7 @@ def _add_ref(run: Path, source: str, use: str, *, pages: Any = "", to: str = "al
     if use in ("layout", "style", "box"):
         import body_refs
         try:
-            got = body_refs.add(run, src, {"layout": "구성", "style": "그림체", "box": "상자"}[use], to or "all",
+            got = body_refs.add(run, src, {"layout": "구성", "style": "「이미지 화풍」", "box": "상자"}[use], to or "all",
                                 pages=pg or None, note=note)
         except body_refs.BodyRefError as exc:
             raise LookError(str(exc)) from exc

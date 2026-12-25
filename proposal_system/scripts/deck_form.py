@@ -18,16 +18,11 @@ MOTION = {
 }
 
 
-ALLOW = {
-    "image": "그림",
-    "html": "HTML 조판",
-    "drawn": "맞춤장",
-    "motion": "움직임",
-}
+from terms import DECK_FORM as ALLOW
 DEFAULT_ALLOW = {"image": True, "html": True, "drawn": True, "motion": False}
 
-ASK = ("이 덱에서 쓸 수 있는 방식을 켜 주세요(여러 개): 그림 / HTML 조판 / 맞춤장 / 움직임 — "
-       "장마다 추천은 켜 둔 방식 안에서만 고릅니다")
+ASK = ("이 덱에서 쓸 수 있는 방식을 켜 주세요(여러 개): 이미지 / 「템플릿 슬라이드」 / 「맞춤 슬라이드」 / 움직임 — "
+       "슬라이드마다 추천은 켜 둔 방식 안에서만 고릅니다")
 
 
 class DeckFormError(ValueError):

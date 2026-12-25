@@ -451,7 +451,7 @@ def _run_status_summary(run: Path) -> "dict | None":
     elif kind == "llm" and nxt.get("awaiting_human") == "ref_table":
         label = "「사람 차례」 · 「레퍼런스 표」에서 지금 단계 칸을 보고 확정합니다"
     elif kind == "llm":
-        label = "「에이전트 차례」 · 세션(에이전트)이 글·이미지를 만듭니다"
+        label = "「에이전트 차례」 · 에이전트가 글·이미지를 만듭니다"
     elif kind == "command":
         stg = nxt.get("stage")
         label = "진행 중 · 다음: " + pipeline_state.STAGE_LABEL.get(stg, stg or "다음 단계")
@@ -758,8 +758,8 @@ def _style_refs_stale(run: Path, entry: dict, img: Path) -> str:
         import body_refs
         rp = run / body_refs.BODY_DIR / body_refs.REFS_FILE
         if rp.is_file() and rp.stat().st_mtime > img.stat().st_mtime + 1:
-            return ("이 이미지는 지금 레퍼런스를 넣기 전에 그려졌습니다 — 바뀐 「이미지 화풍」로 다시 그리려면 채팅에 "
-                    f"「{entry.get('n')}장 다시 그려」라고 말하세요")
+            return ("이 이미지는 지금 레퍼런스를 넣기 전에 그려졌습니다 — 바뀐 「이미지 화풍」으로 다시 그리려면 채팅에 "
+                    f"“{entry.get('n')}장 다시 그려”라고 말하세요")
     except Exception:
         pass
     return ""
@@ -770,7 +770,7 @@ def _color_stale(run: Path, entry: dict, img: Path) -> str:
     try:
         if cp.is_file() and img.is_file() and cp.stat().st_mtime > img.stat().st_mtime + 1:
             return (f"이 슬라이드는 지금 「키 컬러」로 바꾸기 전에 그려졌습니다(옛 색) — 새 색으로 다시 그리려면 채팅에 "
-                    f"「{entry.get('n')}장 다시 그려」라고 말하세요")
+                    f"“{entry.get('n')}장 다시 그려”라고 말하세요")
     except OSError:
         pass
     return ""
@@ -835,7 +835,7 @@ def set_slide_verdict(run_id, key, verdict, note) -> dict:
     doc = _json_or(p, {})
     if not isinstance(doc, dict):
         doc = {}
-    doc["_note"] = "사람 전속 — 세션(에이전트)은 이 판정을 대신 채우지 않는다(1.19, 검토_체크.md와 같은 급)"
+    doc["_note"] = "사람 전속 — 에이전트는 이 판정을 대신 채우지 않는다(1.19, 검토_체크.md와 같은 급)"
     slides = doc.setdefault("slides", {})
     img = run / imagedeck.SLIDES_DIR / unquote(row["image_url"].rsplit("/", 1)[-1])
     if verdict:
@@ -972,7 +972,7 @@ def add_reference(run_id, path, use, pages=None, to=None, note=None, crops=None)
     return {"ok": True, **got, "next": f"{len(got['files'])}개를 「{look.USE_SHORT.get(got['use'], got['use'])}」으로 넣었습니다"
             + (" (슬라이드는 06 「레퍼런스 배정표」가 찾습니다)" if got.get("pool") else "")
             + _style_limit_note(run, got)
-            + (" - 이미지 단계 지시문은 다음 번들 때 반영됩니다" if (run / imagedeck.MANIFEST_NAME).is_file() else "")}
+            + (" - 이미지 프롬프트에는 다음 번들 때 반영됩니다" if (run / imagedeck.MANIFEST_NAME).is_file() else "")}
 
 
 def _style_limit_note(run: Path, got: dict) -> str:
@@ -1029,7 +1029,7 @@ def review_fill(run_id, slide_id, tag, fact) -> dict:
     if not fact:
         raise RequestError("채울 내용을 적어 주세요")
     if _review_mode(run) != "resolve":
-        raise RequestError("내용 동결(05) 뒤에는 여기서 채우지 않습니다 - 채팅에 고칠 내용을 말하세요")
+        raise RequestError("내용확정(05) 뒤에는 여기서 채우지 않습니다 - 채팅에 고칠 내용을 말하세요")
     try:
         review_resolve.fill(run, slide_id, str(tag or ""), fact)
     except KeyError as exc:
@@ -1185,26 +1185,26 @@ def set_look(run_id, choice) -> dict:
         raise RequestError(str(exc)) from exc
     msg = "정했습니다"
     if design_contract.path(run).is_file() and _snap() == before:
-        return {"ok": True, "look": doc, "next": "이미 그 색입니다 - 바뀐 것이 없어 테마를 다시 동결하지 않았습니다"}
+        return {"ok": True, "look": doc, "next": "이미 그 색입니다 - 바뀐 것이 없어 테마를 다시 확정하지 않았습니다"}
     if design_contract.path(run).is_file():
         proc = _pipeline("go", "--run", run.name, "--refreeze-contract", timeout=300)
         if proc.returncode != 0:
-            raise RequestError("정했지만 다시 동결하지 못했습니다: " + (proc.stderr or proc.stdout)[-300:])
+            raise RequestError("정했지만 테마를 다시 확정하지 못했습니다: " + (proc.stderr or proc.stdout)[-300:])
         try:
             nxt = pipeline_state.resolve(run).get("next") or {}
         except Exception:
             nxt = {}
         if nxt.get("checkpoint") == "theme_confirm":
-            msg = "정했고 테마를 다시 동결했습니다 - 07 테마 확정에서 새 색을 확인해 주세요"
+            msg = "정했고 테마를 다시 확정했습니다 - 07 테마확정에서 새 색을 확인해 주세요"
             if (run / imagedeck.MANIFEST_NAME).is_file():
                 msg += "(이미지 단계는 다음 진행 때 새 색으로 다시 묶습니다)"
         elif nxt.get("kind") == "done" or "승인" in str(nxt.get("why") or ""):
             msg = ("계약에는 새 색을 넣었지만 이 run은 이미 승인돼 공정이 다시 열리지 않습니다 - "
                    "새 색으로 다시 만들려면 새 run에서 정해 주세요")
         else:
-            msg = "정했고 테마를 다시 동결했습니다 - 다음 진행에서 새 색이 반영됩니다"
+            msg = "정했고 테마를 다시 확정했습니다 - 다음 진행에서 새 색이 반영됩니다"
     else:
-        msg = "정했습니다 - 테마를 동결할 때 이 색이 들어갑니다"
+        msg = "정했습니다 - 테마를 확정할 때 이 색이 들어갑니다"
     return {"ok": True, "look": doc, "next": msg}
 
 
@@ -1246,6 +1246,19 @@ def _pipeline(*argv: str, timeout: int = 180) -> "subprocess.CompletedProcess":
 _GO_JOBS: dict = {}
 _GO_LOCK = threading.Lock()
 GO_TIMEOUT = 1800
+def _produce_who() -> str:
+    try:
+        import image_setup
+        c = image_setup.chosen()
+    except Exception:
+        c = None
+    if c in ("codex", "agy"):
+        return f"이미지 생성은 {c} 사용량을 씁니다"
+    if c == "manual":
+        return "이미지는 사람이 프롬프트를 웹 이미지 도구에 붙여 그립니다"
+    return "이미지 생성은 에이전트가 맡습니다"
+
+
 _NOT_BY_GO = (" --produce", " ship --run")
 
 
@@ -1262,17 +1275,17 @@ def _go_next(run: Path) -> dict:
         return {"can": False, "who": "done", "why": "공정이 끝났습니다 - 출하(ship)만 남았습니다.", "command": cmd}
     if kind == "llm" and str(nxt.get("why") or "").startswith("「에이전트 차례」 「전체 디자인」 레퍼런스"):
         return {"can": False, "who": "session", "say": say,
-                "why": "세션(에이전트)이 레퍼런스에서 테마 적용안(배경 모양·제목 띠·색)을 읽어 올 차례입니다 - 채팅에 go라고 치세요."}
+                "why": "「에이전트 차례」입니다 - 에이전트가 레퍼런스에서 테마 적용안(배경 모양·제목 띠·색)을 읽어 올 차례입니다 - 채팅에 go라고 치세요."}
     if kind == "llm" and nxt.get("awaiting_human") == "ref_table":
         return {"can": False, "who": "pick",
-                "why": "「사람 차례」입니다 - 「레퍼런스 표」의 지금 단계 칸에 세션 추천이 체크돼 있습니다. 보고 고친 뒤 "
+                "why": "「사람 차례」입니다 - 「레퍼런스 표」의 지금 단계 칸에 AI 추천이 체크돼 있습니다. 보고 고친 뒤 "
                        "칸 아래 확정 버튼을 누르면 다음으로 갑니다(안 쓰면 체크를 풀고 확정)."}
     if kind == "llm" and nxt.get("awaiting_human") == "ref_board":
         return {"can": False, "who": "pick",
                 "why": "「사람 차례」입니다 - 아래 「레퍼런스 배정표」에서 고르고 저장한 뒤 다음으로 갑니다."}
     if kind == "llm":
         return {"can": False, "who": "session",
-                "why": "세션(에이전트) 차례입니다 - 위 파란 띠대로 채팅에 go라고 치세요.", "say": say,
+                "why": "「에이전트 차례」입니다 - 위 파란 띠대로 채팅에 go라고 치세요.", "say": say,
                 "detail": nxt.get("why") or ""}
     if kind == "checkpoint":
         cp = nxt.get("checkpoint") or ""
@@ -1287,15 +1300,15 @@ def _go_next(run: Path) -> dict:
         if cp == "research":
             inst = pipeline_state.notice_institution(run)
             who = f"「{inst}」" if inst else "발주처"
-            return {"can": True, "confirm": True, "label": "조사 없이 진행", "say": f"「{run.name} 발주처 조사해줘」",
+            return {"can": True, "confirm": True, "label": "조사 없이 진행", "say": f"{run.name} 발주처 조사해줘",
                     "why": (f"선택: {who}의 공개 자료(미션·사업 방향·대표색)를 찾아 제안 도입부와 색에 씁니다. "
-                            "하려면 채팅에 아래 말을 세션에게 하고, 안 하면 조사 없이 진행 버튼을 누르세요.")}
+                            "하려면 채팅에 아래 말을 에이전트에게 하고, 안 하면 조사 없이 진행 버튼을 누르세요.")}
         label = pipeline_state.CHECKPOINT_LABEL.get(cp, cp)
         return {"can": True, "confirm": True, "label": "이 관문 넘기고 진행",
-                "why": f"자동 관문 「{label}」에서 멈춰 있습니다 - 넘기고 이어 갑니다."}
+                "why": f"건너뛸 수 있는 「확인 관문」({label})에서 멈춰 있습니다 - 넘기고 이어 갑니다."}
     if kind == "command" and any(k in cmd for k in _NOT_BY_GO):
-        who = "그림 생산은 codex 사용량을 씁니다" if "--produce" in cmd else "출하는 사람이 정합니다"
-        return {"can": False, "who": "session", "why": f"{who} - 세션에게 맡기거나 터미널에서 돌려 주세요.",
+        who = _produce_who() if "--produce" in cmd else "출하는 사람이 정합니다"
+        return {"can": False, "who": "session", "why": f"{who} - 에이전트에게 맡기거나 터미널에서 돌려 주세요.",
                 "command": cmd, "say": say}
     return {"can": True, "confirm": False, "label": "다음 단계 진행",
             "why": (summ.get("label") or "다음 단계").replace("진행 중 · ", "")}
@@ -1374,12 +1387,12 @@ def pick_ref_board(run_id, spec) -> dict:
         proc = _pipeline("wireframe", "--bundle", "--run", run.name)
         if proc.returncode != 0:
             return {"ok": True, "chosen": chosen,
-                    "next": "골랐습니다. 「슬라이드 배치」 지시문은 다시 만들지 못했습니다: " + (proc.stderr or proc.stdout)[-300:]}
+                    "next": "골랐습니다. 「슬라이드 배치」 프롬프트는 다시 만들지 못했습니다: " + (proc.stderr or proc.stdout)[-300:]}
         return {"ok": True, "chosen": chosen, "rebundled": True, "switched": switched,
-                "next": "골랐습니다." + sw + " 「슬라이드 배치」 지시문에 반영했습니다 — 세션에게 “go”라고 하면 이 선택으로 「슬라이드 배치」를 정합니다."}
+                "next": "골랐습니다." + sw + " 「슬라이드 배치」 프롬프트에 반영했습니다 — 에이전트에게 “go”라고 하면 이 선택으로 「슬라이드 배치」를 정합니다."}
     if (run / "wireframe.json").is_file():
         return {"ok": True, "chosen": chosen, "switched": switched,
-                "next": "골랐습니다." + sw + " 「슬라이드 배치」가 이미 있어 그대로입니다 — 바꾼 슬라이드를 다시 정하려면 세션에게 알려 주세요."}
+                "next": "골랐습니다." + sw + " 「슬라이드 배치」가 이미 있어 그대로입니다 — 바꾼 슬라이드를 다시 정하려면 에이전트에게 알려 주세요."}
     return {"ok": True, "chosen": chosen, "switched": switched, "next": "골랐습니다." + sw + " 「슬라이드 배치」 단계에서 쓰입니다."}
 
 
@@ -1394,7 +1407,7 @@ def start_bid_run(bid_no) -> dict:
     if proc.returncode != 0 or not (RUNS / name).is_dir():
         raise RequestError("착수하지 못했습니다: " + (proc.stderr or proc.stdout)[-400:])
     return {"ok": True, "run": name, "url": url,
-            "next": f"착수했습니다. 세션(에이전트)에게 「{name} run go」라고 하면 이어 갑니다."}
+            "next": f"착수했습니다. 에이전트에게 “{name} run go”라고 하면 이어 갑니다."}
 
 
 def start_notice_run(bid_no) -> dict:
@@ -1428,7 +1441,7 @@ def start_notice_run(bid_no) -> dict:
         raise RequestError("착수하지 못했습니다: " + (proc.stderr or proc.stdout)[-400:])
     got = f"본문 {'받음' if detail['body'] else '못 받음'} · 첨부 {len(detail['files'])}개"
     return {"ok": True, "run": name, "url": url, "brief": rel(brief),
-            "next": f"착수했습니다({got}). 세션(에이전트)에게 「{name} run go」라고 하면 이어 갑니다."}
+            "next": f"착수했습니다({got}). 에이전트에게 “{name} run go”라고 하면 이어 갑니다."}
 
 
 def rewind_run(run_id, gate) -> dict:
@@ -1566,7 +1579,7 @@ def start_brief_run(name, text, mode="direct") -> dict:
         raise RequestError("시작하지 못했습니다: " + (proc.stderr or proc.stdout)[-400:])
     from urllib.parse import quote
     return {"ok": True, "run": name, "url": f"/run/{quote(name)}",
-            "next": f"시작했습니다. 이제 세션(에이전트)에게 「{name} run go」라고 하면 이어 갑니다."}
+            "next": f"시작했습니다. 이제 에이전트에게 “{name} run go”라고 하면 이어 갑니다."}
 
 
 def pick_style(run_id, pick) -> dict:

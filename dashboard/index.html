@@ -342,7 +342,7 @@ function card(b){
         ${b.stage_label?`<div class="runStatus">🧭 ${esc(b.stage_label)}${b.run_name?` · <a href="/run/${encodeURIComponent(b.run_name)}">여정·체크 화면 열기</a>`:""}</div>`:""}
         ${b.human_gate?`<div class="humanCheckpoint">
           <span class="humanBadge">검토 대기: ${esc(b.human_label||b.human_gate)}</span>
-          <button type="button" class="ackBtn" data-decision="confirm">${b.human_gate==="imagedeck_ack"?"바로 정독·채택":"검토 완료"}</button>
+          <button type="button" class="ackBtn" data-decision="confirm">${b.human_gate==="imagedeck_ack"?"판정 끝내기":"검토 완료"}</button>
           ${b.human_gate==="imagedeck_ack"?`<button type="button" class="imgdReviewBtn">🔍 Claude 검수 요청</button>`:""}
           ${b.human_skippable?`<button type="button" class="ackBtn skip" data-decision="skip">건너뛰기</button>`:""}
           <span class="ackMsg" role="status" aria-live="polite"></span>
@@ -443,7 +443,7 @@ function card(b){
           body:JSON.stringify({run_id:b.run_name})});
         revBtn.disabled=false;
         m.textContent=res.error?res.error
-          :`검수표 생성됨(${res.slides}장): imagedeck_review.md — 세션 에이전트가 이미지 대조 후 채웁니다`;
+          :`검수표 생성됨(${res.slides}장): imagedeck_review.md — 에이전트가 이미지 대조 후 채웁니다`;
       };
     }
   }
@@ -706,7 +706,7 @@ function paintImageRoute(d){
     }).join("");
     const tip=d.chosen==="codex"||d.chosen==="agy"
       ?`<div style="margin-top:8px;font-size:13px">시험 이미지 한 슬라이드(권장): 채팅창에 “이미지 생성 시험해줘” 또는 <code>${esc(d.test_cmd)}</code></div>`:"";
-    const warn=d.missing?`<div style="margin:0 0 6px;padding:6px 10px;border-radius:6px;background:#fff4e5;color:#8a4b00;font-weight:600">정해 둔 ${esc(d.chosen)} CLI를 찾지 못했습니다 — 그동안 이미지는 수동 방식(지시문 복붙)으로 갑니다. 다시 설치한 뒤 다시 찾기 버튼을 누르거나 다른 방식을 고르세요.</div>`:"";
+    const warn=d.missing?`<div style="margin:0 0 6px;padding:6px 10px;border-radius:6px;background:#fff4e5;color:#8a4b00;font-weight:600">정해 둔 ${esc(d.chosen)} CLI를 찾지 못했습니다 — 그동안 이미지는 수동 방식(프롬프트 복붙)으로 갑니다. 다시 설치한 뒤 다시 찾기 버튼을 누르거나 다른 방식을 고르세요.</div>`:"";
     box.innerHTML=warn+`<div style="font-weight:700;margin-bottom:4px">이미지 생성 방식 정하기 — 슬라이드 이미지를 누가 그릴지 고릅니다 (CLI 방식 권장: 엔진이 슬라이드마다 자동으로 이미지)</div>${rows}${tip}
       <div style="margin-top:6px"><button type="button" data-ir-rescan="1">다시 찾기</button> <span id="irMsg"></span></div>`;
   }

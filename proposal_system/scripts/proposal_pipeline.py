@@ -539,7 +539,7 @@ def bundle_storyline_from_brief(run: Path, args: argparse.Namespace) -> Path:
     )
     if skeleton_block:
         intro += (
-            "\n※ 아래 '확정된 스켈레톤 구조'는 사용자가 검토·확정한 덱의 뼈대입니다 — "
+            "\n※ 아래 '확정된 스켈레톤 구조'는 사용자가 검토·확정한 덱의 「슬라이드 배치」입니다 — "
             "그 구성(슬라이드 수·순서·section·template_id)을 유지하고 예시 데이터를 브리프의 실제 사실로 채우세요."
         )
 
@@ -553,12 +553,12 @@ def bundle_storyline_from_brief(run: Path, args: argparse.Namespace) -> Path:
 
 
             + "\n※ 모든 슬라이드의 message(핵심 메시지)는 위 전략 축 중 하나를 지지해야 한다. "
-            "축과 무관한 슬라이드는 만들지 마라 — 장표는 메시지가 요구하는 것만 도출한다. "
+            "축과 무관한 슬라이드는 만들지 마라 — 슬라이드는 메시지가 요구하는 것만 도출한다. "
             "다만 message 본문에 축 id를 적지 마라(\"(axis1 지지)\" 같은 내부 표기는 청중이 읽는 "
-            "장표에 그대로 조판된다) — 축 추적은 아래 supports_axis 필드가 전담한다."
+            "슬라이드에 그대로 조판된다) — 축 추적은 아래 supports_axis 필드가 전담한다."
             "\n※ supports_axis(결정 9①): 각 슬라이드에 그 슬라이드가 지지하는 축 id를 "
-            "supports_axis 필드로 명시하라 — 스켈레톤이 이미 배정했으면 유지하라(장표→메시지 추적성)."
-            "\n※ 분량 리듬(결정 9⑤): 스토리/전략 장표는 얇게(약 20~70어절), 근거 장표는 두껍게 "
+            "supports_axis 필드로 명시하라 — 스켈레톤이 이미 배정했으면 유지하라(슬라이드→메시지 추적성)."
+            "\n※ 분량 리듬(결정 9⑤): 스토리/전략 슬라이드는 얇게(약 20~70어절), 근거 슬라이드는 두껍게 "
             "(약 80~220어절)로 써서 덱 전체 최대/최소 어절 동적 범위가 ≥3배가 되게 하라 "
             "(균질 분포는 AI티의 내용 측 원인). 스켈레톤이 length_band를 배정했으면 그 밴드를 "
             "목표로 삼아라 — 강제는 아니고 gating_report가 실측·표면화한다."
@@ -1433,7 +1433,7 @@ def _stage9_screenshot_block(run: Path, shots: list[Path], reason: str | None,
         lines.append("- **secure 모드**: 아래 파일을 **사람이 대화에 첨부**해야 모델이 볼 수 있다"
                      "(경로만으로는 보이지 않는다).\n")
     else:
-        lines.append("- **direct 모드**: 세션이 아래 경로를 **직접 Read**해 이미지로 보라.\n")
+        lines.append("- **direct 모드**: 에이전트가 아래 경로를 **직접 Read**해 이미지로 보라.\n")
     for p in shots:
         mark = " ← 대상" if _sid(p) in want else ""
         lines.append(f"  - {display_path(p)}{mark}\n")
@@ -1662,7 +1662,8 @@ def _ask_deck_form(run: Path) -> None:
 def deckform_cmd(args: argparse.Namespace) -> int:
     run = _render_run_dir(args.run, must_exist=True)
     if getattr(args, "allow", None):
-        on = {x.strip() for x in args.allow.split(",") if x.strip()}
+        import terms
+        on = {terms.deck_form(x) or x.strip() for x in args.allow.split(",") if x.strip()}
         try:
             doc = deck_form.record_allow(run, {k: (k in on) for k in deck_form.ALLOW}, by="chat")
         except deck_form.DeckFormError as exc:
@@ -1693,7 +1694,7 @@ def _ask_ref_board(run: Path) -> None:
     if ref_board.pending_refs_warning(run):
         print("  ⚠ 순서: 레퍼런스 추천이 올라가 있고 아직 넣지 않았다 - 사람이 run 화면에서 「넣기」를 누른 **뒤에** 묶는다"
               "(먼저 묶으면 레퍼런스 후보가 빠진 표가 된다).")
-    print(f"  한다면: refboard --bundle --run {run.name} → 지시문대로 {ref_board.BOARD_FILE} 작성 → "
+    print(f"  한다면: refboard --bundle --run {run.name} → 프롬프트대로 {ref_board.BOARD_FILE} 작성 → "
           f"refboard --apply --run {run.name}(06 폴더에 {ref_board.VIEW_NAME}) → 사람이 run 화면 「레퍼런스 장 표」에서 "
           f"고르고 저장한다(웹 1급,— 세션은 대신 고르지 않는다. 채팅 답 「추천대로」/「2장은 b」를 받았으면 "
           f"refboard --pick rec|2=b --run {run.name})")
@@ -1804,7 +1805,7 @@ def doctor_cmd(args: argparse.Namespace) -> int:
         add(has if need else (True if has else None), f"패키지 {pip}",
             "있음" if has else ("없음 — pip install -r requirements.txt" if need else
                                "없음(선택) — " + ("PDF 레퍼런스 쪽 펼치기에 쓴다" if pip == "pymupdf" else
-                                                 "브라우저 찍기(맞춤장·밑그림·미리보기)에 쓴다" if pip == "playwright" else
+                                                 "브라우저 찍기(「맞춤 슬라이드」·「배치 가안」·미리보기)에 쓴다" if pip == "playwright" else
                                                  "공고 수집(나라장터·기업마당)에 쓴다" if pip in ("requests", "beautifulsoup4") else
                                                  "스키마 검사만 건너뛴다")))
     if importlib.util.find_spec("playwright") is not None:
@@ -1880,7 +1881,7 @@ def freeedit_cmd(args: argparse.Namespace) -> int:
     except free_edit.FreeEditError as exc:
         raise PipelineInputError(str(exc)) from exc
     _go_imagedeck_compose(run, args)
-    print("  조립을 다시 했다 - 12 합성 검토가 다시 열린다(사람이 run 화면에서 전후를 보고 승인).")
+    print("  조립을 다시 했다 - 12 조립검토가 다시 열린다(사람이 run 화면에서 전후를 보고 승인).")
     return 0
 
 
@@ -1900,7 +1901,7 @@ def refboard_cmd(args: argparse.Namespace) -> int:
                       f"  레퍼런스 없이 묶기로 사람이 정했으면: refboard --bundle --anyway --run {run.name}")
                 return 2
             out = ref_board.write_prompt(run)
-            print(f"[「레퍼런스 배정표」] 지시문: {display_path(out)} - 세션이 답을 {ref_board.BOARD_FILE}(run 루트)로 쓰고 "
+            print(f"[「레퍼런스 배정표」] 프롬프트: {display_path(out)} - 에이전트가 답을 {ref_board.BOARD_FILE}(run 루트)로 쓰고 "
                   f"refboard --apply --run {run.name}")
             return 0
         if args.apply:
@@ -1927,7 +1928,7 @@ def refboard_cmd(args: argparse.Namespace) -> int:
                   + ", ".join(f"{n}{k}" for n, k in sorted(chosen.items(), key=lambda x: int(x[0]) if x[0].isdigit() else 0)))
             if (run / "deck.json").is_file() and not (run / "wireframe.json").is_file():
                 wireframe_cmd(_ns(run_dir=str(run), bundle=True, wf_apply=False, file=None, pack="core", skins=None))
-                print("  「슬라이드 배치」 지시문을 다시 만들었다 - 고른 방식과 스케치가 그 슬라이드 아래에 실렸다.")
+                print("  「슬라이드 배치」 프롬프트를 다시 만들었다 - 고른 방식과 스케치가 그 슬라이드 아래에 실렸다.")
             elif (run / "wireframe.json").is_file():
                 print("  「슬라이드 배치」가 이미 있다 - 바꾼 슬라이드를 다시 정하려면 wireframe --bundle 후 그 슬라이드를 고쳐 wireframe --apply.")
             return 0
@@ -1963,7 +1964,7 @@ def _apply_skeleton_patch(run: Path, args: argparse.Namespace) -> None:
     if not patch_path.is_file():
         return
     if not (wf_path.is_file() and deck_path.is_file()):
-        raise PipelineInputError(f"{br.PATCH_NAME}은 전체 뼈대(wireframe.json)가 있어야 적용할 수 있다")
+        raise PipelineInputError(f"{br.PATCH_NAME}은 전체 「슬라이드 배치」(wireframe.json)가 있어야 적용할 수 있다")
     try:
         patch = json.loads(patch_path.read_text(encoding="utf-8"))
         merged, nums = br.merge_patch(run, wf_mod.load(wf_path), patch)
@@ -2006,7 +2007,7 @@ def _warn_drawn(run: Path, nums: "list[str]") -> None:
     old = [s["out_name"] for s in slides if str(s.get("n")) in nums and s.get("out_name")
            and (run / imagedeck.SLIDES_DIR / s["out_name"]).is_file()]
     if old:
-        print(f"[SURFACE] 이미 그린 이미지는 옛 지시문의 것이다: {', '.join(old)} - 다시 그리려면 "
+        print(f"[SURFACE] 이미 그린 이미지는 옛 프롬프트의 것이다: {', '.join(old)} - 다시 그리려면 "
               f"{imagedeck.SLIDES_DIR}/ 밖으로 옮긴 뒤 생산하라.")
 
 
@@ -2015,12 +2016,12 @@ def _ask_body_refs(run: Path) -> None:
         return
     print(f"\n[본문 레퍼런스] 「슬라이드 배치」를 정하기 전에 사용자에게 채팅으로 한 번 물어라: 「{_body_refs().ASK}」")
     print(f"  있으면: imagedeck --body-ref <이미지|PDF> --as 화풍|구성|둘다 --to <장 번호|all> [--pages N] "
-          f"[--note \"..\"] --run {run.name} (구성은 장 번호 필수, 뼈대 지시문이 저절로 다시 만들어진다)")
+          f"[--note \"..\"] --run {run.name} (구성은 장 번호 필수, 「슬라이드 배치」 프롬프트가 저절로 다시 만들어진다)")
     print(f"  없거나 답이 없으면: imagedeck --body-ref-none --run {run.name} 하고 그대로 진행한다.")
     print(f" 사람이 웹에서 넣는다면: PDF를 쪽마다 보고 쓰임새 추천을 {run / 'ref_suggest.json'}에 적어 두라 — "
           "{\"source\": \"PDF 경로\", \"pages\": {\"1\": [\"look\"], \"4\": [\"layout\"], \"8\": [\"layout\", \"style\"]}, "
           "\"note\": \"한 줄\"} (쓰임새 = look·layout·style·drawn, 쪽은 PDF 실제 쪽). 웹이 그 추천을 미리 골라 보여 주고, "
-          "사람이 「넣기」를 누른다. (1.46) 지금 단계와 상관없이 이 파일을 어디에 쓸지 **쓰임새 전부를 한 번에** 추천하라 — 06(뼈대)은 구성만 쓰지만 그림체·상자·전체 룩·맞춤장 참고도 지금 넣어 두면 07 테마·08 그림 지시문·09 그림이 그대로 가져다 쓴다(06에서 안 쓴다고 빼지 말 것). (1.38) 그림체는 삽화만 잘라야 잘 먹힌다 — 쪽 값을 {\"uses\": [..], \"crops\": "
+          "사람이 「넣기」를 누른다. (1.46) 지금 단계와 상관없이 이 파일을 어디에 쓸지 **쓰임새 전부를 한 번에** 추천하라 — 06(「슬라이드 배치」)은 구성만 쓰지만 「이미지 화풍」·상자·「전체 디자인」·「맞춤 슬라이드 참고」도 지금 넣어 두면 07 테마·08 그림 프롬프트·09 그림이 그대로 가져다 쓴다(06에서 안 쓴다고 빼지 말 것). (1.38) 「이미지 화풍」은 삽화만 잘라야 잘 먹힌다 — 쪽 값을 {\"uses\": [..], \"crops\": "
           "[{\"x\": 0.05, \"y\": 0.3, \"w\": 0.4, \"h\": 0.5, \"use\": \"style\"}]}로(쪽 비율 0~1, 조금 넉넉히).")
 
 
@@ -2170,10 +2171,10 @@ def _body_ref_cmd(run: Path, args: argparse.Namespace) -> int:
             if (run / "wireframe.json").is_file():
                 nums = _write_skeleton_patch_prompt(run)
                 if nums:
-                    print(f"  슬라이드 {imagedeck.background_plan.fmt_slides(nums)}의 「슬라이드 배치」를 다시 정해야 한다 - 지시문: "
+                    print(f"  슬라이드 {imagedeck.background_plan.fmt_slides(nums)}의 「슬라이드 배치」를 다시 정해야 한다 - 프롬프트: "
                           f"{run / br.PATCH_PROMPT}")
-                    print(f"  직결 세션: 지시문대로 {br.PATCH_NAME}을 저장하고 go --run {run.name} "
-                          "(그 장의 뼈대와 그림 지시문만 바뀐다)")
+                    print(f"  직결 세션: 프롬프트대로 {br.PATCH_NAME}을 저장하고 go --run {run.name} "
+                          "(그 장의 「슬라이드 배치」와 그림 프롬프트만 바뀐다)")
                     return 0
             elif (run / "wireframe_prompt" / "prompt.md").is_file():
                 wireframe_cmd(_ns(run_dir=str(run), bundle=True, wf_apply=False, file=None))
@@ -2588,17 +2589,11 @@ def _research_apply(run: Path, args: argparse.Namespace) -> dict:
     return {"skin_id": skin_id, "skin_path": skin_written, "brief_updated": brief_updated}
 
 
-_REF_USE_WORDS = {"구성": "layout", "전체룩": "look", "전체 룩": "look", "룩": "look", "그림체": "style", "상자": "box",
-                  "맞춤장": "drawn", "맞춤장참고": "drawn", "맞춤장 참고": "drawn",
-
-                  "배치": "layout", "전체 디자인": "look", "전체디자인": "look", "이미지 화풍": "style", "화풍": "style",
-                  "상자 디자인": "box", "맞춤 슬라이드": "drawn", "맞춤 슬라이드 참고": "drawn"}
-
-
 def ref_cmd(args: argparse.Namespace) -> int:
     import look
     run = _render_run_dir(args.run_dir, must_exist=True)
-    use = _REF_USE_WORDS.get(str(args.use or "").strip(), str(args.use or "").strip())
+    import terms
+    use = terms.ref_use(args.use) or str(args.use or "").strip()
     crops = []
     for c in args.crop or []:
         try:
@@ -3267,12 +3262,12 @@ def _go_skeleton(run: Path, args: argparse.Namespace) -> bool:
             skeleton=True, scenario=skeleton.NOTICE_FORM_SCENARIO,
         ))
         print(f"[SKELETON] {skel_path} (공고가 정한 작성 목차 {len(form)}절을 「슬라이드 구성」으로 + 전략 축 · "
-              f"슬라이드 {len(doc['slides'])}장 · 전부 예시. 표준 제안서 골격이 필요하면 go --scenario {skeleton.DEFAULT_SCENARIO})")
+              f"슬라이드 {len(doc['slides'])}장 · 전부 예시. 표준 제안서 「슬라이드 구성」이 필요하면 go --scenario {skeleton.DEFAULT_SCENARIO})")
         return True
     if not chosen and brief_text and skeleton.looks_like_lecture(brief_text):
         chosen = skeleton.LECTURE_SCENARIO
         print(f"[SKELETON] 브리프가 강의 덱을 말한다 - 강의 「슬라이드 구성」(lecture)으로 짠다"
-              f"(제안서 골격이 필요하면 go --scenario {skeleton.DEFAULT_SCENARIO})")
+              f"(제안서 「슬라이드 구성」이 필요하면 go --scenario {skeleton.DEFAULT_SCENARIO})")
     scenario = skeleton.load_scenario(chosen)
 
 
@@ -3316,7 +3311,7 @@ def bundle_message_map(run: Path, args: argparse.Namespace) -> Path:
         state = pipeline_state.load(run)
         ref = (state.get("input") or {}).get("ref") or run.name
         source = (f"[입력 참조] {ref}\n"
-                  "(브리프 문서가 없다 — 공고·분석카드 내용을 세션이 함께 참조해 메시지를 설계하라.)")
+                  "(브리프 문서가 없다 — 공고·분석카드 내용을 에이전트가 함께 참조해 메시지를 설계하라.)")
     skel = skeleton.load_skeleton(run)
     skeleton_block = skeleton.structure_block(skel) if skel else None
     institution_block = _institution_research_block(run)
@@ -3347,11 +3342,11 @@ def _go_our_questions_bundle(run: Path, args: argparse.Namespace) -> None:
         parts.append(f"[분석카드]\n{read_text(cards[0], 30000)}")
     if not parts:
         ref = (pipeline_state.load(run).get("input") or {}).get("ref") or run.name
-        parts.append(f"[입력 참조] {ref} (공고 문서를 세션이 직접 연다)")
+        parts.append(f"[입력 참조] {ref} (공고 문서를 에이전트가 직접 연다)")
     out = our_info.build_prompt(run, "\n\n".join(parts))
     _record_state(run, "our_questions_bundle", artifacts={"prompt": str(out)})
     n = len(our_info.list_files(run))
-    print(f"[우리 쪽 질문 지시문] {out} (올린 자료 {n}개 · 공고 첨부 {len(our_info.notice_files(run))}개)")
+    print(f"[우리 쪽 질문 프롬프트] {out} (올린 자료 {n}개 · 공고 첨부 {len(our_info.notice_files(run))}개)")
 
 
 def _go_message_map_bundle(run: Path, args: argparse.Namespace) -> None:
@@ -3462,7 +3457,7 @@ def _surface_internal_marks(doc: object) -> None:
                 hits.append(f"장 {s.get('n', '?')} {key}: {text.strip()[:60]}")
     if hits:
         print("[SURFACE] 내부 표기가 청중용 문구에 남아 있다(축 추적은 supports_axis 필드가 전담 — "
-              "심사위원이 보는 장표에 조판된다):")
+              "심사위원이 보는 슬라이드에 조판된다):")
         for h in hits:
             print(f"  - {h}")
         print("  → storyline.json에서 표기를 지우고 `go`를 다시 쳐라(supports_axis는 유지).")
@@ -3609,7 +3604,7 @@ def _go_background_plan(run: Path) -> None:
         if _mp.is_file() and ((_ver.is_file() and _mp.stat().st_mtime < _ver.stat().st_mtime)
                               or (_br.is_file() and _mp.stat().st_mtime < _br.stat().st_mtime)):
             imagedeck.master_bundle(run, skins_dir=SKINS_DIR)
-            print(f"[THEME] 엔진이 바뀌어 테마 적용안 지시문을 새 판으로 다시 만들었다: {_mp} — "
+            print(f"[THEME] 엔진이 바뀌어 테마 적용안 프롬프트를 새 판으로 다시 만들었다: {_mp} — "
                   "세션은 새 절(맞춤 테마 등)을 읽고 필요하면 적용안·theme.css를 고쳐 go.")
         if not imagedeck.background_plan_applies(run):
             return
@@ -3636,8 +3631,8 @@ def _go_background_plan(run: Path) -> None:
                       f"{doc_path.name}의 {plan_key}에 넣고 go를 다시 실행하라.")
             return
         rep = imagedeck.master_bundle(run, skins_dir=SKINS_DIR)
-        print(f"[THEME] 배경 계획이 아직 없다 - 지시문: {rep['prompt']}")
-        print(f"  직결 세션: 지시문대로 {doc_path.name}을 저장하고 go --run {run.name}을 다시 실행하면 "
+        print(f"[THEME] 배경 계획이 아직 없다 - 프롬프트: {rep['prompt']}")
+        print(f"  직결 세션: 프롬프트대로 {doc_path.name}을 저장하고 go --run {run.name}을 다시 실행하면 "
               "적용하고 07 화면에 배경 전부를 그린다(사람에게 확정을 묻기 전에 먼저 한다).")
         if not imagedeck.background_plan.load_sources(run):
             print("  레퍼런스 PDF가 있으면 먼저: imagedeck --master-bundle --ref-pdf <PDF> "
@@ -3763,7 +3758,7 @@ def _go_review_resolve(run: Path, args: argparse.Namespace) -> None:
     reapplied = []
     if "wireframe_apply" in stages_before and (run / "wireframe.json").is_file():
         _go_wireframe(run, args, apply=True)
-        reapplied.append("[3]뼈대")
+        reapplied.append("「슬라이드 배치」")
     if "stage9_apply" in stages_before and (run / "design_overrides.json").is_file():
         _go_stage9(run, args, apply=True)
         reapplied.append("[4]디자인")
@@ -3856,7 +3851,7 @@ def _drawn_shoot(run: Path) -> int:
           + (f" · HTML 없는 장 {', '.join(rep['missing'])}" if rep["missing"] else "")
           + (f" · 점검 실패 {', '.join(rep['bad'])}" if rep["bad"] else ""))
     if rep["bad"]:
-        raise PipelineInputError("맞춤장 점검 실패 - drawn/NN.html을 고치고 다시 하라: "
+        raise PipelineInputError("「맞춤 슬라이드」 점검 실패 - drawn/NN.html을 고치고 다시 하라: "
                                  + "; ".join(f"{k}장 {', '.join(v)}" for k, v in rep["bad"].items()))
     _record_state(run, "imagedeck_drawn", artifacts={"shot": rep["shot"]})
     _preview(run)
@@ -3890,7 +3885,7 @@ def _go_refine_handoff(run: Path, args: argparse.Namespace) -> bool:
     return True
 
 
-_DOWNSTREAM_NOTICE = ("이후 남은 단계: [3]뼈대 잡기 > [4]디자인 입히기 > [4+]디자인 고도화 > [5]마무리·검토 "
+_DOWNSTREAM_NOTICE = ("이후 남은 단계: 「슬라이드 배치」 잡기 > [4]디자인 입히기 > [4+]디자인 고도화 > [5]마무리·검토 "
                       "(동결=방향·메시지 확정이지, 시각 완성이 아니다 - 디자인은 뒤에서 계속 좋아진다)")
 
 
@@ -3919,7 +3914,7 @@ def go_cmd(args: argparse.Namespace) -> int:
     _apply_skeleton_patch(run, args)
     late = _write_skeleton_patch_prompt(run)
     if late:
-        print(f"[SURFACE] 슬라이드 {imagedeck.background_plan.fmt_slides(late)}의 구성 레퍼런스가 「슬라이드 배치」에 아직 반영되지 "
+        print(f"[SURFACE] 슬라이드 {imagedeck.background_plan.fmt_slides(late)}의 「배치」 레퍼런스가 「슬라이드 배치」에 아직 반영되지 "
               f"않았다 - {run / _body_refs().PATCH_PROMPT} 대로 {_body_refs().PATCH_NAME}을 저장하고 go를 다시 실행하라.")
 
     if args.confirm:
@@ -4179,7 +4174,7 @@ def ship_cmd(args: argparse.Namespace) -> int:
             rep = imagedeck.compose_pptx(run)
             shutil.copyfile(rep["out"], run / "deck.pptx")
             print(f"[PPTX·hybrid] {run / 'deck.pptx'} 슬라이드={rep['slides']} "
-                  f"이미지={rep['images_used']} 네이티브={rep['html_native']} (정본 - 크롬 수정 가능)")
+                  f"이미지={rep['images_used']} 네이티브={rep['html_native']} (정본 - 「슬라이드 프레임」 수정 가능)")
             _notes_report(rep)
             if rep["missing"]:
                 print(f"  [주의] 이미지 누락 {len(rep['missing'])}건: {rep['missing']}")
@@ -4562,7 +4557,7 @@ def imagedeck_cmd(args: argparse.Namespace) -> int:
         _rt = imagedeck.resolve_producer()
         if _rt["route"] == "session":
             guide = imagedeck.write_session_guide(run)
-            print(f"  [세션이 직접 이미지] {_rt['why']} - 지시: {display_path(guide)}")
+            print(f"  [에이전트가 직접 이미지] {_rt['why']} - 지시: {display_path(guide)}")
         elif _rt["route"] == "agy":
             print(f"  [agy 자동 생산] {_rt['why']} - 다음: `imagedeck --produce --run {run.name}` "
                   "(agy가 장마다 그리고 엔진이 크기를 맞춰 넣는다)")
@@ -4591,7 +4586,7 @@ def imagedeck_cmd(args: argparse.Namespace) -> int:
             guide = imagedeck.write_session_guide(run)
             print(f"[IMAGEDECK produce] 세션 에이전트가 직접 그리는 길({_route['why']}).")
             print(f"  지시(여정 폴더): {display_path(guide)}")
-            print(f"  세션이 할 일: 지시대로 슬라이드마다 그려 {imagedeck.SESSION_OUT_DIR}/NN.png 로 저장 → "
+            print(f"  에이전트가 할 일: 지시대로 슬라이드마다 그려 {imagedeck.SESSION_OUT_DIR}/NN.png 로 저장 → "
                   f"`imagedeck --adopt {imagedeck.SESSION_OUT_DIR} --run {run.name}` → `go --run {run.name}`")
             print("  이미지 도구가 없는 에이전트면 멈추고 사람에게 알린다(설정을 manual이나 codex로).")
             _record_state(run, "imagedeck_session_guide", artifacts={"guide": str(guide)})
@@ -4764,7 +4759,7 @@ def imagedeck_cmd(args: argparse.Namespace) -> int:
     if getattr(args, "review_scaffold", False):
         rep = imagedeck.review_scaffold(run)
         print(f"[IMAGEDECK review] 검수 scaffold {rep['out']} (슬라이드 {rep['slides']})")
-        print("  세션이 각 이미지를 Read로 열어 정본과 대조하고 verdict를 채운다(자동 OCR 금지).")
+        print("  에이전트가 각 이미지를 Read로 열어 정본과 대조하고 verdict를 채운다(자동 OCR 금지).")
         print("  검수는 선택 - 사람이 바로 정독·채택해도 된다(대시보드). 최종 채택 = imagedeck_ack.")
         return 0
 
@@ -4775,7 +4770,7 @@ def imagedeck_cmd(args: argparse.Namespace) -> int:
                       images_used=rep["images_used"], html_native=rep["html_native"])
         print(f"[IMAGEDECK compose-pptx] {rep['out']} 슬라이드={rep['slides']} "
               f"이미지={rep['images_used']} 네이티브={rep['html_native']}")
-        print("  크롬(제목·부제·푸터)과 표지·목차·간지는 PowerPoint에서 직접 수정 가능 - "
+        print("  「슬라이드 프레임」(제목·부제·푸터)과 표지·목차·간지는 PowerPoint에서 직접 수정 가능 - "
               "본문 이미지만 픽셀.")
         _notes_report(rep)
         if rep["missing"]:
@@ -4793,7 +4788,7 @@ def imagedeck_cmd(args: argparse.Namespace) -> int:
         if rep["missing"]:
             print(f"  [주의] 이미지 누락 {len(rep['missing'])}건: {rep['missing']}")
         if rep["chrome"]["header_h"] == 0 and rep["chrome"]["footer_h"] == 0:
-            print("  [주의] 크롬 밴드 0 - 로고/제목 HTML 크롬 없이 이미지만 조합했다(스킨 chrome 참조).")
+            print("  [주의] 「슬라이드 프레임」 밴드 0 - 로고/제목 「슬라이드 프레임」(HTML) 없이 이미지만 조합했다(스킨 chrome 참조).")
         _print_deck_overrides(rep)
         return 0
 
@@ -4851,7 +4846,7 @@ def main() -> int:
     p_go.add_argument("--gates", choices=list(gates.PROFILES), default=None,
                       help="W31 리허설 관문 프로파일 중도 변경(gates.json에 지속). 미지정=기존 유지.")
     p_go.add_argument("--redo-skeleton", action="store_true",
-                      help="W31: message_map 개정 후 뼈대를 현재 메시지맵으로 재조립"
+                      help="W31: message_map 개정 후 「슬라이드 배치」를 현재 메시지맵으로 재조립"
                            "(기존 skeleton.json·manifest는 .bak_redo로 보존)")
     p_go.add_argument("--refreeze-contract", dest="refreeze_contract", action="store_true",
                       help="W31 design_brief 수정 후 design_contract.json을 재동결. 기존 계약은 "
@@ -4901,7 +4896,7 @@ def main() -> int:
     p_render.add_argument("--anonymize-config")
     p_render.add_argument("--json", action="store_true")
     p_render.add_argument("--skeleton", action="store_true",
-                          help="골격 미리보기로 그린다(skeleton 단계로 기록 - render로 세지 않는다). 웹 골격 편집 뒤 다시 그리기용(1.16)")
+                          help="「슬라이드 구성」 미리보기로 그린다(skeleton 단계로 기록 - render로 세지 않는다). 웹 「슬라이드 구성」 편집 뒤 다시 그리기용(1.16)")
 
     p_s9 = sub.add_parser("stage9", help="디자인 디렉터 패스(렌더 후): 프롬프트 번들 또는 --apply(override 검증·병합)")
     p_s9.add_argument("--run", "--run-dir", dest="run_dir", required=True)
@@ -4918,7 +4913,7 @@ def main() -> int:
     p_s9.add_argument("--skins", help="디자인 스킨 캐스케이드(쉼표구분: 스킨이름/경로). 미지정=design_brief.skin.skins > 마지막 render의 skins 승계")
     p_s9.add_argument("--json", action="store_true")
 
-    p_df = sub.add_parser("deckform", help="덱 형태: --draw ai|hand(그리는 방식) --motion yes|no(움직이는 덱으로도)")
+    p_df = sub.add_parser("deckform", help="「덱 제작 방식」: --draw ai|hand(그리는 방식) --motion yes|no(움직이는 덱으로도)")
     p_df.add_argument("--run", required=True)
     p_df.add_argument("--draw", choices=["ai", "hand"], default=None)
     p_df.add_argument("--motion", default=None, help="yes | no")
@@ -4934,7 +4929,7 @@ def main() -> int:
     p_fe.add_argument("--list", action="store_true", help="지금 수정본 목록")
     p_rb = sub.add_parser("refboard", help="레퍼런스 장 표 — 장마다 만드는 방식 추천(그림으로 보고 고른다)")
     p_rb.add_argument("--run", required=True)
-    p_rb.add_argument("--bundle", action="store_true", help="추천 지시문 → run/ref_board/prompt.md")
+    p_rb.add_argument("--bundle", action="store_true", help="추천 프롬프트 → run/ref_board/prompt.md")
     p_rb.add_argument("--anyway", action="store_true", help="(--bundle과 함께) 웹에서 레퍼런스를 넣기 전이어도 묶는다 ")
     p_rb.add_argument("--apply", action="store_true", help="ref_board.json 검사 + 06 폴더 레퍼런스_장표.html")
     p_rb.add_argument("--pick", default=None, help="사람 답: rec(추천대로) | 2=b,5=a | all=a")
@@ -4959,7 +4954,7 @@ def main() -> int:
 
     p_imgd = sub.add_parser(
         "imagedeck",
-        help="W28 이미지 렌더 트랙: --bundle(장별 프롬프트+manifest·D12 역산) / --collect(PNG px 실측·커버리지) / --compose(HTML 크롬 조합→deck.images.html)",
+        help="W28 이미지 렌더 트랙: --bundle(장별 프롬프트+manifest·D12 역산) / --collect(PNG px 실측·커버리지) / --compose(「슬라이드 프레임」(HTML) 조합→deck.images.html)",
     )
     p_imgd.add_argument("--run", "--run-dir", dest="run", required=True)
     p_imgd.add_argument("--bundle", action="store_true", help="storyline+wireframe+스킨 → run/imagedeck_prompts/NN.md + manifest (정지=Codex 단발 위임)")
@@ -4968,7 +4963,7 @@ def main() -> int:
                         help="1.43: 이번 --produce만 이 길로(기본=config image.producer, 없으면 auto)")
     p_imgd.add_argument("--only", default="", help="produce/adopt: 장 번호 쉼표 목록(예: 3,5) - 지정 장만 처리")
     p_imgd.add_argument("--drawn", action="store_true",
-                        help="1.21 맞춤장: 세션이 짠 drawn/NN.html을 찍어 imagedeck/slides/에 싣는다(go가 자동으로 부른다)")
+                        help="1.21 「맞춤 슬라이드」: 에이전트가 짠 drawn/NN.html을 찍어 imagedeck/slides/에 싣는다(go가 자동으로 부른다)")
     p_imgd.add_argument("--redo", action="store_true",
                         help="produce: --only로 지정한 장을 다시 그린다 - 지금 그림은 imagedeck/slides_prev/에 보관"
                              "(1.19, 종전엔 있는 그림을 건너뛰어 국소 재생성이 안 됐다)")
@@ -4977,7 +4972,7 @@ def main() -> int:
                         help=" 생산한 본문 그림을 HTML 검토 덱 본문 자리에 얹어 deck.final.html을 만든다")
     p_imgd.add_argument("--slide-model", action="append", default=None,
                         help=" 장마다 그림 모델 — 11,47=gpt-6.1-sol · simple=gpt-5.6-sol · rich=gpt-6.1-sol · clear "
-                             "(run에 저장, --produce가 읽는다. simple/rich는 뼈대 message_type으로 정한 장 성격)")
+                             "(run에 저장, --produce가 읽는다. simple/rich는 「슬라이드 배치」 message_type으로 정한 장 성격)")
     p_imgd.add_argument("--model", default=None, help="produce: codex 모델 오버라이드(미지정=app/codex_runner.py IMAGE_MODEL)")
     p_imgd.add_argument("--notes-bullets", dest="notes_bullets", choices=["missing", "all"],
                         help="1.8.1: 발표자 노트에 본문 글을 화면에 없는 줄만(missing, 기본) 또는 전부(all) 싣는다")
@@ -4998,11 +4993,11 @@ def main() -> int:
     p_imgd.add_argument("--manual-guide", dest="manual_guide", action="store_true",
                         help="W32 수동 루트: 복붙 절차·장별 표(파일명·px·상태 실측) 가이드를 여정 09 폴더에 (재)생성")
     p_imgd.add_argument("--collect", action="store_true", help="run/imagedeck/slides/*.png 존재·해상도 px·커버리지·파일명 검증")
-    p_imgd.add_argument("--compose", action="store_true", help="승인 이미지 + HTML 크롬(제목·로고) → run/deck.images.html")
+    p_imgd.add_argument("--compose", action="store_true", help="승인 이미지 + 「슬라이드 프레임」(HTML)(제목·로고) → run/deck.images.html")
     p_imgd.add_argument("--compose-pptx", dest="compose_pptx", action="store_true",
-                        help="W30: 하이브리드 pptx → run/deck.images.pptx (크롬·표지·목차·간지=네이티브 수정 가능, 본문=이미지)")
+                        help="W30: 하이브리드 pptx → run/deck.images.pptx (「슬라이드 프레임」·표지·목차·간지=네이티브 수정 가능, 본문=이미지)")
     p_imgd.add_argument("--review-scaffold", dest="review_scaffold", action="store_true",
-                        help="Q2 Claude 검수 계약: 장별 정본 대조표 → run/imagedeck_review.md (선택 - 세션이 이미지 Read 후 채움)")
+                        help="Q2 Claude 검수 계약: 장별 정본 대조표 → run/imagedeck_review.md (선택 - 에이전트가 이미지 Read 후 채움)")
     p_imgd.add_argument("--export", metavar="DEST",
                         help="W28 run 산출물(slides/*.png·manifest·deck.images.html/pptx)을 워크스페이스 밖 "
                              "DEST로 신규/갱신분만 복사(단방향, 원본 불변) - 이식용 로컬 사본의 조용한 stale 방지")
@@ -5024,19 +5019,19 @@ def main() -> int:
                         help=" 실제 deck.html의 장마다 본문만 비워 찍어 imagedeck_refs/frames/NN.png로 둔다"
                              "(+제목·배지 글자 실측 NN.json). --only로 장 지정. 이후 bundle이 장별 '완성 틀'로 자동 동봉")
     p_imgd.add_argument("--frame-attach", dest="frame_attach", metavar="all|none|N,..",
-                        help="틀 그림(frames/NN.png·deck_preview)을 이미지 생산에 첨부할 장. 기본=none(색 안내·글자 실측 글로만). "
+                        help="틀 그림(frames/NN.png·deck_preview)을 이미지 생성에 첨부할 장. 기본=none(색 안내·글자 실측 글로만). "
                              "틀 디자인이 본문과 맞물려야 할 때만 켠다. run에 저장(imagedeck_refs/frame_attach.json)")
     p_imgd.add_argument("--ref-pdf", dest="ref_pdf", metavar="PDF",
                         help="PDF 문서의 특정 페이지를 디자인 레퍼런스 PNG로 들인다(--pages 필수, --to 대상, --strict 엄격)")
     p_imgd.add_argument("--pages", default="", help="--ref-pdf: 쪽 번호(1부터, 예: 3,7 또는 3-5). "
-                        "--master-bundle과 함께면 쪽 없이 전체를 펼쳐 배경 계획 지시문에 싣는다")
+                        "--master-bundle과 함께면 쪽 없이 전체를 펼쳐 배경 계획 프롬프트에 싣는다")
     p_imgd.add_argument("--to", dest="ref_to", default="global",
                         help="--ref-pdf: global(전 장 공통, 기본) 또는 장 번호(그 장 전용). "
                              "--body-ref: all 또는 장 번호(예: 3,7-9)")
     p_imgd.add_argument("--body-ref", dest="body_ref", metavar="그림|PDF",
                         help="1.6: 본문 그림에 참고할 그림을 기록한다(--as 필수, --to, PDF는 --pages, --note)")
-    p_imgd.add_argument("--as", dest="body_as", choices=list(imagedeck.body_refs.ROLE_WORDS),
-                        help="--body-ref: 그림체(그리는 방식) / 구성(배치 - 장 번호 필수) / 둘다")
+    p_imgd.add_argument("--as", dest="body_as",
+                        help="--body-ref: 이미지 화풍(그리는 방식) / 배치(장 번호 필수) / 상자 디자인 / 둘다 — 옛 말(「이미지 화풍」·구성·상자)도 받는다")
     p_imgd.add_argument("--note", dest="body_note", help="--body-ref: 사용자가 한 말 한 줄")
     p_imgd.add_argument("--capture-ai", dest="capture_ai", metavar="장|all",
                         help="1.7: 실제 캡처 장을 AI가 다시 그리게 한다(캡처는 원본 그대로)")
@@ -5069,7 +5064,7 @@ def main() -> int:
     p_ref.add_argument("--add", required=True, help="그림 또는 PDF 경로(웹에 올린 파일은 run/_uploads/ 아래)")
     p_ref.add_argument("--use", required=True, help="배치|전체 디자인|상자 디자인|이미지 화풍|맞춤 슬라이드 (layout|look|box|style|drawn·옛 이름도 된다)")
     p_ref.add_argument("--pages", help="PDF 쪽(예: 4 또는 1,4)")
-    p_ref.add_argument("--crop", action="append", help="영역 x,y,w,h(쪽 비율 0~1) — 그림체·상자. 여러 번 줄 수 있다")
+    p_ref.add_argument("--crop", action="append", help="영역 x,y,w,h(쪽 비율 0~1) — 「이미지 화풍」·상자. 여러 번 줄 수 있다")
     p_ref.add_argument("--to", help="특정 장에만(예: 5 또는 3,7-9) — 모르면 빼라")
     p_ref.add_argument("--note", help="무엇을 빌릴지 한 줄")
     p_company = sub.add_parser(

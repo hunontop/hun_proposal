@@ -10,18 +10,18 @@ FILE = "slide_form.json"
 DRAWS = {
     "image": "그림",
     "html": "HTML 조판",
-    "drawn": "맞춤장",
+    "drawn": "「맞춤 슬라이드」",
 }
 DRAW_HELP = {
     "image": "이미지 모델이 본문을 그린다 — 장면·분위기·개념 그림에 맞다(래스터 — 글자는 틀릴 수 있다)",
-    "html": "엔진 틀로 짠 장을 그대로 쓴다 — 글자는 정확하지만 레퍼런스 룩이 약하다. 엔진 장은 그림·맞춤장의 밑그림(레퍼런스)으로 쓰고, 최종 장으로는 표지·목차·실제 캡처에만 권한다",
-    "drawn": "틀에 없는 모양을 그 장만을 위해 새로 짠다 — 숫자 막대·곡선·아이콘 줄(벡터, 세션이 짠다)",
+    "html": "엔진 틀로 짠 장을 그대로 쓴다 — 글자는 정확하지만 레퍼런스 룩이 약하다. 엔진 장은 그림·「맞춤 슬라이드」의 「배치 가안」(레퍼런스)으로 쓰고, 최종 장으로는 표지·목차·실제 캡처에만 권한다",
+    "drawn": "틀에 없는 모양을 그 장만을 위해 새로 짠다 — 숫자 막대·곡선·아이콘 줄(벡터, 에이전트가 짠다)",
 }
 
 
-VIAS = {"drawn": "맞춤장 밑그림", "html": "엔진 조판 밑그림"}
-VIA_HELP = ("그림 장의 밑그림 — 배치를 먼저 맞춤장(세션이 짬)이나 엔진 조판으로 고정하고, 그 캡처를 붙여 같은 배치의 그림으로 "
-            "다시 그린다. 비교·흐름·단계·구획처럼 배치가 메시지를 나르는 장에 권한다. 「바로」는 밑그림 없이 그린다")
+VIAS = {"drawn": "「배치 가안」(「맞춤 슬라이드」)", "html": "「배치 가안」(「템플릿 슬라이드」)"}
+VIA_HELP = ("그림 장의 「배치 가안」 — 배치를 먼저 「맞춤 슬라이드」(에이전트가 짬)이나 엔진 조판으로 고정하고, 그 캡처를 붙여 같은 배치의 그림으로 "
+            "다시 그린다. 비교·흐름·단계·구획처럼 배치가 메시지를 나르는 장에 권한다. 「바로」는 「배치 가안」 없이 그린다")
 UNDERLAY_DIR = "imagedeck_refs/underlay"
 MOTION_HELP = "발표 때 차례로 움직인다(움직이는 덱) — 표·목록·흐름이 하나씩 나오는 장. 그림 장은 움직이지 않는다"
 
@@ -42,7 +42,7 @@ _SEQ_WORDS = ("순차", "차례", "쌓")
 
 
 HTML_FINAL_OK_SECTIONS = ("표지", "간지", "목차")
-HTML_STEER_NOTE = "엔진 조판 장은 밑그림으로만 쓴다 — 최종은 맞춤장·그림이 레퍼런스를 더 닮는다"
+HTML_STEER_NOTE = "엔진 조판 장은 「배치 가안」으로만 쓴다 — 최종은 「맞춤 슬라이드」·그림이 레퍼런스를 더 닮는다"
 
 
 def html_final_ok(slide: dict) -> bool:
@@ -116,7 +116,7 @@ def _fit(draw: str, motion: bool, allow: dict) -> tuple[str, bool, str]:
     if not allow.get(draw):
         order = {"image": ("drawn", "html"), "drawn": ("html", "image"), "html": ("drawn", "image")}[draw]
         alt = next((d for d in order if allow.get(d)), None) or next(d for d in DRAWS if allow.get(d))
-        note = f" (덱 형태에서 {DRAWS[draw]}을 꺼 두어 {DRAWS[alt]}으로)"
+        note = f" (「덱 제작 방식」에서 {DRAWS[draw]}을 꺼 두어 {DRAWS[alt]}으로)"
         draw = alt
     if motion and (draw == "image" or not allow.get("motion")):
         motion = False
@@ -135,19 +135,19 @@ def rule_recommend(slide: dict, allow: "dict | None" = None) -> tuple[dict, str]
     elif any(w in form for w in _PICTURE_WORDS):
         d, m, why = "image", False, "장면·분위기를 보여 주는 장 — 그림이 말을 대신한다"
     elif tid in _TABLE_TEMPLATES:
-        d, m, why = "drawn", True, "표·수치는 글자가 정확해야 한다 — 맞춤장으로 레퍼런스 룩까지(엔진 조판 장은 밑그림)"
+        d, m, why = "drawn", True, "표·수치는 글자가 정확해야 한다 — 「맞춤 슬라이드」로 레퍼런스 룩까지(엔진 조판 장은 「배치 가안」)"
     elif any(w in form for w in _SHAPE_WORDS):
-        d, m, why = "drawn", any(w in form for w in _SEQ_WORDS), "숫자·막대·곡선은 글자와 수치가 정확해야 한다 — 맞춤장으로 짠다"
+        d, m, why = "drawn", any(w in form for w in _SEQ_WORDS), "숫자·막대·곡선은 글자와 수치가 정확해야 한다 — 「맞춤 슬라이드」로 짠다"
     elif any(w in form for w in _SEQ_WORDS):
-        d, m, why = "drawn", True, "하나씩 차례로 나오면 설명과 박자가 맞는다 — 맞춤장으로(엔진 조판 장은 밑그림)"
+        d, m, why = "drawn", True, "하나씩 차례로 나오면 설명과 박자가 맞는다 — 「맞춤 슬라이드」으로(엔진 조판 장은 「배치 가안」)"
     else:
 
 
         d, m, note = _fit("image", False, allow)
         v = _fit_via({"draw": d, "motion": m, "via": "drawn"}, allow)
-        why = ("배치가 메시지를 나르는 장 — 배치를 먼저 고정한 뒤 그림으로(맞춤장 밑그림 → 그림)"
+        why = ("배치가 메시지를 나르는 장 — 배치를 먼저 고정한 뒤 그림으로(「배치 가안」(「맞춤 슬라이드」) → 그림)"
                if any(w in form for w in _LAYOUT_WORDS + _BUILD_WORDS) else
-               "본문 장 — 맞춤장 밑그림으로 배치·글을 먼저 고정한 뒤 그림으로(가장 품질이 좋았던 길)")
+               "본문 장 — 「배치 가안」(「맞춤 슬라이드」)으로 배치·글을 먼저 고정한 뒤 그림으로(가장 품질이 좋았던 길)")
         return v, why + note
     d, m, note = _fit(d, m, allow)
     return {"draw": d, "motion": m}, why + note
@@ -189,14 +189,14 @@ def view(run: Path) -> "dict | None":
         rec, why = llm or rule_recommend(s, allow)
         if n in pinned and rec.get("draw") == "html" and allow.get("drawn"):
 
-            rec, why = {"draw": "drawn", "motion": rec.get("motion", False)}, "이 장에 구성 레퍼런스를 붙였다 — 엔진 틀 대신 그 배치를 따르도록 맞춤장"
+            rec, why = {"draw": "drawn", "motion": rec.get("motion", False)}, "이 장에 「배치」 레퍼런스를 붙였다 — 엔진 틀 대신 그 배치를 따르도록 「맞춤 슬라이드」"
         pick = chosen.get(n)
         if pick:
             pick = _fit_via(pick, allow)
         off = None
         if pick and (not allow.get(pick["draw"]) or (pick["motion"] and not allow.get("motion"))):
-            off = f"고른 방식({label(pick)})을 덱 형태에서 꺼 두었다 - 다시 골라 주세요"
-        hint = (HTML_STEER_NOTE + " — 이 장은 맞춤장이나, 이 조판을 밑그림 삼은 그림(그림 → 밑그림: 엔진 조판)을 권합니다"
+            off = f"고른 방식({label(pick)})을 「덱 제작 방식」에서 꺼 두었다 - 다시 골라 주세요"
+        hint = (HTML_STEER_NOTE + " — 이 장은 「맞춤 슬라이드」지만, 이 조판을 「배치 가안」 삼은 그림(그림 → 「배치 가안」: 엔진 조판)을 권합니다"
                 if (pick or rec).get("draw") == "html" and not html_final_ok(s) else "")
         eff = pick or (rec if llm else None)
         rows.append({"n": n, "title": s.get("title") or "", "recommended": rec, "why": why, "hint": hint,
@@ -230,18 +230,18 @@ def record(run: Path, picks: dict, by: str = "dashboard") -> dict:
         if not val:
             raise SlideFormError(f"{k}장 「{c}」 — 그리는 방식은 {', '.join(DRAWS)} 중 하나")
         if not allow.get(val["draw"]):
-            raise SlideFormError(f"{k}장 {DRAWS[val['draw']]} — 덱 형태에서 꺼 둔 방식이다(켜거나 다른 방식을 고르세요)")
+            raise SlideFormError(f"{k}장 {DRAWS[val['draw']]} — 「덱 제작 방식」에서 꺼 둔 방식이다(켜거나 다른 방식을 고르세요)")
         if val["motion"] and not allow.get("motion"):
-            raise SlideFormError(f"{k}장 움직임 — 덱 형태에서 움직임을 꺼 두었다")
+            raise SlideFormError(f"{k}장 움직임 — 「덱 제작 방식」에서 움직임을 꺼 두었다")
         if val.get("via") == "drawn" and not allow.get("drawn"):
-            raise SlideFormError(f"{k}장 맞춤장 밑그림 — 덱 형태에서 맞춤장을 꺼 두었다(엔진 조판 밑그림을 고르세요)")
+            raise SlideFormError(f"{k}장 「배치 가안」(「맞춤 슬라이드」) — 「덱 제작 방식」에서 「맞춤 슬라이드」를 꺼 두었다(「배치 가안」(「템플릿 슬라이드」)을 고르세요)")
         clean[k] = {**val, "by": by, "at": now}
     if not clean:
         raise SlideFormError("고른 장이 없다")
     doc = load(run) or {}
     slides = {str(k): v for k, v in (doc.get("slides") or {}).items()}
     slides.update(clean)
-    doc = {"_note": "사람 전속 기록 — run 화면에서 장마다 고른 그리는 방식·움직임. 세션이 대신 채우지 않는다.",
+    doc = {"_note": "사람 전속 기록 — run 화면에서 장마다 고른 그리는 방식·움직임. 에이전트가 대신 채우지 않는다.",
            "slides": dict(sorted(slides.items(), key=lambda kv: int(kv[0]) if kv[0].isdigit() else 0)),
            "decided_by": by, "decided_at": now}
     path(run).write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
@@ -293,8 +293,8 @@ def wireframe_block(run: Path) -> str:
         return ""
     lines = ["## 장별 그리는 방식 — 이미 정해졌다(사람 선택 또는 스토리라인 추천, 바꾸지 말 것)",
              "- `motion`은 아래에서 「움직임」인 장만 true, 나머지는 false로 적는다.",
-             "- 맞춤장은 세션이 따로 짠다(drawn/NN.html) — 뼈대는 그 장의 칸 배치만 참고로 적는다.",
-             "- 「그림 ← 밑그림」 장은 밑그림(맞춤장·엔진 조판)이 배치를 정한다 — 뼈대는 그 배치를 적는다."]
+             "- 「맞춤 슬라이드」는 에이전트가 따로 짠다(drawn/NN.html) — 「슬라이드 배치」는 그 장의 칸 배치만 참고로 적는다.",
+             "- 「그림 ← 「배치 가안」」 장은 「배치 가안」(「맞춤 슬라이드」·엔진 조판)이 배치를 정한다 — 「슬라이드 배치」는 그 배치를 적는다."]
     for n, v in sorted(eff.items(), key=lambda kv: int(kv[0]) if kv[0].isdigit() else 0):
         lines.append(f"- {n}장: {label(v)}")
     return "\n".join(lines)
@@ -312,16 +312,16 @@ def underlay_name(n: Any) -> str:
     return f"{int(n):02d}.png" if str(n).isdigit() else f"{n}.png"
 
 
-UNDERLAY_NOTE = ("## 이 맞춤장은 그림 장의 밑그림이다 (1.41)\n"
-                 "이 장의 최종은 그림이다 — 엔진이 이 HTML을 찍어 그림 지시문에 「배치 정답」으로 붙이고, 이미지 모델이 같은 배치로 "
+UNDERLAY_NOTE = ("## 이 「맞춤 슬라이드」는 그림 장의 「배치 가안」이다 (1.41)\n"
+                 "이 장의 최종은 그림이다 — 엔진이 이 HTML을 찍어 그림 프롬프트에 「배치 정답」으로 붙이고, 이미지 모델이 같은 배치로 "
                  "다시 그린다. 그러니 **배치(칸의 위치·순서·크기 비율)와 글을 정확히** 짜는 데 집중한다. 상자 장식·삽화·질감은 "
                  "그림이 입히니 공들이지 않아도 된다 — 다만 칸마다 아이콘·삽화가 들어갈 자리는 비워 둔다.\n"
 
-                 "- **칸 크기는 들어갈 글·삽화의 양에 맞춘다** — 밑그림의 빈 공간도 그림에 「정답」으로 읽힌다. 글이 적은 칸을 "
+                 "- **칸 크기는 들어갈 글·삽화의 양에 맞춘다** — 「배치 가안」의 빈 공간도 그림에 「정답」으로 읽힌다. 글이 적은 칸을 "
                  "크게 잡지 말고, 캔버스를 고르게 채운다.\n"
                  "- 점선 빈 네모는 **삽화가 들어갈 자리에만** 쓴다(그 안에 무엇이 들어갈지 한두 낱말로 적는다). 글 자리는 비우지 "
                  "않는다 — 원문에 없는 칸은 만들지 않는다.\n"
-                 "- **색은 그림이 정한다** — 밑그림은 회색·검정 무채색으로만 칠한다(키 컬러로 배지를 칠하면 그 한 색이 그림에 "
+                 "- **색은 그림이 정한다** — 「배치 가안」은 회색·검정 무채색으로만 칠한다(키 컬러로 배지를 칠하면 그 한 색이 그림에 "
                  "묶인다). 뜻이 갈리는 칸(사람/AI/코드 같은 주체, 단계)은 색 대신 칸 이름으로 구분해 둔다.\n")
 
 
@@ -351,7 +351,7 @@ def to_motion_raw(text: str, n: Any) -> str:
     import re
     m = re.search(r"<section\b[^>]*>.*</section>", text, re.S | re.I)
     if not m:
-        raise SlideFormError(f"맞춤장 {n}장: <section> 한 장을 찾지 못했다")
+        raise SlideFormError(f"「맞춤 슬라이드」 {n}장: <section> 한 장을 찾지 못했다")
     sec = m.group(0)
     steps = [int(x) for x in re.findall(r'data-step="(\d+)"', sec)]
     head = re.match(r"<section\b([^>]*)>", sec, re.I)
@@ -371,7 +371,7 @@ def drawn_prompt(slide: dict, *, n: Any, w: int, h: int, colors: dict, family: s
     head = {k: slide.get(k) for k in ("section", "title", "message") if slide.get(k)}
     pal = "\n".join(f"- {k}: #{str(v).lstrip('#')}" for k, v in (colors or {}).items() if v)
     return "\n".join([
-        f"# 맞춤장 {n}장 — 이 장만을 위해 HTML/SVG로 짠다",
+        f"# 「맞춤 슬라이드」 {n}장 — 이 장만을 위해 HTML/SVG로 짠다",
         "",
         f"`drawn/{drawn_name(n)}` 파일 하나를 쓴다. 틀(템플릿)에 없는 모양을 이 장의 내용에 맞춰 새로 짠다 — "
         "숫자가 차오르는 막대, 곡선, 아이콘 줄, 합류 도식, 동심원처럼 내용의 관계를 모양으로 보여 준다.",
@@ -399,7 +399,7 @@ def drawn_prompt(slide: dict, *, n: Any, w: int, h: int, colors: dict, family: s
         pal or "- (계약 색 없음 — 검정·회색·흰색과 강조색 하나)",
         "",
         *([color_block, ""] if color_block else []),
-        *(["## 구성 레퍼런스 — 이 장은 이 배치를 따른다(칸의 관계·순서·모양 · 글·수치는 빌리지 않는다)",
+        *(["## 「배치」 레퍼런스 — 이 장은 이 배치를 따른다(칸의 관계·순서·모양 · 글·수치는 빌리지 않는다)",
            *[f"- `{r['path']}` — {r.get('why') or ''}" for r in layout_refs], ""] if layout_refs else []),
         *(["## 참고 그림 (룩만 빌린다 — 글·수치는 베끼지 않는다" + ("" if layout_refs else "·배치도 베끼지 않는다")
            + ", 색은 위 색을 따른다)",

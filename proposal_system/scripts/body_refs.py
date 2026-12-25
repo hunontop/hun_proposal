@@ -15,19 +15,28 @@ BODY_DIR = "imagedeck_refs/body"
 REFS_FILE = "refs.json"
 PATCH_NAME = "wireframe_patch.json"
 PATCH_PROMPT = "wireframe_prompt/patch_prompt.md"
-ROLE_LABEL = {"style": "그림체", "layout": "구성", "box": "상자"}
+ROLE_LABEL = {"style": "이미지 화풍", "layout": "배치", "box": "상자 디자인"}
 
-ROLE_WORDS = {"그림체": ["style"], "구성": ["layout"], "둘다": ["style", "layout"], "상자": ["box"],
 
-              "화풍": ["style"], "이미지화풍": ["style"], "이미지 화풍": ["style"], "배치": ["layout"], "상자 디자인": ["box"]}
+ROLE_WORDS = ("이미지 화풍", "배치", "상자 디자인", "둘다")
+
+
+def roles_for(word: str) -> "list[str] | None":
+    import terms
+    if terms._norm(word) in ("둘다", "둘다요", "both"):
+        return ["style", "layout"]
+    k = terms.ref_use(word)
+    return [k] if k in ROLE_LABEL else None
+
+
 MAX_PER_ROLE = 2
 
 
 SHEETS_DIR = "_sheets"
 _CROP_RE = re.compile(r"_p\d{2}_c\d+\.", re.I)
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp")
-ASK = ("본문에 참고할 그림이 있나요? 그림체(이런 삽화·아이콘 느낌으로)인지 구성(이 그림처럼 배치해 줘)인지, "
-       "어느 장에 쓸지 알려 주세요. 없으면 그냥 진행합니다.")
+ASK = ("본문에 참고할 이미지가 있나요? 「이미지 화풍」(이런 삽화·아이콘 느낌으로)인지 「배치」(이 이미지처럼 놓아 줘)인지, "
+       "어느 슬라이드에 쓸지 알려 주세요. 없으면 그냥 진행합니다.")
 
 
 class BodyRefError(Exception):
@@ -85,9 +94,9 @@ def add(run: Path, source: "str | Path", role_word: str, to: str, *,
     src = Path(source)
     if not src.is_file():
         raise BodyRefError(f"파일이 없다: {src}")
-    if role_word not in ROLE_WORDS:
+    roles = roles_for(role_word)
+    if not roles:
         raise BodyRefError(f"--as는 {'/'.join(ROLE_WORDS)} 중 하나여야 한다 - 무엇을 참고할지 사용자에게 확인하라")
-    roles = ROLE_WORDS[role_word]
     slides: "str | list[str]" = "all"
     if str(to or "all").strip() not in ("all", "global", "전체"):
         try:
@@ -233,23 +242,23 @@ def role_text(roles: list[str]) -> str:
 def image_lines(refs: list[dict], start: int, *, has_skeleton: bool, has_palette: bool) -> list[str]:
 
 
-    color = ("색 자체는 빌리지 않는다 - 색은 이 지시문의 색 규칙을 따르고, 의미가 갈리는 것은 서로 다른 색으로 구분한다"
+    color = ("색 자체는 빌리지 않는다 - 색은 이 프롬프트의 색 규칙을 따르고, 의미가 갈리는 것은 서로 다른 색으로 구분한다"
              if has_palette else "색은 위 art direction과 어울리게 고르고, 의미가 갈리는 것은 서로 다른 색으로 구분한다")
     out = []
     for k, r in enumerate(refs):
         parts = []
         if "style" in r["roles"]:
-            parts.append("**그림체** - 삽화·아이콘의 선 굵기와 모양, 채색 방식, 질감, 사물을 그리는 방식을 따르라"
+            parts.append("**이미지 화풍** - 삽화·아이콘의 선 굵기와 모양, 채색 방식, 질감, 사물을 그리는 방식을 따르라"
                          f"({color})")
         if "box" in r["roles"]:
             parts.append("**상자 처리** - 카드·칸 머리(이름표)·띠·구분선의 모양을 따르라: 테두리 유무와 굵기, 그림자, "
                          "모서리 둥글기, 칸 머리의 모양과 질감(그러데이션·무늬), 칸 사이 연결 표시, 그리고 어느 부분에 색이 들어가는지. "
                          "색 자체는 빌리지 않고 키 컬러 가족(색 규칙)으로 칠한다. 배치와 개수는 따르지 않는다")
         if "layout" in r["roles"]:
-            parts.append("**구성** - 요소의 배치와 관계(흐름·묶음·대비), 강조 순서, 여백 나눔을 "
+            parts.append("**배치** - 요소의 배치와 관계(흐름·묶음·대비), 강조 순서, 여백 나눔을 "
                          + ("참고하라(큰 배치는 아래 확정된 Layout이 정하고, 이 그림은 그 안의 세부 배치를 돕는다)"
                             if has_skeleton else "따르라"))
-        not_borrow = [w for role, w in (("layout", "배치"), ("style", "그림체·색")) if role not in r["roles"]]
+        not_borrow = [w for role, w in (("layout", "배치"), ("style", "「이미지 화풍」·색")) if role not in r["roles"]]
         if "parts" in r:
             line_head = "조각 모음 - 칸마다 따로 잘라 낸 삽화이니 칸 배치는 무시하고 그리는 방식만 본다. "
         else:
@@ -260,7 +269,7 @@ def image_lines(refs: list[dict], start: int, *, has_skeleton: bool, has_palette
             line += f". 사용자 메모: {r['note']}"
         out.append(f"{line}: {r['path']}")
     if sum("style" in r["roles"] for r in refs) > 1:
-        out.append("- 그림체 레퍼런스끼리 다르면 앞 번호를 따른다.")
+        out.append("- 「이미지 화풍」 레퍼런스끼리 다르면 앞 번호를 따른다.")
     return out
 
 
@@ -272,9 +281,9 @@ def layout_refs(run: Path) -> dict[str, list[dict]]:
 
 
 def skeleton_block(refs: list[dict]) -> str:
-    lines = ["**구성 레퍼런스(사용자가 준 그림) - 직접 열어 보고 이 장의 배치에 반영하라:**"]
+    lines = ["**「배치」 레퍼런스(사용자가 준 그림) - 직접 열어 보고 이 장의 배치에 반영하라:**"]
     lines += [f"- {r['path']}" + (f" (사용자 메모: {r['note']})" if r.get("note") else "") for r in refs]
-    lines += ["빌리는 것은 요소의 배치와 관계(흐름·묶음·대비), 강조 순서, 여백 나눔이다. 글·수치·색·그림체는 "
+    lines += ["빌리는 것은 요소의 배치와 관계(흐름·묶음·대비), 강조 순서, 여백 나눔이다. 글·수치·색·「이미지 화풍」은 "
               "빌리지 않는다. 이 장의 글 개수나 관계와 맞지 않으면 억지로 맞추지 말고 이유를 적어라.",
               "이 장 항목에 `\"layout_ref\": {\"files\": ["
               + ", ".join(f'"{r["file"]}"' for r in refs)
@@ -286,9 +295,9 @@ def _entry_errors(ent: dict, refs: list[dict]) -> "str | None":
     sid = ent.get("slide_id")
     rec = ent.get("layout_ref")
     if not isinstance(rec, dict) or not str(rec.get("followed") or rec.get("changed") or "").strip():
-        return f"장 {sid}: 구성 레퍼런스를 어떻게 썼는지(layout_ref의 followed/changed) 기록이 없다"
+        return f"장 {sid}: 「배치」 레퍼런스를 어떻게 썼는지(layout_ref의 followed/changed) 기록이 없다"
     lost = [r["file"] for r in refs if r["file"] not in (rec.get("files") or [])]
-    return f"장 {sid}: 구성 레퍼런스 {', '.join(lost)}이 layout_ref.files에 없다" if lost else None
+    return f"장 {sid}: 「배치」 레퍼런스 {', '.join(lost)}이 layout_ref.files에 없다" if lost else None
 
 
 def unreflected(run: Path, wireframe: "dict | None") -> dict[str, str]:
@@ -297,7 +306,7 @@ def unreflected(run: Path, wireframe: "dict | None") -> dict[str, str]:
     by = {str(e.get("slide_id")): e for e in wireframe.get("slides") or [] if isinstance(e, dict)}
     out = {}
     for n, refs in layout_refs(run).items():
-        why = _entry_errors(by[n], refs) if n in by else f"장 {n}: 뼈대에 이 장이 없다"
+        why = _entry_errors(by[n], refs) if n in by else f"장 {n}: 「슬라이드 배치」에 이 장이 없다"
         if why:
             out[n] = why
     return out
@@ -308,8 +317,8 @@ def patch_prompt(base_prompt: str, nums: list[str], wireframe: dict) -> str:
     others = [{k: e.get(k) for k in ("slide_id", "frame", "layout_group")}
               for e in wireframe.get("slides") or [] if str(e.get("slide_id")) not in nums]
     return "\n".join([
-        f"# 장 {background_plan.fmt_slides(nums)}의 뼈대만 다시 정하기", "",
-        "구성 레퍼런스가 뼈대를 정한 뒤에 들어왔다. **이 장들만** 다시 정하고 나머지 장과 글은 그대로 둔다.",
+        f"# 장 {background_plan.fmt_slides(nums)}의 「슬라이드 배치」만 다시 정하기", "",
+        "「배치」 레퍼런스가 「슬라이드 배치」를 정한 뒤에 들어왔다. **이 장들만** 다시 정하고 나머지 장과 글은 그대로 둔다.",
         f"결과는 아래 출력 스키마 그대로, slides에 이 장들만 담아 run 루트의 `{PATCH_NAME}`으로 저장하라"
         "(`wireframe.json`은 직접 고치지 않는다). 그다음 `go`를 실행하면 이 장만 갈아 끼운다.", "",
         "지금 이 장의 결정:", "```json", json.dumps(now, ensure_ascii=False, indent=1), "```", "",
@@ -324,8 +333,8 @@ def merge_patch(run: Path, wireframe: dict, patch: Any) -> tuple[dict, list[str]
     refs = layout_refs(run)
     new = {str(e.get("slide_id")): e for e in slides}
     known = {str(e.get("slide_id")) for e in wireframe.get("slides") or []}
-    errors = [f"장 {n}: 전체 뼈대에 없는 장이다" for n in new if n not in known]
-    errors += [f"장 {n}: 구성 레퍼런스가 없는 장이라 부분 수정 대상이 아니다" for n in new if n not in refs]
+    errors = [f"장 {n}: 전체 「슬라이드 배치」에 없는 장이다" for n in new if n not in known]
+    errors += [f"장 {n}: 「배치」 레퍼런스가 없는 장이라 부분 수정 대상이 아니다" for n in new if n not in refs]
     errors += [w for n, e in new.items() if n in refs for w in [_entry_errors(e, refs[n])] if w]
     if errors:
         raise BodyRefError(f"{PATCH_NAME}을 적용하지 않았다: " + " / ".join(errors))

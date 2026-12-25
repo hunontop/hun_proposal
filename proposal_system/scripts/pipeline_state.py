@@ -52,20 +52,20 @@ HUMAN_CHECKPOINT_WATCH = {
 }
 
 CHECKPOINT_LABEL = {
-    "start": "시작 결정 (입력 + 모드)",
-    "decision": "의사결정 관문 (스토리라인·방향 확정 + 디자인 브리핑)",
-    "design": "디자인 관문 (완성 덱 검토)",
+    "start": "시작 결정 (자료 · 진행 방식)",
+    "decision": "내용 확인 (05 — 슬라이드마다 글과 방향 확정)",
+    "design": "완성 덱 확인 (12 — 승인 또는 반려)",
 
     "research": "발주처 조사 (선택 — 문서 밖 근거·브랜드 색)",
-    "design_refs": "디자인 레퍼런스 검토 (선택 — 참고 파일·링크)",
-    "skeleton_review": "「슬라이드 구성」 검토 (역제안 구조 확인 - 스토리라인 생성 전)",
-    "wireframe_review": "「슬라이드 배치」 검토 (재조판 확인 - 테마 입히기 전)",
+    "design_refs": "디자인 레퍼런스 확인 (선택 — 참고 파일·링크)",
+    "skeleton_review": "「슬라이드 구성」 확인 (슬라이드마다 글을 쓰기 전)",
+    "wireframe_review": "「슬라이드 배치」 확인 (테마를 입히기 전)",
 
-    "imagedeck_prompt_ack": "이미지 프롬프트·레퍼런스 확인 (생산 전 - image 라우트)",
+    "imagedeck_prompt_ack": "이미지 프롬프트·레퍼런스 확인 (이미지를 그리기 전)",
 
-    "imagedeck_ack": "이미지 슬라이드 승인 (사람 정독 후 채택 - image 라우트)",
+    "imagedeck_ack": "슬라이드 판정 (이미지마다 맞음 / 고칠 곳 있음)",
 
-    "theme_confirm": "테마 확정 (디자인 계약 동결 확인 - 선택, 07_테마확정/산출물.html에서 이미지로 확인)",
+    "theme_confirm": "테마 확정 (선택 — 07에서 대표 슬라이드 이미지로 확인)",
 
     "our_files": "우리 쪽 자료 올리기 (회사소개서·실적·메모 - 내용 만들기 전)",
     "our_answers": "질문에 답하기 (AI가 뽑은 모자란 정보 - 빈 답은 「확인 필요」로)",
@@ -73,44 +73,44 @@ CHECKPOINT_LABEL = {
 
 
 STAGE_LABEL = {
-    "start": "시작 (입력·모드 확정)",
+    "start": "시작 (자료·진행 방식 정하기)",
 
-    "skeleton": "「슬라이드 구성」 초안 (표준 시나리오 더미 덱 · W10)",
-    "skeleton_refresh": "「슬라이드 구성」 미리보기 다시 그리기 ",
-
-
-    "research_bundle": "기관 조사 - 조사 프롬프트 (문서 밖 근거 · P1.3)",
-    "research_apply": "기관 조사 - 수거 검증·브랜드 스킨 등록",
-
-    "our_questions_bundle": "우리 쪽 질문 지시문 묶기 (공고·올린 자료 글자 뽑기 · 1.45)",
-    "message_map_bundle": "메시지맵 핸드오프 프롬프트 (핵심 주장·전략 축 · W15)",
-    "message_map": "메시지맵 수거·검증 (message_map.json · 결정 9①)",
-    "storyline_bundle": "브리프→스토리라인 프롬프트 번들 (N2)",
-    "render": "렌더 (deck.json/html + 배지)",
+    "skeleton": "「슬라이드 구성」 초안 (표준 순서로 빈 덱 찍기)",
+    "skeleton_refresh": "「슬라이드 구성」 미리보기 다시 찍기 (고친 구성 반영)",
 
 
-    "review_resolve": "검토요망 해소 적용 (review_resolutions.json → 재렌더 · W5)",
+    "research_bundle": "발주처 조사 - 조사 프롬프트 묶기",
+    "research_apply": "발주처 조사 - 결과 확인·발주처 색 등록",
+
+    "our_questions_bundle": "우리 쪽 질문 프롬프트 묶기 (공고·올린 자료 글자 뽑기)",
+    "message_map_bundle": "메시지맵 프롬프트 묶기 (핵심 주장·전략 축)",
+    "message_map": "메시지맵 받아 확인",
+    "storyline_bundle": "슬라이드마다 글 - 프롬프트 묶기",
+    "render": "슬라이드 찍기",
 
 
-    "wireframe_bundle": "「슬라이드 배치」 잡기 - frame×piece 결정 프롬프트 (W21 · 무채)",
-    "wireframe_apply": "「슬라이드 배치」 잡기 - 결정 검증·병합·무채 재렌더 (재게이트)",
-    "design_brief": "디자인 브리핑 (의사결정 관문 산출물)",
+    "review_resolve": "「확인 필요」 해소 반영 (다시 찍기)",
 
-    "design_contract": "디자인 계약 동결 (run별 정본 - chrome/image 2계약 분리 · W31 R2·R5)",
-    "stage9_bundle": "디자인 입히기 - 정련 프롬프트 (코드명 stage9)",
-    "stage9_fill_images": "이미지 슬롯 채움",
-    "stage9_apply": "디자인 입히기 - 정련 적용 (override 병합)",
 
-    "refine_bundle": "디자인 고도화 - 목표 명세 프롬프트 (4+ · 결정 16)",
-    "refine_collect": "디자인 고도화 - 명세 검증·레퍼런스 수집 (형태 축 · 결정 17)",
-    "refine_handoff": "디자인 고도화 - 실행 핸드오프 (내용 동결·diff 심판)",
+    "wireframe_bundle": "「슬라이드 배치」 잡기 - 프롬프트 묶기",
+    "wireframe_apply": "「슬라이드 배치」 잡기 - 결과 확인·반영",
+    "design_brief": "디자인 브리핑 (05 내용확정 산출물)",
 
-    "imagedeck_bundle": "이미지 슬라이드 - 프롬프트 번들 (슬라이드별·D12 역산 · W28)",
-    "imagedeck_drawn": "「맞춤 슬라이드」 - 세션이 짠 HTML을 찍어 싣기 (1.21)",
-    "imagedeck_collect": "이미지 슬라이드 - 수거 검증 (PNG px 실측·커버리지)",
-    "imagedeck_compose": "이미지 슬라이드 - HTML 크롬 조합 (deck.images.html)",
-    "deck_review_bundle": "덱 평가 프롬프트 (승인 전 · W3c)",
-    "deck_review": "LLM 덱 평가 수거 (deck_review.md)",
+    "design_contract": "테마 확정 (색·「슬라이드 프레임」 규칙 묶기)",
+    "stage9_bundle": "디자인 입히기 - 프롬프트 묶기",
+    "stage9_fill_images": "이미지 칸 채우기",
+    "stage9_apply": "디자인 입히기 - 반영",
+
+    "refine_bundle": "디자인 다듬기 - 목표 프롬프트 묶기",
+    "refine_collect": "디자인 다듬기 - 목표 확인·레퍼런스 모으기",
+    "refine_handoff": "디자인 다듬기 - 에이전트에게 넘기기 (내용은 그대로)",
+
+    "imagedeck_bundle": "이미지 프롬프트 묶기 (슬라이드마다)",
+    "imagedeck_drawn": "「맞춤 슬라이드」 - 에이전트가 짠 HTML을 찍어 싣기",
+    "imagedeck_collect": "이미지 받아 확인 (크기·빠진 슬라이드)",
+    "imagedeck_compose": "조립 (이미지 + 「슬라이드 프레임」)",
+    "deck_review_bundle": "덱 평가 프롬프트 묶기 (승인 전)",
+    "deck_review": "덱 평가 받아 보기",
     "approve": "승인",
 }
 
@@ -235,7 +235,7 @@ _REOPEN_WHAT = {
     "storyline.json": "내용이 고쳐져서",
     "message_map.json": "내용이 고쳐져서",
     "our_info/questions.json": "질문이 다시 만들어져서",
-    "imagedeck_manifest.json": "이미지 지시문이 다시 묶여서",
+    "imagedeck_manifest.json": "이미지 프롬프트가 다시 묶여서",
     "imagedeck_collect.json": "이미지를 다시 거둬서",
     "imagedeck/produce_log.jsonl": "이미지를 다시 그려서",
     "deck.html": "덱이 다시 만들어져서",
@@ -773,7 +773,7 @@ def _length_rhythm_warnings(run: Path) -> list[str]:
         out.append(
             f"분량 밴드 위반 {len(viol)}건(slide {ids}{more}) — 선언 밴드 밖(경고 1급·차단 없음). "
             "⚠️ 이미지 단계에서 오버플로(카드 밖 텍스트 범람)로 실현된 실측 사례가 있다 — "
-            "08_프롬프트확인에서 위반 목록을 확인하라(3장 이상이면 imagedeck_prompt_ack 관문이 "
+            "08_이미지프롬프트확인에서 위반 목록을 확인하라(3장 이상이면 imagedeck_prompt_ack 관문이 "
             "자동 재정지된다). 스토리/근거 role에 맞게 분량을 조정하라."
         )
     return out
@@ -953,8 +953,8 @@ def _ref_table_next(run: Path, rid: str, handoff: str, stage: str, for_stage: st
         names = "·".join(__import__("look").USE_SHORT[u] for u in uses)
         return {
             "kind": "llm", "for_stage": for_stage, "handoff": handoff, "awaiting_human": "ref_table",
-            "why": f"「사람 차례」 레퍼런스 표의 「{names}」 칸에 세션 추천이 체크돼 있다 — 사람이 run 화면 「레퍼런스 표」에서 "
-                   "보고 고친 뒤 확정한다(안 쓰면 체크를 풀고 확정). 세션은 그때까지 이 단계 작업을 하지 않는다.",
+            "why": f"「사람 차례」 레퍼런스 표의 「{names}」 칸에 AI 추천이 체크돼 있다 — 사람이 run 화면 「레퍼런스 표」에서 "
+                   "보고 고친 뒤 확정한다(안 쓰면 체크를 풀고 확정). 에이전트는 그때까지 이 단계 작업을 하지 않는다.",
             "command": f"run 화면 /run/{rid} 의 레퍼런스 표에서 확정 (실행 명령 아님)",
         }
     return None
@@ -1000,9 +1000,9 @@ def _our_info_next(run: Path, stages: dict[str, dict[str, Any]], mode: str | Non
     if doc is None:
         if "our_questions_bundle" not in stages:
             return {"kind": "command", "stage": "our_questions_bundle", "command": f"{_py()} go --run {rid}",
-                    "why": "올린 자료와 공고의 글자를 뽑아 「모자란 것 질문」 지시문을 묶는다(0토큰)."}
+                    "why": "올린 자료와 공고의 글자를 뽑아 「모자란 것 질문」 프롬프트를 묶는다(0토큰)."}
         handoff = "secure" if mode == "secure" else "direct"
-        who = "외부 LLM에 붙여넣고 결과를" if handoff == "secure" else "세션이 읽고"
+        who = "외부 LLM에 붙여넣고 결과를" if handoff == "secure" else "에이전트가 읽고"
         return {
             "kind": "llm", "for_stage": "our_questions_bundle", "handoff": handoff,
             "why": "「에이전트 차례」 공고와 올린 자료를 읽고, 이 공고를 쓰는 데 모자란 우리 쪽 정보만 질문으로 뽑는다 "
@@ -1036,12 +1036,12 @@ def _message_map_next(
         if "message_map_bundle" not in stages:
             return {
                 "kind": "command",
-                "why": "메시지 우선 설계(결정 9①) — 핵심 주장·전략 축 핸드오프를 아직 만들지 않았다.",
+                "why": "메시지맵부터 — 핵심 주장·전략 축을 정할 프롬프트를 아직 묶지 않았다.",
                 "command": f"{_py()} go --run {rid}",
                 "stage": "message_map_bundle",
             }
         handoff = "secure" if mode == "secure" else "direct"
-        who = "외부 LLM에 붙여넣고 결과를" if handoff == "secure" else "세션 LLM/Codex가"
+        who = "외부 LLM에 붙여넣고 결과를" if handoff == "secure" else "에이전트가"
         return {
             "kind": "llm",
             "for_stage": "message_map",
@@ -1052,7 +1052,7 @@ def _message_map_next(
     if "message_map" not in stages:
         return {
             "kind": "command",
-            "why": "message_map.json이 있으나 스키마 검증·수거가 안 됐다(governing 1개·축 2~4 검사).",
+            "why": "message_map.json이 있으나 아직 확인하지 않았다(핵심 주장 1개·전략 축 2~4개인지).",
             "command": f"{_py()} go --run {rid}",
             "stage": "message_map",
         }
@@ -1118,7 +1118,7 @@ def _next_step(
                     "checkpoint": "research",
                     "optional": True,
                     "why": ("선택: 발주처 공개 조사로 '문서 밖 근거'(발주기관 미션·건학이념·특성화 → "
-                            "제안 도입부에 직접 인용)와 브랜드 색(대표색 → 스킨)을 확보할 수 있다. "
+                            "제안 도입부에 직접 인용)와 브랜드 색(대표색 → 테마)을 확보할 수 있다. "
                             "안 해도 진행된다 — 건너뛰려면 --confirm."),
                     "command": f"{_py()} go --run {rid} --confirm   "
                                f"(또는 조사하려면: {_py()} research --run {rid} --bundle)",
@@ -1176,7 +1176,7 @@ def _next_step(
 
                 return {
                     "kind": "command",
-                    "why": skel_note + "골격(skeleton.json)이 채움 지시문보다 최신이다 — 지시문을 다시 묶는다.",
+                    "why": skel_note + "「슬라이드 구성」(skeleton.json)이 채움 프롬프트보다 최신이다 — 프롬프트를 다시 묶는다.",
                     "command": f"{_py()} go --run {rid}",
                     "stage": "storyline_bundle",
                 }
@@ -1215,9 +1215,9 @@ def _next_step(
             return {
                 "kind": "llm",
                 "for_stage": "storyline_bundle",
-                "why": skel_note + "스토리라인 입력이 없다 (direct 모드: 세션 LLM/Codex가 생성).",
+                "why": skel_note + "스토리라인 입력이 없다 (direct 모드: 에이전트가 만든다).",
                 "handoff": "direct",
-                "command": f"세션 LLM 또는 Codex가 {source} → {run / 'storyline.json'} 생성 → `{_py()} go --run {rid}`",
+                "command": f"에이전트가 {source} → {run / 'storyline.json'} 생성 → `{_py()} go --run {rid}`",
             }
         return {
             "kind": "command",
@@ -1251,7 +1251,7 @@ def _next_step(
                 "(그 파일이 편집 UI). 검토요망(창작경계 flag)도 이 화면에서 처리한다 - "
                 "review_resolutions.json의 decision을 채우면 다음 `go`가 반영한다(비워두면 태그 유지). "
                 "이후 남은 단계: [3]「슬라이드 배치」 잡기 > [4]디자인 입히기 > [4+]디자인 고도화 > [5]마무리·검토 "
-                "(동결=방향·메시지 확정이지, 시각 완성이 아니다 - 디자인은 뒤에서 계속 좋아진다).",
+                "(확정=방향·메시지를 정한 것이지, 시각 완성이 아니다 - 디자인은 뒤에서 계속 좋아진다).",
             ),
             "command": "대시보드에서 스토리라인·방향 확정 (실행 명령 아님)",
             "review": [str(run / "deck.html"), str(run / "gating_report.json"),
@@ -1288,12 +1288,12 @@ def _next_step(
                 if "wireframe_bundle" not in stages:
                     return {
                         "kind": "command",
-                        "why": "[3] 「슬라이드 배치」 잡기 — 슬라이드별 frame×piece 결정 프롬프트가 아직 없다(내용 동결 후 형태).",
+                        "why": "「슬라이드 배치」 잡기 — 슬라이드마다 요소 자리를 정할 프롬프트가 아직 없다(내용 확정 뒤 모양).",
                         "command": f"{_py()} go --run {rid}",
                         "stage": "wireframe_bundle",
                     }
                 handoff = "secure" if mode == "secure" else "direct"
-                who = "외부 LLM에 붙여넣고 결과를" if handoff == "secure" else "세션 LLM/Codex가"
+                who = "외부 LLM에 붙여넣고 결과를" if handoff == "secure" else "에이전트가"
                 ref_step = _ref_table_next(run, rid, handoff, "06", "wireframe_apply")
                 if ref_step is not None:
                     return ref_step
@@ -1303,21 +1303,20 @@ def _next_step(
                         "for_stage": "wireframe_apply",
                         "awaiting_human": "ref_board",
                         "why": "「사람 차례」 「레퍼런스 배정표」가 나왔고 아직 고르지 않았다 — 사람이 run 화면 「레퍼런스 배정표」에서 "
-                               "추천대로(또는 슬라이드마다) 고르고 저장한 뒤 go. 세션은 그때까지 「슬라이드 배치」를 짜지 않는다.",
+                               "추천대로(또는 슬라이드마다) 고르고 저장한 뒤 go. 에이전트는 그때까지 「슬라이드 배치」를 짜지 않는다.",
                         "handoff": handoff,
                         "command": f"run 화면 /run/{rid} 의 「레퍼런스 배정표」에서 고르기 (실행 명령 아님)",
                     }
                 return {
                     "kind": "llm",
                     "for_stage": "wireframe_apply",
-                    "why": "wireframe.json이 없다 — 결정기(LLM)가 슬라이드별 메시지 유형(수치/비교/구조/성과/서사)을 "
-                           "판별해 frame×piece를 결정해야 한다(내용 불변·재배열만).",
+                    "why": "wireframe.json이 없다 — 에이전트가 슬라이드마다 메시지 유형(수치/비교/구조/성과/서사)을 보고 「슬라이드 배치」를 정해야 한다(내용은 그대로, 자리만).",
                     "handoff": handoff,
                     "command": f"{run / 'wireframe_prompt' / 'prompt.md'} 를 {who} {wf_json} 로 저장",
                 }
             return {
                 "kind": "command",
-                "why": "wireframe.json이 있으나 deck.json 병합·무채 재렌더가 안 됐다 — [3] 「슬라이드 배치」 적용 필요.",
+                "why": "wireframe.json이 있으나 아직 덱에 반영하지 않았다 — 「슬라이드 배치」를 반영해 색 없이 다시 찍는다.",
                 "command": f"{_py()} go --run {rid}",
                 "stage": "wireframe_apply",
             }
@@ -1373,7 +1372,7 @@ def _next_step(
         if "design_contract" not in stages and not design_contract.exists(run):
             return {
                 "kind": "command",
-                "why": "디자인 계약(design_contract.json)이 없다 — design_brief를 병합해 run별 정본을 동결한다(R2).",
+                "why": "디자인 계약(design_contract.json)이 없다 — design_brief를 합쳐 이 run의 테마를 확정한다.",
                 "command": f"{_py()} go --run {rid}",
                 "stage": "design_contract",
             }
@@ -1390,7 +1389,7 @@ def _next_step(
                 "why": "「에이전트 차례」 「전체 디자인」 레퍼런스가 있다 — 테마 적용안을 먼저 만든다: master_design_prompt.md대로 레퍼런스의 "
                        "구조(배경 모양·제목 띠·대비·단락별 색)를 읽어 master_design.json(background_plan 포함)을 저장하고 go. "
                        "엔진 값으로 안 나오는 장식(띠 숫자 상자·띠와 본문 판의 부드러운 연결·바탕 장식·표지 배치)은 맞춤 테마로 "
-                       "짠다 — CSS(theme/theme.css) 또는 배경 이미지(images + place), 섞어도 된다(지시문의 「맞춤 테마」). "
+                       "짠다 — CSS(theme/theme.css) 또는 배경 이미지(images + place), 섞어도 된다(프롬프트의 「맞춤 테마」). "
                        "사람이 「키 컬러」를 정했으면 강조색은 그 색을 쓴다. 적용하지 않기로 했으면 master_design.none 파일을 만들고 go.",
                 "command": f"{run / 'master_design_prompt.md'} 대로 {run / 'master_design.json'} 저장 → go --run {rid}",
             }
@@ -1403,7 +1402,7 @@ def _next_step(
                 "why": checkpoint_why(
                     "theme_confirm",
                     "테마(디자인 계약)를 확정하라 — 「키 컬러」는 run 화면 「레퍼런스와 룩」에서 고른다(레퍼런스에서 뽑은 "
-                    "색 후보·스킨·중립 — 고르면 다시 동결된다, 1.23). 대표 슬라이드 이미지와 색 견본은 07_테마확정/산출물.html 에서 "
+                    "색 후보·테마·중립 — 고르면 다시 확정된다, 1.23). 대표 슬라이드 이미지와 색 견본은 07_테마확정/산출물.html 에서 "
                     "보고, 차용/중립 출처·색·폰트·chrome/image 분리 내역은 "
                     "07_테마확정/design_contract_읽기.md 에서 확인. 기본값(중립 또는 브리프 승계) 그대로 "
                     "진행해도 된다. 검토 완료 또는 건너뛰기는 대시보드의 사람 결정만 허용한다.",
@@ -1426,14 +1425,14 @@ def _next_step(
                     return {
                         "kind": "checkpoint", "checkpoint": "theme_confirm", "optional": True, "human": True,
                         "why": checkpoint_why("theme_confirm",
-                                              "테마가 다시 동결됐다(「키 컬러」·스킨 변경) — 새 색을 07에서 확인하라. "
-                                              "확인하면 이미지·「맞춤 슬라이드」 지시문을 새 색으로 다시 묶는다."),
+                                              "테마가 다시 확정됐다(「키 컬러」·테마 변경) — 새 색을 07에서 확인하라. "
+                                              "확인하면 이미지·「맞춤 슬라이드」 프롬프트를 새 색으로 다시 묶는다."),
                         "command": "대시보드에서 테마 확정 또는 건너뛰기 (실행 명령 아님)",
                         "review": [str(_cp)],
                     }
                 return {
                     "kind": "command",
-                    "why": "테마 다시 확정 · 테마가 이미지 번들보다 새롭다 — 이미지·「맞춤 슬라이드」 지시문을 새 색으로 다시 묶는다(08이 다시 열린다).",
+                    "why": "테마 다시 확정 · 테마가 이미지 프롬프트보다 새롭다 — 이미지·「맞춤 슬라이드」 프롬프트를 새 색으로 다시 묶는다(08이 다시 열린다).",
                     "command": f"{_py()} imagedeck --run {rid} --bundle",
                     "stage": "imagedeck_bundle",
                 }
@@ -1444,8 +1443,8 @@ def _next_step(
                 and dt.datetime.fromtimestamp(_rp.stat().st_mtime) > _t_bundle + dt.timedelta(seconds=2):
             return {
                 "kind": "command",
-                "why": "레퍼런스 · 본문 레퍼런스(「이미지 화풍」·「상자 디자인」·구성)를 이미지 지시문을 묶은 뒤에 바꿨다 — 다시 묶는다(08이 다시 열린다). "
-                       "이미 그린 슬라이드는 그대로다 — 바뀐 「이미지 화풍」로 다시 그릴 슬라이드는 11에서 말한다.",
+                "why": "레퍼런스 · 본문 레퍼런스(「이미지 화풍」·「상자 디자인」·「배치」)를 이미지 프롬프트를 묶은 뒤에 바꿨다 — 다시 묶는다(08이 다시 열린다). "
+                       "이미 그린 슬라이드는 그대로다 — 바뀐 「이미지 화풍」으로 다시 그릴 슬라이드는 11에서 말한다.",
                 "command": f"{_py()} imagedeck --run {rid} --bundle",
                 "stage": "imagedeck_bundle",
             }
@@ -1455,7 +1454,7 @@ def _next_step(
                 return ref_step
             return {
                 "kind": "command",
-                "why": "이미지 · 슬라이드별 프롬프트 번들이 없다 — storyline+스킨을 슬라이드별 이미지 프롬프트로 조립(D12 역산).",
+                "why": "이미지 · 슬라이드마다 이미지 프롬프트가 아직 없다 — 슬라이드마다 글과 테마로 프롬프트를 묶는다.",
                 "command": f"{_py()} imagedeck --run {rid} --bundle",
                 "stage": "imagedeck_bundle",
             }
@@ -1467,10 +1466,10 @@ def _next_step(
                 return {
                     "kind": "llm",
                     "for_stage": "imagedeck_bundle",
-                    "why": (f"「배치 가안」 이미지 슬라이드 {len(_um)}장({', '.join(_um)})의 「맞춤 슬라이드」 「배치 가안」을 세션이 먼저 짤 차례다 — "
-                            f"슬라이드마다 drawn_prompts/NN.md 지시문으로 drawn/NN.html을 쓴다. 다 찍히면 08이 「배치 가안」과 함께 열린다."),
+                    "why": (f"「배치 가안」 이미지 슬라이드 {len(_um)}장({', '.join(_um)})의 「맞춤 슬라이드」 「배치 가안」을 에이전트가 먼저 짤 차례다 — "
+                            f"슬라이드마다 drawn_prompts/NN.md 프롬프트로 drawn/NN.html을 쓴다. 다 찍히면 08이 「배치 가안」과 함께 열린다."),
                     "handoff": "secure" if mode == "secure" else "direct",
-                    "command": (f"{run / 'drawn_prompts'} 의 지시문대로 {run / 'drawn'}/NN.html 작성 → "
+                    "command": (f"{run / 'drawn_prompts'} 의 프롬프트대로 {run / 'drawn'}/NN.html 작성 → "
                                 f"`{_py()} go --run {rid}`"),
                 }
             if _us:
@@ -1490,12 +1489,12 @@ def _next_step(
                 "human": True,
                 "why": checkpoint_why(
                     "imagedeck_prompt_ack",
-                    "생산에 들어가기 전에 슬라이드별 프롬프트(imagedeck_prompts/)와 레퍼런스 이미지를 "
+                    "이미지를 그리기 전에 슬라이드별 프롬프트(imagedeck_prompts/)와 레퍼런스 이미지를 "
                     "확인하라(슬라이드마다 붙은 이미지와 종류는 08 폴더의 산출물.html). "
-                    "프롬프트·스킨·레퍼런스를 고쳤으면 재번들(--bundle) 후 다시 확인. "
+                    "프롬프트·테마·레퍼런스를 고쳤으면 재번들(--bundle) 후 다시 확인. "
                     "레퍼런스는 run/imagedeck_refs/global(전체) 또는 slides/<NN>(슬라이드별)에 넣거나 "
                     "--ref로 지정 - 비어 있으면 design-assets/references/seed 시드가 기본 적용된다."),
-                "command": "대시보드에서 프롬프트·레퍼런스 확인 후 승인 (실행 명령 아님)",
+                "command": "대시보드에서 이미지 프롬프트·레퍼런스 확인 (실행 명령 아님)",
                 "review": [str(run / "imagedeck_prompts"),
                            str(run / "imagedeck_manifest.json")],
             }
@@ -1505,10 +1504,10 @@ def _next_step(
             return {
                 "kind": "llm",
                 "for_stage": "imagedeck_drawn",
-                "why": (f"「맞춤 슬라이드」 {len(_dm)}장({', '.join(_dm)})을 세션이 짤 차례다 — 슬라이드마다 "
-                        f"drawn_prompts/NN.md 지시문으로 drawn/NN.html(한 장짜리 HTML/SVG)을 쓴다."),
+                "why": (f"「맞춤 슬라이드」 {len(_dm)}장({', '.join(_dm)})을 에이전트가 짤 차례다 — 슬라이드마다 "
+                        f"drawn_prompts/NN.md 프롬프트로 drawn/NN.html(한 장짜리 HTML/SVG)을 쓴다."),
                 "handoff": "secure" if mode == "secure" else "direct",
-                "command": (f"{run / 'drawn_prompts'} 의 지시문대로 {run / 'drawn'}/NN.html 작성 → "
+                "command": (f"{run / 'drawn_prompts'} 의 프롬프트대로 {run / 'drawn'}/NN.html 작성 → "
                             f"`{_py()} go --run {rid}`"),
             }
         if _ds:
@@ -1529,7 +1528,7 @@ def _next_step(
                     import imagedeck as _imgd
                     if _imgd.resolve_producer()["route"] == "session":
                         command = (f"`{_py()} imagedeck --run {rid} --produce`(지시 만들기) → "
-                                   f"journey/09_이미지생산/{_imgd.SESSION_GUIDE_NAME}대로 세션이 직접 그려 "
+                                   f"journey/09_이미지생성/{_imgd.SESSION_GUIDE_NAME}대로 에이전트가 직접 그려 "
                                    f"{_imgd.SESSION_OUT_DIR}/NN.png 저장 → "
                                    f"`{_py()} imagedeck --run {rid} --adopt {_imgd.SESSION_OUT_DIR}` → `{_py()} go --run {rid}`")
                 except Exception:
@@ -1538,10 +1537,10 @@ def _next_step(
 
             _done, _total_img = imagedeck_progress(run)
             if _done:
-                why = (f"이미지 · 이미지 {_done}/{_total_img}장 생산됨 — 나머지를 이어서 그려야 한다"
-                       f"(재실행하면 미생산 슬라이드만 처리한다).")
+                why = (f"이미지 · 이미지 {_done}/{_total_img}장 생성됨 — 나머지를 이어서 그려야 한다"
+                       f"(재실행하면 아직 안 그린 슬라이드만 처리한다).")
             else:
-                why = "이미지 · 생산 이미지가 아직 없다 — 프롬프트 번들로 슬라이드별 PNG를 그려야 한다(D9 Codex 전속)."
+                why = "이미지 · 생성한 이미지가 아직 없다 — 프롬프트 번들로 슬라이드별 PNG를 그려야 한다."
             return {
                 "kind": "llm",
                 "for_stage": "imagedeck_produce",
@@ -1559,7 +1558,7 @@ def _next_step(
                 or (t_ip and t_ic and t_ip > t_ic + dt.timedelta(seconds=2)):
             return {
                 "kind": "command",
-                "why": "이미지 · 생산 이미지의 px·커버리지·파일명 검증이 안 됐다 — 수거 검증 필요.",
+                "why": "이미지 · 생성한 이미지의 크기·빠진 슬라이드·파일 이름을 아직 확인하지 않았다 — 받아 확인할 차례.",
                 "command": f"{_py()} imagedeck --run {rid} --collect",
                 "stage": "imagedeck_collect",
             }
@@ -1569,7 +1568,7 @@ def _next_step(
             return {
                 "kind": "llm",
                 "for_stage": "imagedeck_collect",
-                "why": "이미지 · 수거 검증 불합격 — px/커버리지/파일명 문제. collect_report의 재생성 지시로 이미지를 고쳐야 한다.",
+                "why": "이미지 · 받아 확인했더니 문제가 있다(크기·빠진 슬라이드·파일 이름) — collect_report의 다시 그리기 안내대로 고친다.",
                 "handoff": "direct" if mode != "secure" else "secure",
                 "command": (f"{run / 'imagedeck' / 'collect_report.md'} 의 불합격 항목을 고쳐 "
                             f"{run / 'imagedeck' / 'slides'}/ 재저장 → `{_py()} imagedeck --run {rid} --collect`"),
@@ -1582,16 +1581,16 @@ def _next_step(
                 "human": True,
                 "why": checkpoint_why(
                     "imagedeck_ack",
-                    "생산된 이미지 슬라이드를 정독하고(문구·수치·[예시]·누락 binds·금지 스타일) 채택하라. "
+                    "생성된 이미지 슬라이드를 정독하고(문구·수치·[예시]·누락 binds·금지 스타일) 판정하라. "
                     "Claude 검수는 대시보드에서 선택(요청/스킵). 국소 교정은 이미지 재생성 후 재수거."),
-                "command": "대시보드에서 이미지 슬라이드 승인 또는 검수 요청 (실행 명령 아님)",
+                "command": "run 화면에서 슬라이드마다 판정 후 검토 완료 버튼 (실행 명령 아님)",
                 "review": [str(run / "imagedeck" / "collect_report.md"), str(run / "imagedeck" / "slides")],
             }
         t_cc = _parse(stages.get("imagedeck_compose", {}).get("at"))
         if "imagedeck_compose" not in stages or (t_cc and t_ic and t_ic > t_cc + dt.timedelta(seconds=2)):
             return {
                 "kind": "command",
-                "why": "이미지 · 승인된 이미지를 HTML 크롬(제목·로고)과 조합 — deck.images.html.",
+                "why": "이미지 · 판정을 마친 이미지를 「슬라이드 프레임」(제목·로고 등)과 조립 — deck.images.html.",
                 "command": f"{_py()} imagedeck --run {rid} --compose",
                 "stage": "imagedeck_compose",
             }
@@ -1601,7 +1600,7 @@ def _next_step(
     if not is_image_route and "stage9_bundle" not in stages and not overrides.is_file():
         return {
             "kind": "command",
-            "why": "[4] 디자인 입히기(코드명 stage9) 정련 프롬프트가 아직 없다.",
+            "why": "디자인 입히기 — 프롬프트가 아직 없다.",
             "command": f"{_py()} stage9 --run {rid}",
             "stage": "stage9_bundle",
         }
@@ -1612,17 +1611,17 @@ def _next_step(
         if _parse(_mtime(brief_file)) > t_bundle + dt.timedelta(seconds=2):
             return {
                 "kind": "command",
-                "why": "design_brief.json이 정련 프롬프트([4] 디자인 입히기·코드명 stage9)보다 최신이다 - 편집 반영을 위해 재번들.",
+                "why": "design_brief.json이 디자인 입히기 프롬프트보다 새롭다 - 고친 것을 담아 다시 묶는다.",
                 "command": f"{_py()} stage9 --run {rid}",
                 "stage": "stage9_bundle",
             }
     if not is_image_route and not overrides.is_file():
         handoff = "secure" if mode == "secure" else "direct"
-        who = "외부 LLM에 붙여넣고 결과를" if handoff == "secure" else "세션 LLM/Codex가"
+        who = "외부 LLM에 붙여넣고 결과를" if handoff == "secure" else "에이전트가"
         return {
             "kind": "llm",
             "for_stage": "stage9_apply",
-            "why": "design_overrides.json이 없다 - [4] 디자인 입히기(코드명 stage9) 정련 판단이 필요하다.",
+            "why": "design_overrides.json이 없다 - 에이전트가 디자인 입히기 판단을 할 차례다.",
             "handoff": handoff,
             "command": f"{run / 'stage9_design' / 'stage9_director_prompt.md'} 를 {who} {overrides} 로 저장",
         }
@@ -1632,7 +1631,7 @@ def _next_step(
     if not is_image_route and (not t_apply or (t_render and t_render > t_apply + dt.timedelta(seconds=2))):
         return {
             "kind": "command",
-            "why": "override가 있으나 deck.html에 반영되지 않았다 - [4] 디자인 입히기(코드명 stage9) 적용 필요.",
+            "why": "디자인 입히기 결과가 있으나 deck.html에 아직 반영하지 않았다 - 반영할 차례.",
             "command": f"{_py()} stage9 --run {rid} --apply",
             "stage": "stage9_apply",
         }
@@ -1645,25 +1644,23 @@ def _next_step(
                 if "refine_bundle" not in stages:
                     return {
                         "kind": "command",
-                        "why": "[4+] 디자인 고도화 — 슬라이드별 디자인 목표 명세 프롬프트가 아직 없다"
-                               "(다짜고짜 디자인 안 함 — 목표를 먼저 값싸게).",
+                        "why": "디자인 다듬기 — 슬라이드마다 디자인 목표를 적을 프롬프트가 아직 없다(바로 디자인하지 않고 목표부터 적는다).",
                         "command": f"{_py()} go --run {rid}",
                         "stage": "refine_bundle",
                     }
                 handoff = "secure" if mode == "secure" else "direct"
-                who = "외부 LLM에 붙여넣고 결과를" if handoff == "secure" else "세션 LLM/Codex가"
+                who = "외부 LLM에 붙여넣고 결과를" if handoff == "secure" else "에이전트가"
                 return {
                     "kind": "llm",
                     "for_stage": "refine_collect",
-                    "why": "design_spec.json이 없다 — 명세자(LLM)가 슬라이드별 디자인 목표(goal·treatment·"
-                           "image_kind·form_needs)를 텍스트로 먼저 써야 한다.",
+                    "why": "design_spec.json이 없다 — 에이전트가 슬라이드마다 디자인 목표(goal·treatment·image_kind·form_needs)를 글로 먼저 적어야 한다.",
                     "handoff": handoff,
                     "command": f"{run / 'refine_prompt' / 'prompt.md'} 를 {who} {spec_json} 로 저장",
                 }
             if "refine_collect" not in stages:
                 return {
                     "kind": "command",
-                    "why": "design_spec.json이 있으나 검증·형태 레퍼런스 수집이 안 됐다 — [4+] 명세 수거 필요.",
+                    "why": "design_spec.json이 있으나 아직 확인하지 않았고 모양 레퍼런스도 모으지 않았다 — 받아 확인할 차례.",
                     "command": f"{_py()} go --run {rid}",
                     "stage": "refine_collect",
                 }
@@ -1684,7 +1681,7 @@ def _next_step(
                 }
             return {
                 "kind": "command",
-                "why": "명세·레퍼런스 검토가 끝났다 — [4+] 실행 핸드오프를 생성한다(내용 동결·diff 심판).",
+                "why": "디자인 목표·레퍼런스 확인이 끝났다 — 에이전트에게 넘길 실행 안내를 만든다(내용은 그대로, 바뀐 곳만 본다).",
                 "command": f"{_py()} go --run {rid}",
                 "stage": "refine_handoff",
             }
@@ -1702,7 +1699,7 @@ def _next_step(
                     "stage": "deck_review_bundle",
                 }
             handoff = "secure" if mode == "secure" else "direct"
-            who = "외부 LLM에 붙여넣고 결과를" if handoff == "secure" else "세션 LLM/Codex가"
+            who = "외부 LLM에 붙여넣고 결과를" if handoff == "secure" else "에이전트가"
             return {
                 "kind": "llm",
                 "for_stage": "deck_review",
@@ -1713,7 +1710,7 @@ def _next_step(
         if "deck_review" not in stages:
             return {
                 "kind": "command",
-                "why": "deck_review.md가 있으나 계약 검증·수거가 안 됐다.",
+                "why": "deck_review.md가 있으나 아직 받아 확인하지 않았다.",
                 "command": f"{_py()} go --run {rid}",
                 "stage": "deck_review",
             }
@@ -1723,7 +1720,7 @@ def _next_step(
         if is_image_route:
             review = [str(run / "deck.images.html"), str(run / "imagedeck" / "collect_report.md")]
             why = ("완성 이미지 덱(deck.images.html)을 보고 승인/반려를 결정한다(이미지 정독은 imagedeck_ack에서 완료). "
-                   "[자유 수정] 고칠 슬라이드가 있으면 사람이 채팅으로 말하고, 세션은 엔진 제약 없이 고친다 — 이미지로 다시 그리기·"
+                   "[자유 수정] 고칠 슬라이드가 있으면 사람이 채팅으로 말하고, 에이전트는 엔진 제약 없이 고친다 — 이미지로 다시 그리기·"
                    "HTML 직접 짜기·슬라이드 전체 교체 후 `freeedit --run " + rid + " --slide N --image|--html <파일> [--full] --why \"..\"`"
                    "(원본 보존 · 크기는 맞춰 넣고 경고만 · 조립이 다시 돼 이 관문이 다시 열린다).")
         else:
@@ -1883,8 +1880,8 @@ def format_status(view: dict[str, Any]) -> str:
     except Exception:
         ups = []
     if ups:
-        lines.append("\n## 사람이 웹에 올렸지만 아직 안 넣은 레퍼런스 — 세션: 쪽마다 보고 쓰임새를 추천하라")
-        lines.append("- 1.46: 지금 단계와 상관없이 이 파일을 어디에 쓸지 **쓰임새 전부를 한 번에** 추천하라 — 06(「슬라이드 배치」)은 구성만 쓰지만 「이미지 화풍」·「상자 디자인」·「전체 디자인」·「맞춤 슬라이드」 참고도 지금 넣어 두면 07 테마·08 이미지 지시문·09 이미지가 그대로 가져다 쓴다(06에서 안 쓴다고 빼지 말 것).")
+        lines.append("\n## 사람이 웹에 올렸지만 아직 안 넣은 레퍼런스 — 에이전트: 쪽마다 보고 쓰임새를 추천하라")
+        lines.append("- 1.46: 지금 단계와 상관없이 이 파일을 어디에 쓸지 **쓰임새 전부를 한 번에** 추천하라 — 06(「슬라이드 배치」)은 구성만 쓰지만 「이미지 화풍」·「상자 디자인」·「전체 디자인」·「맞춤 슬라이드」 참고도 지금 넣어 두면 07 테마·08 이미지프롬프트확인·09 이미지가 그대로 가져다 쓴다(06에서 안 쓴다고 빼지 말 것).")
         lines.append("- 1.46: 파일이 여럿이면 {\"files\": [{\"source\": …, \"pages\": …, \"note\": …}, …]}. 화면은 단계마다 그 칸만 연다(06 구성 · 07 「전체 디자인」·「상자 디자인」 · 08 「이미지 화풍」·「맞춤 슬라이드」 참고).")
         for u in ups:
             lines.append(f"- {u['path']}" + (f" ({u['pages']}쪽 · 썸네일 {u['thumbs_dir']})" if u["pages"] else ""))
@@ -1899,7 +1896,7 @@ def format_status(view: dict[str, Any]) -> str:
 
     web = web_decisions(run_dir)
     if web:
-        lines.append("\n## 사람이 웹에서 남긴 것 (최근 순 — 세션은 이걸 읽고 이어 간다, 지난 관문을 다시 묻지 말 것)")
+        lines.append("\n## 사람이 웹에서 남긴 것 (최근 순 — 에이전트는 이걸 읽고 이어 간다, 지난 관문을 다시 묻지 말 것)")
         lines.extend(f"- {w}" for w in web)
 
     step = view["next"]
@@ -1929,7 +1926,7 @@ def format_status(view: dict[str, Any]) -> str:
 
 
 _WEB_CHOICE_FILES = {
-    "look.json": "레퍼런스와 디자인(「키 컬러」·스킨)",
+    "look.json": "레퍼런스와 디자인(「키 컬러」·테마)",
     "slide_form.json": "슬라이드별 그리는 방식",
     "deck_form.json": "「덱 제작 방식」",
     "ref_board.json": "「레퍼런스 배정표」 선택",

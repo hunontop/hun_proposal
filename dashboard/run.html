@@ -252,9 +252,9 @@
   <div class="changed" id="changed">진행 상황이 바뀌었습니다(고치던 칸이 있어 자동으로 다시 읽지 않았습니다).<button id="changedLoad">새로 보기</button></div>
 
   <section id="statusSec">
-    <h2>지금 위치 <span class="live" id="live">이 화면은 스스로 갱신됩니다 - 세션이나 go가 끝나면 다음 할 일이 여기 바로 뜹니다</span></h2>
+    <h2>지금 위치 <span class="live" id="live">이 화면은 스스로 갱신됩니다 - 에이전트나 go가 끝나면 다음 할 일이 여기 바로 뜹니다</span></h2>
     <div class="turn" id="turn" style="display:none"></div>
-    <div class="rule">규칙 한 줄: <b>「사람 차례」</b>는 이 화면에서 누르고, <b>「에이전트 차례」</b>는 채팅창에 “go”라고 칩니다. 웹에서 누르신 것은 세션이 go 때 읽습니다.</div>
+    <div class="rule">규칙 한 줄: <b>「사람 차례」</b>는 이 화면에서 누르고, <b>「에이전트 차례」</b>는 채팅창에 “go”라고 칩니다. 웹에서 누르신 것은 에이전트가 go 때 읽습니다.</div>
     <div class="now" id="now">불러오는 중…</div>
     <div class="reopen" id="reopen" style="display:none"></div>
     <div class="seelinks" id="seeLinks"></div>
@@ -272,7 +272,7 @@
         <span class="who" id="goWhy"></span></div>
       <div class="row" id="goSayRow" style="display:none"><span class="say" id="goSay"></span>
         <button id="goCopy">복사</button><span class="msg" id="goCopied"></span></div>
-      <div class="muted" id="goNote">go는 정해진 순서대로 도는 단계만 합니다(AI 글쓰기·이미지 생산·사람 확인은 하지 않음). 그런 자리에 닿으면 멈추고 누구 차례인지 알려 줍니다.</div>
+      <div class="muted" id="goNote">go는 정해진 순서대로 도는 단계만 합니다(AI 글쓰기·이미지 생성·사람 확인은 하지 않음). 그런 자리에 닿으면 멈추고 누구 차례인지 알려 줍니다.</div>
       <pre class="golog" id="goLog"></pre>
     </div>
     <div class="muted" id="cli"></div>
@@ -355,13 +355,13 @@
   </section>
 
   <details class="read" id="themeSec" style="display:none">
-    <summary>07 테마 확정 — 대표 슬라이드 이미지 <span class="muted" id="themeNote"></span></summary>
+    <summary>07 테마확정 — 대표 슬라이드 이미지 <span class="muted" id="themeNote"></span></summary>
     <div class="muted">이 run의 실제 제목으로 표지·간지·본문을 그린 견본입니다. 색과 틀이 맞는지 봅니다.</div>
     <div class="stagehint" id="themeRefHint" style="display:none"></div>
     <div id="keyCard">
     <div class="subcard">
       <div class="subhead"><h3>「키 컬러」</h3><span class="muted" id="lookNow"></span></div>
-      <div class="muted">후보마다 어디서 온 색인지 적혀 있습니다(레퍼런스 n 추천색 · 발주처 색 · 회사 고유색상). 고르거나 직접 골라 이렇게 정하기 버튼을 누르면 테마가 그 색으로 다시 동결되고 07 대표 슬라이드 이미지가 다시 찍힙니다 — 이미지 슬라이드·「맞춤 슬라이드」·「템플릿 슬라이드」가 모두 같은 색을 씁니다.</div>
+      <div class="muted">후보마다 어디서 온 색인지 적혀 있습니다(레퍼런스 n 추천색 · 발주처 색 · 회사 고유색상). 고르거나 직접 골라 이렇게 정하기 버튼을 누르면 테마가 그 색으로 다시 확정되고 07 대표 슬라이드 이미지가 다시 찍힙니다 — 이미지 슬라이드·「맞춤 슬라이드」·「템플릿 슬라이드」가 모두 같은 색을 씁니다.</div>
       <div class="row" id="lookChips"></div>
       <div class="warnline" id="lookConflict" style="display:none"></div>
       <div class="row actbar sub"><span class="msg" id="lookMsg"></span><span class="muted">직접 고르기</span><input type="color" id="lookPick" value="#2563EB" title="눌러서 색 고르기" style="width:42px;height:34px;padding:2px;border:1px solid var(--line);border-radius:8px;cursor:pointer"><input id="lookHex" placeholder="#RRGGBB" style="width:100px;padding:7px;border:1px solid var(--line);border-radius:8px">
@@ -381,8 +381,8 @@
   </details>
 
   <details class="read" id="promptSec" style="display:none">
-    <summary>08 프롬프트 확인 — 슬라이드마다 이미지에 무엇을 넘기나 <span class="muted" id="promptNote"></span></summary>
-    <div class="muted">슬라이드마다 쓰일 이미지 모델, 붙는 레퍼런스(구성/「이미지 화풍」), 배경, 빠진 칸을 봅니다. 지시문 전문은 열기 버튼.</div>
+    <summary>08 이미지프롬프트확인 — 슬라이드마다 이미지에 무엇을 넘기나 <span class="muted" id="promptNote"></span></summary>
+    <div class="muted">슬라이드마다 쓰일 이미지 모델, 붙는 레퍼런스(「배치」/「이미지 화풍」), 배경, 빠진 칸을 봅니다. 프롬프트 전문은 열기 버튼.</div>
     <div class="subcard"><div class="subhead"><h3>슬라이드마다 넘기는 것</h3><span class="sp"></span><span class="muted" id="promptLinks"></span></div>
     <table><thead><tr><th style="width:40px">번호</th><th>제목</th><th style="width:150px">모델</th><th>레퍼런스</th><th style="width:110px">배경</th><th style="width:150px">살필 것</th><th style="width:50px"></th></tr></thead>
       <tbody id="promptRows"></tbody></table>
@@ -392,14 +392,14 @@
 
   <details class="read" id="keySec11">
     <summary>「키 컬러」 바꾸기 (07이 지난 뒤)</summary>
-    <div class="stagehint" style="display:block">여기서 바꾸면 — 테마를 새 색으로 다시 동결하고 07 테마 확인을 한 번 더 받습니다. 「템플릿 슬라이드」는 새 색을 따라가지만, <b>이미 그린 이미지 슬라이드·「맞춤 슬라이드」와 11 판정 메모는 그대로</b>입니다(옛 색으로 남음). 옛 색으로 그려진 슬라이드를 11에서 알려 주니, 다시 그릴 슬라이드만 채팅에 말하면 됩니다 — 사용량이 적습니다.<br>
-    <b>07로 되돌아가기</b>(07 단계 화면의 🔓 다시 열기 버튼)는 다릅니다 — 07을 확정하던 순간으로 통째 돌아가고, 지금까지 만든 것은 보관 폴더로 옮긴 뒤 08 프롬프트 확인부터 다시 거칩니다. 이미지를 전부 새로 그려 색은 확실히 하나로 맞지만 사용량이 크고, 11 판정도 처음부터 다시 합니다.</div>
+    <div class="stagehint" style="display:block">여기서 바꾸면 — 테마를 새 색으로 다시 확정하고 07 테마확정의 「확인 관문」을 한 번 더 거칩니다. 「템플릿 슬라이드」는 새 색을 따라가지만, <b>이미 그린 이미지 슬라이드·「맞춤 슬라이드」와 11 판정 메모는 그대로</b>입니다(옛 색으로 남음). 옛 색으로 그려진 슬라이드를 11에서 알려 주니, 다시 그릴 슬라이드만 채팅에 말하면 됩니다 — 사용량이 적습니다.<br>
+    <b>07로 되돌아가기</b>(07 단계 화면의 🔓 다시 열기 버튼)는 다릅니다 — 07을 확정하던 순간으로 통째 돌아가고, 지금까지 만든 것은 보관 폴더로 옮긴 뒤 08 이미지프롬프트확인부터 다시 거칩니다. 이미지를 전부 새로 그려 색은 확실히 하나로 맞지만 사용량이 크고, 11 판정도 처음부터 다시 합니다.</div>
     <div id="keyHost11"></div>
   </details>
 
   <details class="read" id="slidesSec" style="display:none">
-    <summary>11 슬라이드 정독 — 이미지와 정본 글을 나란히 <span class="muted" id="slidesNote"></span></summary>
-    <div class="muted">슬라이드마다 이미지 속 글이 정본과 맞는지 보고 「맞음 / 고칠 곳 있음」을 고릅니다. 사람만 고르는 칸입니다(세션은 대신 채우지 않음). 이미지를 다시 그리면 그 슬라이드의 판정은 풀립니다.</div>
+    <summary>11 슬라이드정독 — 이미지와 정본 글을 나란히 <span class="muted" id="slidesNote"></span></summary>
+    <div class="muted">슬라이드마다 이미지 속 글이 정본과 맞는지 보고 「맞음 / 고칠 곳 있음」을 고릅니다. 사람만 고르는 칸입니다(에이전트는 대신 채우지 않음). 이미지를 다시 그리면 그 슬라이드의 판정은 풀립니다.</div>
     <div class="row" id="redoRow" style="display:none"><span>고칠 슬라이드 다시 그리기:</span> <code id="redoCli"></code><button id="redoCopy">복사</button><span class="msg" id="redoMsg"></span></div>
     <div class="subcard"><div class="subhead"><h3>슬라이드마다 판정</h3><span class="muted">맞음 / 고칠 곳 있음</span><span class="sp"></span></div>
     <div id="slideRows"></div>
@@ -409,7 +409,7 @@
 
   <section id="freeSec">
     <h2>자유 수정 — 완성 덱을 슬라이드 단위로 고치기 <span class="muted" id="freeNote"></span></h2>
-    <div class="stagehint">고칠 슬라이드가 있으면 채팅에 말하세요(예: “6장을 이미지로 다시 그려”“8장 카드 색을 레퍼런스처럼”“표지를 가운데 큰 제목으로”). 세션이 엔진 제약 없이 고치고, 원본은 그대로 둡니다. 고친 슬라이드는 아래에 전후로 보이고, 마음에 안 들면 되돌립니다. 다 됐으면 위 검토 완료 버튼.</div>
+    <div class="stagehint">고칠 슬라이드가 있으면 채팅에 말하세요(예: “6장을 이미지로 다시 그려”“8장 카드 색을 레퍼런스처럼”“표지를 가운데 큰 제목으로”). 에이전트가 엔진 제약 없이 고치고, 원본은 그대로 둡니다. 고친 슬라이드는 아래에 전후로 보이고, 마음에 안 들면 되돌립니다. 다 됐으면 위 검토 완료 버튼.</div>
     <div class="subcard"><div class="subhead"><h3>고친 슬라이드</h3><span class="muted">슬라이드마다 원본으로 되돌릴 수 있습니다</span><span class="sp"></span></div>
     <div id="freeList"></div>
     </div>
@@ -418,7 +418,7 @@
     <h2>「덱 제작 방식」 — 쓸 수 있는 방식 <span class="muted">— 켜 둔 방식 안에서만 슬라이드마다 추천합니다(여러 개 켤 수 있음)</span></h2>
     <div class="subcard"><div class="subhead"><h3>켜 둔 방식</h3><span class="muted" id="formNow"></span><span class="sp"></span></div>
     <div class="row" id="allowRow"></div>
-    <div class="muted" id="allowHelp">이미지 = 이미지 모델이 이미지(래스터) · 「템플릿 슬라이드」 = 틀로 짬(벡터) · 「맞춤 슬라이드」 = 그 장만을 위해 새로 짬(벡터, 세션이 짠다) · 움직임 = 조판·「맞춤 슬라이드」를 발표 때 차례로(이미지 슬라이드는 움직이지 않음)</div>
+    <div class="muted" id="allowHelp">이미지 = 이미지 모델이 이미지(래스터) · 「템플릿 슬라이드」 = 틀로 짬(벡터) · 「맞춤 슬라이드」 = 그 장만을 위해 새로 짬(벡터, 에이전트가 짠다) · 움직임 = 조판·「맞춤 슬라이드」를 발표 때 차례로(이미지 슬라이드는 움직이지 않음)</div>
     <div class="row actbar"><span class="msg" id="formMsg"></span><button class="primary" id="formSave">이렇게 정하기</button></div>
     </div>
   </section>
@@ -516,8 +516,8 @@ function paintOur(){
   if(!UNSAVED.has("ourSec")) document.getElementById("ourQs").innerHTML=qs.map(q=>`<div class="ourQ"><div class="ask"><span class="pri ${q.priority==="필수"?"":"rec"}">${esc(q.priority)}</span>${esc(q.ask)}</div>
     <div class="why">왜 묻나요: ${esc(q.why)}</div><textarea rows="2" data-ourq="${esc(q.id)}" placeholder="${esc(q.hint||"모르면 비워 두세요 — 「확인 필요」로 남습니다")}">${esc(q.answer)}</textarea></div>`).join("");
   const wait=document.getElementById("ourWait");
-  wait.textContent=O.invalid&&O.invalid.length?("AI가 만든 질문 파일에 문제가 있어 세션이 고치는 중입니다: "+O.invalid.join("; "))
-    :(!qs.length&&gate!=="our_files"&&!O.covered.length?"자료를 받았습니다 — 세션이 공고와 자료를 읽고 질문을 만드는 차례입니다(채팅에 “go”).":"");
+  wait.textContent=O.invalid&&O.invalid.length?("AI가 만든 질문 파일에 문제가 있어 에이전트가 고치는 중입니다: "+O.invalid.join("; "))
+    :(!qs.length&&gate!=="our_files"&&!O.covered.length?"자료를 받았습니다 — 에이전트가 공고와 자료를 읽고 질문을 만드는 차례입니다(채팅에 “go”).":"");
   document.getElementById("ourNote").textContent=gate==="our_files"?"· 지금 할 일: 자료 올리기":gate==="our_answers"?"· 지금 할 일: 질문에 답하기":"";
 }
 async function ourSave(quiet){
@@ -596,7 +596,7 @@ function render(){
     document.getElementById("pvWrap").style.display=P.url?"block":"none";
     document.getElementById("pvBar").style.display=P.url?"flex":"none";
     document.getElementById("pager").style.display=P.url?"flex":"none";
-    document.getElementById("pvWhat").textContent=P.label?("— "+P.label+(P.kind==="assembled"?"(머리·본문을 조립한 모습)":"")):"";
+    document.getElementById("pvWhat").textContent=P.label?("— "+P.label+(P.kind==="assembled"?"(「슬라이드 프레임」과 본문을 조립한 모습)":"")):"";
     const key=(P.url||"")+"|"+P.mtime;
     if(P.url&&key!==PV.mtime){PV.mtime=key; pv.src=P.url+"?t="+(P.mtime||Date.now());}
   }
@@ -709,10 +709,10 @@ function paintSF(){
     const pick=SF[r.n]||r.recommended, rec=r.recommended, changed=!same(pick,rec);
     const state=r.chosen?(same(r.chosen,pick)?"정함":"바꾸는 중(저장 전)"):(changed?"바꿈(아직 저장 전)":`${r.source}대로(아직 저장 전)`);
     const mOk=A.motion&&pick.draw!=="image";
-    return `<tr class="go-n" data-n="${esc(r.n)}"><td>${esc(r.n)}</td><td>${esc(r.title)}<div class="muted">${esc(state)}</div>${r.off?`<div class="err">${esc(r.off)}</div>`:""}${r.hint&&SF[r.n]&&SF[r.n].draw==="html"?`<div class="warnline">${esc(r.hint)}</div>`:""}${pick.draw==="drawn"?`<div class="muted">${r.drawn_ready?"「맞춤 슬라이드」 HTML 있음":"「맞춤 슬라이드」는 이미지 단계에서 세션이 짭니다"}</div>`:""}</td><td>${
+    return `<tr class="go-n" data-n="${esc(r.n)}"><td>${esc(r.n)}</td><td>${esc(r.title)}<div class="muted">${esc(state)}</div>${r.off?`<div class="err">${esc(r.off)}</div>`:""}${r.hint&&SF[r.n]&&SF[r.n].draw==="html"?`<div class="warnline">${esc(r.hint)}</div>`:""}${pick.draw==="drawn"?`<div class="muted">${r.drawn_ready?"「맞춤 슬라이드」 HTML 있음":"「맞춤 슬라이드」는 이미지 단계에서 에이전트가 짭니다"}</div>`:""}</td><td>${
       Object.keys(C).map(k=>`<button class="cand ${pick.draw===k?"on":""} ${k===rec.draw?"rec":""}" data-n="${esc(r.n)}" data-k="${k}" title="${esc(H[k])}" ${A[k]?"":"disabled"}>${esc(C[k])}${k===rec.draw?`<span class="tag">${esc(r.source)}</span>`:""}</button>`).join("")
     }<button class="cand ${pick.motion?"on":""} ${rec.motion?"rec":""}" data-n="${esc(r.n)}" data-m="1" ${mOk?"":"disabled"} title="${esc(V.motion_help)}">${pick.motion?"✓ ":""}움직임</button>
-      ${pick.draw==="image"&&Object.keys(VI).length?`<div style="margin-top:4px"><span class="muted">「배치 가안」:</span> ${[["","바로 이미지"],...Object.entries(VI)].map(([v,l])=>`<button class="cand ${(pick.via||"")===v?"on":""} ${rec.draw==="image"&&(rec.via||"")===v?"rec":""}" data-n="${esc(r.n)}" data-v="${v}" ${v==="drawn"&&!A.drawn?"disabled":""} title="${esc(V.via_help||"")}">${esc(l)}${rec.draw==="image"&&(rec.via||"")===v?`<span class="tag">${esc(r.source)}</span>`:""}</button>`).join("")}${pick.via==="drawn"?`<div class="muted">${r.drawn_ready?"「배치 가안」 「맞춤 슬라이드」 HTML 있음":"「배치 가안」 「맞춤 슬라이드」는 이미지 단계에서 세션이 먼저 짭니다 → 그 캡처로 이미지를 그립니다"}</div>`:""}</div>`:""}
+      ${pick.draw==="image"&&Object.keys(VI).length?`<div style="margin-top:4px"><span class="muted">「배치 가안」:</span> ${[["","바로 이미지"],...Object.entries(VI)].map(([v,l])=>`<button class="cand ${(pick.via||"")===v?"on":""} ${rec.draw==="image"&&(rec.via||"")===v?"rec":""}" data-n="${esc(r.n)}" data-v="${v}" ${v==="drawn"&&!A.drawn?"disabled":""} title="${esc(V.via_help||"")}">${esc(l)}${rec.draw==="image"&&(rec.via||"")===v?`<span class="tag">${esc(r.source)}</span>`:""}</button>`).join("")}${pick.via==="drawn"?`<div class="muted">${r.drawn_ready?"「배치 가안」 「맞춤 슬라이드」 HTML 있음":"「배치 가안」 「맞춤 슬라이드」는 이미지 단계에서 에이전트가 먼저 짭니다 → 그 캡처로 이미지를 그립니다"}</div>`:""}</div>`:""}
       <div class="muted">${esc(r.why||"")}</div></td></tr>`;}).join("");
   document.querySelectorAll("#sfRows .cand[data-v]").forEach(b=>b.onclick=e=>{e.stopPropagation();const cur=SF[b.dataset.n];   // 
     SF[b.dataset.n]={draw:"image",motion:false,...(b.dataset.v?{via:b.dataset.v}:{})};DIRTY=true;paintSF();});
@@ -737,7 +737,7 @@ function paintLook(){
   const L=D.look; if(!L) return;
   const sec=document.getElementById("lookSec"), atTheme=D.status.human_gate==="theme_confirm";
   sec.classList.toggle("cur",atTheme); if(atTheme) sec.open=true;
-  const cur=L.current||{}; document.getElementById("lookNow").textContent="— 지금: "+(cur.key?cur.key+(cur.from?" ("+cur.from+"에서)":""):cur.skin?("스킨 "+cur.skin):cur.kind==="neutral"?"중립":"안 정함(중립 회색)")+(L.frozen?" · 테마 동결됨(바꾸면 다시 동결)":"");
+  const cur=L.current||{}; document.getElementById("lookNow").textContent="— 지금: "+(cur.key?cur.key+(cur.from?" ("+cur.from+"에서)":""):cur.skin?("테마 "+cur.skin):cur.kind==="neutral"?"중립":"안 정함(중립 회색)")+(L.frozen?" · 테마 확정됨(바꾸면 다시 확정)":"");
   paintRefTable(); paintReview();   // 1.46 레퍼런스 표 하나 · 「확인 필요」
   const CV=L.cover||{}, rec=(CV.recommend||{}).tone;   // 표지 밝기 — 추천이 기본 선택
   if(COVER===null) COVER=CV.tone||rec||"dark";
@@ -749,11 +749,11 @@ function paintLook(){
   document.getElementById("lookNote").textContent=`— 넣은 레퍼런스 ${nref}개`;
   const src=L.sources||[];
   const chips=[...src.map(c=>({...c,label:c.label+(c.rec?" (추천)":"")})),
-    ...(L.skins||[]).map(s=>({kind:"skin",group:"skin",skin:s.name,hex:s.hex,label:s.label,from:"스킨 창고"})),
+    ...(L.skins||[]).map(s=>({kind:"skin",group:"skin",skin:s.name,hex:s.hex,label:s.label,from:"테마 목록"})),
     {kind:"neutral",group:"neutral",hex:"#6B7280",label:"중립(회색)",from:""}];
   if(!LOOK) LOOK=cur.kind?{kind:cur.kind,hex:cur.key,skin:cur.skin}:null;
   const same=c=>LOOK&&LOOK.kind===c.kind&&(c.kind==="skin"?LOOK.skin===c.skin:c.kind==="neutral"||LOOK.hex===c.hex);
-  const GROUPS=[["ref","레퍼런스에서"],["client","발주처 조사에서"],["company","회사(우리) 고유색상"],["skin","다른 스킨"],["neutral",""]];
+  const GROUPS=[["ref","레퍼런스에서"],["client","발주처 조사에서"],["company","회사(우리) 고유색상"],["skin","다른 테마"],["neutral",""]];
   const chipHtml=c=>{const i=chips.indexOf(c);return `<span class="chip ${same(c)?"on":""} ${c.rec?"rec":""}" data-i="${i}" title="${esc(c.from||"")}${c.why?" · 추천: "+esc(c.why):""}"><i style="background:${esc(c.hex)}"></i>${esc(c.label)}${(c.short||c.from)&&c.group!=="skin"?` <small class="muted">${esc(c.short||c.from)}</small>`:""}</span>`;};
   const skinOpen=chips.some(c=>c.group==="skin"&&same(c));
   document.getElementById("lookChips").innerHTML=GROUPS.map(([g,t])=>{const cs=chips.filter(c=>c.group===g); if(!cs.length) return "";
@@ -824,7 +824,7 @@ function paintReview(){   // 1.46: 「확인 필요」 — 05 관문·출하 직
   R.open.forEach((x,i)=>{h+=`<tr><td>${esc(x.slide_id)}</td><td>${esc(x.tag)}<div class="muted" style="font-size:12px">${esc(x.slide_title)}</div></td>`+
     (fill?`<td><div class="row" style="margin:0"><input data-rvi="${i}" placeholder="알면 적기" style="flex:1;padding:6px;border:1px solid var(--line);border-radius:8px"><button data-rvf="${i}">채우기</button></div></td>`:"")+`</tr>`;});
   h+=`</tbody></table><div class="row actbar sub"><span class="msg" id="reviewMsg"></span><button id="reviewWaive">${R.where==="05"?"남은 것 이대로 넘어가기":"이대로 확정"}</button></div>`
-    +(fill?"":`<div class="muted" style="font-size:12px">내용 동결(05) 뒤에는 여기서 채우지 않습니다 — 고칠 내용은 채팅에 말하세요.</div>`)+`</div>`;
+    +(fill?"":`<div class="muted" style="font-size:12px">내용확정(05) 뒤에는 여기서 채우지 않습니다 — 고칠 내용은 채팅에 말하세요.</div>`)+`</div>`;
   box.innerHTML=h;
   const say=r=>{const m=document.getElementById("reviewMsg"); m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next;};
   box.querySelectorAll("[data-rvf]").forEach(b=>b.onclick=async()=>{const x=R.open[+b.dataset.rvf], v=box.querySelector(`[data-rvi="${b.dataset.rvf}"]`).value;
@@ -943,7 +943,7 @@ document.getElementById("lookSave").onclick=async()=>{
   const m=document.getElementById("lookMsg"), hx=document.getElementById("lookHex").value.trim();
   const choice=hx?{kind:"manual",hex:hx}:LOOK;
   if(!choice){m.className="msg err";m.textContent="색을 하나 고르거나 직접 넣어 주세요";return;}
-  m.className="msg"; m.textContent="정하는 중…(계약이 있으면 다시 동결 — 잠깐 걸립니다)";
+  m.className="msg"; m.textContent="정하는 중…(테마를 이미 확정했으면 다시 확정합니다 — 잠깐 걸립니다)";
   const r=await post("/api/look",{run_id:RUN,choice});
   m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next; if(!r.error){LOOK=null;load();}
 };
@@ -1064,7 +1064,7 @@ function paintTurn(){
   if(t==="human") el.innerHTML="「사람 차례」입니다 — 이 화면에서 보고 아래 검토 완료 버튼(또는 건너뛰기)를 누르세요. 채팅은 필요 없습니다.";
   else if(t==="session"){
     const say=(g.say||"").replace(/^「|」$/g,"");
-    el.innerHTML=`「에이전트 차례」입니다 — 채팅창에 <span class="say">${esc(say)}</span>라고 치세요.<button id="turnCopy">복사</button> 이 화면의 버튼은 세션이 끝날 때까지 잠깁니다.`;
+    el.innerHTML=`「에이전트 차례」입니다 — 채팅창에 <span class="say">${esc(say)}</span>라고 치세요.<button id="turnCopy">복사</button> 이 화면의 버튼은 에이전트가 끝날 때까지 잠깁니다.`;
     document.getElementById("turnCopy").onclick=async()=>{try{await navigator.clipboard.writeText(say);document.getElementById("turnCopy").textContent="복사했습니다";}catch(e){}};
   }
   else if(t==="go") el.innerHTML="「진행 차례」입니다 — 아래 다음 단계 진행 버튼을 누르세요(정해진 순서대로 도는 단계, 채팅 필요 없음).";
@@ -1116,14 +1116,14 @@ function paintReading(){
   const R=D.reading||{}, gate=D.status.human_gate;
   const T=R.theme, ts=document.getElementById("themeSec");
   ts.style.display="block";   // 1.49: 「키 컬러」·표지 밝기가 이 칸에 산다 — 견본이 아직 없어도 07이면 보인다(단계 밖은 stage-off)
-  if(!T){document.getElementById("themeThumbs").innerHTML='<div class="muted">견본은 테마를 동결하면 여기 찍힙니다.</div>';}
+  if(!T){document.getElementById("themeThumbs").innerHTML='<div class="muted">견본은 테마를 확정하면 여기 찍힙니다.</div>';}
   if(T){
     ts.classList.toggle("cur",gate==="theme_confirm"); if(gate==="theme_confirm") ts.open=true;
     document.getElementById("themeNote").textContent=`— ${T.items.length}장`+(T.from_ref?" · 레퍼런스 적용안":"");
     const th=document.getElementById("themeRefHint"); th.style.display="block";   // 웹은 보여 주고, 고치는 건 채팅
     th.textContent=T.from_ref
-      ?"레퍼런스에서 읽어 온 테마 적용안입니다(엔진 테마로 안 나오는 장식은 세션이 짠 맞춤 테마 — CSS나 공통 배경 이미지 · 본문 견본은 실제 「템플릿 슬라이드」). 색이나 모양을 바꾸고 싶으면 채팅에 말하세요(예: “제목 띠를 더 밝은 남색으로”“간지는 흰 바탕으로”) — 세션이 고쳐 여기 다시 보여 드립니다. 괜찮으면 검토 완료 버튼."
-      :"지금은 기본 테마입니다. 「전체 디자인」 레퍼런스를 넣으면 세션이 그 구조를 읽어 적용안을 만들어 여기 보여 드립니다. 색·모양을 바꾸고 싶으면 채팅에 말하세요.";
+      ?"레퍼런스에서 읽어 온 테마 적용안입니다(엔진 테마로 안 나오는 장식은 에이전트가 짠 맞춤 테마 — CSS나 공통 배경 이미지 · 본문 견본은 실제 「템플릿 슬라이드」). 색이나 모양을 바꾸고 싶으면 채팅에 말하세요(예: “제목 띠를 더 밝은 남색으로”“간지는 흰 바탕으로”) — 에이전트가 고쳐 여기 다시 보여 드립니다. 괜찮으면 검토 완료 버튼."
+      :"지금은 기본 테마입니다. 「전체 디자인」 레퍼런스를 넣으면 에이전트가 그 구조를 읽어 적용안을 만들어 여기 보여 드립니다. 색·모양을 바꾸고 싶으면 채팅에 말하세요.";
     document.getElementById("themeThumbs").innerHTML=T.items.map(i=>`<figure><a href="${esc(i.url)}" data-view="${esc(i.n)}장 · ${esc(i.label)}"><img src="${esc(i.url)}" alt="${esc(i.label)}" loading="lazy"></a>
       <figcaption>${esc(i.n)}장 · ${esc(i.label)} — ${esc(i.title)}${i.background?` · 배경 ${esc(i.background)}`:""}</figcaption></figure>`).join("");
     document.getElementById("themeLinks").innerHTML=[link(T.sheet_url,"견본 전체(HTML)"),link(T.contract_url,"디자인 계약 읽기")].filter(Boolean).join(" · ");
@@ -1138,7 +1138,7 @@ function paintReading(){
       ?`<tr><td>${esc(r.n)}</td><td>${esc(r.title)}</td><td colspan="5" class="muted">이미지 없이 HTML로 그리는 슬라이드(${esc(r.kind)})</td></tr>`
       :`<tr><td>${esc(r.n)}${esc(r.variant)}</td><td>${esc(r.title)}</td>
         <td>${esc(r.model)}<div class="muted">${esc(r.model_src)}</div></td>
-        <td>${r.refs.length?r.refs.map(x=>`<span class="ref" title="${esc(x.note)}">${esc((x.roles||[]).map(z=>z==="style"?"「이미지 화풍」":z==="layout"?"구성":z==="box"?"상자":z).join("·")||"레퍼런스")}: ${esc(x.file)}</span>`).join(""):'<span class="muted">없음</span>'}${r.frame_attached?'<span class="ref">틀 이미지 첨부</span>':""}${r.underlay?`<div class="ref">「배치 가안」(배치 정답, ${esc(r.underlay.via)}): ${r.underlay.url?`<a href="${esc(r.underlay.url)}" data-view="${esc(r.n)}장 「배치 가안」"><img class="sref" src="${esc(r.underlay.url)}" alt=""></a>`:'<span class="muted">아직 안 찍음 — '+(r.underlay.via==="「맞춤 슬라이드」"?"세션이 「맞춤 슬라이드」를 짠 뒤 찍습니다":"go 때 찍습니다")+'</span>'}</div>`:""}</td>
+        <td>${r.refs.length?r.refs.map(x=>`<span class="ref" title="${esc(x.note)}">${esc((x.roles||[]).map(z=>z==="style"?"「이미지 화풍」":z==="layout"?"「배치」":z==="box"?"「상자 디자인」":z).join("·")||"레퍼런스")}: ${esc(x.file)}</span>`).join(""):'<span class="muted">없음</span>'}${r.frame_attached?'<span class="ref">틀 이미지 첨부</span>':""}${r.underlay?`<div class="ref">「배치 가안」(배치 정답, ${esc(r.underlay.via)}): ${r.underlay.url?`<a href="${esc(r.underlay.url)}" data-view="${esc(r.n)}장 「배치 가안」"><img class="sref" src="${esc(r.underlay.url)}" alt=""></a>`:'<span class="muted">아직 안 찍음 — '+(r.underlay.via==="「맞춤 슬라이드」"?"에이전트가 「맞춤 슬라이드」를 짠 뒤 찍습니다":"go 때 찍습니다")+'</span>'}</div>`:""}</td>
         <td>${esc(r.background)}</td>
         <td>${[...r.missing.map(x=>"빠진 칸: "+x),...r.flags.map(x=>"딱지: "+x),...r.knowledge_missing.map(x=>"지식 없음: "+x)].map(esc).join("<br>")||'<span class="muted">-</span>'}</td>
         <td>${link(r.prompt_url,"열기")}</td></tr>`).join("");
@@ -1156,12 +1156,12 @@ function paintSlides(S){
   document.getElementById("slidesNote").textContent=`— ${S.rows.length}장 중 ${S.seen}장 봄 · 고칠 곳 ${S.fix}장`+((S.color_stale||[]).length?` · 옛 색으로 그려진 슬라이드 ${S.color_stale.length}장(${S.color_stale.join(", ")}) — 다시 그릴까요? 채팅에 “${S.color_stale.join(",")}장 다시 그려”`:"");   // 1.46
   const rr=document.getElementById("redoRow"); rr.style.display=S.redo_cli?"flex":"none";
   document.getElementById("redoCli").textContent=S.redo_cli||"";
-  document.getElementById("redoCopy").onclick=async()=>{try{await navigator.clipboard.writeText(S.redo_cli);document.getElementById("redoMsg").textContent="복사했습니다 - 세션에게 맡기거나 터미널에서";}catch(e){}};
+  document.getElementById("redoCopy").onclick=async()=>{try{await navigator.clipboard.writeText(S.redo_cli);document.getElementById("redoMsg").textContent="복사했습니다 - 에이전트에게 맡기거나 터미널에서";}catch(e){}};
   document.getElementById("slideRows").innerHTML=S.rows.map(r=>`<div class="slide11" data-key="${esc(r.key)}">
     <a href="${esc(r.image_url)}" data-view="${esc(r.key)}장 이미지"><img src="${esc(r.image_url)}" alt="${esc(r.n)}장 이미지" loading="lazy"></a>
     <div class="canon">
-      <div style="font-size:15px;font-weight:700">${esc(r.key)}장 · ${esc(r.title)} <button class="seeAsm" data-n="${esc(r.n)}" title="위 미리보기에서 이 슬라이드를 머리와 함께 조립된 모습으로">조립 모습 보기</button></div>
-      <div class="muted">왼쪽은 판정할 본문 이미지 — 머리(이름표·제목·부제)는 조립이 얹는다</div>
+      <div style="font-size:15px;font-weight:700">${esc(r.key)}장 · ${esc(r.title)} <button class="seeAsm" data-n="${esc(r.n)}" title="위 미리보기에서 이 슬라이드를 「슬라이드 프레임」과 함께 조립된 모습으로">조립 모습 보기</button></div>
+      <div class="muted">왼쪽은 판정할 본문 이미지 — 「슬라이드 프레임」(이름표·제목·부제·로고·쪽 번호)은 조립 때 얹힙니다</div>
       ${r.message?`<div><b>메시지</b>${esc(r.message)}</div>`:""}
       ${r.fields.map(f=>`<div><b>${esc(f.key)}</b>${esc(f.text)}</div>`).join("")}
       ${r.flags.length?`<div><b>이미지에 그대로 있어야 할 딱지</b>${r.flags.map(esc).join(", ")}</div>`:""}
@@ -1176,7 +1176,7 @@ function paintSlides(S){
       ${(r.style_refs||[]).length?`<div class="muted">이 슬라이드가 따른 「이미지 화풍」: ${r.style_refs.map(u=>`<a href="${esc(u)}" data-view="${esc(r.n)}장이 따른 「이미지 화풍」" title="크게 보기"><img class="sref" src="${esc(u)}" alt=""></a>`).join("")}</div>`:""}
       ${r.style_stale?`<div class="warnline">${esc(r.style_stale)}</div>`:""}
       ${r.color_stale?`<div class="warnline">${esc(r.color_stale)}</div>`:""}
-      ${r.session&&r.session.verdict?`<div class="sess">세션 대조 의견(참고): ${esc(r.session.verdict)}${r.session.note?" — "+esc(r.session.note):""}</div>`:""}
+      ${r.session&&r.session.verdict?`<div class="sess">에이전트 대조 의견(참고): ${esc(r.session.verdict)}${r.session.note?" — "+esc(r.session.note):""}</div>`:""}
     </div></div>`).join("");
   document.querySelectorAll(".seeAsm").forEach(b=>b.onclick=()=>{pvGo(+b.dataset.n,true);document.getElementById("pvWrap").scrollIntoView({behavior:"smooth",block:"center"});});
   document.querySelectorAll(".slide11").forEach(el=>el.querySelectorAll("button[data-v]").forEach(b=>b.onclick=async()=>{
@@ -1224,12 +1224,12 @@ async function poll(){
 }
 const STAGE_SECS={"12":"freeSec","04":"ourSec,skelSec,formSec","05":"styleSec,skelSec","06":"lookSec,boardSec,formSec,sfSec,skelSec",
   "07":"themeSec,lookSec","08":"promptSec,lookSec","11":"slidesSec,lookSec,keySec11"};
-const STAGE_LOOK_HINT={"06":"지금(06 「슬라이드 배치」)은 레퍼런스 표의 「배치」 칸만 고릅니다 — 「전체 디자인」은 07, 「이미지 화풍」은 08, 「상자 디자인」은 07에서 그 칸이 열립니다. 「키 컬러」·표지 밝기는 07 테마 칸에서 정합니다.",
-  "07":"지금(07 테마)은 레퍼런스 표의 「전체 디자인」·「상자 디자인」 칸을 확정합니다 — 「키 컬러」·표지 밝기는 아래 07 테마 칸에서 견본과 함께 정합니다. 「상자 디자인」은 덱 전체의 카드·「칸 제목」 모양이라 테마와 함께 정합니다.",
-  "08":"지금(08 이미지 지시문)은 레퍼런스 표의 「이미지 화풍」·「맞춤 슬라이드 참고」 칸을 확정하고, 지시문에 어떻게 실렸는지 봅니다(더 넣으면 다시 묶습니다).",
-  "11":"지금(11 정독)은 「이미지 화풍」을 더 넣고 그 슬라이드만 다시 그릴 수 있습니다 — 넣은 뒤 채팅에 어느 슬라이드를 다시 그릴지 말하세요(「이미지 화풍」은 삽화가 큰 쪽이 잘 먹힙니다)."};
+const STAGE_LOOK_HINT={"06":"지금(06 슬라이드배치)은 레퍼런스 표의 「배치」 칸만 고릅니다 — 「전체 디자인」은 07, 「이미지 화풍」은 08, 「상자 디자인」은 07에서 그 칸이 열립니다. 「키 컬러」·표지 밝기는 07 테마 칸에서 정합니다.",
+  "07":"지금(07 테마확정)은 레퍼런스 표의 「전체 디자인」·「상자 디자인」 칸을 확정합니다 — 「키 컬러」·표지 밝기는 아래 07 테마 칸에서 견본과 함께 정합니다. 「상자 디자인」은 덱 전체의 카드·「칸 제목」 모양이라 테마와 함께 정합니다.",
+  "08":"지금(08 이미지프롬프트확인)은 레퍼런스 표의 「이미지 화풍」·「맞춤 슬라이드 참고」 칸을 확정하고, 프롬프트에 어떻게 실렸는지 봅니다(더 넣으면 다시 묶습니다).",
+  "11":"지금(11 슬라이드정독)은 「이미지 화풍」을 더 넣고 그 슬라이드만 다시 그릴 수 있습니다 — 넣은 뒤 채팅에 어느 슬라이드를 다시 그릴지 말하세요(「이미지 화풍」은 삽화가 큰 쪽이 잘 먹힙니다)."};
 let VIEW=null;   // null = 지금 단계 화면
-const SEE_NAMES={ourSec:"우리 쪽 정보",skelSec:"「슬라이드 구성」",styleSec:"문체 교정",boardSec:"「레퍼런스 배정표」",lookSec:"레퍼런스와 디자인",sfSec:"「슬라이드별 제작 방식」",themeSec:"테마 미리보기",keySec11:"「키 컬러」 바꾸기",promptSec:"이미지 지시문",slidesSec:"슬라이드 판정",formSec:"「덱 제작 방식」",freeSec:"완성 뒤 자유 수정"};
+const SEE_NAMES={ourSec:"우리 쪽 정보",skelSec:"「슬라이드 구성」",styleSec:"문체 교정",boardSec:"「레퍼런스 배정표」",lookSec:"레퍼런스와 디자인",sfSec:"「슬라이드별 제작 방식」",themeSec:"테마 미리보기",keySec11:"「키 컬러」 바꾸기",promptSec:"이미지 프롬프트",slidesSec:"슬라이드 판정",formSec:"「덱 제작 방식」",freeSec:"완성 뒤 자유 수정"};
 function seeName(id){ if(SEE_NAMES[id]) return SEE_NAMES[id]; const el=document.getElementById(id); const h=el&&el.querySelector("h2,h3,summary"); return h?h.textContent.trim().slice(0,24):"이 칸"; }
 function paintFree(){
   const F=D.free_edit||[]; document.getElementById("freeNote").textContent=F.length?`— 고친 슬라이드 ${F.length}`:"— 아직 없음";
