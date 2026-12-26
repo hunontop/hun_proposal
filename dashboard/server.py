@@ -475,7 +475,7 @@ def _run_status_summary(run: Path) -> "dict | None":
             opt = cp in getattr(pipeline_state, "OPTIONAL_CHECKPOINTS", ())
             label = ("선택 관문 대기: " if opt else "관문 대기: ") + pipeline_state.CHECKPOINT_LABEL.get(cp, cp or "관문")
     elif kind == "llm" and nxt.get("awaiting_human") == "ref_board":
-        label = "「사람 차례」 · 아래 「레퍼런스 배정표」에서 슬라이드마다 고르고 저장합니다"
+        label = "「사람 차례」 · 아래 「슬라이드별 제작 방식」 표에서 슬라이드마다 「② 배치」를 고르고 저장합니다"
     elif kind == "llm" and nxt.get("awaiting_human") == "ref_table":
         label = "「사람 차례」 · 「레퍼런스 표」에서 지금 단계 칸을 보고 확정합니다"
     elif kind == "llm":
@@ -1112,13 +1112,16 @@ def run_summary(run_id: str) -> dict:
     if doc:
         titles = {str(s.get("n")): s.get("title") for s in ref_board._slides(run)}
         chosen = {str(k): v for k, v in (doc.get("chosen") or {}).items()}
+        frames = ref_board._frame_labels()
         view = journey_folders.folder_path(run, "06") / ref_board.VIEW_NAME
         board = {"view_url": _rel_url(run, view) or _rel_url(run, run / ref_board.DIRNAME / ref_board.VIEW_NAME),
                  "slides": [{"n": str(e.get("n")), "title": titles.get(str(e.get("n")), ""),
                              "recommended": e.get("recommended"), "chosen": chosen.get(str(e.get("n"))),
-                             "candidates": [{"key": str(c.get("key")),
-                                             "approach": ("「맞춤 슬라이드」 — 레퍼런스 배치를 따름" if c.get("approach") == "bespoke" and c.get("ref")
-                                                          else ref_board.APPROACHES.get(c.get("approach"), c.get("approach"))),
+
+                             "candidates": [{"key": str(c.get("key")), "kind": c.get("approach"),
+                                             "approach": ref_board.screen_label(c, frames),
+                                             "thumb": _safe_url(run, ref_board.ref_path(run, c) or ""),
+                                             "sketch": ref_board.sketch_doc(c) if c.get("layout_html") else "",
                                              "why": c.get("why") or ""} for c in e.get("candidates") or []]}
                             for e in doc.get("slides") or [] if isinstance(e, dict)]}
     style = None
@@ -1183,7 +1186,7 @@ def add_reference(run_id, path, use, pages=None, to=None, note=None, crops=None)
     except (look.LookError, ValueError) as exc:
         raise RequestError(str(exc)) from exc
     return {"ok": True, **got, "next": f"{len(got['files'])}개를 「{look.USE_SHORT.get(got['use'], got['use'])}」으로 넣었습니다"
-            + (" (슬라이드는 06 「레퍼런스 배정표」가 찾습니다)" if got.get("pool") else "")
+            + (" (슬라이드는 06 「슬라이드별 제작 방식」 표의 「② 배치」가 찾습니다)" if got.get("pool") else "")
             + _style_limit_note(run, got)
             + (" - 이미지 프롬프트에는 다음 번들 때 반영됩니다" if (run / imagedeck.MANIFEST_NAME).is_file() else "")}
 
@@ -1503,7 +1506,7 @@ def _go_next(run: Path) -> dict:
                        "칸 아래 확정 버튼을 누르면 다음으로 갑니다(안 쓰면 체크를 풀고 확정)."}
     if kind == "llm" and nxt.get("awaiting_human") == "ref_board":
         return {"can": False, "who": "pick",
-                "why": "「사람 차례」입니다 - 아래 「레퍼런스 배정표」에서 고르고 저장한 뒤 다음으로 갑니다."}
+                "why": "「사람 차례」입니다 - 아래 「슬라이드별 제작 방식」 표에서 「② 배치」를 고르고 저장한 뒤 다음으로 갑니다."}
     if kind == "llm":
         return {"can": False, "who": "session",
                 "why": "「에이전트 차례」입니다 - 위 파란 띠대로 채팅에 go라고 치세요.", "say": say,

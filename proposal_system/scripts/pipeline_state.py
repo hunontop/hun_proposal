@@ -1319,10 +1319,10 @@ def _next_step(
                         "kind": "llm",
                         "for_stage": "wireframe_apply",
                         "awaiting_human": "ref_board",
-                        "why": "「사람 차례」 「레퍼런스 배정표」가 나왔고 아직 고르지 않았다 — 사람이 run 화면 「레퍼런스 배정표」에서 "
+                        "why": "「사람 차례」 「레퍼런스 배정표」가 나왔고 아직 고르지 않았다 — 사람이 run 화면 06 「슬라이드별 제작 방식」 표의 「② 배치」에서 "
                                "추천대로(또는 슬라이드마다) 고르고 저장한 뒤 go. 에이전트는 그때까지 「슬라이드 배치」를 짜지 않는다.",
                         "handoff": handoff,
-                        "command": f"run 화면 /run/{rid} 의 「레퍼런스 배정표」에서 고르기 (실행 명령 아님)",
+                        "command": f"run 화면 /run/{rid} 의 「슬라이드별 제작 방식」 표 「② 배치」에서 고르기 (실행 명령 아님)",
                     }
                 return {
                     "kind": "llm",

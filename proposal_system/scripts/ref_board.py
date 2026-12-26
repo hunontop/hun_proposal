@@ -4,8 +4,10 @@ from __future__ import annotations
 import datetime as dt
 import html
 import json
+import os
 import re
 from pathlib import Path
+from urllib.parse import quote
 from typing import Any
 
 APPROACHES = {
@@ -273,18 +275,63 @@ def validate(run: Path, doc: Any) -> "tuple[list[str], list[str]]":
     return errors, warnings
 
 
+def sketch_doc(c: dict) -> str:
+    return ('<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;width:1920px;height:1080px;'
+            'position:relative;font:28px/1.35 "Malgun Gothic",sans-serif;background:#fff;color:#333}'
+            '.ttl{position:absolute;left:64px;top:40px;right:64px;height:110px;border-bottom:2px solid #ccc;'
+            'color:#999;font-size:26px}</style></head><body><div class="ttl">제목 줄(틀)</div>'
+            + str(c.get("layout_html") or "") + "</body></html>")
+
+
 def _sketch(c: dict) -> str:
-    inner = ('<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;width:1920px;height:1080px;'
-             'position:relative;font:28px/1.35 "Malgun Gothic",sans-serif;background:#fff;color:#333}'
-             '.ttl{position:absolute;left:64px;top:40px;right:64px;height:110px;border-bottom:2px solid #ccc;'
-             'color:#999;font-size:26px}</style></head><body><div class="ttl">제목 줄(틀)</div>'
-             + str(c.get("layout_html") or "") + "</body></html>")
-    return (f'<div class="sk"><iframe sandbox="" srcdoc="{html.escape(inner, quote=True)}" '
+    return (f'<div class="sk"><iframe sandbox="" srcdoc="{html.escape(sketch_doc(c), quote=True)}" '
             'width="1920" height="1080" loading="lazy"></iframe></div>')
 
 
-def render_view(run: Path, doc: dict) -> str:
+_PAGE_RE = re.compile(r"_p0*(\d+)\.[A-Za-z0-9]+$")
+
+
+def _frame_labels() -> dict[str, str]:
+    try:
+        d = json.loads((Path(__file__).resolve().parents[2] / "packs" / "core" / "frames.json").read_text(encoding="utf-8"))
+        items = d.get("frames", d) if isinstance(d, dict) else d
+        return {str(f.get("id")): str(f.get("label")) for f in items if isinstance(f, dict) and f.get("label")}
+    except Exception:
+        return {}
+
+
+def ref_name(ref: Any) -> str:
+    r = str(ref or "")
+    m = _PAGE_RE.search(r)
+    if m:
+        return f"레퍼런스 {int(m.group(1))}쪽"
+    return "레퍼런스 " + Path(r).stem if r else "레퍼런스"
+
+
+def screen_label(c: dict, frames: "dict[str, str] | None" = None) -> str:
+    ap, ref = c.get("approach"), c.get("ref")
+    if ap == "reference":
+        return ref_name(ref)
+    if ap == "catalog":
+        frames = _frame_labels() if frames is None else frames
+        fid = re.split(r"[\s+×x*]+", str(ref or "").strip())[0] if ref else ""
+        return "엔진 틀 · " + frames[fid] if fid in frames else "엔진 틀"
+    if ap == "bespoke":
+        return "새로 짜기" + (f" · {ref_name(ref)} 배치를 따름" if ref else "")
+    return str(ap or "")
+
+
+def ref_path(run: Path, c: dict) -> "str | None":
+    if not c.get("ref") or c.get("approach") not in ("reference", "bespoke"):
+        return None
+    p = {r["id"]: r["path"] for r in inventory(run)}.get(str(c["ref"]))
+    return p if p and Path(p).is_file() else None
+
+
+def render_view(run: Path, doc: dict, out_dir: "Path | None" = None) -> str:
     by_n = {str(s.get("n")): s for s in _slides(run)}
+    frames = _frame_labels()
+    base = Path(out_dir) if out_dir else Path(run) / DIRNAME
     chosen = {str(k): v for k, v in (doc.get("chosen") or {}).items()}
     rows = []
     for ent in sorted(doc.get("slides") or [], key=lambda e: int(str(e.get("n"))) if str(e.get("n")).isdigit() else 0):
@@ -301,10 +348,17 @@ def render_view(run: Path, doc: dict) -> str:
                 tags.append('<span class="tag pick">고름</span>')
             elif n not in chosen and k == rec:
                 tags.append('<span class="tag pick">기본 선택(확정 전)</span>')
-            ref = f'<div class="ref">레퍼런스: {html.escape(str(c.get("ref")))}</div>' if c.get("ref") else ""
+            rp = ref_path(run, c)
+            img = ""
+            if rp:
+                try:
+                    rel = os.path.relpath(rp, base).replace(os.sep, "/")
+                    img = f'<div class="refimg"><img src="{html.escape(quote(rel))}" alt="{html.escape(ref_name(c.get("ref")))}"></div>'
+                except ValueError:
+                    img = ""
             cells.append(f'<div class="cand"><div class="hd"><b>{html.escape(n)}{html.escape(k)}</b> · '
-                         f'{html.escape(APPROACHES.get(c.get("approach"), str(c.get("approach"))))} {"".join(tags)}</div>'
-                         f'{_sketch(c)}<div class="why">{html.escape(str(c.get("why") or ""))}</div>{ref}</div>')
+                         f'{html.escape(screen_label(c, frames))} {"".join(tags)}</div>'
+                         f'<div class="pair">{img}{_sketch(c)}</div><div class="why">{html.escape(str(c.get("why") or ""))}</div></div>')
         rows.append(f'<section><h2>{html.escape(n)}. {html.escape(str(s.get("title") or ""))}</h2>'
                     f'<p class="msg">{html.escape(str(s.get("message") or ""))}</p>'
                     f'<div class="cands">{"".join(cells)}</div></section>')
@@ -312,16 +366,18 @@ def render_view(run: Path, doc: dict) -> str:
             "body{font-family:'Malgun Gothic',sans-serif;margin:24px;background:#f6f6f4;color:#222}"
             "section{background:#fff;border:1px solid #ddd;border-radius:10px;padding:14px 18px;margin:0 0 16px}"
             "h2{font-size:18px;margin:0 0 4px}.msg{color:#666;margin:0 0 10px}"
-            ".cands{display:flex;gap:16px;flex-wrap:wrap}.cand{width:500px;max-width:100%}"
+            ".cands{display:flex;gap:16px;flex-wrap:wrap}.cand{max-width:100%}.pair{display:flex;gap:8px}"
+            ".refimg{width:480px;height:270px;border:1px solid #bbb;background:#fff;display:flex;align-items:center;justify-content:center}"
+            ".refimg img{max-width:100%;max-height:100%}"
             ".hd{font-size:14px;margin-bottom:6px}.tag{font-size:12px;padding:1px 8px;border-radius:9px;margin-left:4px}"
             ".rec{background:#e8f0fe;color:#1a56b8}.pick{background:#e6f4ea;color:#1e7b34}"
             ".sk{width:480px;height:270px;overflow:hidden;border:1px solid #bbb;background:#fff}"
             ".sk iframe{border:0;transform:scale(.25);transform-origin:0 0}"
-            ".why{font-size:13px;margin-top:6px}.ref{font-size:12px;color:#777;word-break:break-all}"
+            ".why{font-size:13px;margin-top:6px;max-width:980px}"
             "</style></head><body><h1>레퍼런스 장 표 — 장마다 만드는 방식</h1>"
-            "<p>방식 셋(미리 만든 틀 · 준 레퍼런스 · 그때그때 짜기)은 같은 급의 후보다. "
-            "보고 Claude에게 채팅으로 「추천대로」 또는 「2장은 b, 5장은 a」처럼 답하면 된다. "
-            "고른 방식과 스케치가 「슬라이드 배치」 프롬프트로 간다.</p>"
+            "<p>장마다 배치 후보 둘 — 엔진 틀 · 레퍼런스 쪽 · 새로 짜기는 같은 급의 후보다. 레퍼런스 쪽 후보는 왼쪽이 실물, 오른쪽이 그 배치를 옮긴 스케치다. "
+            "고르기는 run 화면 06 「슬라이드별 제작 방식」 표의 「② 배치」 칸에서 한다(채팅으로 「추천대로」·「2장은 b」라고 해도 된다). "
+            "고른 배치와 스케치가 「슬라이드 배치」 프롬프트로 간다.</p>"
             + "".join(rows) + "</body></html>")
 
 
@@ -335,7 +391,7 @@ def apply(run: Path, folder: "Path | None") -> dict:
     out_dir = Path(folder) if folder else Path(run) / DIRNAME
     out_dir.mkdir(parents=True, exist_ok=True)
     view = out_dir / VIEW_NAME
-    view.write_text(render_view(run, doc), encoding="utf-8")
+    view.write_text(render_view(run, doc, out_dir), encoding="utf-8")
     return {"view": view, "errors": [], "warnings": warnings}
 
 

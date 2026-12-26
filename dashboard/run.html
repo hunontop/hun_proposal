@@ -65,9 +65,9 @@
   
   .pbopen{cursor:zoom-in}
   .pbopen:hover{text-decoration:underline}
-  #pageBig{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:60;display:flex;align-items:center;justify-content:center;padding:16px}
-  #pageBig .pbbox{background:#fff;border-radius:10px;padding:10px 12px;max-width:96vw;max-height:96vh;display:flex;flex-direction:column;gap:8px}
-  #pageBig .pbhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  #pageBig,#candBig{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:60;display:flex;align-items:center;justify-content:center;padding:16px}
+  #pageBig .pbbox,#candBig .pbbox{background:#fff;border-radius:10px;padding:10px 12px;max-width:96vw;max-height:96vh;display:flex;flex-direction:column;gap:8px}
+  #pageBig .pbhead,#candBig .pbhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
   #pageBig .pbimg{overflow:auto;display:flex;align-items:center;justify-content:center;min-height:200px;min-width:300px}
   #pageBig .pbimg img{max-width:92vw;max-height:82vh;display:block;border:1px solid #ddd}
   #cropBig{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;display:none;align-items:center;justify-content:center}
@@ -131,6 +131,21 @@
   .tag{font-size:11px;padding:1px 7px;border-radius:9px;background:#e8f0fe;color:#1a56b8;margin-left:3px}
   button.cand.rec{border-color:#8fb3ee;border-style:dashed}   
   button.cand.on.rec{border-style:solid}
+  
+  .lab2{font-size:12px;color:var(--muted,#6b7280);margin:6px 0 3px}
+  .bcands{display:flex;gap:8px;flex-wrap:wrap;align-items:stretch}
+  button.cand.bc{display:flex;flex-direction:column;align-items:stretch;text-align:left;flex:1 1 180px;max-width:280px;padding:6px;margin:0;white-space:normal}
+  .bc .bth{aspect-ratio:16/9;border:1px solid #ddd;border-radius:6px;background:#fff;overflow:hidden;position:relative;display:flex;align-items:center;justify-content:center;margin-bottom:5px}
+  .bc .bth img{max-width:100%;max-height:100%;display:block}
+  .bc .bth iframe{position:absolute;left:0;top:0;width:1920px;height:1080px;border:0;transform-origin:0 0;pointer-events:none}
+  .bc .bwhy{font-size:11.5px;color:var(--muted,#6b7280);font-weight:400;margin-top:3px;line-height:1.4}
+  button.cand.bc.on .bwhy{color:#d8e0ee}button.cand.bc.on .bbig{color:#bcd3ff}
+  .bc .bbig{font-size:11.5px;margin-top:4px;text-decoration:underline;color:#2563eb}
+  #candBig .cbpair{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+  #candBig .cbpair figure{margin:0;display:flex;flex-direction:column;gap:4px;align-items:center}
+  #candBig .cbpair img{max-width:46vw;max-height:72vh;border:1px solid #ddd}
+  #candBig .cbsk{width:46vw;aspect-ratio:16/9;border:1px solid #ddd;position:relative;overflow:hidden;background:#fff}
+  #candBig .cbsk iframe{position:absolute;left:0;top:0;width:1920px;height:1080px;border:0;transform-origin:0 0}
   
   .gobox{margin-top:10px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;background:#fafbfc}
   .gobox .who{font-size:13px;margin-left:4px}
@@ -360,10 +375,11 @@
 
   <section id="sfSec" style="display:none">
     <h2>「슬라이드별 제작 방식」 <span class="muted" id="sfNote"></span></h2>
-    <div class="muted" id="sfHelp"></div>
-    <div class="subcard"><div class="subhead"><h3>슬라이드 목록</h3><span class="muted">방식을 누르면 고릅니다 · 추천 표시가 AI 추천</span><span class="sp"></span><button id="sfRec">전부 추천대로</button></div>
-    <table><thead><tr><th style="width:34px">번호</th><th style="width:28%">제목</th><th>방식(누르면 고름)</th></tr></thead><tbody id="sfRows"></tbody></table>
-    <div class="row actbar"><span class="msg" id="sfMsg"></span><button class="primary" id="sfSave">고른 대로 정하기</button></div>
+    <div class="row" id="sfAllow"></div>
+    <details class="muted"><summary>방식 설명</summary><div id="sfHelp"></div></details>
+    <div class="subcard"><div class="subhead"><h3>슬라이드 목록</h3><span class="muted">장마다 ① 무엇으로 완성할지 · ② 배치는 무엇을 따를지 · 「AI 추천」이 미리 골라져 있습니다</span><span class="sp"></span><span id="sfAll"></span><button id="sfRec">전부 AI 추천대로</button></div>
+    <table><thead><tr><th style="width:34px">번호</th><th style="width:22%">제목</th><th>① 무엇으로 완성 · ② 배치는 무엇을 따르나(누르면 고름)</th></tr></thead><tbody id="sfRows"></tbody></table>
+    <div class="row actbar"><span class="msg" id="sfMsg"></span><button class="primary" id="sfSave">고른 대로 정하기(①·② 한 번에)</button></div>
     </div>
   </section>
 
@@ -481,16 +497,6 @@
     </div>
   </section>
 
-  <section id="boardSec" style="display:none">
-    <h2>「레퍼런스 배정표」 <span class="muted">— 슬라이드마다 만드는 방식을 고릅니다</span></h2>
-    <div class="subcard"><div class="subhead"><h3>슬라이드마다 후보</h3><span class="muted">후보를 누르면 고릅니다</span><span class="sp"></span><button id="boardRec">전부 추천대로</button></div>
-    <table><thead><tr><th style="width:40px">번호</th><th>제목</th><th>후보(누르면 고름)</th></tr></thead><tbody id="board"></tbody></table>
-    <div class="row actbar"><span class="msg" id="boardMsg"></span><button class="primary" id="boardSave">고른 대로 정하기</button></div>
-    </div>
-    <div class="subcard"><div class="subhead"><h3>후보 스케치</h3><span class="sp"></span></div>
-    <iframe class="board" id="boardView" title="후보 스케치"></iframe>
-    </div>
-  </section>
 
   <section id="styleSec" style="display:none">
     <h2>문체 교정안 <span class="muted">— 한 번에 답합니다</span></h2>
@@ -556,15 +562,15 @@ document.addEventListener("click",e=>{
 document.getElementById("vClose").onclick=closeViewer;
 document.getElementById("viewer").onclick=e=>{if(e.target.id==="viewer")closeViewer();};
 const SEC_NAMES={revSec:"「검토 의견」",volSec:"「분량 기준」",ourSec:"우리 쪽 정보(메모·답)",skelSec:"「슬라이드 구성」",sfSec:"「슬라이드별 제작 방식」",formSec:"「덱 제작 방식」",lookSec:"레퍼런스와 디자인",themeSec:"「키 컬러」·표지 밝기·레퍼런스 반영",keySec11:"「키 컬러」 바꾸기",
-  boardSec:"「레퍼런스 배정표」",styleSec:"문체 교정",slidesSec:"11 슬라이드 판정 메모"};
+  styleSec:"문체 교정",slidesSec:"11 슬라이드 판정 메모"};
 const UNSAVED=new Set();
 const SAVE_HINT={keySec11:"● 반영 안 됨 — 「키 컬러」는 이렇게 정하기 버튼, 표지는 표지 정하기 버튼을 눌러야 반영됩니다",lookSec:"● 반영 안 됨 — 레퍼런스는 표의 확정 버튼을 눌러야 반영됩니다",themeSec:"● 반영 안 됨 — 「키 컬러」·레퍼런스 반영은 이렇게 정하기 버튼, 표지는 표지 정하기 버튼을 눌러야 반영됩니다"};
 const SEC_SEL="#"+Object.keys(SEC_NAMES).join(",#");
 function markDirty(el){const s=el&&el.closest?el.closest(SEC_SEL):null;if(s&&!UNSAVED.has(s.id)){UNSAVED.add(s.id);paintUnsaved();}}
 Object.defineProperty(window,"DIRTY",{get(){return UNSAVED.size>0;},set(v){if(!v){UNSAVED.clear();paintUnsaved();}}});
 document.addEventListener("input",e=>markDirty(e.target));
-document.addEventListener("click",e=>{const t=e.target.closest(".cand,.chip,[data-allow],[data-m],#skel [data-up],#skel [data-down],#skel [data-del],#skelAdd,#sfRec,#boardRec");
-  if(t&&!t.closest("#slidesSec")) markDirty(t);},true);
+document.addEventListener("click",e=>{const t=e.target.closest(".cand,.chip,[data-allow],[data-m],#skel [data-up],#skel [data-down],#skel [data-del],#skelAdd,#sfRec");
+  if(t&&!t.closest("#slidesSec")&&!e.target.closest("[data-big]")) markDirty(t);},true);   // 1.55: 「크게 보기」는 고르기가 아니다
 function paintUnsaved(){
   Object.keys(SEC_NAMES).forEach(id=>{const sec=document.getElementById(id);if(!sec)return;
     const head0=sec.querySelector("h2,summary");if(!head0)return;const head=secState(head0);let tag=head.querySelector(".unsaved");
@@ -666,7 +672,6 @@ function render(){
   paintReading();
   paintLook();
   if(D.slide_form){SF={};D.slide_form.rows.forEach(r=>{SF[r.n]={...(r.chosen&&!r.off?r.chosen:r.recommended)};});}
-  paintSF();
   const k=D.skeleton; document.getElementById("skelSec").style.display=k?"block":"none";
   if(k){
     SK=k.slides.map(x=>({...x}));
@@ -703,13 +708,8 @@ function render(){
   if(cur){const box=document.getElementById("journeySec"), r=cur.getBoundingClientRect(), br=box.getBoundingClientRect();
     if(r.top<br.top||r.bottom>br.bottom) box.scrollTop+=r.top-br.top-box.clientHeight/3;}
   document.getElementById("overview").innerHTML=link(D.overview_url,"전체 여정 보기");
-  const b=D.ref_board; document.getElementById("boardSec").style.display=b?"block":"none";
-  if(b){
-    PICK={}; b.slides.forEach(x=>{ PICK[x.n]=x.chosen||x.recommended||((x.candidates[0]||{}).key); });
-    paintBoard();
-    const bv=document.getElementById("boardView"); bv.style.display=b.view_url?"block":"none";
-    if(b.view_url) bv.src=b.view_url;
-  }
+  if(D.ref_board){ PICK={}; D.ref_board.slides.forEach(x=>{ PICK[x.n]=x.chosen||x.recommended||((x.candidates[0]||{}).key); }); }
+  paintSF();
   const y=D.style; document.getElementById("styleSec").style.display=y?"block":"none";
   if(y) document.getElementById("style").innerHTML=y.items.map(i=>`<tr><td>${i.no}</td><td>${esc(i.before)}</td><td>${esc(i.after)}</td><td class="muted">${esc(i.reason)}</td></tr>`).join("");
   paintFree();   // 
@@ -780,43 +780,98 @@ document.addEventListener("keydown",e=>{
   if(e.key==="ArrowRight"){e.preventDefault();pvGo(PV.n+1,true);}
   if(e.key==="ArrowLeft"){e.preventDefault();pvGo(PV.n-1,true);}
 });
-let SF={};
+let SF={}, SHOW_FORM=false;
+function boardEnt(n){const B=D.ref_board;return B?B.slides.find(x=>x.n===n):null;}
+function followVia(n){   // 「따라 그리기」의 「배치 가안」 종류는 ②에서 고른 배치가 정한다: 엔진 틀 → 템플릿, 레퍼런스 쪽·새로 짜기 → 맞춤
+  const e=boardEnt(n), c=e&&e.candidates.find(x=>x.key===PICK[n]), A=(D.slide_form||{}).allow||{};
+  if(!c) return null;
+  return c.kind==="catalog"||!A.drawn?"html":"drawn";
+}
+function sfPick(r){const p=SF[r.n]||r.recommended; if(p.draw==="image"&&p.via&&boardEnt(r.n)){const v=followVia(r.n); if(v&&v!==p.via) return {...p,via:v};} return p;}
+function bcThumb(c){
+  if(c.thumb) return `<div class="bth"><img src="${esc(c.thumb)}" alt="${esc(c.approach)}" loading="lazy"></div>`;
+  if(c.sketch) return `<div class="bth"><iframe sandbox="" srcdoc="${esc(c.sketch)}" loading="lazy" tabindex="-1" aria-hidden="true"></iframe></div>`;
+  return `<div class="bth"><span class="muted">그림 없음</span></div>`;
+}
+function fitSketches(root){(root||document).querySelectorAll(".bth iframe,.cbsk iframe").forEach(f=>{const w=f.parentElement.clientWidth;if(w)f.style.transform=`scale(${w/1920})`;});}
+function openCandBig(n,k){
+  const e=boardEnt(n), c=e&&e.candidates.find(x=>x.key===k); if(!c) return;
+  let ov=document.getElementById("candBig");
+  if(!ov){ov=document.createElement("div");ov.id="candBig";ov.onclick=ev=>{if(ev.target===ov)ov.remove();};document.body.appendChild(ov);}
+  ov.innerHTML=`<div class="pbbox" role="dialog" aria-modal="true"><div class="pbhead"><b>${esc(n+k)} · ${esc(c.approach)}</b><span class="muted">Esc 닫기</span><span style="flex:1"></span><button type="button" data-cbx>닫기</button></div>
+    <div class="cbpair">${c.thumb?`<figure><img src="${esc(c.thumb)}" alt="${esc(c.approach)}"><figcaption class="muted">실물</figcaption></figure>`:""}${c.sketch?`<figure><div class="cbsk"><iframe sandbox="" srcdoc="${esc(c.sketch)}"></iframe></div><figcaption class="muted">이 장에 옮긴 배치 스케치</figcaption></figure>`:""}</div>
+    <div class="muted">${esc(c.why||"")}</div></div>`;
+  ov.querySelector("[data-cbx]").onclick=()=>ov.remove();
+  requestAnimationFrame(()=>fitSketches(ov));
+}
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){const o=document.getElementById("candBig");if(o)o.remove();}},true);
 function paintSF(){
   const V=D.slide_form, sec=document.getElementById("sfSec");
   sec.style.display=V?"block":"none"; if(!V) return;
-  const C=V.draws, H=V.draw_help, A=V.allow||{};
+  const C=V.draws, H=V.draw_help, A=V.allow||{}, B=D.ref_board;
   document.getElementById("sfNote").textContent=V.decided?"— 정해 둔 것이 있습니다(바꾸면 다시 고른 대로 정하기 버튼)":"— 아직 안 정함. 추천이 미리 골라져 있습니다";
+  const on=[["image","이미지"],["html","「템플릿 슬라이드」"],["drawn","「맞춤 슬라이드」"],["motion","움직임"]].filter(([k])=>A[k]).map(([,l])=>l).join(" · ")||"없음";
+  document.getElementById("sfAllow").innerHTML=`<span class="muted">쓸 수 있는 방식(04 「덱 제작 방식」에서 정함): ${esc(on)}</span> <button type="button" id="sfFormOpen">${SHOW_FORM?"접기":"바꾸기"}</button>`;
+  document.getElementById("sfFormOpen").onclick=()=>{SHOW_FORM=!SHOW_FORM;applyStage();paintSF();if(SHOW_FORM)document.getElementById("formSec").scrollIntoView({behavior:"smooth",block:"start"});};
+  document.getElementById("sfAll").innerHTML=B&&B.view_url?link(B.view_url,"배치 후보 전체를 한 장에"):"";
   document.getElementById("sfHelp").innerHTML=Object.keys(C).map(k=>`<b>${esc(C[k])}</b>${A[k]?"":" (꺼 둠)"}: ${esc(H[k])}`).join("<br>")
     +`<br><b>움직임</b>${A.motion?"":" (꺼 둠)"}: ${esc(V.motion_help)}`
-    +(V.via_help?`<br><b>「배치 가안」</b>(이미지 슬라이드): ${esc(V.via_help)}`:"");
+    +(B?`<br><b>② 배치</b>: 엔진 틀 · 레퍼런스 쪽 · 새로 짜기는 같은 급의 후보입니다. 그림 장은 「고른 배치를 먼저 짜서 따라 그리기」를 고르면 그 배치대로 「배치 가안」을 먼저 짠 뒤(엔진 틀 → 「템플릿 슬라이드」, 레퍼런스 쪽·새로 짜기 → 「맞춤 슬라이드」) 같은 배치의 그림으로 그립니다.`
+       :(V.via_help?`<br><b>「배치 가안」</b>(이미지 슬라이드): ${esc(V.via_help)}`:""));
   const same=(a,b)=>a&&b&&a.draw===b.draw&&!!a.motion===!!b.motion&&(a.via||"")===(b.via||"");
   const VI=V.vias||{};
   document.getElementById("sfRows").innerHTML=V.rows.map(r=>{
-    const pick=SF[r.n]||r.recommended, rec=r.recommended, changed=!same(pick,rec);
-    const state=r.chosen?(same(r.chosen,pick)?"정함":"바꾸는 중(저장 전)"):(changed?"바꿈(아직 저장 전)":`${r.source}대로(아직 저장 전)`);
+    const pick=sfPick(r), rec=r.recommended, ent=B?boardEnt(r.n):null;
+    const bchanged=ent&&ent.recommended&&PICK[r.n]!==ent.recommended, changed=!same(pick,rec)||bchanged;
+    const saved=r.chosen&&same(r.chosen,pick)&&(!ent||ent.chosen===PICK[r.n]);
+    const state=saved?"정함":(r.chosen||(ent&&ent.chosen))?"바꾸는 중(저장 전)":(changed?"바꿈(아직 저장 전)":"AI 추천대로(아직 저장 전)");
     const mOk=A.motion&&pick.draw!=="image";
-    return `<tr class="go-n" data-n="${esc(r.n)}"><td>${esc(r.n)}</td><td>${esc(r.title)}<div class="muted">${esc(state)}</div>${r.off?`<div class="err">${esc(r.off)}</div>`:""}${r.hint&&SF[r.n]&&SF[r.n].draw==="html"?`<div class="warnline">${esc(r.hint)}</div>`:""}${pick.draw==="drawn"?`<div class="muted">${r.drawn_ready?"「맞춤 슬라이드」 HTML 있음":"「맞춤 슬라이드」는 이미지 단계에서 에이전트가 짭니다"}</div>`:""}</td><td>${
+    let place="";
+    if(ent){   // ② 배치 — 후보 카드(실물 그림·스케치·이유)
+      place=`<div class="lab2">② 배치는 무엇을 따르나</div><div class="bcands">${ent.candidates.map(c=>`<button type="button" class="cand bc ${PICK[r.n]===c.key?"on":""} ${c.key===ent.recommended?"rec":""}" data-bn="${esc(r.n)}" data-bk="${esc(c.key)}">${bcThumb(c)}<span>${esc(r.n+c.key)} · ${esc(c.approach)}${c.key===ent.recommended?'<span class="tag">AI 추천</span>':""}</span><span class="bwhy">${esc(c.why||"")}</span><span class="bbig" data-big="${esc(c.key)}">크게 보기</span></button>`).join("")}</div>`;
+      if(pick.draw==="image") place+=`<div style="margin-top:6px"><span class="muted">그림 그리는 법:</span> <button class="cand ${pick.via?"on":""} ${rec.draw==="image"&&rec.via?"rec":""}" data-n="${esc(r.n)}" data-fol="1" title="${esc(V.via_help||"")}">고른 배치를 먼저 짜서 따라 그리기${rec.draw==="image"&&rec.via?'<span class="tag">AI 추천</span>':""}</button><button class="cand ${pick.via?"":"on"} ${rec.draw==="image"&&!rec.via?"rec":""}" data-n="${esc(r.n)}" data-fol="0">바로 그리기${rec.draw==="image"&&!rec.via?'<span class="tag">AI 추천</span>':""}</button></div>`;
+    } else if(pick.draw==="image"&&Object.keys(VI).length){
+      place=`<div style="margin-top:4px"><span class="muted">「배치 가안」:</span> ${[["","바로 이미지"],...Object.entries(VI)].map(([v,l])=>`<button class="cand ${(pick.via||"")===v?"on":""} ${rec.draw==="image"&&(rec.via||"")===v?"rec":""}" data-n="${esc(r.n)}" data-v="${v}" ${v==="drawn"&&!A.drawn?"disabled":""} title="${esc(V.via_help||"")}">${esc(l)}${rec.draw==="image"&&(rec.via||"")===v?`<span class="tag">${esc(r.source)}</span>`:""}</button>`).join("")}${pick.via==="drawn"?`<div class="muted">${r.drawn_ready?"「배치 가안」 「맞춤 슬라이드」 HTML 있음":"「배치 가안」 「맞춤 슬라이드」는 이미지 단계에서 에이전트가 먼저 짭니다 → 그 캡처로 이미지를 그립니다"}</div>`:""}</div>`;
+    }
+    return `<tr class="go-n" data-n="${esc(r.n)}"><td>${esc(r.n)}</td><td>${esc(r.title)}<div class="muted">${esc(state)}</div>${r.off?`<div class="err">${esc(r.off)}</div>`:""}${r.hint&&SF[r.n]&&SF[r.n].draw==="html"?`<div class="warnline">${esc(r.hint)}</div>`:""}${pick.draw==="drawn"?`<div class="muted">${r.drawn_ready?"「맞춤 슬라이드」 HTML 있음":"「맞춤 슬라이드」는 이미지 단계에서 에이전트가 짭니다"}</div>`:""}</td><td>
+      <div class="lab2" style="margin-top:0">① 무엇으로 완성</div>${
       Object.keys(C).map(k=>`<button class="cand ${pick.draw===k?"on":""} ${k===rec.draw?"rec":""}" data-n="${esc(r.n)}" data-k="${k}" title="${esc(H[k])}" ${A[k]?"":"disabled"}>${esc(C[k])}${k===rec.draw?`<span class="tag">${esc(r.source)}</span>`:""}</button>`).join("")
     }<button class="cand ${pick.motion?"on":""} ${rec.motion?"rec":""}" data-n="${esc(r.n)}" data-m="1" ${mOk?"":"disabled"} title="${esc(V.motion_help)}">${pick.motion?"✓ ":""}움직임</button>
-      ${pick.draw==="image"&&Object.keys(VI).length?`<div style="margin-top:4px"><span class="muted">「배치 가안」:</span> ${[["","바로 이미지"],...Object.entries(VI)].map(([v,l])=>`<button class="cand ${(pick.via||"")===v?"on":""} ${rec.draw==="image"&&(rec.via||"")===v?"rec":""}" data-n="${esc(r.n)}" data-v="${v}" ${v==="drawn"&&!A.drawn?"disabled":""} title="${esc(V.via_help||"")}">${esc(l)}${rec.draw==="image"&&(rec.via||"")===v?`<span class="tag">${esc(r.source)}</span>`:""}</button>`).join("")}${pick.via==="drawn"?`<div class="muted">${r.drawn_ready?"「배치 가안」 「맞춤 슬라이드」 HTML 있음":"「배치 가안」 「맞춤 슬라이드」는 이미지 단계에서 에이전트가 먼저 짭니다 → 그 캡처로 이미지를 그립니다"}</div>`:""}</div>`:""}
-      <div class="muted">${esc(r.why||"")}</div></td></tr>`;}).join("");
-  document.querySelectorAll("#sfRows .cand[data-v]").forEach(b=>b.onclick=e=>{e.stopPropagation();const cur=SF[b.dataset.n];   // 
+      <div class="muted">${esc(r.why||"")}</div>${place}</td></tr>`;}).join("");
+  requestAnimationFrame(()=>fitSketches(document.getElementById("sfRows")));
+  document.querySelectorAll("#sfRows .cand[data-v]").forEach(b=>b.onclick=e=>{e.stopPropagation();   // — 배치 후보가 없을 때
     SF[b.dataset.n]={draw:"image",motion:false,...(b.dataset.v?{via:b.dataset.v}:{})};DIRTY=true;paintSF();});
+  document.querySelectorAll("#sfRows .cand[data-fol]").forEach(b=>b.onclick=e=>{e.stopPropagation();const n=b.dataset.n;
+    SF[n]={draw:"image",motion:false,...(b.dataset.fol==="1"?{via:followVia(n)||"html"}:{})};DIRTY=true;paintSF();});
+  document.querySelectorAll("#sfRows .cand[data-bk]").forEach(b=>b.onclick=e=>{e.stopPropagation();
+    if(e.target.closest("[data-big]")){openCandBig(b.dataset.bn,b.dataset.bk);return;}
+    PICK[b.dataset.bn]=b.dataset.bk;paintSF();});
   document.querySelectorAll("#sfRows .cand[data-k]").forEach(b=>b.onclick=e=>{e.stopPropagation();const cur=SF[b.dataset.n]||{};
     const rr=(D.slide_form.rows.find(x=>x.n===b.dataset.n)||{}).recommended||{};
     SF[b.dataset.n]={draw:b.dataset.k,motion:b.dataset.k==="image"?false:!!cur.motion,
       ...(b.dataset.k==="image"&&cur.draw!=="image"&&rr.draw==="image"&&rr.via?{via:rr.via}:{})};DIRTY=true;paintSF();});
-  document.querySelectorAll("#sfRows .cand[data-m]").forEach(b=>b.onclick=e=>{e.stopPropagation();const cur=SF[b.dataset.n];
+  document.querySelectorAll("#sfRows .cand[data-m]").forEach(b=>b.onclick=e=>{e.stopPropagation();const cur=SF[b.dataset.n]||(D.slide_form.rows.find(x=>x.n===b.dataset.n)||{}).recommended;
     SF[b.dataset.n]={draw:cur.draw,motion:!cur.motion};DIRTY=true;paintSF();});
   document.querySelectorAll("#sfRows tr.go-n").forEach(tr=>tr.onclick=e=>{if(e.target.closest("button"))return;
     pvGo(+tr.dataset.n,true);document.getElementById("pvWrap").scrollIntoView({behavior:"smooth",block:"nearest"});});
 }
-document.getElementById("sfRec").onclick=()=>{D.slide_form.rows.forEach(r=>{SF[r.n]={...r.recommended};});DIRTY=true;paintSF();};
+window.addEventListener("resize",()=>fitSketches());
+document.getElementById("sfRec").onclick=()=>{D.slide_form.rows.forEach(r=>{SF[r.n]={...r.recommended};});
+  if(D.ref_board) D.ref_board.slides.forEach(x=>{PICK[x.n]=x.recommended||(x.candidates[0]||{}).key;});DIRTY=true;paintSF();};
 document.getElementById("sfSave").onclick=async()=>{
   if(!(await guard("저장","sfSec"))) return;
-  const m=document.getElementById("sfMsg");
-  const r=await post("/api/slide-form",{run_id:RUN,picks:SF});
-  m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next; if(!r.error) load();
+  const m=document.getElementById("sfMsg"), out=[];
+  const picks={}; D.slide_form.rows.forEach(r=>{const p=sfPick(r);picks[r.n]={draw:p.draw,motion:!!p.motion,...(p.via?{via:p.via}:{})};});
+  const r1=await post("/api/slide-form",{run_id:RUN,picks});
+  if(r1.error){m.className="msg err";m.textContent=r1.error;return;}
+  out.push(r1.next);
+  if(D.ref_board){   // ② 그다음 배치 — 서버가 「새로 짜기」를 고른 조판 장을 「맞춤 슬라이드」로 맞춘다(1.32)
+    const spec=Object.entries(PICK).filter(([,k])=>k).map(([n,k])=>n+"="+k).join(",");
+    if(spec){const r2=await post("/api/ref-board-pick",{run_id:RUN,spec});
+      if(r2.error){m.className="msg err";m.textContent="① 완성 방식은 저장했습니다. ② 배치 저장 실패: "+r2.error;load();return;}
+      out.push("배치: "+(r2.next||"정했습니다"));}
+  }
+  m.className="msg"; m.textContent=out.join(" · "); DIRTY=false; load();
 };
 let LOOK=null;
 function paintLook(){
@@ -1109,15 +1164,6 @@ function paintForm(){
   document.getElementById("allowRow").innerHTML=Object.keys(L).map(k=>`<button class="cand ${ALLOW[k]?"on":""}" data-allow="${k}">${ALLOW[k]?"✓ ":""}${esc(L[k])}</button>`).join("");
   document.querySelectorAll("[data-allow]").forEach(b=>b.onclick=()=>{ALLOW[b.dataset.allow]=!ALLOW[b.dataset.allow];DIRTY=true;paintForm();});
 }
-function paintBoard(){
-  document.getElementById("board").innerHTML=D.ref_board.slides.map(x=>{
-    const pick=PICK[x.n], changed=pick&&x.recommended&&pick!==x.recommended;
-    const state=x.chosen?(x.chosen===pick?"확정":"바꾸는 중(저장 전)"):(changed?"바꿈(아직 확정 전)":"AI 추천대로(아직 확정 전)");
-    return `<tr><td>${esc(x.n)}</td><td>${esc(x.title)}<div class="muted">${esc(state)}${changed?" · AI 추천과 다름":""}</div></td><td>${
-    x.candidates.map(c=>`<button class="cand ${pick===c.key?"on":""} ${c.key===x.recommended?"rec":""}" data-n="${esc(x.n)}" data-k="${esc(c.key)}" title="${esc(c.why)}">${esc(x.n+c.key)} · ${esc(c.approach)}${c.key===x.recommended?'<span class="tag">AI 추천</span>':''}</button>`).join("")
-    }<div class="muted why">${esc((x.candidates.find(c=>c.key===pick)||{}).why||"")}</div></td></tr>`;}).join("");
-  document.querySelectorAll("#board .cand").forEach(btn=>btn.onclick=()=>{PICK[btn.dataset.n]=btn.dataset.k;paintBoard();});
-}
 document.getElementById("formSave").onclick=async()=>{
   if(!(await guard("저장","formSec"))) return;
   const m=document.getElementById("formMsg");
@@ -1152,16 +1198,6 @@ async function ack(decision){
 }
 document.getElementById("ackConfirm").onclick=()=>ack("confirm");
 document.getElementById("ackSkip").onclick=()=>ack("skip");
-document.getElementById("boardRec").onclick=()=>{D.ref_board.slides.forEach(x=>{PICK[x.n]=x.recommended||(x.candidates[0]||{}).key;});paintBoard();};
-document.getElementById("boardRec").textContent="전부 AI 추천으로 되돌리기";
-document.getElementById("boardSave").onclick=async()=>{
-  if(!(await guard("저장","boardSec"))) return;
-  const m=document.getElementById("boardMsg");
-  const spec=Object.entries(PICK).filter(([,k])=>k).map(([n,k])=>n+"="+k).join(",");
-  if(!spec){m.className="msg err";m.textContent="고른 슬라이드가 없습니다";return;}
-  const r=await post("/api/ref-board-pick",{run_id:RUN,spec});
-  m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next||"정했습니다"; if(!r.error) load();
-};
 async function style(pick){
   if(!(await guard("문체 반영","styleSec"))) return;
   const m=document.getElementById("styleMsg");
@@ -1175,18 +1211,18 @@ let GO_TIMER=null;
 function turnOf(){
   const s=D.status||{}, g=D.go||{};
   if(s.human_gate) return "human";
-  if(g.who==="pick") return "pick";   // 「레퍼런스 배정표」를 고를 차례 — 「에이전트 차례」가 아니다
+  if(g.who==="pick") return "pick";   // 「② 배치」(레퍼런스 배정표)를 고를 차례 — 「에이전트 차례」가 아니다
   if(g.who==="session") return "session";
   if(g.who==="done"||s.kind==="done") return "done";
   if(g.can) return "go";
   return "";
 }
-function turnShort(){return {pick:"「사람 차례」(「레퍼런스 배정표」 고르기)",human:"「사람 차례」(이 화면)",session:"「에이전트 차례」(채팅)",go:"「진행 차례」(아래 버튼)",done:"끝"}[turnOf()]||((D.status||{}).label||"");}
+function turnShort(){return {pick:"「사람 차례」(「② 배치」 고르기)",human:"「사람 차례」(이 화면)",session:"「에이전트 차례」(채팅)",go:"「진행 차례」(아래 버튼)",done:"끝"}[turnOf()]||((D.status||{}).label||"");}
 function paintTurn(){
   const t=turnOf(), el=document.getElementById("turn"), g=D.go||{};
   if(!t){el.style.display="none";return;}
   el.className="turn "+t; el.style.display="block";
-  if(t==="pick"){ el.className="turn human"; el.innerHTML='「사람 차례」입니다 — 아래 「레퍼런스 배정표」에서 슬라이드마다 고르고(AI 추천이 미리 골라져 있음) 저장하세요. <button id="turnJump">「레퍼런스 배정표」로 가기</button> 저장한 뒤 채팅에 “go”.'; document.getElementById("turnJump").onclick=()=>jumpTo("boardSec"); return; }
+  if(t==="pick"){ el.className="turn human"; el.innerHTML='「사람 차례」입니다 — 아래 「슬라이드별 제작 방식」 표에서 슬라이드마다 「② 배치」를 고르고(AI 추천이 미리 골라져 있음) 저장하세요. <button id="turnJump">표로 가기</button> 저장한 뒤 채팅에 “go”.'; document.getElementById("turnJump").onclick=()=>jumpTo("sfSec"); return; }
   if(t==="human"&&OUR_TURN[(D.status||{}).human_gate]){ el.innerHTML=OUR_TURN[D.status.human_gate]+' <button id="turnJump">우리 쪽 정보로 가기</button>'; document.getElementById("turnJump").onclick=()=>jumpTo("ourSec"); return; }
   if(t==="human") el.innerHTML="「사람 차례」입니다 — 이 화면에서 보고 아래 검토 완료 버튼(또는 건너뛰기)를 누르세요. 채팅은 필요 없습니다.";
   else if(t==="session"){
@@ -1495,14 +1531,14 @@ async function poll(){
   }catch(e){}
   setTimeout(poll,4000);
 }
-const STAGE_SECS={"12":"freeSec","04":"ourSec,skelSec,volSec,formSec","05":"volSec,revSec,styleSec,skelSec","06":"lookSec,boardSec,formSec,sfSec,skelSec",
+const STAGE_SECS={"12":"freeSec","04":"ourSec,skelSec,volSec,formSec","05":"volSec,revSec,styleSec,skelSec","06":"lookSec,sfSec,skelSec",
   "07":"themeSec,lookSec","08":"promptSec,lookSec","11":"slidesSec,lookSec,keySec11"};
 const STAGE_LOOK_HINT={"06":"지금(06 슬라이드배치)은 레퍼런스 표의 「배치」 칸만 고릅니다 — 「전체 디자인」은 07, 「이미지 화풍」은 08, 「상자 디자인」은 07에서 그 칸이 열립니다. 「키 컬러」·표지 밝기는 07 테마 칸에서 정합니다.",
   "07":"지금(07 테마확정)은 레퍼런스 표의 「전체 디자인」·「상자 디자인」 칸을 확정합니다 — 「키 컬러」·표지 밝기는 아래 07 테마 칸에서 견본과 함께 정합니다. 「상자 디자인」은 덱 전체의 카드·「칸 제목」 모양이라 테마와 함께 정합니다.",
   "08":"지금(08 이미지프롬프트확인)은 레퍼런스 표의 「이미지 화풍」·「맞춤 슬라이드 참고」 칸을 확정하고, 프롬프트에 어떻게 실렸는지 봅니다(더 넣으면 다시 묶습니다).",
   "11":"지금(11 슬라이드정독)은 「이미지 화풍」을 더 넣고 그 슬라이드만 다시 그릴 수 있습니다 — 넣은 뒤 채팅에 어느 슬라이드를 다시 그릴지 말하세요(「이미지 화풍」은 삽화가 큰 쪽이 잘 먹힙니다)."};
 let VIEW=null;   // null = 지금 단계 화면
-const SEE_NAMES={revSec:"「검토 의견」",volSec:"「분량 기준」",ourSec:"우리 쪽 정보",skelSec:"「슬라이드 구성」",styleSec:"문체 교정",boardSec:"「레퍼런스 배정표」",lookSec:"레퍼런스와 디자인",sfSec:"「슬라이드별 제작 방식」",themeSec:"테마 미리보기",keySec11:"「키 컬러」 바꾸기",promptSec:"이미지 프롬프트",slidesSec:"슬라이드 판정",formSec:"「덱 제작 방식」",freeSec:"완성 뒤 자유 수정"};
+const SEE_NAMES={revSec:"「검토 의견」",volSec:"「분량 기준」",ourSec:"우리 쪽 정보",skelSec:"「슬라이드 구성」",styleSec:"문체 교정",lookSec:"레퍼런스와 디자인",sfSec:"「슬라이드별 제작 방식」",themeSec:"테마 미리보기",keySec11:"「키 컬러」 바꾸기",promptSec:"이미지 프롬프트",slidesSec:"슬라이드 판정",formSec:"「덱 제작 방식」",freeSec:"완성 뒤 자유 수정"};
 function seeName(id){ if(SEE_NAMES[id]) return SEE_NAMES[id]; const el=document.getElementById(id); const h=el&&el.querySelector("h2,h3,summary"); return h?h.textContent.trim().slice(0,24):"이 칸"; }
 function paintFree(){
   const F=D.free_edit||[]; document.getElementById("freeNote").textContent=F.length?`— 고친 슬라이드 ${F.length}`:"— 아직 없음";
@@ -1527,7 +1563,7 @@ function paintFree(){
 }
 const FOLDER_GATES={"04":["our_files","our_answers","skeleton_review"],"05":["decision"],"06":["wireframe_review"],
   "07":["theme_confirm"],"08":["imagedeck_prompt_ack"],"11":["imagedeck_ack"],"12":["design"]};
-const SEC_GATE={ourSec:["our_answers","our_files"],skelSec:["skeleton_review"],styleSec:["decision"],boardSec:["wireframe_review"],
+const SEC_GATE={ourSec:["our_answers","our_files"],skelSec:["skeleton_review"],styleSec:["decision"],sfSec:["wireframe_review"],
   themeSec:["theme_confirm"],promptSec:["imagedeck_prompt_ack"],slidesSec:["imagedeck_ack"],freeSec:["design"]};
 function secState(head){let s=head.querySelector(".secstate");if(!s){s=document.createElement("span");s.className="secstate";head.appendChild(s);}return s;}
 function reopenGate(secId, view){
@@ -1569,7 +1605,8 @@ function applyStage(){
   placeKeyCard(view,cur);
   const keys=D.journey.map(j=>j.key), vi=keys.indexOf(view), ci=keys.indexOf(cur);
   const ids=new Set((STAGE_SECS[view]||"").split(",").filter(Boolean));
-  if(view==="05"&&D.skip_06){ids.add("formSec");ids.add("sfSec");}   // 1.49: 「덱 제작 방식」·「슬라이드별 제작 방식」은 06 칸(04에서 처음 묻는다) — 06을 건너뛰는 run만 05에서
+  if(view==="05"&&D.skip_06){ids.add("formSec");ids.add("sfSec");}
+  if(view==="06"&&SHOW_FORM) ids.add("formSec");   // 1.55: 06에서는 「덱 제작 방식」을 한 줄로 — 「바꾸기」를 누를 때만 연다   // 1.49: 「덱 제작 방식」·「슬라이드별 제작 방식」은 06 칸(04에서 처음 묻는다) — 06을 건너뛰는 run만 05에서
   document.querySelectorAll(".pane > section, .pane > details").forEach(el=>{
     if(el.id==="statusSec") { el.classList.toggle("stage-off", view!==cur); return; }
     el.classList.toggle("stage-off", !ids.has(el.id));
@@ -1615,7 +1652,7 @@ function bringCurrent(){
       document.getElementById("refTbl").scrollIntoView({behavior:"smooth",block:"center"});};}
 }
 function jumpSec(k){
-  const m={"04":"ourSec,skelSec,volSec","05":"volSec,revSec,styleSec,statusSec","06":"boardSec,lookSec,sfSec","07":"themeSec,lookSec","08":"promptSec","11":"slidesSec","12":"statusSec","13":"statusSec"};
+  const m={"04":"ourSec,skelSec,volSec","05":"volSec,revSec,styleSec,statusSec","06":"sfSec,lookSec","07":"themeSec,lookSec","08":"promptSec","11":"slidesSec","12":"statusSec","13":"statusSec"};
   const cur=(D.journey.find(j=>j.current)||{}).key;
   return k===cur?"statusSec":(m[k]||"");
 }

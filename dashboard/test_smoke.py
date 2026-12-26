@@ -12154,7 +12154,7 @@ class LookAndRefsSmoke(unittest.TestCase):
         self.assertIn('"11":"slidesSec,lookSec,keySec11"', page)
         self.assertIn("function placeKeyCard", page)
 
-        self.assertIn('"05":"volSec,revSec,styleSec,skelSec","06":"lookSec,boardSec,formSec,sfSec,skelSec"', page)
+        self.assertIn('"05":"volSec,revSec,styleSec,skelSec","06":"lookSec,sfSec,skelSec"', page)
         self.assertIn('if(view==="05"&&D.skip_06){ids.add("formSec");ids.add("sfSec");}', page)
         sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
         self.assertIn('"skip_06": pipeline_state.render_route(run) == ("image_infographic", "off")', sv)
@@ -12259,7 +12259,7 @@ class RunPageUnsavedAndFabSmoke(unittest.TestCase):
 
         for k in ('if(!(await guard("다음 단계 진행"))) return;', 'if(!(await guard("저장","sfSec"))) return;',
                   'if(!(await guard("저장","formSec"))) return;', 'if(!(await guard("저장",keyCardSec()))) return;',
-                  'if(!(await guard("저장","skelSec"))) return;', 'if(!(await guard("저장","boardSec"))) return;'):
+                  'if(!(await guard("저장","skelSec"))) return;'):
             self.assertIn(k, html)
 
 
@@ -12503,7 +12503,8 @@ class BespokeForReferenceLayoutSmoke(unittest.TestCase):
         self.assertIn(" ", src)
         sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
         self.assertIn("ref_board.sync_slide_form(run)", sv)
-        self.assertIn("「맞춤 슬라이드」 — 레퍼런스 배치를 따름", sv)
+        self.assertIn("ref_board.screen_label(c, frames)", sv)
+        self.assertIn("배치를 따름", src)
 
 
 class RefPageUseGridSmoke(unittest.TestCase):
@@ -13009,7 +13010,7 @@ class Rehearsal8Smoke(unittest.TestCase):
             self.assertIn(k, page)
         self.assertNotIn("height:110px", page)
         src = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
-        self.assertIn("「사람 차례」 · 아래 「레퍼런스 배정표」", src)
+        self.assertIn("「사람 차례」 · 아래 「슬라이드별 제작 방식」 표에서 슬라이드마다 「② 배치」", src)
         lk = (REPO_ROOT / "proposal_system" / "scripts" / "look.py").read_text(encoding="utf-8")
         self.assertIn("background_plan.register_source(run, src, pg)", lk)
         idk = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
@@ -14419,6 +14420,76 @@ class SchemaCarrySmoke(unittest.TestCase):
         allowed = set(props["$defs"]["slide"]["properties"])
         self.assertTrue(keys)
         self.assertEqual(set(), keys - allowed)
+
+
+class Slide06OneTableSmoke(unittest.TestCase):
+
+    def _run(self, td):
+        run = Path(td) / "lecture-한표"
+        run.mkdir()
+        pipeline_state.init(run, mode="direct", input_kind="brief", input_ref="b.md")
+        (run / "storyline.json").write_text(json.dumps({"slides": [{"n": 1, "title": "하나"}, {"n": 2, "title": "둘"}]},
+                                                       ensure_ascii=False), encoding="utf-8")
+        (run / "deck.html").write_text("<html></html>", encoding="utf-8")
+        pool = run / "imagedeck_refs" / "layout_pool"
+        pool.mkdir(parents=True)
+        (pool / "보고서_p08.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        doc = {"slides": [
+            {"n": 1, "recommended": "a", "candidates": [
+                {"key": "a", "approach": "catalog", "ref": "full + text_block", "why": "가", "layout_html": "<div>a</div>"},
+                {"key": "b", "approach": "catalog", "ref": "hero_body + text_block", "why": "나", "layout_html": "<div>b</div>"}]},
+            {"n": 2, "recommended": "a", "candidates": [
+                {"key": "a", "approach": "reference", "ref": "layout_pool/보고서_p08.png", "why": "다", "layout_html": "<div>c</div>"},
+                {"key": "b", "approach": "bespoke", "why": "라", "layout_html": "<div>d</div>"}]}]}
+        (run / ref_board.BOARD_FILE).write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+        return run, doc
+
+    def test_screen_labels_tell_candidates_apart(self):
+        self.assertEqual("레퍼런스 8쪽", ref_board.ref_name("layout_pool/보고서_p08.png"))
+        f = {"full": "전면 1슬롯", "hero_body": "대형 강조 + 보조"}
+        a = ref_board.screen_label({"approach": "catalog", "ref": "full + text_block"}, f)
+        b = ref_board.screen_label({"approach": "catalog", "ref": "hero_body + text_block"}, f)
+        self.assertEqual(("엔진 틀 · 전면 1슬롯", "엔진 틀 · 대형 강조 + 보조"), (a, b))
+        self.assertEqual("새로 짜기", ref_board.screen_label({"approach": "bespoke"}, f))
+        self.assertIn("레퍼런스 8쪽 배치를 따름", ref_board.screen_label({"approach": "bespoke", "ref": "x_p8.png"}, f))
+        self.assertNotIn("frame×piece", a)
+
+    def test_folder_view_shows_real_page_and_plain_words(self):
+        with tempfile.TemporaryDirectory() as td:
+            run, doc = self._run(td)
+            folder = run / "journey" / "06_슬라이드배치"
+            folder.mkdir(parents=True)
+            h = ref_board.render_view(run, doc, folder)
+            self.assertIn('<img src="../../imagedeck_refs/layout_pool/', h)
+            self.assertIn("레퍼런스 8쪽", h)
+            self.assertNotIn("레퍼런스: ", h)
+            self.assertNotIn("Claude에게 채팅으로", h)
+            self.assertIn("「② 배치」", h)
+
+    def test_server_board_view_has_label_thumb_sketch(self):
+        with tempfile.TemporaryDirectory() as td:
+            run, _ = self._run(td)
+            with mock.patch.object(server, "RUNS", run.parent):
+                d = server.run_summary(run.name)
+            c1, c2 = d["ref_board"]["slides"][0]["candidates"]
+            self.assertNotEqual(c1["approach"], c2["approach"])
+            r = d["ref_board"]["slides"][1]["candidates"][0]
+            self.assertEqual(("reference", "레퍼런스 8쪽"), (r["kind"], r["approach"]))
+            self.assertTrue(r["thumb"] and r["thumb"].startswith("/runs/"))
+            self.assertIn("<div>c</div>", r["sketch"])
+            self.assertIsNone(d["ref_board"]["slides"][1]["candidates"][1]["thumb"])
+
+    def test_run_page_is_one_table(self):
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        self.assertNotIn('id="boardSec"', page)
+        self.assertNotIn('id="boardView"', page)
+        for k in ("function followVia(", 'data-fol="1"', "고른 배치를 먼저 짜서 따라 그리기", "② 배치는 무엇을 따르나",
+                  "① 무엇으로 완성", "function openCandBig(", 'if(view==="06"&&SHOW_FORM) ids.add("formSec");',
+                  'return c.kind==="catalog"||!A.drawn?"html":"drawn";', 'jumpTo("sfSec")'):
+            self.assertIn(k, page)
+        save = page[page.index('document.getElementById("sfSave").onclick'):]
+        save = save[:save.index("\n};")]
+        self.assertLess(save.index("/api/slide-form"), save.index("/api/ref-board-pick"))
 
 
 if __name__ == "__main__":
