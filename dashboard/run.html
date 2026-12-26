@@ -141,6 +141,8 @@
   details.read[open]{padding-bottom:16px}
   details.read summary{cursor:pointer;font-weight:700;font-size:16px}
   details.read.cur{border-color:var(--accent);box-shadow:0 0 0 2px #ffd9c0}
+  .refthumbs{display:flex;flex-wrap:wrap;gap:6px}.refthumb{margin:0;width:96px}.refthumb img{width:96px;height:56px;object-fit:contain;background:#f3f4f6;border:1px solid var(--line);border-radius:4px;display:block;cursor:zoom-in}
+  .refthumb figcaption{font-size:11px;color:var(--muted);text-align:center;margin-top:2px}.refthumb .noimg{width:96px;height:60px;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--muted);border:1px dashed var(--line);border-radius:4px}
   .treftbl td.dec-뺌{color:#b3261e;font-weight:700}.treftbl td.dec-옮김{color:#1e7b34;font-weight:700}
   .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:10px}
   .thumbs figure{margin:0}.thumbs img{width:100%;border:1px solid var(--line);border-radius:6px;display:block}
@@ -400,9 +402,9 @@
 
   <details class="read" id="promptSec" style="display:none">
     <summary>08 이미지프롬프트확인 — 슬라이드마다 이미지에 무엇을 넘기나 <span class="muted" id="promptNote"></span></summary>
-    <div class="muted">슬라이드마다 쓰일 이미지 모델, 붙는 레퍼런스(「배치」/「이미지 화풍」), 배경, 빠진 칸을 봅니다. 프롬프트 전문은 열기 버튼.</div>
+    <div class="muted">슬라이드마다 쓰일 이미지 모델, 붙는 레퍼런스(「배치」·「이미지 화풍」·「상자 디자인」·「전체 디자인」·「배치 가안」 — 그림으로), 배경, 빠진 칸을 봅니다. 프롬프트 전문은 열기 버튼.</div>
     <div class="subcard"><div class="subhead"><h3>슬라이드마다 넘기는 것</h3><span class="sp"></span><span class="muted" id="promptLinks"></span></div>
-    <table><thead><tr><th style="width:40px">번호</th><th>제목</th><th style="width:150px">모델</th><th>레퍼런스</th><th style="width:110px">배경</th><th style="width:150px">살필 것</th><th style="width:50px"></th></tr></thead>
+    <table><thead><tr><th style="width:40px">번호</th><th style="width:16%">제목</th><th style="width:110px">모델</th><th style="width:46%">레퍼런스 <span class="muted" style="font-weight:400">— 누르면 크게</span></th><th style="width:90px">배경</th><th style="width:130px">살필 것</th><th style="width:50px"></th></tr></thead>
       <tbody id="promptRows"></tbody></table>
     <div class="row actbar gateHere" data-gate="imagedeck_prompt_ack"></div>
     </div>
@@ -920,10 +922,10 @@ function paintRefTable(){
   document.getElementById("refCount").textContent=nfiles?`올린 파일 ${nfiles}개`:"";
   if(!T.rows.length&&!T.legacy.length){box.innerHTML='<div class="muted">아직 없음 — 없으면 기본 시드 이미지를 쓰고, 테마는 중립(회색)입니다</div>';return;}
   if(RT_PICK===null||RT_PICK._stage!==T.stage){RT_PICK={_stage:T.stage};
-    T.rows.forEach(r=>open.forEach(c=>{if(r.cells[c.use]==="rec") RT_PICK[r.name+"|"+r.page+"|"+c.use]=true;}));}
+    T.rows.forEach(r=>open.forEach(c=>{if(r.cells[c.use]==="rec"&&!(T.confirmed||{})[c.use]) RT_PICK[r.name+"|"+r.page+"|"+c.use]=true;}));}   // 1.52: 확정한 칸은 추천으로 다시 체크하지 않는다(뺀 추천이 확정 뒤 되살아나 보였다)
   const ask=`“${D.run} ${T.ask}”`;
   let h=T.unsuggested.length?`<div class="rtblbar"><span>새로 올린 파일은 AI가 쓰임새를 추천합니다 — 다음 단계 진행 버튼을 누르거나 채팅에 ${esc(ask)}라고 한 뒤 새로고침 버튼</span><span style="flex:1"></span><button id="rtAsk">말 복사</button></div>`:"";
-  h+=`<table class="rtbl"><thead><tr><th style="width:30%">쪽</th>`+cols.map(c=>`<th class="c-${c.state}">${esc(c.stage)} 「${esc(c.label)}」<small>${c.state==="open"?"지금 고르는 칸":c.state==="done"?"확정":esc(c.stage)+"에서 열림"}${c.region?" · 영역":""}</small></th>`).join("")+`<th></th></tr></thead><tbody>`;
+  h+=`<table class="rtbl"><thead><tr><th style="width:30%">쪽</th>`+cols.map(c=>`<th class="c-${c.state}">${esc(c.stage)} 「${esc(c.label)}」<small>${c.state==="open"?((T.confirmed||{})[c.use]?"확정함 · 바꿔서 다시 확정 가능":"지금 고르는 칸"):c.state==="done"?"확정":esc(c.stage)+"에서 열림"}${c.region?" · 영역":""}</small></th>`).join("")+`<th></th></tr></thead><tbody>`;
   const seen=new Set(), BIG=[];   // 1.51: 쪽을 누르면 크게 — 표 순서대로 앞뒤 넘기기
   const bigOpen=(it,inner)=>{BIG.push(it);return `<span class="pbopen" data-big="${BIG.length-1}" title="눌러서 크게 보기">${inner}</span>`;};
   T.rows.forEach(r=>{
@@ -1217,6 +1219,7 @@ document.getElementById("trefSave").onclick=async()=>{
   m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next;
   if(!r.error){TREF=null;UNSAVED.delete("themeSec");paintUnsaved();load();}
 };
+const REF_ROLE={style:"「이미지 화풍」",layout:"「배치」",box:"「상자 디자인」",look:"「전체 디자인」",seed:"기본 시드"};   // 1.52: 08 미리보기 딱지
 function paintReading(){
   const R=D.reading||{}, gate=D.status.human_gate;
   const T=R.theme, ts=document.getElementById("themeSec");
@@ -1244,11 +1247,16 @@ function paintReading(){
       ?`<tr><td>${esc(r.n)}</td><td>${esc(r.title)}</td><td colspan="5" class="muted">이미지 없이 HTML로 그리는 슬라이드(${esc(r.kind)})</td></tr>`
       :`<tr><td>${esc(r.n)}${esc(r.variant)}</td><td>${esc(r.title)}</td>
         <td>${esc(r.model)}<div class="muted">${esc(r.model_src)}</div></td>
-        <td>${r.refs.length?r.refs.map(x=>`<span class="ref" title="${esc(x.note)}">${esc((x.roles||[]).map(z=>z==="style"?"「이미지 화풍」":z==="layout"?"「배치」":z==="box"?"「상자 디자인」":z).join("·")||"레퍼런스")}: ${esc(x.file)}</span>`).join(""):'<span class="muted">없음</span>'}${r.frame_attached?'<span class="ref">틀 이미지 첨부</span>':""}${r.underlay?`<div class="ref">「배치 가안」(배치 정답, ${esc(r.underlay.via)}): ${r.underlay.url?`<a href="${esc(r.underlay.url)}" data-view="${esc(r.n)}장 「배치 가안」"><img class="sref" src="${esc(r.underlay.url)}" alt=""></a>`:'<span class="muted">아직 안 찍음 — '+(r.underlay.via==="「맞춤 슬라이드」"?"에이전트가 「맞춤 슬라이드」를 짠 뒤 찍습니다":"go 때 찍습니다")+'</span>'}</div>`:""}</td>
+        <td>${r.refs.length?`<div class="refthumbs">${r.refs.map((x,i)=>{const role=(x.roles||[]).map(z=>REF_ROLE[z]||z).join("·")||"레퍼런스";
+          return `<figure class="refthumb" title="${esc(x.file)}${x.note?" — "+esc(x.note):""}">${x.url?`<a href="${esc(x.url)}" data-pref="${esc(r.n)}|${i}"><img src="${esc(x.url)}" alt="" loading="lazy"></a>`:'<div class="noimg">run 밖 그림</div>'}<figcaption>${esc(role)}</figcaption></figure>`;}).join("")}</div>`:'<span class="muted">없음</span>'}${r.frame_attached?'<span class="ref">틀 이미지 첨부</span>':""}${r.underlay?`<div class="ref">「배치 가안」(배치 정답, ${esc(r.underlay.via)}): ${r.underlay.url?`<a href="${esc(r.underlay.url)}" data-view="${esc(r.n)}장 「배치 가안」"><img class="sref" src="${esc(r.underlay.url)}" alt=""></a>`:'<span class="muted">아직 안 찍음 — '+(r.underlay.via==="「맞춤 슬라이드」"?"에이전트가 「맞춤 슬라이드」를 짠 뒤 찍습니다":"go 때 찍습니다")+'</span>'}</div>`:""}</td>
         <td>${esc(r.background)}</td>
         <td>${[...r.missing.map(x=>"빠진 칸: "+x),...r.flags.map(x=>"딱지: "+x),...r.knowledge_missing.map(x=>"지식 없음: "+x)].map(esc).join("<br>")||'<span class="muted">-</span>'}</td>
         <td>${link(r.prompt_url,"열기")}</td></tr>`).join("");
     document.getElementById("promptLinks").innerHTML=link(P.indicator_url,"디자인 지표 읽기");
+    document.querySelectorAll("[data-pref]").forEach(a=>a.onclick=e=>{e.preventDefault();   // 1.52: 그 장에 붙는 그림을 크게 — ←/→로 그 장 안에서
+      const [n,i]=a.dataset.pref.split("|"), row=P.rows.find(x=>String(x.n)===n)||{refs:[]};
+      const list=row.refs.filter(x=>x.url).map(x=>({label:`${n}장 · ${(x.roles||[]).map(z=>REF_ROLE[z]||z).join("·")||"레퍼런스"} · ${x.file}`,url:x.url}));
+      openPageBig(list,Math.max(0,list.findIndex(x=>x.url===row.refs[+i].url)));});
   }
   const S=R.slides, ss=document.getElementById("slidesSec");
   ss.style.display=S?"block":"none";

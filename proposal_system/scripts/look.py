@@ -123,8 +123,9 @@ def _ref_sources(run: Path) -> list[dict]:
     out = []
     try:
         rows = [r for r in ref_table.rows(run) if r.get("page") is not None]
+        look_done = "look" in ref_table.load(run)["confirmed"]
     except Exception:
-        rows = []
+        rows, look_done = [], False
     for i, r in enumerate(rows, 1):
         if not r.get("thumb"):
             continue
@@ -134,7 +135,7 @@ def _ref_sources(run: Path) -> list[dict]:
             lk = (r.get("cells") or {}).get("look")
             out.append({"group": "ref", "kind": "ref", "hex": hx, "n": i, "label": f"레퍼런스 {i} 추천색", "from": where,
                         "short": f"{r['page']}쪽" if r.get("page") else r["name"],
-                        "_w": 2 if lk == "added" else 1 if lk == "rec" else 0})
+                        "_w": 2 if lk == "added" else 1 if lk == "rec" and not look_done else 0})
     if not rows:
         for i, c in enumerate(candidates(run), 1):
             fr = c.get("from") or []

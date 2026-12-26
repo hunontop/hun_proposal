@@ -675,6 +675,36 @@ def set_theme_mode(run_id, mode) -> dict:
     return {"ok": True, "mode": mode, "next": nxt}
 
 
+def _norm_path(p: str) -> str:
+    return str(p or "").replace("\\", "/").lower()
+
+
+def _safe_url(run: Path, p: str) -> "str | None":
+    if not p:
+        return None
+    q = Path(p)
+    if not q.is_absolute():
+        q = run / q
+    try:
+        return _rel_url(run, q)
+    except ValueError:
+        return None
+
+
+def _ref_role(norm: str) -> str:
+    if "/imagedeck_refs/global/" in norm:
+        return "look"
+    if "/layout_pool/" in norm or "/imagedeck_refs/slides/" in norm:
+        return "layout"
+    if "/_sheets/box" in norm:
+        return "box"
+    if "/style" in norm:
+        return "style"
+    if "/seed/" in norm:
+        return "seed"
+    return ""
+
+
 def _prompts_view(run: Path) -> "dict | None":
     man = _json_or(run / imagedeck.MANIFEST_NAME, None)
     if not isinstance(man, dict) or not man.get("slides"):
@@ -700,11 +730,21 @@ def _prompts_view(run: Path) -> "dict | None":
                          "kind": "슬라이드별 선택: " + slide_form.CHOICES.get(s.get("form_choice"), "「템플릿 슬라이드」")})
             continue
         model, src = imagedeck.model_for(run, n, default, plan)
-        refs = [{"file": r.get("file") or Path(str(r.get("path") or "")).name,
-                 "roles": r.get("roles") or [], "note": r.get("note") or ""}
-                for r in s.get("body_refs") or [] if isinstance(r, dict)]
-        if not refs:
-            refs = [{"file": Path(str(x)).name, "roles": [], "note": ""} for x in s.get("references") or []]
+
+        refs, seen = [], set()
+        for r in s.get("body_refs") or []:
+            if isinstance(r, dict):
+                pth = str(r.get("path") or "")
+                seen.add(_norm_path(pth))
+                refs.append({"file": r.get("file") or Path(pth).name, "roles": r.get("roles") or [],
+                             "note": r.get("note") or "", "url": _safe_url(run, pth)})
+        und = _norm_path(str((s.get("underlay") or {}).get("png") or "")) if isinstance(s.get("underlay"), dict) else ""
+        for x in s.get("references") or []:
+            k = _norm_path(str(x))
+            if k in seen or (und and k.endswith(und)) or "imagedeck_refs/underlay/" in k:
+                continue
+            seen.add(k)
+            refs.append({"file": Path(str(x)).name, "roles": [_ref_role(k)], "note": "", "url": _safe_url(run, str(x))})
         rows.append({"n": n, "variant": s.get("variant") or "", "title": title, "model": model, "model_src": src,
                      "background": s.get("background") or "", "refs": refs,
                      "frame_attached": bool(s.get("frame_attached")),

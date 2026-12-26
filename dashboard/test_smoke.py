@@ -13645,6 +13645,7 @@ class RefTableSmoke(unittest.TestCase):
             self.assertIn("「전체 디자인」 2개", msg)
             self.assertIn("「상자 디자인」 1개", msg)
         self.assertIn('T.rows.some(r=>r.cells[c.use]==="added")', html)
+        self.assertIn('r.cells[c.use]==="rec"&&!(T.confirmed||{})[c.use]', html)
         for s in ("function fitRegions", "fitRegions(box)", "data-rgw="):
             self.assertIn(s, html)
         for s in ("function openPageBig", 'data-big="', "ArrowRight", "/api/ref-page-big"):
@@ -13967,6 +13968,24 @@ class ThemeRefSmoke(unittest.TestCase):
             v = server._theme_ref_view(run)
             self.assertEqual("all", v["mode"])
             self.assertEqual(1, len(v["refs"]))
+
+
+class PromptRefThumbSmoke(unittest.TestCase):
+
+    def test_roles_and_urls(self):
+        self.assertEqual("look", server._ref_role("c:/x/run/imagedeck_refs/global/_a_p06.png"))
+        self.assertEqual("box", server._ref_role("c:/x/run/imagedeck_refs/body/_sheets/box_1.png"))
+        self.assertEqual("layout", server._ref_role("c:/x/run/imagedeck_refs/layout_pool/a.png"))
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td) / "r"
+            (run / "imagedeck_refs" / "global").mkdir(parents=True)
+            f = run / "imagedeck_refs" / "global" / "a.png"
+            f.write_bytes(b"x")
+            self.assertTrue(server._safe_url(run, str(f)).endswith("imagedeck_refs/global/a.png"))
+            self.assertIsNone(server._safe_url(run, str(Path(td) / "outside.png")))
+        html = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        for s in ('class="refthumbs"', "data-pref=", "REF_ROLE"):
+            self.assertIn(s, html)
 
 
 class PageDialogSmoke(unittest.TestCase):
