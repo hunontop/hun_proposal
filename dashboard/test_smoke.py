@@ -14197,6 +14197,87 @@ class Review05Smoke(unittest.TestCase):
         idx = (REPO_ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
         self.assertIn("검토 모델 바꿔줘", idx)
 
+    def test_paste_review(self):
+        import review
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            review.save_choice(run, "paste", secure=True)
+            self.assertIsNone(review.next_step(run, "direct", "r", "py"))
+            self.assertIn("답 붙여넣기", review.paste_prompt(run))
+            with self.assertRaises(ValueError):
+                review.save_pasted(run, "좋은 덱이네요!")
+            res = review.save_pasted(run, "물론입니다.\n```json\n" + self.GOOD + "\n```", "ChatGPT")
+            self.assertEqual(("paste", "ChatGPT", 5), (res["reviewer"], res["model"], len(res["items"])))
+            time.sleep(0.02)
+            review.save_picks(run, {"0": "apply"})
+            self.assertEqual("review_apply", review.next_step(run, "direct", "r", "py")["for_stage"])
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(server, "RUNS", Path(td)):
+            self._run(td)
+            got = server.review_paste_prompt("r")
+            self.assertTrue(got["file"].endswith("review_05_prompt.md"))
+            self.assertIn("JSON", got["line"])
+            with self.assertRaises(server.RequestError):
+                server.review_paste_answer("r", "그냥 글", "")
+            self.assertIn("5개", server.review_paste_answer("r", self.GOOD, "Gemini")["next"])
+        html = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        for s in ('id="revPasteCard"', "/api/review-paste-prompt", "/api/review-paste", "검토 파일 받기", "a.download=r.download"):
+            self.assertIn(s, html)
+
+    def test_one_review_file_no_cut(self):
+        import review
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            ex = run / "our_info" / "extracted"
+            ex.mkdir(parents=True)
+            (ex / "공고_공고문.txt").write_text("앞" + "가" * 30000 + "끝부분_특구범위", encoding="utf-8")
+            text = review.build_prompt(run)
+            self.assertIn("끝부분_특구범위", text)
+            self.assertIn("답하는 꼴", text)
+        captured = {}
+        def fake_run(cmd, **kw):
+            captured["cmd"], captured["kw"] = cmd, kw
+            return SimpleNamespace(stdout="ok", stderr="", returncode=0)
+        with mock.patch.object(review.subprocess, "run", side_effect=fake_run):
+            for cli in ("codex", "claude", "agy"):
+                review.call_cli(cli, cli, "긴 검토 파일 " * 5000)
+                self.assertNotIn("긴 검토 파일", " ".join(captured["cmd"]), cli)
+                if cli == "agy":
+                    self.assertIn("review_pack.md", " ".join(captured["cmd"]))
+                else:
+                    self.assertIn("긴 검토 파일", captured["kw"].get("input") or "", cli)
+
+    def test_cli_error_reaches_user(self):
+        import review
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(review, "SETUP_FILE", Path(td) / "cfg.json"):
+            run = self._run(td)
+            (Path(td) / "cfg.json").write_text(json.dumps({"cli": "codex", "exe": "x"}), encoding="utf-8")
+            fake = SimpleNamespace(stdout="", stderr="model: gpt-x\nERROR: You've hit your usage limit. try again at 6:52 PM.\n", returncode=1)
+            with mock.patch.object(review.subprocess, "run", return_value=fake):
+                with self.assertRaises(ValueError) as cm:
+                    review.run_cli_review(run)
+            self.assertIn("usage limit", str(cm.exception))
+
+    def test_apply_guards(self):
+        import review
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            (run / "storyline.json").write_text(json.dumps({"slides": [{"n": i, "title": f"t{i}"} for i in range(1, 6)]}), encoding="utf-8")
+            review.save_result(run, {"items": [{"n": "2, 3", "problem": "p", "fix": "f", "quote": "", "risk": "", "impact": ""},
+                                               {"n": "5", "problem": "p", "fix": "f", "quote": "", "risk": "", "impact": ""}],
+                                     "ok_reason": ""}, "codex")
+            time.sleep(0.02)
+            review.save_picks(run, {"0": "apply", "1": "ignore"})
+            self.assertIn("지어내지 않는다", review.next_step(run, "direct", "r", "py")["why"])
+            self.assertEqual(["2", "3"], review._read(run / review.PICKS_FILE)["allowed"])
+            st = json.loads((run / "storyline.json").read_text(encoding="utf-8"))
+            st["slides"][1]["title"] = "고침"
+            st["slides"][4]["title"] = "몰래 고침"
+            (run / "storyline.json").write_text(json.dumps(st), encoding="utf-8")
+            os.utime(run / "storyline.json", (time.time() + 5, time.time() + 5))
+            self.assertEqual(["5"], review.stray_changes(run))
+        html = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        self.assertIn('id="revStray"', html)
+
     def test_cli_is_read_only(self):
         src = (REPO_ROOT / "proposal_system" / "scripts" / "review.py").read_text(encoding="utf-8")
         self.assertIn('"--sandbox", "read-only"', src)

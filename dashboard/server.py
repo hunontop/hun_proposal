@@ -709,7 +709,8 @@ def _review05_view(run: Path) -> dict:
     return {"choice": review.load_choice(run), "choices": review.CHOICES, "cli": s.get("cli"), "eff": review.effective(),
             "cli_label": review.CLI_LABEL.get(s.get("cli") or "", ""), "cli_ok": bool((s.get("test") or {}).get("ok")),
             "secure": secure, "result": res, "picks": review.load_picks(run),
-            "pending": len(review.apply_pending(run)), "has_story": (run / "storyline.json").is_file()}
+            "pending": len(review.apply_pending(run)), "has_story": (run / "storyline.json").is_file(),
+            "stray": review.stray_changes(run)}
 
 
 def set_review_choice(run_id, by) -> dict:
@@ -721,6 +722,8 @@ def set_review_choice(run_id, by) -> dict:
         raise RequestError(str(exc)) from exc
     if by == "none":
         return {"ok": True, "next": "검토 의견을 받지 않습니다"}
+    if by == "paste":
+        return {"ok": True, "next": "아래 「프롬프트 복사」 → 다른 AI(ChatGPT·Gemini 등)에 붙여넣기 → 받은 답을 「답 붙여넣기」 칸에 넣으세요"}
     who = f"{v['cli_label']}(새 세션)" if by == "cli" else "지금 대화의 에이전트"
     return {"ok": True, "next": f"{who}가 검토합니다 — 에이전트에게 “{run.name} run go”라고 하면 검토 의견이 여기 뜹니다"}
 
@@ -733,6 +736,26 @@ def set_review_picks(run_id, picks) -> dict:
     n = sum(1 for v in doc["picks"].values() if v == "apply")
     return {"ok": True, "next": (f"반영 {n}개 — 에이전트에게 “{run.name} run go”라고 하면 고친 뒤 05를 다시 보여 드립니다"
                                  if n else "모두 무시하기로 했습니다 — 05를 확정하면 됩니다")}
+
+
+def review_paste_prompt(run_id) -> dict:
+    run = _validated_run_dir(run_id)
+    if not (run / "storyline.json").is_file():
+        raise RequestError("아직 덱 내용(storyline)이 없습니다")
+    text = review.paste_prompt(run)
+    f = run / review.PROMPT_FILE
+    return {"ok": True, "chars": len(text), "url": _rel_url(run, f), "file": f"{run.name}/{review.PROMPT_FILE}",
+            "line": review.PASTE_LINE, "download": f"검토파일_{run.name}.md"}
+
+
+def review_paste_answer(run_id, text, source) -> dict:
+    run = _validated_run_dir(run_id)
+    try:
+        res = review.save_pasted(run, str(text or ""), str(source or ""))
+    except ValueError as exc:
+        raise RequestError(f"답을 읽지 못했습니다 — {exc}. AI에게 「답하는 꼴」의 JSON 하나만 다시 달라고 하세요")
+    return {"ok": True, "next": f"의견 {len(res['items'])}개를 받았습니다 — 항목마다 반영/무시를 고르세요" if res["items"]
+            else "짚을 것이 없다는 답입니다 — 05를 확정하면 됩니다"}
 
 
 def review_again(run_id) -> dict:
@@ -1937,7 +1960,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/open-folder", "/api/ack", "/api/imagedeck-review",
             "/api/deck-form", "/api/ref-board-pick", "/api/style-pick", "/api/start-brief",
             "/api/start-bid", "/api/skeleton", "/api/go", "/api/slide-verdict", "/api/slide-form",
-            "/api/ref-add", "/api/ref-drop", "/api/look", "/api/theme-mode", "/api/volume-mode", "/api/volume-picks", "/api/review-choice", "/api/review-picks", "/api/review-again", "/api/review-setup", "/api/review-test", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
+            "/api/ref-add", "/api/ref-drop", "/api/look", "/api/theme-mode", "/api/volume-mode", "/api/volume-picks", "/api/review-choice", "/api/review-picks", "/api/review-again", "/api/review-paste-prompt", "/api/review-paste", "/api/review-setup", "/api/review-test", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
             "/api/ref-page-big", "/api/ref-table-confirm", "/api/ref-file-drop", "/api/review-waive", "/api/review-fill", "/api/ref-table-drop", "/api/ref-table-legacy-drop", "/api/ref-table-crop", "/api/ref-table-page", "/api/ref-upload-path", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/our-save", "/api/run-hide", "/api/rewind", "/api/image-setup",
         ):
             self._json(404, {"error": "not found"})
@@ -1997,6 +2020,8 @@ class Handler(BaseHTTPRequestHandler):
             "/api/review-choice": lambda: set_review_choice(payload.get("run_id"), payload.get("by")),
             "/api/review-picks": lambda: set_review_picks(payload.get("run_id"), payload.get("picks")),
             "/api/review-again": lambda: review_again(payload.get("run_id")),
+            "/api/review-paste-prompt": lambda: review_paste_prompt(payload.get("run_id")),
+            "/api/review-paste": lambda: review_paste_answer(payload.get("run_id"), payload.get("text"), payload.get("source")),
             "/api/review-setup": lambda: review_setup_save(payload.get("cli")),
             "/api/review-test": lambda: review_setup_test(),
             "/api/ref-board-pick": lambda: pick_ref_board(payload.get("run_id"), payload.get("spec")),

@@ -459,7 +459,15 @@
       <div class="muted" id="revHelp" style="font-size:12px;margin-top:4px"></div>
       <div class="row actbar sub"><span class="msg" id="revMsg"></span><button class="primary" id="revSave">이렇게 정하기</button></div>
     </div>
+    <div class="subcard" id="revPasteCard" style="display:none"><div class="subhead"><h3>다른 AI에 붙여넣어 검토</h3><span class="muted">CLI 없이 — 이것도 쓴 맥락을 모르는 새 대화입니다</span></div>
+      <div class="muted" style="font-size:13px">① 검토 파일 받기(공고문·서식 전문·우리 쪽 자료·덱 내용이 <b>파일 하나</b>에 — 잘라 넣지 않습니다) → ② ChatGPT·Gemini·Claude 같은 AI의 <b>새 대화</b>에 그 파일을 첨부하고 아래 한 줄을 보내기 → ③ 받은 답을 통째로 아래 칸에 붙여넣기. 첨부하는 순간 덱 내용이 그 AI 회사로 갑니다.</div>
+      <div class="row" style="margin-top:6px"><button id="revCopy">① 검토 파일 받기</button><span class="msg" id="revCopyMsg"></span></div>
+      <div class="row" id="revLineRow" style="display:none;margin-top:4px"><code id="revLine" style="font-size:12px;background:#f3f4f6;padding:4px 6px;border-radius:4px"></code><button id="revLineCopy">② 이 한 줄 복사</button></div>
+      <textarea id="revPasteText" rows="6" style="width:100%;margin-top:6px" placeholder="③ AI가 준 답을 그대로 붙여넣으세요(앞뒤 설명이 섞여 있어도 괜찮습니다)"></textarea>
+      <div class="row actbar sub"><input id="revPasteSrc" placeholder="어느 AI였나(선택, 예: ChatGPT)" style="width:220px;padding:6px;border:1px solid var(--line);border-radius:8px"><span class="msg" id="revPasteMsg"></span><button class="primary" id="revPasteSave">답 넣기</button></div>
+    </div>
     <div class="subcard" id="revResCard" style="display:none"><div class="subhead"><h3>의견</h3><span class="muted" id="revResNote"></span><span class="sp"></span><button id="revAgain">다시 검토받기</button></div>
+      <div class="warnline" id="revStray" style="display:none"></div>
       <table><thead><tr><th style="width:56px">장</th><th>문제 · 근거</th><th>수정안</th><th style="width:22%">안 고치면</th><th style="width:150px">고르기</th></tr></thead><tbody id="revRows"></tbody></table>
       <div class="row actbar sub"><span class="msg" id="revPickMsg"></span><button class="primary" id="revPickSave">이렇게 정하기</button></div>
     </div>
@@ -1277,14 +1285,18 @@ function paintReview05(){
   const cliOk=!!V.cli&&!V.secure, rec=cliOk?"cli":"session", cur=REVB||V.choice||rec;
   document.getElementById("revNow").textContent="— 지금: "+(V.choice?V.choices[V.choice]+(V.choice==="cli"?` (${V.cli_label})`:""):"안 고름");
   const why={cli:V.secure?"secure(외부 미노출) 모드라 내용을 다른 회사 모델로 보내지 않습니다":!V.cli?"검토용 CLI가 연결돼 있지 않습니다 — 대시보드 첫 화면에서 연결하세요":`${V.cli_label}(모델 ${(V.eff||{}).model||"CLI 기본값"} · 사고레벨 ${(V.eff||{}).effort||"기본"})를 새 세션·읽기 전용으로 부릅니다 — 쓴 맥락을 모르는 눈. 1~3분, 그 CLI 사용량`+(V.cli_ok?"":" · 연결 시험을 아직 통과하지 않았습니다")+" · 모델을 바꾸려면 채팅에 “검토 모델 바꿔줘”",
+    paste:"프롬프트를 복사해 웹 AI(ChatGPT·Gemini 등)의 새 대화에 붙이고, 답을 이 화면에 붙여 넣습니다 — CLI가 없어도 되고 새 눈인 것은 같습니다",
     session:"지금 대화의 에이전트가 「처음 보는 심사위원」 틀로 다시 봅니다 — 사용량은 적지만 자기 글을 자기가 보는 위험이 있습니다",none:"검토 의견 없이 갑니다"};
   document.getElementById("revChips").innerHTML=Object.entries(V.choices).map(([k,l])=>{const off=k==="cli"&&!cliOk;
     return `<span class="chip ${cur===k?"on":""} ${k===rec?"rec":""} ${off?"off":""}" data-rev="${k}" title="${esc(why[k])}">${esc(l)}${k===rec?' <span class="tag">추천</span>':""}${k==="session"?' <span class="tag">자기 승인 위험</span>':""}</span>`;}).join("");
   document.querySelectorAll("#revChips .chip").forEach(el=>el.onclick=()=>{if(el.classList.contains("off"))return;REVB=el.dataset.rev;markDirty(el);paintReview05();});
   document.getElementById("revHelp").textContent=why[cur]||"";
+  document.getElementById("revPasteCard").style.display=V.choice==="paste"&&!V.result?"block":"none";   // 1.54: 복붙 검토
   const R=V.result, card=document.getElementById("revResCard"); card.style.display=R?"block":"none"; if(!R) return;
   if(REVP===null){REVP={...(V.picks||{})};}
-  document.getElementById("revResNote").textContent=`— ${R.reviewer==="session"?"지금 대화의 에이전트":R.reviewer+" CLI(새 세션"+(R.model?` · ${R.model}`:"")+(R.effort?` · ${R.effort}`:"")+")"} · ${(R.at||"").replace("T"," ").slice(0,16)}`+(V.pending?` · 에이전트가 반영할 차례(${V.pending}개 — 채팅에 “go”)`:"");
+  document.getElementById("revResNote").textContent=`— ${R.reviewer==="session"?"지금 대화의 에이전트":R.reviewer==="paste"?"붙여넣은 다른 AI("+(R.model||"")+")":R.reviewer+" CLI(새 세션"+(R.model?` · ${R.model}`:"")+(R.effort?` · ${R.effort}`:"")+")"} · ${(R.at||"").replace("T"," ").slice(0,16)}`+(V.pending?` · 에이전트가 반영할 차례(${V.pending}개 — 채팅에 “go”)`:"");
+  const sw=document.getElementById("revStray"), st=V.stray||[]; sw.style.display=st.length?"block":"none";   // 1.54: 고른 장 밖이 바뀌었나
+  sw.textContent=st.length?`⚠ 반영하면서 고르지 않은 장(${st.join(", ")}장)도 바뀌었습니다 — 조립 미리보기에서 그 장을 확인하세요. 장을 나눴다면 번호가 밀린 것일 수 있습니다.`:"";
   document.getElementById("revRows").innerHTML=R.items.length?R.items.map((x,i)=>`<tr><td>${esc(x.n)}<div class="muted" style="font-size:11px">${esc(x.impact||"")}</div></td>
     <td><b>${esc(x.problem)}</b>${x.quote?`<div class="muted" style="font-size:12px;margin-top:3px">“${esc(x.quote)}”</div>`:""}</td><td>${esc(x.fix)}</td><td class="muted">${esc(x.risk)}</td>
     <td style="white-space:nowrap">${[["apply","반영"],["ignore","무시"]].map(([k,l])=>`<button class="cand ${REVP[i]===k?"on":""}" data-ri="${i}" data-rk="${k}">${l}</button>`).join("")}</td></tr>`).join("")
@@ -1307,6 +1319,26 @@ document.getElementById("revPickSave").onclick=async()=>{
   const r=await post("/api/review-picks",{run_id:RUN,picks:REVP});
   m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next;
   if(!r.error){UNSAVED.delete("revSec");paintUnsaved();load();}
+};
+document.getElementById("revCopy").onclick=async()=>{   // 1.54: 검토 파일 하나를 만들어 내려받는다(붙여넣기 대신 첨부)
+  const m=document.getElementById("revCopyMsg"); m.className="msg"; m.textContent="만드는 중…";
+  const r=await post("/api/review-paste-prompt",{run_id:RUN});
+  if(r.error){m.className="msg err";m.textContent=r.error;return;}
+  const a=document.createElement("a"); a.href=r.url; a.download=r.download; document.body.appendChild(a); a.click(); a.remove();
+  m.innerHTML=`받았습니다(${r.chars.toLocaleString()}자) — 내려받기 폴더의 <b>${esc(r.download)}</b> · run 안에도 있습니다: <code>${esc(r.file)}</code>`;
+  document.getElementById("revLine").textContent=r.line; document.getElementById("revLineRow").style.display="flex";
+};
+document.getElementById("revLineCopy").onclick=async()=>{
+  const t=document.getElementById("revLine").textContent, b=document.getElementById("revLineCopy");
+  try{await navigator.clipboard.writeText(t); b.textContent="복사했습니다";}catch(e){const r=document.createRange(); r.selectNodeContents(document.getElementById("revLine")); const s=getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent="골라 둠 — Ctrl+C";}
+};
+document.getElementById("revPasteSave").onclick=async()=>{
+  const m=document.getElementById("revPasteMsg"), text=document.getElementById("revPasteText").value;
+  if(!text.trim()){m.className="msg err";m.textContent="AI의 답을 붙여넣어 주세요";return;}
+  m.className="msg"; m.textContent="읽는 중…";
+  const r=await post("/api/review-paste",{run_id:RUN,text,source:document.getElementById("revPasteSrc").value});
+  m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next;
+  if(!r.error){document.getElementById("revPasteText").value="";UNSAVED.delete("revSec");paintUnsaved();load();}
 };
 document.getElementById("revAgain").onclick=async()=>{
   if(!(await confirmBox("지난 의견을 보관하고, 다음 go에서 지금 글로 다시 검토받습니다.",{ok:"다시 검토받기"}))) return;
