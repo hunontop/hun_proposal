@@ -8,7 +8,7 @@ from typing import Any
 
 FILE = "theme/chrome.html"
 MAX_BYTES = 12000
-PARTS = ("header", "footer")
+PARTS = ("header", "footer", "toc")
 
 
 SLOTS_HEADER = {
@@ -28,9 +28,14 @@ SLOTS_FOOTER = {
     "page_total": "전체 쪽 수",
     "client_logo": "발주처 로고(있을 때만)",
 }
-REQUIRED = {"header": ("title",), "footer": ()}
+SLOTS_TOC = {
+    "no": "목차 번호(01, 02 …)",
+    "title": "단락 이름",
+    "sub": "단락 한 줄 설명(없으면 빈칸)",
+}
+REQUIRED = {"header": ("title",), "footer": (), "toc": ("title",)}
 
-_PART = re.compile(r'<template\s+data-part\s*=\s*["\'](header|footer)["\']\s*>(.*?)</template\s*>', re.S | re.I)
+_PART = re.compile(r'<template\s+data-part\s*=\s*["\'](header|footer|toc)["\']\s*>(.*?)</template\s*>', re.S | re.I)
 _SLOT = re.compile(r"\{\{\s*([a-z_]+)\s*\}\}")
 _BAD = re.compile(r"<\s*(script|iframe|object|embed|link|meta|style|form|input)\b|javascript:|\son\w+\s*=|"
                   r"https?://|@import|url\s*\(", re.I)
@@ -58,7 +63,7 @@ def check(text: str) -> tuple[dict[str, str], list[str]]:
     parts: dict[str, str] = {}
     for m in _PART.finditer(text):
         part, body = m.group(1).lower(), m.group(2).strip()
-        known = SLOTS_HEADER if part == "header" else SLOTS_FOOTER
+        known = {"header": SLOTS_HEADER, "footer": SLOTS_FOOTER, "toc": SLOTS_TOC}[part]
         bad = _BAD.search(body)
         if bad:
             probs.append(f"{part}: 쓸 수 없는 것({bad.group(0).strip()}) — 스크립트·외부 주소·style 태그·이벤트 속성은 안 된다(꾸밈은 theme.css에)")
@@ -90,7 +95,20 @@ def load(run: "Path | None") -> tuple[dict[str, str], list[str]]:
 
 
 def _fill(tpl: str, values: dict[str, str]) -> str:
+    def only_slot(m: "re.Match") -> str:
+        tag, attrs, slot = m.group(1), m.group(2), m.group(3)
+        if values.get(slot, "").strip():
+            return m.group(0)
+        return f"<{tag}{attrs} data-empty>{{{{{slot}}}}}</{tag}>"
+    tpl = re.sub(r"<(\w+)([^<>]*)>\s*\{\{\s*([a-z_]+)\s*\}\}\s*</\1>", only_slot, tpl)
     return _SLOT.sub(lambda m: values.get(m.group(1), ""), tpl)
+
+
+def toc_html(tpl: str, no: str, title: str, sub: str) -> str:
+    return _fill(tpl, {"no": html.escape(no or ""), "title": html.escape(title or ""), "sub": html.escape(sub or "")})
+
+
+EMPTY_CSS = ".ck-custom [data-empty], .toc-custom [data-empty] { display: none !important; }\n"
 
 
 def header_html(tpl: str, slide: dict, title_html: str, proposer: str) -> str:
@@ -128,5 +146,9 @@ def prompt_block() -> str:
             '  <div class="subtitle">{{subtitle}}</div>\n</template>\n<template data-part="footer">\n'
             '  <span class="proj">{{project}}</span><span class="page">{{page_no}} / {{page_total}}</span>\n</template>\n```\n'
             "제목줄 재료:\n" + head + "바닥줄 재료:\n" + foot +
+            "목차 칸(1.58, 선택) — 레퍼런스 목차·항목 바 구조가 엔진 목차 칸(`번호 상자 + 글`)과 다르면 "
+            '`<template data-part="toc">` 틀로 칸 하나를 짠다(엔진이 단락마다 반복): '
+            + ", ".join("`{{" + k + "}}` " + v for k, v in SLOTS_TOC.items()) + "\n"
+            "- 재료가 빈 장(목차 장의 단락 번호 등)에서는 그 재료만 담은 요소가 저절로 숨는다.\n"
             "- 안 되는 것: 스크립트·외부 주소·`<style>` 태그·이벤트 속성(검사에 걸리면 그 부분은 엔진 기본으로 돌아간다). "
             "엔진 구조로 충분하면 이 파일을 만들지 않는다.\n")

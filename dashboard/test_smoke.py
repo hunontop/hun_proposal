@@ -14662,7 +14662,8 @@ class PageStructureSmoke(unittest.TestCase):
                 (run / ps.FILE).write_text(json.dumps({"pages": "9", "subtitle": {"recommend": "drop", "reason": "부제 없음"}}),
                                            encoding="utf-8")
                 self.assertTrue(ps.needed(run))
-                (run / ps.FILE).write_text(json.dumps({"pages": "9", "header": {"use": "custom", "reason": "번호 칸"},
+                (run / ps.FILE).write_text(json.dumps({"pages": "9", "roles": {"body": "5-12", "toc": "4"},
+                                                       "header": {"use": "custom", "reason": "번호 칸"},
                                                        "subtitle": {"recommend": "drop", "reason": "부제 없음"},
                                                        "message_spot": {"where": "본문 위 강조 띠", "how": "흰 굵은 글"}}),
                                            encoding="utf-8")
@@ -14712,7 +14713,7 @@ class PageStructureSmoke(unittest.TestCase):
                   "본문에 있어야 할 핵심 문장"):
             self.assertIn(k, page)
         sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
-        for k in ('"structure": page_structure.view(run)', '"/api/structure-pick": lambda: set_structure_pick(',
+        for k in ('"structure": _structure_view(run)', '"/api/structure-pick": lambda: set_structure_pick(',
                   'nxt.get("awaiting_human") == "structure"', '"key_in_body": page_structure.drop(run)'):
             self.assertIn(k, sv)
 
@@ -14733,7 +14734,7 @@ class HeightAndTypographySmoke(unittest.TestCase):
     def test_header_plan(self):
         import page_structure as ps
         with tempfile.TemporaryDirectory() as td:
-            base = {"subtitle": {"recommend": "keep", "reason": "r"}}
+            base = {"subtitle": {"recommend": "keep", "reason": "r"}, "roles": {"body": "5"}}
             run = self._run(td, {**base, "header": {"use": "engine", "reason": "r", "height_ratio": 0.2, "title_px_ratio": 0.04}})
             p = ps.header_plan(run, 1080, 184)
             self.assertEqual((216, 43, True), (p["header_h"], p["title_px"], p["sub"]))
@@ -14742,7 +14743,7 @@ class HeightAndTypographySmoke(unittest.TestCase):
             p2 = ps.header_plan(run2, 1080, 184)
             self.assertEqual(ps.header_need(), p2["header_h"]); self.assertTrue(p2["note"])
             (Path(td) / "c").mkdir()
-            run3 = self._run(Path(td) / "c", {"subtitle": {"recommend": "drop", "reason": "r"},
+            run3 = self._run(Path(td) / "c", {"subtitle": {"recommend": "drop", "reason": "r"}, "roles": {"body": "5"},
                                                "message_spot": {"where": "본문 위"}}, pick="drop")
             self.assertEqual(184 - ps.SUB_PX, ps.header_plan(run3, 1080, 184)["header_h"])
             (Path(td) / "d").mkdir()
@@ -14750,32 +14751,39 @@ class HeightAndTypographySmoke(unittest.TestCase):
 
     def test_typography_effective_and_install_hint(self):
         import typo
+        fams = {"Gmarket Sans TTF": {"weights": [300, 500, 700], "aliases": ["G마켓 산스 TTF"]},
+                "Pretendard": {"weights": [100, 400, 800, 900], "aliases": []}}
         with tempfile.TemporaryDirectory() as td:
-            run = self._run(td, typo_doc={"family": "G마켓 산스", "fallback": "Pretendard", "title_weight": 800,
-                                          "title_tracking": "-0.02em", "body_tracking": "bad"})
+            run = self._run(td, typo_doc={"family": "GmarketSans", "fallback": "Pretendard", "title_weight": 800,
+                                          "title_tracking": "-0.02em", "body_tracking": "bad",
+                                          "install": {"name": "SUIT", "url": "https://sun.fo/suit/", "license": "OFL"}})
             t = typo.load(run)
             self.assertEqual(("GmarketSans", 800, "-0.02em", ""), (t["family"], t["title_weight"], t["title_tracking"], t["body_tracking"]))
             self.assertEqual("Pretendard", typo.effective_family(run))
-            typo.save_state(run, {"GmarketSans": False, "Pretendard": True})
+            typo.save_families(run, fams)
+            self.assertEqual("Gmarket Sans TTF", typo.effective_family(run))
             v = typo.view(run)
-            self.assertTrue(v["recommend_install"]); self.assertIn("gmarket", v["catalog"]["url"])
+            self.assertEqual((800, 700), (v["weight_want"], v["weight_used"]))
+            self.assertFalse(v["recommend_install"])
+            css = typo.css(run, 54)
+            self.assertIn('"Gmarket Sans TTF", "Pretendard", sans-serif', css)
+            self.assertIn("font-weight: 700", css); self.assertIn("font-size: 54px", css)
+            typo.save_families(run, {"Pretendard": fams["Pretendard"]})
+            v = typo.view(run)
+            self.assertTrue(v["recommend_install"]); self.assertEqual("https://sun.fo/suit/", v["install"]["url"])
             typo.save_pick(run)
             self.assertFalse(typo.view(run)["recommend_install"])
-            typo.save_state(run, {"GmarketSans": True, "Pretendard": True})
-            self.assertEqual("GmarketSans", typo.effective_family(run))
-            css = typo.css(run, 54)
-            self.assertIn('"GmarketSans", "Pretendard", sans-serif', css); self.assertIn("font-size: 54px", css)
-            self.assertIn("GmarketSans", typo.image_line(run))
+            self.assertEqual(800, typo.view(run)["weight_used"])
             self.assertIsNone(typo.load(self._run(Path(td), typo_doc={"family": "x;}<script>"})))
 
     def test_contract_overlay(self):
         import design_contract
         with tempfile.TemporaryDirectory() as td:
             run = self._run(td, {"header": {"use": "engine", "reason": "r", "height_ratio": 0.2, "title_px_ratio": 0.05},
-                                 "subtitle": {"recommend": "keep", "reason": "r"}},
+                                 "subtitle": {"recommend": "keep", "reason": "r"}, "roles": {"body": "5"}},
                             typo_doc={"family": "Pretendard", "fallback": "Pretendard"})
             import typo
-            typo.save_state(run, {"Pretendard": True})
+            typo.save_families(run, {"Pretendard": {"weights": [400], "aliases": []}})
             design_contract.save(run, {"chrome_contract": {"export": {"width": 1920, "height": 1080},
                                                            "chrome": {"header_h": 184}, "typography": {"family": "x"}}})
             ch = design_contract.load(run)["chrome_contract"]
@@ -14797,6 +14805,113 @@ class HeightAndTypographySmoke(unittest.TestCase):
         self.assertEqual(1, page.count('target="_blank"'))
         sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
         for k in ('"/api/font-recheck": lambda: font_recheck(', '"typo": typo.view(run)'):
+            self.assertIn(k, sv)
+
+
+class FontNameSmoke(unittest.TestCase):
+
+    def test_match_and_human_input(self):
+        import typo
+        self.assertFalse(hasattr(typo, "CATALOG")); self.assertFalse(hasattr(typo, "NAMES"))
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            (run / "master_design.json").write_text(json.dumps({"typography": {"family": "Pretendard", "fallback": "Pretendard"}}),
+                                                    encoding="utf-8")
+            typo.save_families(run, {"Gmarket Sans TTF": {"weights": [300, 500, 700], "aliases": ["G마켓 산스 TTF"]},
+                                     "NanumSquare": {"weights": [400, 700], "aliases": ["나눔스퀘어"]},
+                                     "Pretendard Variable": {"weights": [100, 900], "aliases": []}})
+            for typed, want in (("gmarketsans", "Gmarket Sans TTF"), ("G마켓 산스 TTF", "Gmarket Sans TTF"),
+                                ("나눔스퀘어", "NanumSquare"), ("Pretendard", "Pretendard Variable"), ("없는글꼴", None)):
+                self.assertEqual(want, typo.match(run, typed), typed)
+            typo.save_pick(run, family="나눔스퀘어")
+            self.assertEqual("NanumSquare", typo.effective_family(run))
+            self.assertEqual(700, typo.nearest_weight(run, "NanumSquare", 800))
+
+    def test_reads_real_font_file(self):
+        import typo
+        files = [f for d in typo._font_dirs() for f in list(d.glob("*.ttf"))[:200]]
+        got = None
+        for f in files:
+            info = typo._read_font(f.read_bytes())
+            if info and info["hangul"]:
+                got = info
+                break
+        if got is None:
+            self.skipTest("이 컴퓨터에 한글 TTF가 없다")
+        self.assertTrue(got["families"]) ; self.assertTrue(100 <= got["weight"] <= 1000)
+
+    def test_screen_and_endpoint(self):
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        for k in ('id="fontName"', 'list="fontList"', "/api/font-set", "AI 추천 — 라이선스·배포처는 직접 확인", "가장 가까운 굵기"):
+            self.assertIn(k, page)
+        sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
+        self.assertIn('"/api/font-set": lambda: font_set(', sv)
+
+
+class TocTemplateSmoke(unittest.TestCase):
+
+    def test_toc_part_and_empty_slots(self):
+        import chrome_tpl
+        ok, probs = chrome_tpl.check('<template data-part="header">{{title}}</template>'
+                                     '<template data-part="toc"><b>{{no}}</b><i>{{title}}</i><s>{{sub}}</s></template>')
+        self.assertEqual([], probs); self.assertIn("toc", ok)
+        self.assertTrue(chrome_tpl.check('<template data-part="toc">{{no}}</template>')[1])
+        h = chrome_tpl.toc_html(ok["toc"], "01", "단락<1>", "")
+        self.assertIn("<b>01</b><i>단락&lt;1&gt;</i><s data-empty>", h)
+        hd = chrome_tpl.header_html('<span class="no">{{para_no}}</span>{{title}}', {"section": "목차"}, "t", "")
+        self.assertIn('<span class="no" data-empty>', hd)
+        self.assertIn("[data-empty]", chrome_tpl.EMPTY_CSS)
+
+    def test_engine_uses_toc_template(self):
+        slides = [{"n": 2, "template_id": "agenda"}, {"n": 3, "section": "1. 하나"}, {"n": 4, "section": "2. 둘"}]
+        h = imagedeck._toc_html({"n": 2}, slides, '<div class="k">{{no}}</div><div class="t">{{title}}</div>')
+        self.assertIn('class="toc-grid toc-custom-grid"', h); self.assertEqual(2, h.count('class="toc-item toc-custom"'))
+        self.assertIn('<div class="t">1. 하나</div>', h)
+        self.assertNotIn("toc-custom", imagedeck._toc_html({"n": 2}, slides))
+        src = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
+        self.assertIn(".toc-item {{ display:flex; gap:24px; align-items:center;", src)
+        self.assertIn('_toc_html(slide, all_slides, _ctpl.get("toc", ""))', src)
+        self.assertIn("_scss += chrome_tpl.EMPTY_CSS", src)
+
+    def test_prompt_shows_real_structure(self):
+        s = imagedeck._structure_sample()
+        for k in ('<header class="ck-h"', 'class="badge"', 'class="toc-grid"', 'class="toc-item"', '<footer class="ck-f"',
+                  "07 견본(theme_preview/theme_*.png)을 열어"):
+            self.assertIn(k, s)
+        src = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
+        self.assertIn("theme_ref.prompt_block(run) + _structure_sample()", src)
+
+
+class PageRolesSmoke(unittest.TestCase):
+
+    def test_roles_required_and_human_override(self):
+        import page_structure as ps
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            doc = {"subtitle": {"recommend": "keep", "reason": "r"}}
+            self.assertTrue(any("roles" in e for e in ps.validate(doc)))
+            doc["roles"] = {"cover": "1", "toc": "10", "body": "5-12", "x": "3"}
+            self.assertTrue(any("roles.x" in e for e in ps.validate(doc)))
+            del doc["roles"]["x"]
+            self.assertEqual([], ps.validate(doc))
+            (run / ps.FILE).write_text(json.dumps(doc), encoding="utf-8")
+            self.assertEqual("10", ps.roles(run)["toc"])
+            ps.save_roles(run, {"toc": "4", "divider": "3"})
+            r = ps.roles(run)
+            self.assertEqual(("4", "3", "1"), (r["toc"], r["divider"], r["cover"]))
+            ps.save_roles(run, {"divider": ""})
+            self.assertNotIn("divider", ps.roles(run))
+            with self.assertRaises(ValueError):
+                ps.save_roles(run, {"toc": "넷째"})
+            self.assertEqual([5, 6, 7, 9], ps._page_list("5-7, 9"))
+            self.assertIn("목차(개요) = 레퍼런스 4쪽", ps.theme_block(run))
+
+    def test_screen_and_endpoint(self):
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        for k in ('id="structRoles"', "/api/structure-roles", "쪽 역할 고치기", 'data-role="'):
+            self.assertIn(k, page)
+        sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
+        for k in ('"/api/structure-roles": lambda: set_structure_roles(', '"structure": _structure_view(run)'):
             self.assertIn(k, sv)
 
 

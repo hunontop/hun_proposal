@@ -3,12 +3,17 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 from pathlib import Path
 from typing import Any
 
 FILE = "page_structure.json"
 PICK_FILE = "structure_pick.json"
 PROMPT_DIR = "structure_prompt"
+
+
+ROLES = {"cover": "표지", "toc": "목차(개요)", "divider": "간지", "body": "본문"}
+_PAGES = re.compile(r"^\s*\d+(\s*[-,]\s*\d+)*\s*$")
 CHOICES = {"keep": "부제 줄 남기기(제목 아래 한 줄 요지 — 지금처럼)",
            "drop": "부제 줄 빼기 → 요지는 본문 안 「핵심 문장」으로"}
 
@@ -54,6 +59,15 @@ def validate(doc: Any) -> list[str]:
             errs.append(f"header.{k}는 {lo}~{hi} 사이 수(쪽 높이에 대한 비율)")
     if hd.get("title_lines") is not None and hd.get("title_lines") not in (1, 2):
         errs.append("header.title_lines는 1 또는 2")
+    roles = doc.get("roles")
+    if not isinstance(roles, dict) or not roles.get("body"):
+        errs.append("roles(쪽 역할 짝짓기: cover·toc·divider·body → 레퍼런스 쪽 번호) 없음 — 적어도 body")
+    else:
+        for k, v in roles.items():
+            if k not in ROLES:
+                errs.append(f"roles.{k} — 쓸 수 있는 역할: {', '.join(ROLES)}")
+            elif v not in (None, "") and not _PAGES.match(str(v)):
+                errs.append(f"roles.{k} = {v!r} — 쪽 번호(예: 4, 5-12, 5,7)")
     return errs
 
 
@@ -80,6 +94,74 @@ def save_pick(run: Path, subtitle: str, by: str = "dashboard") -> dict:
            "subtitle": subtitle, "by": by, "at": _now()}
     (Path(run) / PICK_FILE).write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return doc
+
+
+def _page_list(v: Any) -> list[int]:
+    out: list[int] = []
+    for part in re.split(r"\s*,\s*", str(v or "").strip()):
+        if not part:
+            continue
+        a, _, b = part.partition("-")
+        try:
+            lo, hi = int(a), int(b or a)
+        except ValueError:
+            continue
+        out += list(range(lo, min(hi, lo + 60) + 1))
+    return out
+
+
+def roles(run: Path) -> dict[str, str]:
+    doc = load(run) or {}
+    base = {k: str(v) for k, v in (doc.get("roles") or {}).items() if k in ROLES and v not in (None, "")}
+    try:
+        over = json.loads((Path(run) / PICK_FILE).read_text(encoding="utf-8")).get("roles") or {}
+    except (OSError, ValueError, AttributeError):
+        over = {}
+    for k, v in over.items():
+        if k in ROLES:
+            if v in (None, ""):
+                base.pop(k, None)
+            elif _PAGES.match(str(v)):
+                base[k] = str(v)
+    return base
+
+
+def save_roles(run: Path, new: dict, by: str = "dashboard") -> dict:
+    clean = {}
+    for k, v in (new or {}).items():
+        if k not in ROLES:
+            raise ValueError(f"모르는 역할: {k}")
+        v = str(v or "").strip()
+        if v and not _PAGES.match(v):
+            raise ValueError(f"{ROLES[k]} 쪽 번호가 이상합니다: {v} (예: 4, 5-12)")
+        clean[k] = v
+    p = Path(run) / PICK_FILE
+    try:
+        doc = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        doc = {"_note": "사람 전속 기록 — run 화면 06에서 고른 쪽 구조. 에이전트가 대신 고르지 않는다."}
+    doc["roles"] = {**(doc.get("roles") or {}), **clean}
+    doc["roles_by"], doc["roles_at"] = by, _now()
+    p.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return roles(run)
+
+
+def role_thumbs(run: Path) -> list[dict]:
+    rs = roles(run)
+    pdfs = [p for p in _uploads(run) if p.suffix.lower() == ".pdf"]
+    thumbs: list[str] = []
+    if pdfs:
+        try:
+            import look
+            thumbs = look.page_thumbs(Path(run), str(pdfs[0]))["thumbs"]
+        except Exception:
+            thumbs = []
+    out = []
+    for k, label in ROLES.items():
+        pages = _page_list(rs.get(k))
+        out.append({"role": k, "label": label, "pages": rs.get(k, ""),
+                    "thumbs": [thumbs[n - 1] for n in pages[:4] if 1 <= n <= len(thumbs)]})
+    return out
 
 
 def awaiting_pick(run: Path) -> bool:
@@ -167,7 +249,7 @@ def view(run: Path) -> "dict | None":
             "recommend": sub.get("recommend"), "reason": str(sub.get("reason") or ""),
             "spot": spot(run), "header": chrome_use(run), "plan": header_plan(run, 1080, 184),
             "fixed": [str(f.get("what") if isinstance(f, dict) else f) for f in (doc.get("fixed") or [])][:8],
-            "pick": pick(run), "choices": CHOICES}
+            "pick": pick(run), "choices": CHOICES, "roles": role_thumbs(run)}
 
 
 def board_block(run: Path) -> str:
@@ -187,6 +269,11 @@ def theme_block(run: Path) -> str:
         return ""
     hd = chrome_use(run) or {}
     lines = ["\n### 쪽 구조는 06에서 정했다(바꾸지 않는다, 1.57)"]
+    rs = roles(run)
+    if rs:
+        lines.append("- 장 종류별 기준 쪽(1.58 — 그 장은 그 쪽을 보고 짠다, 여러 쪽 모양을 섞지 않는다): "
+                     + " · ".join(f"{ROLES[k]} = 레퍼런스 {v}쪽" for k, v in rs.items())
+                     + ". 우리 덱의 목차는 목차(개요) 쪽, 표지는 표지 쪽, 간지는 간지 쪽, 제목줄·상자는 본문 쪽 기준.")
     if hd:
         lines.append(f"- 제목줄: {'맞춤 틀(theme/chrome.html)로 짠다' if hd['use'] == 'custom' else '엔진 구조 + CSS'} — {hd['reason']}")
     if drop(run):
@@ -222,6 +309,9 @@ def build_prompt(run: Path) -> str:
 {sug or "- (없음)"}
 
 ## 읽을 것
+0. **쪽 역할 짝짓기** — 레퍼런스 쪽마다 역할을 정한다: 표지(cover)·목차 또는 개요(toc — 목차가 따로 없으면 전체 구성을
+   한 장에 보여 주는 개요 쪽)·간지(divider)·본문(body). 그 장 종류를 짤 때 그 쪽을 기준으로 한다 — 「목차와 비슷해 보이는
+   본문 쪽」을 목차로 삼지 않는다. 없는 역할은 비운다.
 1. **제목줄 구성** — 이름표·번호·제목·부제가 어떻게 놓이나. 엔진 제목줄(`이름표 → 제목 → 부제`가 세로로 쌓임) + CSS로 되면
    `header.use = "engine"`, 엔진 구조에 없는 칸(따로 떨어진 번호·아이콘 자리·두 줄 이름표)이 꼭 있어야 하면 `"custom"`
    (07에서 theme/chrome.html로 짠다). 경제적인 쪽(engine)이 기본이다.
@@ -237,6 +327,7 @@ def build_prompt(run: Path) -> str:
 ## 저장: run 루트 `page_structure.json`
 ```json
 {{"pages": "9",
+  "roles": {{"cover": "1", "toc": "4", "divider": "3", "body": "5-12"}},
   "header": {{"use": "custom", "reason": "9쪽 이름표는 굵은 글자 뒤에 작은 원 번호 — 번호 칸이 따로 필요",
              "height_ratio": 0.15, "title_px_ratio": 0.045, "title_lines": 1}},
   "subtitle": {{"recommend": "drop", "reason": "9~12쪽 모두 제목 아래 부제가 없고 요지는 본문 위 띠에 있다"}},

@@ -1208,7 +1208,7 @@ def build_master_prompt(run: Path, *, skins_dir: Path) -> str:
     text = text + "\n\n" + THEME_VOCAB
     text = text + _master_box_block(run)
     if theme_ref.has_refs(run):
-        text = text + theme_ref.prompt_block(run)
+        text = text + theme_ref.prompt_block(run) + _structure_sample()
     return text + _background_sections(run) if background_plan_applies(run) else text
 
 
@@ -3382,9 +3382,32 @@ def _toc_items(slide: dict, all_slides: list) -> list:
     return rows
 
 
-def _toc_html(slide: dict, all_slides: list) -> str:
+def _structure_sample() -> str:
+    dummy = {"n": 9, "section": "2-3. 단락 이름", "title": "제목 글", "message": "한 줄 요지"}
+    toc_slides = [{"n": 2, "template_id": "agenda"}, {"n": 3, "section": "1. 단락 하나"}, {"n": 4, "section": "2. 단락 둘"}]
+    try:
+        hdr = _chrome_header(dummy, 184, None, "제안사", [])
+        toc = _toc_html({"n": 2}, toc_slides)
+        ftr = _chrome_footer(80, None, "덱 이름", "", "09 / 13")
+    except Exception:
+        return ""
+    return ("\n### 엔진이 실제로 그리는 구조(1.58) — CSS는 이 구조에 맞춰 쓴다\n"
+            "기본 CSS 요점: `.ck-h` 세로로 쌓기(padding 24px 64px 0, 제목 44px·부제 21px) · `.toc-grid` 2열 격자"
+            "(gap 34px 56px, padding 56px 110px, 세로 가운데) · `.toc-item` 가로(번호 상자 56px + 글, 세로 가운데) · "
+            "`.ck-f` 가로(덱 이름 왼쪽 · 쪽 번호 오른쪽). 구조 자체가 레퍼런스와 다르면 CSS로 비틀지 말고 "
+            "theme/chrome.html 틀(header·footer·toc)로 짠다.\n"
+            f"```html\n<!-- 제목줄 -->\n{hdr}\n<!-- 목차 본문 -->\n{toc}\n<!-- 바닥줄 -->\n{ftr}\n```\n"
+            "적용한 뒤에는 07 견본(theme_preview/theme_*.png)을 열어 레퍼런스와 나란히 보고 마친다 — 「검사 0건」은 이름 검사일 뿐 "
+            "눈으로 본 결과가 아니다(글 정렬·빈 자리·크기 비례는 그림으로만 보인다).\n")
+
+
+def _toc_html(slide: dict, all_slides: list, item_tpl: str = "") -> str:
     rows = _toc_items(slide, all_slides)
     cells = []
+    if item_tpl:
+        for no, tt, ts in rows:
+            cells.append(f'<div class="toc-item toc-custom">{chrome_tpl.toc_html(item_tpl, str(no), str(tt), str(ts or ""))}</div>')
+        return f'<div class="toc-grid toc-custom-grid">{"".join(cells)}</div>'
     for no, tt, ts in rows:
         sub = f'<div class="ts">{_esc(ts)}</div>' if ts else ""
         cells.append(f'<div class="toc-item"><div class="num">{_esc(no)}</div>'
@@ -3556,7 +3579,7 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
                 inner = (bg_layer + decor_html
                          + _header(slide, hh, proposer_logo if proposer_on == "all" else None,
                                    proposer_name, s.get("flags") or [])
-                         + _toc_html(slide, all_slides)
+                         + _toc_html(slide, all_slides, _ctpl.get("toc", ""))
                          + _footer(fh, client_logo if client_on == "all" else None,
                                           project, proposer_name, page))
                 body_cls = "slide toc"
@@ -3631,6 +3654,7 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
             _scss += _compose_mod().CSS + _BOX_SAMPLE_CSS + page_structure.body_msg_css(run)
         except Exception:
             pass
+    _scss += chrome_tpl.EMPTY_CSS
     _scss += typoset.css(run, skin.get("_structure_title_px"))
     _scss += theme_css(run)
 
@@ -3724,7 +3748,7 @@ _HYBRID_SHELL = """<!doctype html>
   /* toc */
   .toc-grid {{ flex:1; position:relative; display:grid; grid-template-columns:1fr 1fr;
     gap:34px 56px; padding:56px 110px; align-content:center; min-height:0; }}
-  .toc-item {{ display:flex; gap:24px; align-items:flex-start;
+  .toc-item {{ display:flex; gap:24px; align-items:center;
     border-bottom:1px solid var(--line); padding-bottom:26px; }}
   .toc-item .num {{ width:56px; height:56px; border-radius:12px; background:var(--ink);
     color:#fff; display:flex; align-items:center; justify-content:center;

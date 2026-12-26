@@ -801,6 +801,28 @@ def set_volume_picks(run_id, picks) -> dict:
     return {"ok": True, "next": nxt}
 
 
+def _structure_view(run: Path) -> "dict | None":
+    v = page_structure.view(run)
+    if v and v.get("roles"):
+        for r in v["roles"]:
+            r["thumbs"] = [u for u in (_safe_url(run, t) for t in r.get("thumbs") or []) if u]
+    return v
+
+
+def set_structure_roles(run_id, roles) -> dict:
+    run = _validated_run_dir(run_id)
+    if page_structure.load(run) is None:
+        raise RequestError("아직 구조 읽기가 없습니다")
+    if not isinstance(roles, dict):
+        raise RequestError("roles는 {역할: 쪽 번호} 꼴이어야 합니다")
+    try:
+        got = page_structure.save_roles(run, roles)
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    return {"ok": True, "roles": got, "next": "쪽 역할을 고쳤습니다 — " + " · ".join(
+        f"{page_structure.ROLES[k]} {v}쪽" for k, v in got.items()) + ". 07 테마는 이 쪽들을 기준으로 짭니다"}
+
+
 def set_structure_pick(run_id, subtitle) -> dict:
     run = _validated_run_dir(run_id)
     if page_structure.load(run) is None:
@@ -832,13 +854,35 @@ def font_recheck(run_id) -> dict:
     if not t:
         raise RequestError("아직 글자 설계가 없습니다 — 에이전트가 07 적용안을 쓰면 생깁니다")
     try:
-        found = typo.recheck(run)
+        fams = typo.recheck(run)
     except Exception as exc:
-        raise RequestError(f"글꼴을 재지 못했습니다(브라우저): {str(exc)[:120]}") from exc
-    ok = found.get(t["family"])
-    msg = (f"「{t['family']}」이 설치돼 있습니다 — 이 글꼴로 씁니다" if ok else
-           f"「{t['family']}」을 아직 찾지 못했습니다 — 설치 뒤 브라우저(이 화면)를 닫았다 열거나 컴퓨터를 다시 시작해야 보일 수 있습니다")
-    return {"ok": True, "installed": bool(ok), "next": msg + (_rerender_theme(run) if ok else "")}
+        raise RequestError(f"설치된 글꼴을 읽지 못했습니다: {str(exc)[:120]}") from exc
+    want = (t.get("install") or {}).get("name") or t["family"]
+    got = typo.match(run, want) or typo.match(run, t["family"])
+    msg = (f"설치된 한글 글꼴 {len(fams)}개를 다시 읽었습니다 — 「{got}」을 찾았습니다" if got else
+           f"설치된 한글 글꼴 {len(fams)}개를 다시 읽었지만 「{want}」은 없습니다 — 설치한 글꼴 이름을 아래 칸에 직접 넣어 보세요")
+    return {"ok": True, "installed": bool(got), "next": msg + (_rerender_theme(run) if got else "")}
+
+
+def font_set(run_id, family) -> dict:
+    run = _validated_run_dir(run_id)
+    if not typo.load(run):
+        raise RequestError("아직 글자 설계가 없습니다 — 에이전트가 07 적용안을 쓰면 생깁니다")
+    name = str(family or "").strip()
+    if not name:
+        raise RequestError("글꼴 이름을 넣어 주세요")
+    if not typo.families(run):
+        typo.recheck(run)
+    got = typo.match(run, name)
+    if not got:
+        near = [f for f in typo.families(run) if typo.norm(name)[:3] in typo.norm(f)][:5]
+        raise RequestError(f"「{name}」은 이 컴퓨터에 설치된 한글 글꼴에서 찾지 못했습니다"
+                           + (f" — 비슷한 것: {', '.join(near)}" if near else " — 설치했다면 「설치했어요 — 다시 확인」을 먼저 누르세요"))
+    try:
+        typo.save_pick(run, family=got)
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    return {"ok": True, "family": got, "next": f"「{got}」으로 씁니다" + _rerender_theme(run)}
 
 
 def font_pick_fallback(run_id) -> dict:
@@ -1219,7 +1263,7 @@ def run_summary(run_id: str) -> dict:
                    "check_path": pipeline_state.human_check_path(run, {"kind": "checkpoint", "checkpoint": gate})
                    if gate else None},
         "slide_form": slide_form.view(run),
-        "structure": page_structure.view(run),
+        "structure": _structure_view(run),
         "ref_table": ref_table.view(run, current_key),
         "review": _review_view(run, gate, nxt),
         "look": {**look.view(run, SKINS_DIR), "refs": look.list_refs(run),
@@ -2044,7 +2088,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/open-folder", "/api/ack", "/api/imagedeck-review",
             "/api/deck-form", "/api/ref-board-pick", "/api/style-pick", "/api/start-brief",
             "/api/start-bid", "/api/skeleton", "/api/go", "/api/slide-verdict", "/api/slide-form",
-            "/api/ref-add", "/api/ref-drop", "/api/look", "/api/theme-mode", "/api/theme-check", "/api/structure-pick", "/api/font-recheck", "/api/font-pick", "/api/volume-mode", "/api/volume-picks", "/api/review-choice", "/api/review-picks", "/api/review-again", "/api/review-paste-prompt", "/api/review-paste", "/api/review-setup", "/api/review-test", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
+            "/api/ref-add", "/api/ref-drop", "/api/look", "/api/theme-mode", "/api/theme-check", "/api/structure-pick", "/api/structure-roles", "/api/font-recheck", "/api/font-pick", "/api/font-set", "/api/volume-mode", "/api/volume-picks", "/api/review-choice", "/api/review-picks", "/api/review-again", "/api/review-paste-prompt", "/api/review-paste", "/api/review-setup", "/api/review-test", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
             "/api/ref-page-big", "/api/ref-table-confirm", "/api/ref-file-drop", "/api/review-waive", "/api/review-fill", "/api/ref-table-drop", "/api/ref-table-legacy-drop", "/api/ref-table-crop", "/api/ref-table-page", "/api/ref-upload-path", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/our-save", "/api/run-hide", "/api/rewind", "/api/image-setup",
         ):
             self._json(404, {"error": "not found"})
@@ -2101,8 +2145,10 @@ class Handler(BaseHTTPRequestHandler):
             "/api/theme-mode": lambda: set_theme_mode(payload.get("run_id"), payload.get("mode")),
             "/api/theme-check": lambda: set_theme_check(payload.get("run_id"), payload.get("on")),
             "/api/structure-pick": lambda: set_structure_pick(payload.get("run_id"), payload.get("subtitle")),
+            "/api/structure-roles": lambda: set_structure_roles(payload.get("run_id"), payload.get("roles")),
             "/api/font-recheck": lambda: font_recheck(payload.get("run_id")),
             "/api/font-pick": lambda: font_pick_fallback(payload.get("run_id")),
+            "/api/font-set": lambda: font_set(payload.get("run_id"), payload.get("family")),
             "/api/volume-mode": lambda: set_volume_mode(payload.get("run_id"), payload.get("mode")),
             "/api/volume-picks": lambda: set_volume_picks(payload.get("run_id"), payload.get("picks")),
             "/api/review-choice": lambda: set_review_choice(payload.get("run_id"), payload.get("by")),
