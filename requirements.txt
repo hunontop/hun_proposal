@@ -10,6 +10,7 @@ jsonschema>=4.0          # SlideModel 스키마 검증 (없으면 검증만 건�
 
 # --- 렌더 이미지/래스터 (stage9 이미지 슬롯) ---
 Pillow>=9.0              # 이미지 슬롯 처리 (app/render/image_slots)
+pymupdf>=1.23           # PDF 레퍼런스 쪽 그림(레퍼런스 표 썸네일·크게 보기·영역) — 없으면 PDF 쪽이 비어 보인다
 
 # --- 대시보드 나라장터 수집 ---
 requests>=2.28           # 공고 수집 (vendor/proposal_core/collector)

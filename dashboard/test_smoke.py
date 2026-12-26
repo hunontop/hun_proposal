@@ -12154,7 +12154,7 @@ class LookAndRefsSmoke(unittest.TestCase):
         self.assertIn('"11":"slidesSec,lookSec,keySec11"', page)
         self.assertIn("function placeKeyCard", page)
 
-        self.assertIn('"05":"styleSec,skelSec","06":"lookSec,boardSec,formSec,sfSec,skelSec"', page)
+        self.assertIn('"05":"volSec,revSec,styleSec,skelSec","06":"lookSec,boardSec,formSec,sfSec,skelSec"', page)
         self.assertIn('if(view==="05"&&D.skip_06){ids.add("formSec");ids.add("sfSec");}', page)
         sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
         self.assertIn('"skip_06": pipeline_state.render_route(run) == ("image_infographic", "off")', sv)
@@ -13645,7 +13645,8 @@ class RefTableSmoke(unittest.TestCase):
             self.assertIn("「전체 디자인」 2개", msg)
             self.assertIn("「상자 디자인」 1개", msg)
         self.assertIn('T.rows.some(r=>r.cells[c.use]==="added")', html)
-        self.assertIn('r.cells[c.use]==="rec"&&!(T.confirmed||{})[c.use]', html)
+        self.assertIn('if(!(T.confirmed||{})[c.use]) RT_PICK[k]=true', html)
+        self.assertIn("!RT_PICK._seen[k]", html)
         for s in ("function fitRegions", "fitRegions(box)", "data-rgw="):
             self.assertIn(s, html)
         for s in ("function openPageBig", 'data-big="', "ArrowRight", "/api/ref-page-big"):
@@ -13930,6 +13931,33 @@ class ThemeRefSmoke(unittest.TestCase):
             with self.assertRaises(ValueError):
                 theme_ref.save_mode(run, "most")
 
+    def test_all_image_mode(self):
+        import theme_ref
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            feats = [{"what": "띠 왼쪽 큰 숫자 상자", "pages": "6", "decision": "옮김", "how": ["image", "place"]}]
+            theme_ref.save_mode(run, "all_image")
+            doc = {"look": "x", "reference_features": feats, "background_plan": {"shapes": {"본문": {"kind": "band"}}}}
+            e, _ = theme_ref.validate_features(doc, run)
+            self.assertTrue(any("images" in x for x in e))
+            self.assertTrue(any("place.number" in x for x in e))
+            (run / "bg.png").write_bytes(b"x")
+            doc["background_plan"]["shapes"]["본문"].update(
+                {"images": {"밝은": "bg.png"}, "place": {"title_x": 200, "number": {"x": 80, "y": 20, "w": 90, "h": 90}}})
+            self.assertEqual([], theme_ref.validate_features(doc, run)[0])
+            self.assertEqual(["bg.png"], theme_ref.plan_images(doc))
+            time.sleep(0.02)
+            (run / "master_design.json").write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+            os.utime(run / "master_design.json", (time.time() + 5, time.time() + 5))
+            self.assertFalse(theme_ref.needs_redo(run))
+            self.assertIn("배경 그림", theme_ref.prompt_block(run))
+        with mock.patch("image_setup.chosen", return_value="manual"):
+            ok, why = theme_ref.image_ready()
+            self.assertFalse(ok)
+            self.assertIn("직접 붙여", why)
+        with mock.patch("image_setup.chosen", return_value="codex"):
+            self.assertTrue(theme_ref.image_ready()[0])
+
     def test_redo_step_in_pipeline(self):
         src = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
         self.assertIn("theme_ref.needs_redo(run)", src)
@@ -13955,7 +13983,8 @@ class ThemeRefSmoke(unittest.TestCase):
 
     def test_web(self):
         html = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
-        for s in ('id="trefCard"', "function paintThemeRef", "/api/theme-mode", 'id="themeRefs"', "전부 반영으로 다시 짜기"):
+        for s in ('id="trefCard"', "function paintThemeRef", "/api/theme-mode", 'id="themeRefs"', "전부 반영으로 다시 짜기",
+                  'id="themeBgs"', "배경 그림으로 다시 짜기", "X.image_ok"):
             self.assertIn(s, html)
         with tempfile.TemporaryDirectory() as td, mock.patch.object(server, "RUNS", Path(td)):
             run = Path(td) / "rr"
@@ -13965,6 +13994,9 @@ class ThemeRefSmoke(unittest.TestCase):
             from PIL import Image
             Image.new("RGB", (20, 12)).save(run / "imagedeck_refs" / "global" / "_ref_p06.png")
             self.assertIn("전부 반영", server.set_theme_mode("rr", "all")["next"])
+            with mock.patch.object(server.theme_ref, "image_ready", return_value=(False, "이미지 생성 방식을 먼저")):
+                with self.assertRaises(server.RequestError):
+                    server.set_theme_mode("rr", "all_image")
             v = server._theme_ref_view(run)
             self.assertEqual("all", v["mode"])
             self.assertEqual(1, len(v["refs"]))
@@ -13984,8 +14016,209 @@ class PromptRefThumbSmoke(unittest.TestCase):
             self.assertTrue(server._safe_url(run, str(f)).endswith("imagedeck_refs/global/a.png"))
             self.assertIsNone(server._safe_url(run, str(Path(td) / "outside.png")))
         html = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        self.assertIn("NOTE_DRAFT[r.key]!==undefined?NOTE_DRAFT[r.key]:r.note", html)
         for s in ('class="refthumbs"', "data-pref=", "REF_ROLE"):
             self.assertIn(s, html)
+
+
+class VolumeSmoke(unittest.TestCase):
+
+    LONG = {"n": 3, "title": "창업목적", "fields": {"items": ["가" * 117, "나" * 80, "다" * 90]}}
+    MANY = {"n": 4, "title": "항목 많음", "bullets": ["짧은 항목 %d" % i for i in range(8)]}
+    COVER = {"n": 1, "title": "표지", "role": "cover", "fields": {"t": "가" * 400}}
+
+    def _run(self, td):
+        run = Path(td) / "r"
+        run.mkdir()
+        (run / "storyline.json").write_text(json.dumps({"slides": [self.COVER, self.LONG, self.MANY]}, ensure_ascii=False), encoding="utf-8")
+        return run
+
+    def test_judge_present_and_handout(self):
+        import volume
+        j = volume.judge(self.LONG, "present")
+        self.assertTrue(j["over"])
+        self.assertEqual("trim", j["rec"])
+        self.assertEqual("split", volume.judge(self.MANY, "present")["rec"])
+        self.assertFalse(volume.judge(self.COVER, "present")["over"])
+        self.assertFalse(volume.judge(self.LONG, None)["over"])
+        self.assertFalse(volume.judge(self.LONG, "off")["over"])
+        self.assertFalse(volume.judge(self.LONG, "handout", capacity=1000)["over"])
+        self.assertEqual("split", volume.judge(self.LONG, "handout", capacity=100)["rec"])
+
+    def test_mode_is_human_choice_and_prompt(self):
+        import volume
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            self.assertIsNone(volume.load_mode(run))
+            self.assertIsNone(volume.prompt_block(run))
+            self.assertEqual("handout", volume.recommend_mode(run)[0])
+            ex = run / "our_info" / "extracted"
+            ex.mkdir(parents=True)
+            (ex / "공고.txt").write_text("발표시간 : 발표 5분, 질의응답 15분", encoding="utf-8")
+            self.assertEqual("present", volume.recommend_mode(run)[0])
+            volume.save_mode(run, "present")
+            self.assertIn("발표자 메모", volume.prompt_block(run))
+            with self.assertRaises(ValueError):
+                volume.save_mode(run, "big")
+
+    def test_picks_make_agent_step_then_clear(self):
+        import volume
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            volume.save_mode(run, "present")
+            self.assertEqual("split", {r["n"]: r for r in volume.rows(run)}["4"]["pick"])
+            time.sleep(0.02)
+            volume.save_picks(run, {"3": "trim", "4": "split", "1": "keep", "9": "bogus"})
+            todo = volume.adjust_pending(run)
+            self.assertEqual({"3": "trim", "4": "split"}, {x["n"]: x["pick"] for x in todo})
+            self.assertIn("발표자 메모", volume.adjust_why(todo))
+            os.utime(run / "storyline.json", (time.time() + 5, time.time() + 5))
+            self.assertEqual([], volume.adjust_pending(run))
+            self.assertEqual("split", {r["n"]: r for r in volume.rows(run)}["4"]["pick"])
+        src = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
+        self.assertIn("volume.adjust_pending(run)", src)
+        self.assertIn('"volume_adjust"', src)
+        pp = (REPO_ROOT / "proposal_system" / "scripts" / "proposal_pipeline.py").read_text(encoding="utf-8")
+        self.assertIn("volume.prompt_block(run)", pp)
+
+    def test_web(self):
+        html = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        for s in ('id="volSec"', "function paintVolume", "/api/volume-mode", "/api/volume-picks", "이렇게 고치게 하기"):
+            self.assertIn(s, html)
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(server, "RUNS", Path(td)):
+            run = self._run(td)
+            v = server._volume_view(run)
+            self.assertIsNone(v["mode"])
+            self.assertEqual(3, len(v["rows"]))
+            self.assertIn("05 검사", server.set_volume_mode("r", "present")["next"])
+            with self.assertRaises(server.RequestError):
+                server.set_volume_mode("r", "nope")
+            self.assertIn("1장", server.set_volume_picks("r", {"3": "trim"})["next"])
+            self.assertEqual(["3"], server._volume_view(run)["pending"])
+
+
+class Review05Smoke(unittest.TestCase):
+
+    GOOD = json.dumps({"items": [{"n": str(i), "quote": "q", "problem": f"문제{i}", "fix": f"수정{i}", "risk": "r", "impact": "높음"}
+                                 for i in range(7)], "ok_reason": ""}, ensure_ascii=False)
+
+    def _run(self, td):
+        run = Path(td) / "r"
+        run.mkdir()
+        (run / "storyline.json").write_text(json.dumps({"slides": [{"n": 1, "title": "t", "message": "m"}]}), encoding="utf-8")
+        (run / "brief.md").write_text("# 공고", encoding="utf-8")
+        return run
+
+    def test_parse(self):
+        import review
+        d = review.parse("앞말\n" + self.GOOD + "\n뒷말")
+        self.assertEqual(5, len(d["items"]))
+        with self.assertRaises(ValueError):
+            review.parse("JSON 없음")
+        with self.assertRaises(ValueError):
+            review.parse('{"items": [], "ok_reason": ""}')
+        self.assertEqual([], review.parse('{"items": [], "ok_reason": "평가 기준에 다 답함"}')["items"])
+
+    def test_choice_rules(self):
+        import review
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            with mock.patch.object(review, "SETUP_FILE", Path(td) / "cfg.json"):
+                with self.assertRaises(ValueError):
+                    review.save_choice(run, "cli")
+                (Path(td) / "cfg.json").write_text(json.dumps({"cli": "codex", "exe": "x"}), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    review.save_choice(run, "cli", secure=True)
+                review.save_choice(run, "cli")
+                self.assertEqual("cli", review.load_choice(run))
+
+    def test_flow(self):
+        import review
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            self.assertIsNone(review.next_step(run, "direct", "r", "py"))
+            review.save_choice(run, "session")
+            st = review.next_step(run, "direct", "r", "py")
+            self.assertEqual(("llm", "review_run"), (st["kind"], st["for_stage"]))
+            self.assertTrue((run / review.PROMPT_FILE).is_file())
+            with mock.patch.object(review, "SETUP_FILE", Path(td) / "cfg.json"):
+                (Path(td) / "cfg.json").write_text(json.dumps({"cli": "codex", "exe": "x"}), encoding="utf-8")
+                review.save_choice(run, "cli")
+                st = review.next_step(run, "direct", "r", "py")
+                self.assertEqual(("command", "review_run"), (st["kind"], st["stage"]))
+                with mock.patch.object(review, "call_cli", return_value=self.GOOD):
+                    res = review.run_cli_review(run)
+                self.assertEqual("codex", res["reviewer"])
+            self.assertIsNone(review.next_step(run, "direct", "r", "py"))
+            time.sleep(0.02)
+            review.save_picks(run, {"0": "apply", "1": "ignore", "2": "bogus"})
+            st = review.next_step(run, "direct", "r", "py")
+            self.assertEqual("review_apply", st["for_stage"])
+            self.assertIn("수정0", st["why"])
+            self.assertNotIn("수정1", st["why"])
+            os.utime(run / "storyline.json", (time.time() + 5, time.time() + 5))
+            self.assertIsNone(review.next_step(run, "direct", "r", "py"))
+            review.request_again(run)
+            self.assertIsNone(review.load_result(run))
+            self.assertTrue(list(run.glob("review_05.*.json")))
+        src = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
+        self.assertIn("review.next_step(run, mode, rid, _py())", src)
+
+    def test_model_choice_by_chat(self):
+        import review
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(review, "SETUP_FILE", Path(td) / "cfg.json"):
+            with self.assertRaises(ValueError):
+                review.set_model("m", "")
+            (Path(td) / "cfg.json").write_text(json.dumps({"cli": "codex", "exe": "x", "test": {"ok": True}}), encoding="utf-8")
+            e = review.effective()
+            self.assertIsNone(e["model"])
+            review.set_model("gpt-x", "high")
+            s = review.load_setup()
+            self.assertEqual(("gpt-x", "high"), (s["model"], s["effort"]))
+            self.assertNotIn("test", s)
+            with self.assertRaises(ValueError):
+                review.set_model("bad name; rm", "")
+            review.set_model("", "")
+            self.assertNotIn("model", review.load_setup())
+            (Path(td) / "cfg.json").write_text(json.dumps({"cli": "agy", "exe": "x"}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                review.set_model("gemini-x-high", "high")
+        captured = {}
+        def fake_run(cmd, **kw):
+            captured["cmd"] = cmd
+            return SimpleNamespace(stdout="", stderr="model: gpt-x\nreasoning effort: high\n", returncode=0)
+        with mock.patch.object(review.subprocess, "run", side_effect=fake_run):
+            review.call_cli("codex", "codex", "p", model="gpt-x", effort="high")
+        self.assertIn("-m", captured["cmd"])
+        self.assertIn('model_reasoning_effort="high"', captured["cmd"])
+        self.assertEqual({"model": "gpt-x", "effort": "high"}, review.USED)
+        pp = (REPO_ROOT / "proposal_system" / "scripts" / "proposal_pipeline.py").read_text(encoding="utf-8")
+        self.assertIn('sub.add_parser("review-setup"', pp)
+        idx = (REPO_ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("검토 모델 바꿔줘", idx)
+
+    def test_cli_is_read_only(self):
+        src = (REPO_ROOT / "proposal_system" / "scripts" / "review.py").read_text(encoding="utf-8")
+        self.assertIn('"--sandbox", "read-only"', src)
+        self.assertIn('"--permission-mode", "plan"', src)
+        self.assertIn('"--mode", "plan"', src)
+        self.assertNotIn("danger-full-access", src)
+        self.assertNotIn("skip-permissions", src)
+        self.assertNotIn('"--disable-slash-commands",\n                   "-p"', src)
+
+    def test_web(self):
+        html = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        for s in ('id="revSec"', "function paintReview05", "/api/review-choice", "/api/review-picks", "자기 승인 위험", "처음 보는 눈"):
+            self.assertIn(s, html)
+        idx = (REPO_ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
+        for s in ("검토용 모델 연결", "/api/review-setup", "/api/review-test"):
+            self.assertIn(s, idx)
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(server, "RUNS", Path(td)):
+            self._run(td)
+            v = server._review05_view(Path(td) / "r")
+            self.assertIsNone(v["choice"])
+            self.assertIn("에이전트", server.set_review_choice("r", "session")["next"])
+            self.assertIn("반영 0개", server.set_review_picks("r", {})["next"].replace("모두 무시", "반영 0개"))
 
 
 class PageDialogSmoke(unittest.TestCase):

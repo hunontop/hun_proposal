@@ -67,6 +67,13 @@ python proposal_system/scripts/proposal_pipeline.py doctor
 - codex·agy CLI는 **엔진의 `imagedeck --produce`만** 부른다. 당신이 직접 부르지 않는다(`session` 방식에서 당신 자신이 Codex라면 자체 이미지 생성을 쓰면 된다).
 - 이미지는 어느 방식이든 `--adopt`나 `--produce`로만 들어간다. `imagedeck/slides/`에 직접 쓰지 않는다 — 크기·이름 검사를 엔진이 한다.
 
+## 검토용 CLI·모델·사고레벨 (`review-setup`, 1.54)
+
+05 「검토 의견」은 사람이 고른 CLI를 **새 세션·읽기 전용**으로 불러 받는다(codex `--sandbox read-only` · claude `--permission-mode plan` · agy `--mode plan`, 권한 우회 없음).
+- CLI 연결은 대시보드 첫 화면 「검토용 모델 연결」 버튼, 또는 `review-setup --use codex|claude|agy|none`.
+- **모델·사고레벨은 화면에 고정 목록을 두지 않는다**(CLI가 업데이트되면 목록이 바뀐다). 사람이 “검토 모델 바꿔줘”라고 하면 `review-setup --list`로 **그때 목록**을 보여 주고, 사람이 고른 값으로 `review-setup --model <이름> [--effort <레벨>]` → `review-setup --test`(짧은 응답 시험 — 실제 쓰인 모델·레벨을 CLI가 밝힌 대로 기록)한다. **대신 고르지 않는다.**
+- 안 정하면 CLI 기본값 — 시험·검토 기록에 그때 실제로 쓰인 값이 남는다. agy는 사고레벨이 모델 이름 끝(-high 등)에 있고, claude는 사고레벨을 따로 받지 않는다.
+
 ## 하지 않는 것
 
 - **엔진 코드를 고치지 않는다.** 이 폴더는 개발 원본에서 생성된 사본이다. 막히거나 어색하면 사람에게 그대로 보고한다.

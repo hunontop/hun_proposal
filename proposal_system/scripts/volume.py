@@ -1,0 +1,187 @@
+# -*- coding: utf-8 -*-
+from __future__ import annotations
+
+import datetime as dt
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+MODE_FILE = "volume_mode.json"
+PICKS_FILE = "volume_picks.json"
+MODES = {"present": "발표용 기준 적용", "handout": "배포용 기준", "off": "적용 안 함"}
+MODE_HELP = {
+    "present": "한 장에 의미 하나, 블록 3~4개(최대 6), 블록당 4줄(약 60자). 덜어낸 설명은 발표자 메모로 옮깁니다. "
+               "넘치는 장은 05에서 덜어내기 → 그래도 많으면 나누기를 추천합니다.",
+    "handout": "발표자 없이 읽히는 문서 — 문장을 살립니다. 하한 글자 크기로도 안 들어갈 만큼일 때만 나누기를 추천합니다.",
+    "off": "원문 분량 그대로 갑니다. 05에는 장마다 수치만 보이고 추천은 하지 않습니다.",
+}
+SOURCES = ["한 장을 고집하지 말고 장수를 늘린다", "슬라이드는 읽는 문서가 아니다", "내용량 절제와 블록화",
+           "도식화 4단계 — 덜어내기 먼저", "긴 글은 키워드와 이미지 한 장으로", "단순 도형 우선"]
+PICKS = {"trim": "덜어내기(메모로 옮김)", "split": "2장으로 나누기", "keep": "그대로"}
+
+
+PRESENT = {"total": 220, "blocks_ideal": 4, "blocks_max": 6, "block_chars": 60}
+SKIP_ROLES = re.compile(r"cover|toc|closing|표지|목차|끝인사|감사|간지|divider", re.I)
+
+
+def _now() -> str:
+    return dt.datetime.now().isoformat(timespec="seconds")
+
+
+def _read(p: Path) -> Any:
+    try:
+        return json.loads(Path(p).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def load_mode(run: Path) -> "str | None":
+    d = _read(Path(run) / MODE_FILE)
+    m = d.get("mode") if isinstance(d, dict) else None
+    return m if m in MODES else None
+
+
+def save_mode(run: Path, mode: str, by: str = "dashboard") -> dict:
+    if mode not in MODES:
+        raise ValueError(f"분량 기준은 {', '.join(MODES)} 중 하나입니다")
+    doc = {"_note": "사람 전속 기록 — run 화면에서 고른 분량 기준. 에이전트가 대신 고르지 않는다.",
+           "mode": mode, "by": by, "at": _now()}
+    (Path(run) / MODE_FILE).write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return doc
+
+
+def load_picks(run: Path) -> dict:
+    d = _read(Path(run) / PICKS_FILE)
+    return d if isinstance(d, dict) and isinstance(d.get("picks"), dict) else {"picks": {}}
+
+
+def save_picks(run: Path, picks: dict, by: str = "dashboard") -> dict:
+    clean = {str(k): v for k, v in (picks or {}).items() if v in PICKS}
+    doc = {"_note": "사람 전속 기록 — 05에서 장마다 고른 분량 조정(덜어내기·나누기·그대로). 에이전트는 이대로 storyline을 고친다.",
+           "picks": clean, "by": by, "at": _now()}
+    (Path(run) / PICKS_FILE).write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return doc
+
+
+def recommend_mode(run: Path) -> tuple[str, str]:
+    text = ""
+    files = [Path(run) / "brief.md"] + sorted((Path(run) / "our_info" / "extracted").glob("*.txt"))
+    for p in files:
+        if p.is_file():
+            text += p.read_text(encoding="utf-8", errors="replace")[:200000]
+    m = re.search(r"(PT\s*심사|발표\s*\d+\s*분|발표\s*시간|프레젠테이션|발표\s*평가|강의|교안)", text)
+    if m:
+        return "present", f"공고·브리프에 「{re.sub(r'\s+', ' ', m.group(1))}」 언급이 있습니다 — 사람이 말하며 보여 주는 덱입니다"
+    return "handout", "공고·브리프에 발표 심사가 보이지 않습니다 — 읽히는 문서로 봤습니다"
+
+
+def _texts(v: Any) -> list[str]:
+    if isinstance(v, str):
+        return [v] if v.strip() else []
+    if isinstance(v, dict):
+        return [" ".join(t for x in v.values() for t in _texts(x))] if v else []
+    if isinstance(v, list):
+        out = []
+        for x in v:
+            t = " ".join(_texts(x))
+            if t.strip():
+                out.append(t)
+        return out
+    return []
+
+
+def blocks(slide: dict) -> list[str]:
+    out: list[str] = []
+    for v in (slide.get("fields") or {}).values() if isinstance(slide.get("fields"), dict) else []:
+        out += _texts(v) if isinstance(v, list) else [" ".join(_texts(v))]
+    out += [b for b in (slide.get("bullets") or []) if isinstance(b, str) and b.strip()]
+    return [b for b in out if b.strip()]
+
+
+def measure(slide: dict) -> dict:
+    bs = blocks(slide)
+    chars = sum(len(re.sub(r"\s+", "", b)) for b in bs) + len(re.sub(r"\s+", "", str(slide.get("message") or "")))
+    longest = max((len(re.sub(r"\s+", "", b)) for b in bs), default=0)
+    return {"chars": chars, "blocks": len(bs), "longest": longest}
+
+
+def _skip(slide: dict) -> bool:
+    return bool(SKIP_ROLES.search(f"{slide.get('role') or ''} {slide.get('template_id') or ''} {slide.get('title') or ''}"))
+
+
+def judge(slide: dict, mode: "str | None", capacity: int = 0) -> dict:
+    m = measure(slide)
+    reasons: list[str] = []
+    rec = "keep"
+    if mode == "present" and not _skip(slide):
+        if m["chars"] > PRESENT["total"]:
+            reasons.append(f"글 {m['chars']}자 — 발표용 그림 장 예산 약 {PRESENT['total']}자")
+        if m["longest"] > PRESENT["block_chars"]:
+            reasons.append(f"가장 긴 블록 {m['longest']}자 — 블록당 4줄(약 {PRESENT['block_chars']}자)")
+        if m["blocks"] > PRESENT["blocks_max"]:
+            reasons.append(f"블록 {m['blocks']}개 — 한 화면 최대 {PRESENT['blocks_max']}개(3~4개가 가장 잘 읽힘)")
+        if reasons:
+
+            rec = "split" if m["blocks"] > PRESENT["blocks_max"] else "trim"
+    elif mode == "handout" and capacity and m["chars"] > capacity:
+        reasons.append(f"글 {m['chars']}자 — 하한 글자 크기로 담을 수 있는 약 {capacity}자를 넘음")
+        rec = "split"
+    return {**m, "over": bool(reasons), "reasons": reasons, "rec": rec}
+
+
+def rows(run: Path, capacity: int = 0) -> list[dict]:
+    run = Path(run)
+    st = _read(run / "storyline.json") or {}
+    mode = load_mode(run)
+    picks = load_picks(run)["picks"]
+    pp, sp = run / PICKS_FILE, run / "storyline.json"
+    if pp.is_file() and sp.is_file() and sp.stat().st_mtime > pp.stat().st_mtime:
+        picks = {}
+    out = []
+    for s in st.get("slides") or []:
+        if not isinstance(s, dict):
+            continue
+        n = str(s.get("n") or s.get("slide_id") or "")
+        j = judge(s, mode, capacity)
+        out.append({"n": n, "title": str(s.get("title") or ""), **j,
+                    "pick": picks.get(n) or (j["rec"] if j["over"] else "keep")})
+    return out
+
+
+def adjust_pending(run: Path) -> list[dict]:
+    run = Path(run)
+    pp, sp = run / PICKS_FILE, run / "storyline.json"
+    if not pp.is_file() or not sp.is_file() or sp.stat().st_mtime > pp.stat().st_mtime:
+        return []
+    picks = load_picks(run)["picks"]
+    st = _read(sp) or {}
+    by = {str(s.get("n") or s.get("slide_id") or ""): s for s in st.get("slides") or [] if isinstance(s, dict)}
+    return [{"n": n, "pick": p, "title": str((by.get(n) or {}).get("title") or "")}
+            for n, p in picks.items() if p in ("trim", "split") and n in by]
+
+
+def adjust_why(items: list[dict]) -> str:
+    lines = "; ".join(f"{x['n']}장({x['title'][:20]}) → {PICKS[x['pick']]}" for x in items)
+    return ("「에이전트 차례」 사람이 05에서 분량 조정을 골랐다 — " + lines + ". "
+            "덜어내기: 부연·중복 문장을 지우고 키워드와 숫자만 남긴다(근거·증거는 남긴다). 지운 설명은 그 장의 notes(발표자 메모)로 옮긴다. "
+            "나누기: 맥락 단위로 두 장으로 자르고 제목 끝에 (1/2)·(2/2)를 붙여 한 덩어리임을 보인다(장 번호 n은 뒤로 밀어 다시 매긴다). "
+            "storyline.json을 고치고 go.")
+
+
+def prompt_block(run: Path) -> "str | None":
+    mode = load_mode(run)
+    if mode not in ("present", "handout"):
+        return None
+    src = " · ".join(f"「{s}」" for s in SOURCES)
+    if mode == "present":
+        body = (f"- 한 장에 의미 하나. 본문은 블록(항목) 3~4개가 가장 잘 읽히고 최대 {PRESENT['blocks_max']}개, "
+                f"블록 하나는 4줄(약 {PRESENT['block_chars']}자) 이내, 그림 장 전체는 약 {PRESENT['total']}자 안에서 쓴다.\n"
+                "- 문단 → 핵심 문장 → 키워드 순으로 덜어낸다. 숫자는 문장 안에 두지 말고 따로 뺀다. 근거·증거는 버리지 않는다.\n"
+                "- 덜어낸 세부 설명은 버리지 말고 그 장의 `notes`(발표자 메모)에 옮긴다.\n"
+                "- 덜어내도 넘치면 장을 나눈다(제목 끝 (1/2)·(2/2)). 장수가 느는 것은 비용이 아니라 호흡이다.")
+    else:
+        body = ("- 발표자 없이 읽히는 문서다 — 문장을 살리되 한 덩어리 글은 짧게 끊고, 하한 글자 크기로 안 들어갈 만큼이면 장을 나눈다.")
+    return (f"\n\n## 분량 기준 — 사람이 「{MODES[mode]}」을 골랐다(1.53)\n{body}\n"
+            f"- 근거(디자인지식): {src}\n"
+            "- 05에서 엔진이 장마다 재고, 넘친 장은 사람에게 덜어내기·나누기를 권한다.\n")

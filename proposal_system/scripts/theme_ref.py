@@ -9,7 +9,10 @@ from pathlib import Path
 from typing import Any
 
 MODE_FILE = "theme_mode.json"
-MODES = {"recommend": "추천(에이전트가 고름)", "all": "전부 반영(의무)"}
+MODES = {"recommend": "추천(에이전트가 고름)", "all": "전부 반영(방법은 에이전트가)",
+         "all_image": "전부 반영 + 배경 그림(이미지 생성)"}
+ALL_MODES = ("all", "all_image")
+IMAGE_ROUTES = ("codex", "agy", "session")
 DEFAULT_MODE = "recommend"
 DECISIONS = ("옮김", "뺌")
 HOWS = {"css": "CSS(theme.css)", "image": "배경 그림(이미지 생성)", "place": "숫자 상자 자리(place.number)",
@@ -43,6 +46,54 @@ def save_mode(run: Path, mode: str, by: str = "dashboard") -> dict:
     return doc
 
 
+def image_ready() -> tuple[bool, str]:
+    try:
+        import image_setup
+        route = image_setup.chosen()
+    except Exception:
+        route = None
+    if route in IMAGE_ROUTES:
+        return True, ""
+    if route == "manual":
+        return False, "이미지 생성 방식이 「직접 붙여 그리기」라 배경 그림을 자동으로 그릴 수 없습니다 — 대시보드 「이미지 생성 방식」에서 codex·agy 등으로 바꾸면 쓸 수 있습니다"
+    return False, "이미지 생성 방식을 아직 정하지 않았습니다 — 대시보드 「이미지 생성 방식」에서 먼저 정하세요"
+
+
+def plan_images(doc: dict) -> list[str]:
+    plan = (doc or {}).get("background_plan") or {}
+    out = []
+    for sh in (plan.get("shapes") or {}).values():
+        if isinstance(sh, dict) and isinstance(sh.get("images"), dict):
+            out += [str(v) for v in sh["images"].values() if v]
+    return out
+
+
+def _has_number_place(doc: dict) -> bool:
+    plan = (doc or {}).get("background_plan") or {}
+    return any(isinstance(sh, dict) and isinstance(sh.get("place"), dict) and sh["place"].get("number")
+               for sh in (plan.get("shapes") or {}).values())
+
+
+def _wants_number(doc: dict) -> bool:
+    return any(isinstance(f, dict) and re.search(r"숫자|번호", str(f.get("what") or ""))
+               for f in doc.get("reference_features") or [])
+
+
+def image_mode_errors(doc: dict, run: Path) -> list[str]:
+    errs = []
+    imgs = plan_images(doc)
+    if not imgs:
+        errs.append("사람이 「전부 반영 + 배경 그림」을 골랐다 — background_plan의 모양에 images(이미지 생성으로 그린 배경 그림)가 "
+                    "하나도 없다. 레퍼런스의 띠·곡선 판·숫자 상자·바탕 질감을 글자 없이 그린 배경 그림을 만들어 images에 적어라")
+    for rel in imgs:
+        q = Path(rel) if Path(rel).is_absolute() else Path(run) / rel
+        if not q.is_file():
+            errs.append(f"배경 그림 파일이 없다: {rel}")
+    if _wants_number(doc) and not _has_number_place(doc):
+        errs.append("레퍼런스의 숫자 상자를 목록에 적었는데 place.number(그림 속 숫자 상자 자리)가 없다 — 엔진이 단락 번호를 얹을 자리를 선언하라")
+    return errs
+
+
 def has_refs(run: Path) -> bool:
     run = Path(run)
     g = run / "imagedeck_refs" / "global"
@@ -65,7 +116,8 @@ def _master(run: Path) -> dict | None:
 
 def needs_redo(run: Path) -> bool:
     run = Path(run)
-    if load_mode(run) != "all":
+    mode = load_mode(run)
+    if mode not in ALL_MODES:
         return False
     mp = run / MASTER
     if not mp.is_file() or (run / "master_design.none").is_file():
@@ -74,8 +126,9 @@ def needs_redo(run: Path) -> bool:
         return True
     doc = _master(run) or {}
     feats = doc.get("reference_features")
-    return not isinstance(feats, list) or not feats or any(
-        isinstance(f, dict) and f.get("decision") != "옮김" for f in feats)
+    if not isinstance(feats, list) or not feats or any(isinstance(f, dict) and f.get("decision") != "옮김" for f in feats):
+        return True
+    return mode == "all_image" and bool(image_mode_errors(doc, run))
 
 
 def validate_features(doc: dict, run: Path) -> tuple[list[str], list[str]]:
@@ -110,8 +163,10 @@ def validate_features(doc: dict, run: Path) -> tuple[list[str], list[str]]:
         else:
             if not str(f.get("reason") or "").strip():
                 errors.append(f"{tag}: 뺀 이유(reason) 없음")
-            if mode == "all":
+            if mode in ALL_MODES:
                 errors.append(f"{tag}: 사람이 「전부 반영」을 골랐다 — 뺄 수 없다. 옮기는 방법(how)을 정해 다시 짜라")
+    if mode == "all_image":
+        errors += image_mode_errors(doc, run)
     return errors, warnings
 
 
@@ -197,7 +252,13 @@ def prompt_block(run: Path) -> str:
             "- 엔진 값(띠 색·원호)으로 안 나오는 모양(곡선 연결부·숫자 상자·바탕 장식)은 `image`(배경 그림, 이미지 생성) 또는 "
             "`css`로 옮긴다 — 「기존 슬라이드 프레임을 쓴다」는 옮긴 것이 아니다.\n"
             "- 사람은 07 화면에서 이 목록을 표로 보고, 레퍼런스와 견본을 나란히 본다.\n")
-    if mode == "all":
+    if mode == "all_image":
+        head += ("\n**⚠ 사람이 「전부 반영 + 배경 그림」을 골랐다** — 목록의 장식을 **모두 옮기고**, 배경은 **이미지 생성으로 그린다**: "
+                 "레퍼런스의 띠 모양·띠와 본문 판의 연결(곡선·둥근 판)·숫자 상자 칸·바탕 질감을 캔버스 크기 그대로, **글자 없이** "
+                 "(제목 자리·숫자 상자 안·본문 판은 비워) 그려 background_plan 모양의 `images`에 적는다. 그 그림에 맞춰 `header_h`·"
+                 "`body_margin`·`place`(title_x, 숫자 상자가 있으면 number)를 선언한다. 그림이 없거나 숫자 상자 자리가 빠지면 엔진이 "
+                 "적용하지 않고 돌려보낸다. CSS는 상자·카드 같은 세부에만 쓴다.\n")
+    elif mode == "all":
         head += ("\n**⚠ 사람이 「전부 반영」을 골랐다** — 목록의 장식을 **모두 옮긴다**. `decision: \"뺌\"`이 하나라도 있으면 "
                  "엔진이 적용하지 않고 돌려보낸다. 이미지 생성이 필요한 장식은 배경 그림으로 그린다(글자 없이, 자리만 비움).\n")
     else:

@@ -47,6 +47,8 @@ import free_edit
 import deck_form
 import slide_form
 import storyline_prompt
+import volume
+import review
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -580,6 +582,9 @@ def bundle_storyline_from_brief(run: Path, args: argparse.Namespace) -> Path:
         master_design_block=master_design_block,
         knowledge_block=knowledge_block,
     )
+    _vb = volume.prompt_block(run)
+    if _vb:
+        prompt = prompt + _vb
     out = run / "storyline_prompt" / "storyline_prompt.md"
     write_text(out, _anonymize_bundle_text(run, prompt))
     return out
@@ -1723,6 +1728,47 @@ def _produce_agy(run: Path, args: argparse.Namespace) -> int:
     return 0 if not rep["failed"] else 1
 
 
+def review_setup_cmd(args: argparse.Namespace) -> int:
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, OSError):
+        pass
+    try:
+        if args.use:
+            review.save_setup(None if args.use == "none" else args.use)
+            print(f"[검토 CLI] {'연결 끊음' if args.use == 'none' else review.CLI_LABEL[args.use] + '로 정했다'}")
+        if args.model is not None or args.effort is not None:
+            cur = review.load_setup()
+            review.set_model(args.model if args.model is not None else cur.get("model"),
+                             args.effort if args.effort is not None else cur.get("effort"))
+            print("[검토 모델] 저장했다 — 이 조합으로 연결 시험을 한다(--test)")
+        if args.list:
+            s = review.load_setup()
+            if not s:
+                print("[ERROR] 검토 CLI를 먼저 연결한다 — --use codex|claude|agy", file=sys.stderr)
+                return 1
+            print(f"[{review.CLI_LABEL[s['cli']]} — 지금 고를 수 있는 것] 사람에게 보여 주고 고르게 한다(대신 고르지 않는다)")
+            print(review.list_options(s["cli"]))
+        if args.test:
+            print("[검토 연결 시험] 짧은 응답 한 번 ...", flush=True)
+            res = review.run_test()
+            print(f"  {'✓ 통과' if res['ok'] else '✗ 실패'} — 모델 {res.get('model')} · 사고레벨 {res.get('effort')} · {res['seconds']}초"
+                  + ("" if res["ok"] else f" · 답: {res['said'] or '(없음)'} — 모델 이름·로그인·사용량을 확인"))
+            return 0 if res["ok"] else 1
+    except ValueError as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        return 1
+    e = review.effective()
+    if not e:
+        print("[검토 CLI] 연결 안 함 — `review-setup --use codex|claude|agy`")
+        return 0
+    t = e.get("test") or {}
+    print(f"[검토 설정] {e['label']} · 모델 {e['model'] or 'CLI 기본값'} · 사고레벨 {e['effort'] or ('모델 기본' if e['effort_applies'] else '모델 이름에 포함/해당 없음')}"
+          + (f" · 시험 {'통과' if t.get('ok') else '실패'}(실제 {t.get('model')}·{t.get('effort')})" if t else " · 시험 아직"))
+    print(f"  바꾸기: `{_py_cmd()} review-setup --list` 로 목록을 사람에게 보이고, 고른 값으로 `--model … --effort …` → `--test`")
+    return 0
+
+
 def image_setup_cmd(args: argparse.Namespace) -> int:
     import image_setup
     try:
@@ -1804,7 +1850,7 @@ def doctor_cmd(args: argparse.Namespace) -> int:
         has = importlib.util.find_spec(mod) is not None
         add(has if need else (True if has else None), f"패키지 {pip}",
             "있음" if has else ("없음 — pip install -r requirements.txt" if need else
-                               "없음(선택) — " + ("PDF 레퍼런스 쪽 펼치기에 쓴다" if pip == "pymupdf" else
+                               "없음(선택) — " + ("PDF 레퍼런스 쪽 그림(레퍼런스 표 썸네일·크게 보기·영역)이 비어 보인다 — pip install pymupdf" if pip == "pymupdf" else
                                                  "브라우저 찍기(「맞춤 슬라이드」·「배치 가안」·미리보기)에 쓴다" if pip == "playwright" else
                                                  "공고 수집(나라장터·기업마당)에 쓴다" if pip in ("requests", "beautifulsoup4") else
                                                  "스키마 검사만 건너뛴다")))
@@ -3594,6 +3640,21 @@ def _go_design_contract(run: Path, args: argparse.Namespace) -> None:
         print(f"  {_line}")
 
 
+def _go_review_run(run: Path) -> "bool | None":
+    s = review.load_setup()
+    print(f"  검토자: {review.CLI_LABEL.get(s.get('cli'), '?')} — 1~3분 걸릴 수 있다(그 CLI 사용량)")
+    try:
+        res = review.run_cli_review(run)
+    except ValueError as exc:
+        print(f"[SURFACE] 검토 의견을 받지 못했다: {exc} — 대시보드에서 검토자를 바꾸거나 연결 시험을 해 보고 go")
+        return True
+    _record_state(run, "review_run", artifacts={"review": str(run / review.OUT_FILE)}, reviewer=res["reviewer"],
+                  items=len(res["items"]))
+    print(f"[REVIEW] 의견 {len(res['items'])}개 — 05 화면 「검토 의견」에서 항목마다 반영/무시를 고른다"
+          + ("" if res["items"] else f" (짚을 것 없음: {res['ok_reason'][:80]})"))
+    return None
+
+
 def _go_background_plan(run: Path) -> None:
     plan_key = imagedeck.background_plan.PLAN_KEY
     try:
@@ -3971,6 +4032,7 @@ def go_cmd(args: argparse.Namespace) -> int:
         "imagedeck_compose": lambda: _go_imagedeck_compose(run, args),
         "deck_review_bundle": lambda: _go_deck_review_bundle(run, args),
         "deck_review": lambda: _go_deck_review_collect(run, args),
+        "review_run": lambda: _go_review_run(run),
     }
 
     paused_stage: str | None = None
@@ -4818,6 +4880,12 @@ def main() -> int:
     p_route.add_argument("--use", choices=["codex", "agy", "session", "manual"], help="이 길로 정한다")
     p_route.add_argument("--exe", help="--use와 함께: CLI 실행 파일 경로(감지와 다를 때)")
     p_route.add_argument("--test", action="store_true", help="정한 CLI 방식로 시험 그림 한 장")
+    p_rv = sub.add_parser("review-setup", help="1.54 05 검토용 CLI·모델·사고레벨 — 채팅에서 사람이 고른 것을 저장하고 시험")
+    p_rv.add_argument("--use", choices=["codex", "claude", "agy", "none"], help="검토에 쓸 CLI(none = 연결 끊기)")
+    p_rv.add_argument("--list", action="store_true", help="지금 이 CLI가 고를 수 있는 모델·사고레벨(그때 CLI에 묻는다)")
+    p_rv.add_argument("--model", help="사람이 고른 모델(빈 값 = CLI 기본값)")
+    p_rv.add_argument("--effort", help="사람이 고른 사고레벨(codex만, 빈 값 = 모델 기본)")
+    p_rv.add_argument("--test", action="store_true", help="지금 조합으로 짧은 응답 시험")
     sub.add_parser("doctor", help="1.43 처음 설정 점검 — 파이썬·패키지·브라우저·그림 생산 길·지식 폴더(읽기만)")
     p_status = sub.add_parser("status", help="--run 없으면 시스템 전역 상태, 있으면 그 run의 공정 위치·다음 커맨드")
     p_status.add_argument("--run", "--run-dir", dest="run", help="N1: run의 공정 상태머신 조회")
@@ -5121,6 +5189,8 @@ def main() -> int:
 
     if args.cmd == "image-setup":
         return image_setup_cmd(args)
+    if args.cmd == "review-setup":
+        return review_setup_cmd(args)
     if args.cmd == "doctor":
         return doctor_cmd(args)
     if args.cmd == "status":

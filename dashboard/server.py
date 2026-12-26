@@ -38,6 +38,8 @@ import journey_check
 import rewind
 import our_info
 import theme_ref
+import volume
+import review
 import imagedeck
 
 INDEX = HERE / "index.html"
@@ -166,7 +168,32 @@ def image_setup_view() -> dict:
 
     missing = chosen in image_setup.CLI_ROUTES and not image_setup.exe_for(chosen)
     return {"options": image_setup.options(), "chosen": chosen, "summary": image_setup.summary(), "missing": missing,
-            "test_cmd": "python proposal_system/scripts/proposal_pipeline.py image-setup --test"}
+            "test_cmd": "python proposal_system/scripts/proposal_pipeline.py image-setup --test",
+            "review": _review_setup_view()}
+
+
+def _review_setup_view() -> dict:
+    det = review.detect()
+    s = review.load_setup()
+    return {"options": [{"cli": c, "label": review.CLI_LABEL[c], "installed": bool(det.get(c)),
+                         "chosen": s.get("cli") == c} for c in review.CLIS],
+            "chosen": s.get("cli"), "test": s.get("test"), "eff": review.effective()}
+
+
+def review_setup_save(cli) -> dict:
+    try:
+        review.save_setup(str(cli) if cli else None)
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    return image_setup_view()
+
+
+def review_setup_test() -> dict:
+    try:
+        res = review.run_test()
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    return {**image_setup_view(), "tested": res}
 
 
 def _now() -> str:
@@ -652,8 +679,89 @@ def _theme_ref_view(run: Path) -> "dict | None":
     g = run / "imagedeck_refs" / "global"
     refs = [{"url": _rel_url(run, p), "name": p.stem.lstrip("_")}
             for p in sorted(g.iterdir()) if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp")] if g.is_dir() else []
+    ok, why = theme_ref.image_ready()
+    doc = _json_or(run / imagedeck.MASTER_DESIGN_NAME, {}) or {}
+    bgs = [{"url": _safe_url(run, b), "name": Path(b).name} for b in theme_ref.plan_images(doc if isinstance(doc, dict) else {})]
     return {"mode": theme_ref.load_mode(run), "modes": theme_ref.MODES, "features": theme_ref.feature_rows(run),
-            "redo": theme_ref.needs_redo(run), "refs": [r for r in refs if r["url"]]}
+            "redo": theme_ref.needs_redo(run), "refs": [r for r in refs if r["url"]],
+            "image_ok": ok, "image_why": why, "backgrounds": [b for b in bgs if b["url"]]}
+
+
+_VOL_CAPACITY = None
+
+
+def _volume_view(run: Path) -> dict:
+    global _VOL_CAPACITY
+    if _VOL_CAPACITY is None:
+        _VOL_CAPACITY = imagedeck._capacity_chars(1664, 760, 22)
+    rec, why = volume.recommend_mode(run)
+    has_story = (run / "storyline.json").is_file()
+    return {"mode": volume.load_mode(run), "modes": volume.MODES, "help": volume.MODE_HELP, "sources": volume.SOURCES,
+            "rec": rec, "rec_why": why, "picks_label": volume.PICKS,
+            "rows": volume.rows(run, _VOL_CAPACITY) if has_story else [],
+            "pending": [x["n"] for x in volume.adjust_pending(run)]}
+
+
+def _review05_view(run: Path) -> dict:
+    s = review.load_setup()
+    secure = (pipeline_state.load(run) or {}).get("mode") == "secure" if hasattr(pipeline_state, "load") else False
+    res = review.load_result(run)
+    return {"choice": review.load_choice(run), "choices": review.CHOICES, "cli": s.get("cli"), "eff": review.effective(),
+            "cli_label": review.CLI_LABEL.get(s.get("cli") or "", ""), "cli_ok": bool((s.get("test") or {}).get("ok")),
+            "secure": secure, "result": res, "picks": review.load_picks(run),
+            "pending": len(review.apply_pending(run)), "has_story": (run / "storyline.json").is_file()}
+
+
+def set_review_choice(run_id, by) -> dict:
+    run = _validated_run_dir(run_id)
+    v = _review05_view(run)
+    try:
+        review.save_choice(run, str(by or ""), secure=v["secure"])
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    if by == "none":
+        return {"ok": True, "next": "검토 의견을 받지 않습니다"}
+    who = f"{v['cli_label']}(새 세션)" if by == "cli" else "지금 대화의 에이전트"
+    return {"ok": True, "next": f"{who}가 검토합니다 — 에이전트에게 “{run.name} run go”라고 하면 검토 의견이 여기 뜹니다"}
+
+
+def set_review_picks(run_id, picks) -> dict:
+    run = _validated_run_dir(run_id)
+    if not isinstance(picks, dict):
+        raise RequestError("picks는 {항목 번호: apply|ignore}")
+    doc = review.save_picks(run, picks)
+    n = sum(1 for v in doc["picks"].values() if v == "apply")
+    return {"ok": True, "next": (f"반영 {n}개 — 에이전트에게 “{run.name} run go”라고 하면 고친 뒤 05를 다시 보여 드립니다"
+                                 if n else "모두 무시하기로 했습니다 — 05를 확정하면 됩니다")}
+
+
+def review_again(run_id) -> dict:
+    run = _validated_run_dir(run_id)
+    review.request_again(run)
+    return {"ok": True, "next": f"지난 의견을 보관했습니다 — 에이전트에게 “{run.name} run go”라고 하면 지금 글로 다시 검토합니다"}
+
+
+def set_volume_mode(run_id, mode) -> dict:
+    run = _validated_run_dir(run_id)
+    try:
+        volume.save_mode(run, str(mode or ""))
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    story = (run / "storyline.json").is_file()
+    return {"ok": True, "mode": mode,
+            "next": f"분량 기준을 「{volume.MODES[mode]}」으로 정했습니다 — "
+                    + ("05 검사가 이 기준으로 다시 잽니다" if story else "내용을 만들 때 이 기준을 프롬프트에 싣습니다")}
+
+
+def set_volume_picks(run_id, picks) -> dict:
+    run = _validated_run_dir(run_id)
+    if not isinstance(picks, dict):
+        raise RequestError("picks는 {장 번호: trim|split|keep}")
+    doc = volume.save_picks(run, picks)
+    todo = [n for n, v in doc["picks"].items() if v in ("trim", "split")]
+    nxt = (f"정했습니다 — 덜어내기·나누기 {len(todo)}장. 에이전트에게 “{run.name} run go”라고 하면 글을 고친 뒤 05를 다시 보여 드립니다"
+           if todo else "정했습니다 — 고칠 장이 없습니다")
+    return {"ok": True, "next": nxt}
 
 
 def set_theme_mode(run_id, mode) -> dict:
@@ -662,11 +770,20 @@ def set_theme_mode(run_id, mode) -> dict:
         raise RequestError("지금 진행 중입니다 - 끝난 뒤에 정해 주세요")
     if not theme_ref.has_refs(run):
         raise RequestError("「전체 디자인」·「상자 디자인」 레퍼런스가 없어 고를 것이 없습니다")
+    if mode == "all_image":
+        ok, why = theme_ref.image_ready()
+        if not ok:
+            raise RequestError(why)
     try:
         theme_ref.save_mode(run, str(mode or ""))
     except ValueError as exc:
         raise RequestError(str(exc)) from exc
-    if mode == "all" and theme_ref.needs_redo(run):
+    if mode == "all_image" and theme_ref.needs_redo(run):
+        nxt = (f"「전부 반영 + 배경 그림」으로 정했습니다 — 에이전트에게 “{run.name} run go”라고 하면 레퍼런스의 띠·곡선 판·숫자 상자를 "
+               "배경 그림으로 새로 그려 맞춥니다(이미지 생성 사용량이 듭니다)")
+    elif mode == "all_image":
+        nxt = "「전부 반영 + 배경 그림」으로 정했습니다 — 지금 적용안이 이미 배경 그림으로 모든 장식을 옮겼습니다"
+    elif mode == "all" and theme_ref.needs_redo(run):
         nxt = f"「전부 반영」으로 정했습니다 — 에이전트에게 “{run.name} run go”라고 하면 레퍼런스 장식을 빠짐없이 옮겨 테마를 다시 짭니다"
     elif mode == "all":
         nxt = "「전부 반영」으로 정했습니다 — 지금 적용안이 이미 모든 장식을 옮겼습니다"
@@ -1025,6 +1142,8 @@ def run_summary(run_id: str) -> dict:
                      else None),
         "reading": {"theme": _theme_view(run), "prompts": _prompts_view(run), "slides": _slides_view(run)},
         "theme_ref": _theme_ref_view(run),
+        "volume": _volume_view(run),
+        "review05": _review05_view(run),
         "free_edit": _free_edit_view(run),
         "go": {**_go_next(run), "running": (_GO_JOBS.get(run.name) or {}).get("state") == "running"},
     }
@@ -1818,7 +1937,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/open-folder", "/api/ack", "/api/imagedeck-review",
             "/api/deck-form", "/api/ref-board-pick", "/api/style-pick", "/api/start-brief",
             "/api/start-bid", "/api/skeleton", "/api/go", "/api/slide-verdict", "/api/slide-form",
-            "/api/ref-add", "/api/ref-drop", "/api/look", "/api/theme-mode", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
+            "/api/ref-add", "/api/ref-drop", "/api/look", "/api/theme-mode", "/api/volume-mode", "/api/volume-picks", "/api/review-choice", "/api/review-picks", "/api/review-again", "/api/review-setup", "/api/review-test", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
             "/api/ref-page-big", "/api/ref-table-confirm", "/api/ref-file-drop", "/api/review-waive", "/api/review-fill", "/api/ref-table-drop", "/api/ref-table-legacy-drop", "/api/ref-table-crop", "/api/ref-table-page", "/api/ref-upload-path", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/our-save", "/api/run-hide", "/api/rewind", "/api/image-setup",
         ):
             self._json(404, {"error": "not found"})
@@ -1873,6 +1992,13 @@ class Handler(BaseHTTPRequestHandler):
             "/api/ref-page-big": lambda: reference_page_big(payload.get("run_id"), payload.get("path"), payload.get("page")),
             "/api/look": lambda: set_look(payload.get("run_id"), payload.get("choice")),
             "/api/theme-mode": lambda: set_theme_mode(payload.get("run_id"), payload.get("mode")),
+            "/api/volume-mode": lambda: set_volume_mode(payload.get("run_id"), payload.get("mode")),
+            "/api/volume-picks": lambda: set_volume_picks(payload.get("run_id"), payload.get("picks")),
+            "/api/review-choice": lambda: set_review_choice(payload.get("run_id"), payload.get("by")),
+            "/api/review-picks": lambda: set_review_picks(payload.get("run_id"), payload.get("picks")),
+            "/api/review-again": lambda: review_again(payload.get("run_id")),
+            "/api/review-setup": lambda: review_setup_save(payload.get("cli")),
+            "/api/review-test": lambda: review_setup_test(),
             "/api/ref-board-pick": lambda: pick_ref_board(payload.get("run_id"), payload.get("spec")),
             "/api/style-pick": lambda: pick_style(payload.get("run_id"), payload.get("pick")),
             "/api/start-brief": lambda: start_brief_run(payload.get("name"), payload.get("text"),

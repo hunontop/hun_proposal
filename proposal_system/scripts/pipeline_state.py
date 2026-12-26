@@ -97,6 +97,9 @@ STAGE_LABEL = {
     "design_brief": "디자인 브리핑 (05 내용확정 산출물)",
 
     "design_contract": "테마 확정 (색·「슬라이드 프레임」 규칙 묶기)",
+    "volume_adjust": "분량 조정 (05에서 고른 덜어내기·나누기를 글에 반영)",
+    "review_run": "검토 의견 받기 (쓴 맥락을 모르는 새 눈으로)",
+    "review_apply": "검토 반영 (05에서 고른 의견을 글에 반영)",
     "stage9_bundle": "디자인 입히기 - 프롬프트 묶기",
     "stage9_fill_images": "이미지 칸 채우기",
     "stage9_apply": "디자인 입히기 - 반영",
@@ -1239,6 +1242,20 @@ def _next_step(
                 "command": f"{_py()} go --run {rid}",
                 "stage": "render",
             }
+    import volume
+    _vol = volume.adjust_pending(run) if not cleared("decision") else []
+    if _vol:
+        return {
+            "kind": "llm",
+            "for_stage": "volume_adjust",
+            "handoff": "secure" if mode == "secure" else "direct",
+            "why": volume.adjust_why(_vol),
+            "command": f"{run / 'storyline.json'} 고침 → `{_py()} go --run {rid}`",
+        }
+    import review
+    _rv = review.next_step(run, mode, rid, _py()) if not cleared("decision") else None
+    if _rv:
+        return _rv
     if not cleared("decision"):
         return {
             "kind": "checkpoint",
@@ -1386,10 +1403,15 @@ def _next_step(
                 "kind": "llm",
                 "for_stage": "design_contract",
                 "handoff": "secure" if mode == "secure" else "direct",
-                "why": "「에이전트 차례」 사람이 07에서 레퍼런스 반영 방식을 「전부 반영」으로 골랐다 — master_design_prompt.md의 "
-                       "「레퍼런스 장식 목록」대로 레퍼런스의 장식을 하나도 빼지 않고 옮겨 master_design.json(reference_features 전부 "
-                       "「옮김」)과 theme/theme.css·배경 그림을 다시 만들고 go. CSS로 안 되는 모양(띠 숫자 상자·띠와 본문 판의 곡선 연결·"
-                       "바탕 장식)은 배경 그림(이미지 생성)으로 그린다. 제목 단어 강조가 레퍼런스에 있으면 title_emphasis로 옮긴다.",
+                "why": "「에이전트 차례」 사람이 07에서 레퍼런스 반영 방식을 " + (
+                       "「전부 반영 + 배경 그림」으로 골랐다 — 배경은 이미지 생성으로 레퍼런스의 띠·곡선 판·숫자 상자 칸·바탕 질감을 "
+                       "글자 없이 그려 background_plan images에 적고, 그 그림에 맞춰 place(숫자 상자 자리 포함)를 선언한다. "
+                       if theme_ref.load_mode(run) == "all_image" else
+                       "「전부 반영」으로 골랐다 — CSS로 안 되는 모양(띠 숫자 상자·띠와 본문 판의 곡선 연결·바탕 장식)은 배경 그림"
+                       "(이미지 생성)으로 그린다. ") +
+                       "master_design_prompt.md의 「레퍼런스 장식 목록」대로 장식을 하나도 빼지 않고 옮겨 master_design.json"
+                       "(reference_features 전부 「옮김」)과 theme/theme.css·배경 그림을 다시 만들고 go. 제목 단어 강조가 레퍼런스에 "
+                       "있으면 title_emphasis로 옮긴다.",
                 "command": f"{run / 'master_design_prompt.md'} 대로 {run / 'master_design.json'} 다시 저장 → go --run {rid}",
             }
         if not cleared("theme_confirm") and theme_ref_pending(run):

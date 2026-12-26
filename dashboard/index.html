@@ -711,7 +711,8 @@ function paintImageRoute(d){
   if(!box||!line) return;
   const open=IR_OPEN||!d.chosen||d.missing;
   line.style.display=d.chosen&&!d.missing?"block":"none";
-  line.innerHTML=d.chosen?`이미지 생성 방식: <b>${esc(d.summary)}</b> <button type="button" id="irToggle">${open?"닫기":"바꾸기"}</button>`:"";
+  const RV=d.review||{}, rvTxt=RV.chosen?`${RV.chosen}${RV.test?(RV.test.ok?" (시험 통과)":" (시험 실패)"):" (시험 아직)"}`:"연결 안 함";
+  line.innerHTML=d.chosen?`이미지 생성 방식: <b>${esc(d.summary)}</b> · 검토용 모델: <b>${esc(rvTxt)}</b> <button type="button" id="irToggle">${open?"닫기":"바꾸기"}</button>`:"";
   box.style.display=open?"block":"none";
   if(!open){ box.innerHTML=""; }
   else {
@@ -731,8 +732,16 @@ function paintImageRoute(d){
     const tip=d.chosen==="codex"||d.chosen==="agy"
       ?`<div style="margin-top:8px;font-size:13px">시험 이미지 한 슬라이드(권장): 채팅창에 “이미지 생성 시험해줘” 또는 <code>${esc(d.test_cmd)}</code></div>`:"";
     const warn=d.missing?`<div style="margin:0 0 6px;padding:6px 10px;border-radius:6px;background:#fff4e5;color:#8a4b00;font-weight:600">정해 둔 ${esc(d.chosen)} CLI를 찾지 못했습니다 — 그동안 이미지는 수동 방식(프롬프트 복붙)으로 갑니다. 다시 설치한 뒤 다시 찾기 버튼을 누르거나 다른 방식을 고르세요.</div>`:"";
+    const rvRows=(RV.options||[]).map(o=>`<div style="padding:4px 0;border-top:1px solid #f1f1f1"><b>${esc(o.cli)}</b>
+      ${o.installed?'<span style="color:#1a7f37">설치됨</span>':'<span style="color:#999">없음</span>'} — ${esc(o.label)}
+      <span style="float:right">${o.chosen?'<b style="color:#1a7f37">✓ 검토에 씀</b> <button type="button" id="rvTest">연결 시험</button>':o.installed?`<button type="button" data-rv="${o.cli}">검토에 쓰기</button>`:""}</span></div>`).join("");
+    const rvBox=`<div style="margin-top:14px;padding-top:8px;border-top:2px solid #eee"><div style="font-weight:700">검토용 모델 연결 (선택)</div>
+      <div style="font-size:13px;color:#555;margin:2px 0 4px">05 내용 확정 전에 덱을 <b>처음 보는 눈(새 세션)</b>으로 검토받을 CLI입니다. 이미지용과 같은 CLI여도, 다른 CLI여도 됩니다. 읽기 전용으로 부르며, 내용이 그 회사 모델로 갑니다(secure 모드에선 쓰지 않습니다).</div>
+      ${rvRows}${RV.chosen?(()=>{const E=RV.eff||{}, T=E.test||{};
+        return `<div style="margin-top:6px;font-size:13px;background:#f6f8fb;border-radius:6px;padding:6px 8px">모델: <b>${esc(E.model||"CLI 기본값")}</b> · 사고레벨: <b>${esc(E.effort||(E.effort_applies?"모델 기본":"모델 이름에 포함"))}</b>${T.model?` <span style="color:#666">(시험 때 실제: ${esc(T.model)} · ${esc(T.effort||"")})</span>`:""}
+          <div style="color:#555;margin-top:2px">바꾸려면 채팅에 “검토 모델 바꿔줘”라고 하세요 — 에이전트가 지금 이 CLI에서 고를 수 있는 모델·사고레벨 목록을 보여 드리고, 고르시면 저장한 뒤 연결 시험을 합니다(CLI가 업데이트돼도 그때 목록을 씁니다).</div></div>`;})():""}<div style="margin-top:4px">${RV.chosen?'<button type="button" data-rv="">연결 끊기</button> ':""}<span id="rvMsg">${RV.test?esc((RV.test.ok?"시험 통과 — ":"시험 실패 — ")+(RV.test.said||"")+` (${RV.test.seconds}초)`):""}</span></div></div>`;
     box.innerHTML=warn+`<div style="font-weight:700;margin-bottom:4px">이미지 생성 방식 정하기 — 슬라이드 이미지를 누가 그릴지 고릅니다 (CLI 방식 권장: 엔진이 슬라이드마다 자동으로 이미지)</div>${rows}${tip}
-      <div style="margin-top:6px"><button type="button" data-ir-rescan="1">다시 찾기</button> <span id="irMsg"></span></div>`;
+      <div style="margin-top:6px"><button type="button" data-ir-rescan="1">다시 찾기</button> <span id="irMsg"></span></div>${rvBox}`;
   }
   const t=document.getElementById("irToggle"); if(t) t.onclick=()=>{ IR_OPEN=!IR_OPEN; paintImageRoute(d); };
   box.querySelectorAll("[data-ir]").forEach(b=>b.onclick=async()=>{
@@ -742,6 +751,17 @@ function paintImageRoute(d){
     if(res.error){ const m=document.getElementById("irMsg"); if(m) m.textContent=res.error; return; }
     IR_OPEN=false; paintImageRoute(res);
   });
+  box.querySelectorAll("[data-rv]").forEach(b=>b.onclick=async()=>{
+    const res=await api("/api/review-setup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({cli:b.dataset.rv||null})});
+    if(res.error){ const m=document.getElementById("rvMsg"); if(m) m.textContent=res.error; return; }
+    IR_OPEN=true; paintImageRoute(res);
+  });
+  const rvt=document.getElementById("rvTest"); if(rvt) rvt.onclick=async()=>{
+    rvt.disabled=true; rvt.textContent="시험 중…(10~30초)";
+    const res=await api("/api/review-test",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+    if(res.error){ const m=document.getElementById("rvMsg"); if(m) m.textContent=res.error; rvt.disabled=false; rvt.textContent="연결 시험"; return; }
+    IR_OPEN=true; paintImageRoute(res);
+  };
   box.querySelectorAll("[data-ir-rescan]").forEach(b=>b.onclick=async()=>{ b.disabled=true; b.textContent="찾는 중…"; await loadImageRoute(); });
 }
 
