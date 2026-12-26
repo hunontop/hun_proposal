@@ -215,6 +215,13 @@ def build_prompt(run: Path) -> str:
         if s.get("form_intent"):
             parts.append(f"형태 의도: {s['form_intent']}")
         parts.append("")
+    try:
+        import page_structure
+        sb = page_structure.board_block(run)
+    except Exception:
+        sb = ""
+    if sb:
+        parts.append(sb)
     return "\n".join(parts)
 
 

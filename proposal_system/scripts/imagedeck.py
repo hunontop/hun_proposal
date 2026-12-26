@@ -20,6 +20,9 @@ import slide_form
 import free_edit
 import background_plan
 import theme_ref
+import chrome_tpl
+import page_structure
+import typo as typoset
 import design_contract
 import gates
 import design_knowledge_cards
@@ -153,6 +156,9 @@ def resolve_slide_layout(skin: dict, dims: dict, slide: dict) -> dict:
     bg = (slide.get("_background") or {}) if classes else {}
     if bg.get("header_h") and spec.get("header") is not False and cls not in ("cover", "divider"):
         header_h = int(bg["header_h"])
+
+    if skin.get("_structure_header_h") and spec.get("header") is not False and cls not in ("cover", "divider") and header_h:
+        header_h = int(skin["_structure_header_h"])
     if classes:
         ov = slide.get("chrome_override") or {}
         header_h = int(ov.get("header_h", header_h))
@@ -1544,6 +1550,12 @@ def _one_prompt(slide: dict, wf_slide: dict | None, wf_mode: str, wf_res: str,
             _rb = None
         if _rb:
             _art_note = "\n".join(x for x in (_art_note, _rb) if x)
+        _km = page_structure.body_line(Path(run), slide)
+        if _km:
+            _art_note = "\n".join(x for x in (_art_note, _km) if x)
+        _ty = typoset.image_line(Path(run))
+        if _ty:
+            _art_note = "\n".join(x for x in (_art_note, _ty) if x)
     art_note_block = (
         f"\nArt-direction note (storyline art_note — 의도 참고. 색·형태 결정값은 design contract가 우선):\n"
         f"{_art_note}\n" if _art_note else ""
@@ -3186,21 +3198,22 @@ def _chrome_header(slide: dict, hh: int, proposer_logo: str | None,
             f'{badge}{title}{subtitle}{logo}{_flag_pills(flags)}</header>')
 
 
-def plain_header_need(slide: dict) -> int:
-    need = 24 + 51 + 20
+def plain_header_need(slide: dict, title_px: int = 44, sub: bool = True) -> int:
+    need = 24 + round(title_px * 1.15) + 20
     if slide.get("section"):
         need += 42 + 14
-    if slide.get("message"):
+    if slide.get("message") and sub:
         need += 8 + 25
     return need
 
 
-def short_header_slides(pairs: "list[tuple[int, dict, int]]") -> "tuple[list[int], int]":
+def short_header_slides(pairs: "list[tuple[int, dict, int]]", title_px: int = 44,
+                        sub: bool = True) -> "tuple[list[int], int]":
     short, need_max = [], 0
     for n, slide, hh in pairs:
         if hh <= 0:
             continue
-        need = plain_header_need(slide)
+        need = plain_header_need(slide, title_px, sub)
         if hh < need:
             short.append(n)
             need_max = max(need_max, need)
@@ -3443,10 +3456,30 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
 
     frame_image = _logo_src(frame_spec.get("image"), run)
 
+
+    _ctpl, _cprobs = chrome_tpl.load(run)
+
+    _drop_sub = page_structure.drop(run)
+
     def _header(slide: dict, hh: int, logo: str | None, name: str, flags: list[str]) -> str:
+        if _drop_sub:
+            slide = {**slide, "message": ""}
+        if _ctpl.get("header") and hh > 0:
+            prop = (f'<img class="logo" src="{logo}" alt="proposer">' if logo else _esc(name))
+            inner_h = chrome_tpl.header_html(_ctpl["header"], slide,
+                                             theme_ref.title_html(slide.get("title") or "", slide.get("n"), slide.get("_title_em")), prop)
+            return f'<header class="ck-h ck-custom" style="height:{hh}px">{inner_h}{_flag_pills(flags)}</header>'
         if (slide.get("_background") or {}).get("kind") == "band":
             return _band_header(slide, hh, W - 2 * fw, logo, name, flags)
         return _chrome_header(slide, hh, logo, name, flags)
+
+    def _footer(fh: int, client_logo_: "str | None", project_: str, name: str, page_: str) -> str:
+        if _ctpl.get("footer") and fh > 0:
+            cl = f'<img class="logo" src="{client_logo_}" alt="client">' if client_logo_ else ""
+            return (f'<footer class="ck-f ck-custom" style="height:{fh}px">'
+                    + chrome_tpl.footer_html(_ctpl["footer"], project=project_, proposer=name, page=page_, client_logo=cl)
+                    + "</footer>")
+        return _chrome_footer(fh, client_logo_, project_, name, page_)
 
     total = len(chosen)
     used, missing = 0, []
@@ -3455,6 +3488,7 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
     warnings: list[str] = []
     if lost_bg:
         warnings.append(f"배경이 정해지지 않은 장: {background_plan.fmt_slides(lost_bg)} - 종전 틀로 그렸다")
+    warnings += [f"맞춤 제목줄·바닥줄: {p_} - 그 부분은 엔진 기본으로 그렸다" for p_ in _cprobs]
     mode, notes, moved = notes_mode(run), [], []
     hdr_pairs: list = []
     for idx, s in enumerate(chosen, start=1):
@@ -3523,7 +3557,7 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
                          + _header(slide, hh, proposer_logo if proposer_on == "all" else None,
                                    proposer_name, s.get("flags") or [])
                          + _toc_html(slide, all_slides)
-                         + _chrome_footer(fh, client_logo if client_on == "all" else None,
+                         + _footer(fh, client_logo if client_on == "all" else None,
                                           project, proposer_name, page))
                 body_cls = "slide toc"
             elif bg and bg["kind"] == "band":
@@ -3532,12 +3566,12 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
                 inner = (decor_html + _header(slide, hh, proposer_logo if proposer_on == "all" else None,
                                               proposer_name, s.get("flags") or [])
                          + '<div class="body"></div>'
-                         + _chrome_footer(fh, client_logo if client_on == "all" else None,
+                         + _footer(fh, client_logo if client_on == "all" else None,
                                           project, proposer_name, page))
                 body_cls = "slide"
             else:
                 inner = (bg_layer + decor_html + _divider_html(slide, all_slides)
-                         + _chrome_footer(fh or int((skin.get("chrome") or {}).get("footer_h") or 0),
+                         + _footer(fh or int((skin.get("chrome") or {}).get("footer_h") or 0),
                                           None, project, proposer_name, page))
                 body_cls = "slide divider"
             sections.append(f'<section class="{body_cls}{plan_cls}" style="{style}">'
@@ -3565,7 +3599,7 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
         else:
             header = _header(slide, hh, proposer_logo if proposer_on == "all" else None,
                              proposer_name, s.get("flags") or [])
-            footer = _chrome_footer(fh, client_logo if client_on == "all" else None,
+            footer = _footer(fh, client_logo if client_on == "all" else None,
                                     project, proposer_name, page)
             bm = s.get("body_margin") or {}
             body_style = (f'padding:{int(bm.get("top") or 0)}px {int(bm.get("x") or 0)}px '
@@ -3594,9 +3628,10 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
         _scss += _COVER_TONE_CSS
     if body_placeholder is not None:
         try:
-            _scss += _compose_mod().CSS + _BOX_SAMPLE_CSS
+            _scss += _compose_mod().CSS + _BOX_SAMPLE_CSS + page_structure.body_msg_css(run)
         except Exception:
             pass
+    _scss += typoset.css(run, skin.get("_structure_title_px"))
     _scss += theme_css(run)
 
     if _sc and _viewer_mod():
@@ -3610,7 +3645,7 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
     ch0 = manifest.get("chrome") or {}
 
 
-    short, need = short_header_slides(hdr_pairs)
+    short, need = short_header_slides(hdr_pairs, int(skin.get("_structure_title_px") or 44), not page_structure.drop(run))
     if short:
         warnings.append(short_header_warning(short, need, min(h for n, _s, h in hdr_pairs if n in short)))
     warnings = list(dict.fromkeys(warnings))
@@ -3748,6 +3783,7 @@ def _drawn_prompt_body(run: Path, slide: dict, n: Any, exp_px: dict, chrome_skin
         layout_refs=_drawn_layout_refs(run, n),
         family=(chrome_skin.get("typography") or {}).get("family") or "Pretendard",
         motion=bool(slide.get("form_motion")),
+        key_msg=page_structure.body_line(run, slide),
         refs=look.drawn_refs_for(run, n),
         color_block=look.prompt_block(run) + (
             "\n\n## 이 덱의 맞춤 테마(겉모양 — theme/theme.css)\n이 장도 같은 카드·칸 머리·번호 상자·강조 처리를 따른다. "
@@ -3782,7 +3818,7 @@ def _draw_html_forms(run: Path, pairs: list, slides: list[dict]) -> list[str]:
             try:
                 body_only = any(e.get("image_scope") == "body" for _s, e in group)
                 shots = _shoot_review_deck(deck, Path(tmp), w, h, body_only=body_only,
-                                           extra_css=_contract_accent_css(run) + theme_css(run)) if rz is _rasterize_real() \
+                                           extra_css=_contract_accent_css(run) + page_structure.body_msg_css(run) + typoset.css(run) + theme_css(run)) if rz is _rasterize_real() \
                     else rz.html_to_slide_pngs(deck, tmp, width_px=w, height_px=h)
             except Exception as exc:
                 notes.append(f"HTML 조판 장 찍기 실패({w}x{h}): {exc}")
@@ -3918,7 +3954,7 @@ def shoot_underlays(run: Path, only_via: "str | None" = None) -> dict:
             with tempfile.TemporaryDirectory() as tmp:
                 try:
                     shots = _shoot_review_deck(run / "deck.html", Path(tmp), w, h, body_only=body_only,
-                                               extra_css=_contract_accent_css(run) + theme_css(run))
+                                               extra_css=_contract_accent_css(run) + page_structure.body_msg_css(run) + typoset.css(run) + theme_css(run))
                 except Exception as exc:
                     rep["notes"].append(f"「배치 가안」(「템플릿 슬라이드」) 찍기 실패({w}x{h}): {exc}")
                     continue
@@ -4313,7 +4349,7 @@ def _theme_box_sample() -> str:
             "</div></div>")
 
 
-def _theme_body_placeholder(swatches: list[dict]) -> str:
+def _theme_body_placeholder(swatches: list[dict], key_msg: str = "") -> str:
     chips = "".join(
         f'<div style="text-align:center"><div style="width:96px;height:72px;border-radius:10px;'
         f'border:1px solid rgba(0,0,0,.15);background:{s["hex"]}"></div>'
@@ -4321,7 +4357,8 @@ def _theme_body_placeholder(swatches: list[dict]) -> str:
         f'<div style="font-size:15px;opacity:.7">{_esc(s["hex"])}</div></div>' for s in swatches[:7])
     return ('<div class="content" style="display:flex;flex-direction:column;align-items:center;'
             'justify-content:center;gap:22px;padding:22px 36px;border:3px dashed rgba(120,120,120,.5);color:#555">'
-            '<div style="font-size:22px;font-weight:700">그림 장은 이 자리에 본문 그림이 들어갑니다 · 그림이 쓸 색</div>'
+            + (f'<div class="slide__msg" style="align-self:stretch">{_esc(key_msg)}</div>' if key_msg else "")
+            + '<div style="font-size:22px;font-weight:700">그림 장은 이 자리에 본문 그림이 들어갑니다 · 그림이 쓸 색</div>'
             f'<div style="display:flex;gap:24px">{chips}</div>{_theme_box_sample()}</div>')
 
 
@@ -4350,7 +4387,8 @@ def _theme_signature(run: Path, image_route: bool) -> dict:
     except (OSError, IndexError):
         pass
     names = ["design_contract.json", "storyline.json", "deck_overrides.json", "design_brief.json",
-             "look.json", THEME_CSS, "slide_form.json"]
+             "look.json", THEME_CSS, "slide_form.json", chrome_tpl.FILE,
+             typoset.STATE_FILE, typoset.PICK_FILE, page_structure.FILE, page_structure.PICK_FILE, "master_design.json"]
     for name in names + ([] if image_route else ["deck.html"]):
         p = run / name
         if p.is_file():
@@ -4377,7 +4415,7 @@ def _theme_html_shots(run: Path, skin: dict, dims: dict, slides: list, picks: li
             with tempfile.TemporaryDirectory() as tmp:
                 shots = _shoot_review_deck(deck, Path(tmp), int(px["w"]), int(px["h"]),
                                            body_only=lay["image"] == "body",
-                                           extra_css=_contract_accent_css(run) + theme_css(run))
+                                           extra_css=_contract_accent_css(run) + page_structure.body_msg_css(run) + typoset.css(run) + theme_css(run))
                 if 1 <= pos <= len(shots):
                     dst = shot_dir / f"{int(pos):02d}.png"
                     shutil.copyfile(shots[pos - 1], dst)
@@ -4389,6 +4427,11 @@ def _theme_html_shots(run: Path, skin: dict, dims: dict, slides: list, picks: li
 
 def render_theme_preview(run: Path, *, image_route: bool) -> dict:
     run = Path(run)
+    if typoset.load(run) and not typoset.state(run):
+        try:
+            typoset.recheck(run)
+        except Exception:
+            pass
     contract = design_contract.load(run)
     if contract is None:
         raise ImagedeckError("design_contract.json 없음 - 먼저 go로 디자인 계약을 동결하라.")
@@ -4429,12 +4472,12 @@ def render_theme_preview(run: Path, *, image_route: bool) -> dict:
         html_shots = _theme_html_shots(run, skin, dims, slides, [(i, s) for i, s, _c in targets if _is_html(s)])
     if not targets:
         raise ImagedeckError("storyline.json에 장이 없다 - 미리보기로 찍을 장이 없다.")
-    preview_warnings: list[str] = []
+    preview_warnings: list[str] = [f"맞춤 제목줄·바닥줄: {p_}" for p_ in chrome_tpl.load(run)[1]]
     if image_route:
         pairs = [(s.get("n"), s, int(resolve_slide_layout(skin, dims, s)["chrome"]["header_h"] or 0))
                  for s in slides if slide_class(s, skin) in ("content", "toc")
                  and (s.get("_background") or {}).get("kind") != "band"]
-        short, need = short_header_slides(pairs)
+        short, need = short_header_slides(pairs, int(skin.get("_structure_title_px") or 44), not page_structure.drop(run))
         if short:
             preview_warnings.append(short_header_warning(
                 short, need, min(h for n, _s, h in pairs if n in short)))
@@ -4457,7 +4500,8 @@ def render_theme_preview(run: Path, *, image_route: bool) -> dict:
                             f'<img class="content" src="{html_shots[str(s.get("n"))]}" alt="">' if str(s.get("n")) in html_shots
                             else _theme_body_placeholder(
                                 background_plan.swatches(s["_background"], _THEME_COLOR_LABEL) if s.get("_background")
-                                else theme_swatches(contract))))
+                                else theme_swatches(contract),
+                                key_msg=str(s.get("message") or "") if page_structure.drop(run) else "")))
     else:
         source = run / "deck.html"
         if not source.is_file():
@@ -4477,6 +4521,13 @@ def render_theme_preview(run: Path, *, image_route: bool) -> dict:
             if not loc.count():
                 continue
             name = f"theme_{idx:02d}_{cls}.png"
+
+            over = loc.locator(".ck-custom").evaluate_all(
+                "els => els.filter(e => e.scrollHeight > e.clientHeight + 2 || e.scrollWidth > e.clientWidth + 2)"
+                ".map(e => e.tagName.toLowerCase())")
+            for tag in dict.fromkeys(over):
+                preview_warnings.append(f"맞춤 {'제목줄' if tag == 'header' else '바닥줄'}이 {s.get('n')}장에서 정해진 자리를 넘친다 "
+                                        "- theme/chrome.html·theme.css에서 글 크기·줄 수를 줄인다")
             loc.screenshot(path=str(out_dir / name))
             items.append({"file": name, "n": s.get("n"), "class": cls,
                           "label": _THEME_CLASS_LABEL.get(cls, cls), "title": s.get("title") or "",

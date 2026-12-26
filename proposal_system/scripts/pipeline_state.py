@@ -39,7 +39,7 @@ DOWNSTREAM_OF_THEME_STAGES = (
 HUMAN_CHECKPOINT_WATCH = {
     "skeleton_review": ("skeleton.json",),
     "decision": ("storyline.json", "message_map.json"),
-    "wireframe_review": ("wireframe.json",),
+    "wireframe_review": ("wireframe.json", "structure_pick.json"),
     "design_refs": ("design_spec.json",),
     "design": ("deck.html", "deck.images.html", "imagedeck/produce_log.jsonl"),
 
@@ -47,7 +47,7 @@ HUMAN_CHECKPOINT_WATCH = {
 
     "imagedeck_ack": ("imagedeck_manifest.json", "imagedeck_collect.json", "imagedeck/produce_log.jsonl"),
 
-    "theme_confirm": ("design_contract.json", "look.json", "theme/theme.css", "theme_mode.json"),
+    "theme_confirm": ("design_contract.json", "look.json", "theme/theme.css", "theme_mode.json", "theme/chrome.html"),
     "our_answers": ("our_info/questions.json",),
 }
 
@@ -1314,6 +1314,30 @@ def _next_step(
                 ref_step = _ref_table_next(run, rid, handoff, "06", "wireframe_apply")
                 if ref_step is not None:
                     return ref_step
+                import page_structure
+                if page_structure.needed(run):
+                    sp_prompt = run / page_structure.PROMPT_DIR / "prompt.md"
+                    if not sp_prompt.is_file():
+                        page_structure.write_prompt(run)
+                    return {
+                        "kind": "llm",
+                        "for_stage": "wireframe_apply",
+                        "why": "「에이전트 차례」 06 구조 읽기 — 배치를 짜기 전에, 올린 레퍼런스의 쪽 구조(제목줄 구성 · 장의 요지를 "
+                               "제목 아래 부제로 두는지 본문 어디에 두는지 · 고정 자리)를 대표 쪽 기준으로 읽어 page_structure.json에 "
+                               "적고 go. 부제 줄 유무는 추천만 한다(사람이 06 화면에서 고른다).",
+                        "handoff": handoff,
+                        "command": f"{sp_prompt} 대로 {run / page_structure.FILE} 저장 → go --run {rid}",
+                    }
+                if page_structure.awaiting_pick(run):
+                    return {
+                        "kind": "llm",
+                        "for_stage": "wireframe_apply",
+                        "awaiting_human": "structure",
+                        "why": "「사람 차례」 06 구조 읽기가 나왔다 — 사람이 run 화면 06 「쪽 구조」에서 부제 줄 빼기/남기기를 "
+                               "고르고(AI 추천이 미리 골라져 있음) 저장한 뒤 go. 에이전트는 그때까지 배정표·배치를 짜지 않는다.",
+                        "handoff": handoff,
+                        "command": f"run 화면 /run/{rid} 의 「쪽 구조」에서 고르기 (실행 명령 아님)",
+                    }
                 if ref_board_awaiting(run):
                     return {
                         "kind": "llm",
@@ -1426,6 +1450,15 @@ def _next_step(
                        "짠다 — CSS(theme/theme.css) 또는 배경 이미지(images + place), 섞어도 된다(프롬프트의 「맞춤 테마」). "
                        "사람이 「키 컬러」를 정했으면 강조색은 그 색을 쓴다. 적용하지 않기로 했으면 master_design.none 파일을 만들고 go.",
                 "command": f"{run / 'master_design_prompt.md'} 대로 {run / 'master_design.json'} 저장 → go --run {rid}",
+            }
+        if not cleared("theme_confirm") and theme_ref.self_check_needed(run):
+
+            return {
+                "kind": "llm",
+                "for_stage": "design_contract",
+                "handoff": "secure" if mode == "secure" else "direct",
+                "why": theme_ref.SELF_CHECK_WHY,
+                "command": f"{run / theme_ref.SELF_FILE} 저장 → go --run {rid}",
             }
         if not cleared("theme_confirm"):
             return {

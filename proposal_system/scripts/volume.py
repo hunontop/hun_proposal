@@ -103,7 +103,8 @@ def measure(slide: dict) -> dict:
     bs = blocks(slide)
     chars = sum(len(re.sub(r"\s+", "", b)) for b in bs) + len(re.sub(r"\s+", "", str(slide.get("message") or "")))
     longest = max((len(re.sub(r"\s+", "", b)) for b in bs), default=0)
-    return {"chars": chars, "blocks": len(bs), "longest": longest}
+
+    return {"chars": chars, "blocks": len(bs) + (1 if str(slide.get("message") or "").strip() else 0), "longest": longest}
 
 
 def _skip(slide: dict) -> bool:

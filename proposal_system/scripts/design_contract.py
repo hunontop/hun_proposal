@@ -107,7 +107,33 @@ def load(run: Path) -> dict[str, Any] | None:
         data = json.loads(p.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
-    return data if isinstance(data, dict) else None
+    return _run_overlay(Path(run), data) if isinstance(data, dict) else None
+
+
+def _run_overlay(run: Path, data: dict) -> dict:
+    try:
+        import page_structure
+        import typo
+    except Exception:
+        return data
+    ch = data.get("chrome_contract")
+    if not isinstance(ch, dict):
+        return data
+    exp = ch.get("export") or ch.get("canvas") or {}
+    canvas_h = int((exp.get("height") or exp.get("h") or 1080) if isinstance(exp, dict) else 1080)
+    default_h = int((ch.get("chrome") or {}).get("header_h") or 184)
+    plan = page_structure.header_plan(run, canvas_h, default_h)
+    fam = typo.effective_family(run)
+    if not plan and not fam:
+        return data
+    ch = dict(ch)
+    if plan:
+        ch["chrome"] = {**(ch.get("chrome") or {}), "header_h": plan["header_h"]}
+        ch["_structure_header_h"] = plan["header_h"]
+        ch["_structure_title_px"] = plan["title_px"]
+    if fam:
+        ch["typography"] = {**(ch.get("typography") or {}), "family": fam}
+    return {**data, "chrome_contract": ch}
 
 
 def save(run: Path, contract: dict[str, Any]) -> Path:

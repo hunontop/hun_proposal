@@ -366,7 +366,7 @@ def to_motion_raw(text: str, n: Any) -> str:
 
 def drawn_prompt(slide: dict, *, n: Any, w: int, h: int, colors: dict, family: str, motion: bool,
                  refs: "list[dict] | None" = None, color_block: str = "",
-                 layout_refs: "list[dict] | None" = None) -> str:
+                 layout_refs: "list[dict] | None" = None, key_msg: str = "") -> str:
     body = {k: slide.get(k) for k in ("bullets", "fields", "form_intent", "art_note") if slide.get(k)}
     head = {k: slide.get(k) for k in ("section", "title", "message") if slide.get(k)}
     pal = "\n".join(f"- {k}: #{str(v).lstrip('#')}" for k, v in (colors or {}).items() if v)
@@ -381,7 +381,8 @@ def drawn_prompt(slide: dict, *, n: Any, w: int, h: int, colors: dict, family: s
         f"- 캔버스 {w}×{h}px = 장의 **본문 자리**다. `<section class=\"slide drawn\" id=\"{drawn_id(n)}\">` 한 장이 "
         "`width:100vw;height:100vh`로 본문 자리를 꽉 채운다(크기는 vw·vh로 — 어느 화면에서 찍어도 같은 모양).",
         "- **머리(이름표·제목·부제)와 쪽 번호·프로젝트명은 그리지 않는다** — 조립이 모든 장에 같은 양식으로 얹는다. "
-        "제목·메시지를 본문에 크게 다시 쓰지 않는다(위 머리와 겹친다).",
+        + ("제목은 본문에 다시 쓰지 않는다. " + key_msg if key_msg else
+           "제목·메시지를 본문에 크게 다시 쓰지 않는다(위 머리와 겹친다)."),
         f"- CSS 고르개는 모두 `#{drawn_id(n)}`로 시작한다(움직이는 덱에 다른 장과 함께 들어가도 섞이지 않게). "
         "`<style>`은 `<section>` 안에 둔다.",
         "- 화면 글은 아래 「이 장의 내용」에 있는 글만 쓴다. 새 수치·사례·문장을 지어내지 않는다(제목·메시지는 그대로).",

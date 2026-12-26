@@ -12154,7 +12154,7 @@ class LookAndRefsSmoke(unittest.TestCase):
         self.assertIn('"11":"slidesSec,lookSec,keySec11"', page)
         self.assertIn("function placeKeyCard", page)
 
-        self.assertIn('"05":"volSec,revSec,styleSec,skelSec","06":"lookSec,sfSec,skelSec"', page)
+        self.assertIn('"05":"volSec,revSec,styleSec,skelSec","06":"lookSec,structSec,sfSec,skelSec"', page)
         self.assertIn('if(view==="05"&&D.skip_06){ids.add("formSec");ids.add("sfSec");}', page)
         sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
         self.assertIn('"skip_06": pipeline_state.render_route(run) == ("image_infographic", "off")', sv)
@@ -12570,7 +12570,7 @@ class Rehearsal7ThemeSmoke(unittest.TestCase):
             (run / imagedeck.THEME_CSS).write_text("@import 'x';", encoding="utf-8")
             self.assertEqual("", imagedeck.theme_css(run))
         src = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
-        for k in ("_scss += theme_css(run)", "_contract_accent_css(run) + theme_css(run)", "THEME_VOCAB",
+        for k in ("_scss += theme_css(run)", "_contract_accent_css(run) + page_structure.body_msg_css(run) + typoset.css(run) + theme_css(run)", "THEME_VOCAB",
                   "def _theme_html_shots", "이 덱의 맞춤 테마"):
             self.assertIn(k, src)
         self.assertIn("theme/theme.css", pipeline_state.HUMAN_CHECKPOINT_WATCH["theme_confirm"])
@@ -14571,6 +14571,233 @@ class ThemeCssCheckSmoke(unittest.TestCase):
         self.assertIn("테마 CSS 이름 고쳐줘", page)
         sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
         self.assertIn('"css": theme_ref.css_report(run)', sv)
+
+
+class CustomChromeSmoke(unittest.TestCase):
+
+    def test_split_and_fill(self):
+        import chrome_tpl
+        self.assertEqual(("2-3", "청년가게 운영계획"), chrome_tpl.split_section("2-3. 청년가게 운영계획"))
+        self.assertEqual(("", "개요"), chrome_tpl.split_section("개요"))
+        h = chrome_tpl.header_html('<i class="n">{{section_no}}</i><b>{{section_name}}</b>{{title}}<p>{{subtitle}}</p>',
+                                   {"section": "1. 가<나>", "message": "x&y"}, "<span>제목</span>", "")
+        self.assertIn('<i class="n">1</i><b>가&lt;나&gt;</b><span>제목</span><p>x&amp;y</p>', h)
+        f = chrome_tpl.footer_html("{{page_no}}|{{page_total}}|{{project}}", project="덱", proposer="", page="09 / 13", client_logo="")
+        self.assertEqual("09|13|덱", f)
+
+    def test_check_rejects_unsafe_and_unknown(self):
+        import chrome_tpl
+        ok, probs = chrome_tpl.check('<template data-part="header">{{title}}</template><template data-part="footer">{{page}}</template>')
+        self.assertEqual({"header", "footer"}, set(ok)); self.assertEqual([], probs)
+        for bad in ('<template data-part="header"><script>x</script>{{title}}</template>',
+                    '<template data-part="header"><b onclick="x">{{title}}</b></template>',
+                    '<template data-part="header"><img src="https://a/b.png">{{title}}</template>',
+                    '<template data-part="header">{{titel}}</template>',
+                    '<template data-part="header">{{section}}</template>'):
+            ok, probs = chrome_tpl.check(bad)
+            self.assertNotIn("header", ok, bad); self.assertTrue(probs, bad)
+        self.assertTrue(chrome_tpl.check("아무것도 없음")[1])
+
+    def test_engine_uses_template_and_measures_overflow(self):
+        src = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
+        for k in ("_ctpl, _cprobs = chrome_tpl.load(run)", 'class="ck-h ck-custom"', 'class="ck-f ck-custom"',
+                  "+ _footer(", "e.scrollHeight > e.clientHeight + 2", "chrome_tpl.FILE,"):
+            self.assertIn(k, src)
+        body = src[src.index("def _compose_hybrid("):]
+        body = body[:body.index("\ndef ", 10)]
+        self.assertNotIn("+ _chrome_footer(", body)
+
+    def test_prompt_prefers_engine_structure(self):
+        import theme_ref, chrome_tpl
+        b = theme_ref.prompt_block(Path(tempfile.gettempdir()) / "없는run")
+        self.assertIn("맞춤 제목줄·바닥줄", b)
+        self.assertIn("경제적인 쪽이 기본", chrome_tpl.prompt_block())
+        self.assertIn('"chrome_choice"', chrome_tpl.prompt_block())
+
+    def test_self_check_off_by_default_and_runs_once(self):
+        import theme_ref
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            (run / "imagedeck_refs" / "global").mkdir(parents=True)
+            (run / "imagedeck_refs" / "global" / "p09.png").write_bytes(b"x")
+            (run / "theme").mkdir(); (run / "theme_preview").mkdir()
+            (run / "theme" / "theme.css").write_text("x", encoding="utf-8")
+            os.utime(run / "theme" / "theme.css", (1000, 1000))
+            (run / "theme_preview" / "meta.json").write_text("{}", encoding="utf-8")
+            self.assertFalse(theme_ref.self_check_on(run))
+            self.assertFalse(theme_ref.self_check_needed(run))
+            theme_ref.save_self_check(run, True)
+            if theme_ref.has_refs(run):
+                self.assertTrue(theme_ref.self_check_needed(run))
+                time.sleep(0.02)
+                (run / theme_ref.SELF_FILE).write_text(json.dumps({"items": [{"what": "이름표", "verdict": "고침"}]}), encoding="utf-8")
+                self.assertFalse(theme_ref.self_check_needed(run))
+                self.assertEqual("고침", theme_ref.self_check_rows(run)["items"][0]["verdict"])
+        st = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
+        self.assertLess(st.index("theme_ref.self_check_needed(run)"), st.index('"checkpoint": "theme_confirm",'))
+
+    def test_screen(self):
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        for k in ('id="selfOn"', "/api/theme-check", 'id="chromeChoice"', "에이전트 자기 대조(선택)"):
+            self.assertIn(k, page)
+        sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
+        self.assertIn('"/api/theme-check": lambda: set_theme_check(', sv)
+
+
+class PageStructureSmoke(unittest.TestCase):
+
+    def _run(self, td):
+        import page_structure
+        run = Path(td)
+        up = run / "_uploads"
+        up.mkdir()
+        (up / "ref.pdf").write_bytes(b"%PDF")
+        return run, page_structure
+
+    def test_flow_read_then_pick_then_drop(self):
+        with tempfile.TemporaryDirectory() as td:
+            run, ps = self._run(td)
+            with mock.patch.object(ps, "_uploads", return_value=[run / "_uploads" / "ref.pdf"]):
+                self.assertTrue(ps.needed(run))
+                (run / ps.FILE).write_text(json.dumps({"pages": "9", "subtitle": {"recommend": "drop", "reason": "부제 없음"}}),
+                                           encoding="utf-8")
+                self.assertTrue(ps.needed(run))
+                (run / ps.FILE).write_text(json.dumps({"pages": "9", "header": {"use": "custom", "reason": "번호 칸"},
+                                                       "subtitle": {"recommend": "drop", "reason": "부제 없음"},
+                                                       "message_spot": {"where": "본문 위 강조 띠", "how": "흰 굵은 글"}}),
+                                           encoding="utf-8")
+                self.assertFalse(ps.needed(run))
+                self.assertTrue(ps.awaiting_pick(run))
+                self.assertFalse(ps.drop(run))
+                self.assertEqual("", ps.body_line(run, {"message": "요지"}))
+                ps.save_pick(run, "drop")
+                self.assertTrue(ps.drop(run)); self.assertFalse(ps.awaiting_pick(run))
+                line = ps.body_line(run, {"message": "월 650만 원 손익분기"})
+                self.assertIn("「월 650만 원 손익분기」", line); self.assertIn("본문 위 강조 띠", line)
+                self.assertIn("부제 줄이 **없다**", ps.board_block(run))
+                self.assertIn(".slide__msg", ps.theme_block(run))
+                self.assertIn("display:block", ps.body_msg_css(run))
+                self.assertEqual("custom", ps.chrome_use(run)["use"])
+                ps.save_pick(run, "keep")
+                self.assertEqual("", ps.body_msg_css(run)); self.assertIn("부제 줄에 있다", ps.board_block(run))
+            with self.assertRaises(ValueError):
+                ps.save_pick(run, "maybe")
+
+    def test_volume_counts_message_as_block(self):
+        import volume
+        a = volume.measure({"bullets": ["가", "나"]})["blocks"]
+        b = volume.measure({"bullets": ["가", "나"], "message": "요지"})["blocks"]
+        self.assertEqual(a + 1, b)
+
+    def test_wiring(self):
+        st = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
+        self.assertLess(st.index("page_structure.needed(run)"), st.index("if ref_board_awaiting(run):"))
+        self.assertIn('"awaiting_human": "structure"', st)
+        pp = (REPO_ROOT / "proposal_system" / "scripts" / "proposal_pipeline.py").read_text(encoding="utf-8")
+        self.assertIn("06 쪽 구조가 먼저다", pp)
+        idk = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
+        for k in ('slide = {**slide, "message": ""}', "page_structure.body_line(Path(run), slide)",
+                  "key_msg=page_structure.body_line(run, slide)", "page_structure.body_msg_css(run) + typoset.css(run) + theme_css(run)"):
+            self.assertIn(k, idk)
+        self.assertEqual(3, idk.count("_contract_accent_css(run) + page_structure.body_msg_css(run) + typoset.css(run) + theme_css(run)"))
+        import slide_form
+        txt = slide_form.drawn_prompt({"title": "t", "message": "m"}, n=1, w=10, h=10, colors={}, family="x", motion=False,
+                                      key_msg="본문 핵심 문장에 「m」")
+        self.assertIn("본문 핵심 문장에 「m」", txt)
+        self.assertNotIn("제목·메시지를 본문에 크게 다시 쓰지 않는다", txt)
+
+    def test_screens(self):
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        for k in ('id="structSec"', "function paintStruct(", "/api/structure-pick", '"06":"lookSec,structSec,sfSec,skelSec"',
+                  "본문에 있어야 할 핵심 문장"):
+            self.assertIn(k, page)
+        sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
+        for k in ('"structure": page_structure.view(run)', '"/api/structure-pick": lambda: set_structure_pick(',
+                  'nxt.get("awaiting_human") == "structure"', '"key_in_body": page_structure.drop(run)'):
+            self.assertIn(k, sv)
+
+
+class HeightAndTypographySmoke(unittest.TestCase):
+
+    def _run(self, td, struct=None, typo_doc=None, pick=None):
+        import page_structure
+        run = Path(td)
+        if struct is not None:
+            (run / page_structure.FILE).write_text(json.dumps(struct, ensure_ascii=False), encoding="utf-8")
+        if pick:
+            page_structure.save_pick(run, pick)
+        if typo_doc is not None:
+            (run / "master_design.json").write_text(json.dumps({"typography": typo_doc}, ensure_ascii=False), encoding="utf-8")
+        return run
+
+    def test_header_plan(self):
+        import page_structure as ps
+        with tempfile.TemporaryDirectory() as td:
+            base = {"subtitle": {"recommend": "keep", "reason": "r"}}
+            run = self._run(td, {**base, "header": {"use": "engine", "reason": "r", "height_ratio": 0.2, "title_px_ratio": 0.04}})
+            p = ps.header_plan(run, 1080, 184)
+            self.assertEqual((216, 43, True), (p["header_h"], p["title_px"], p["sub"]))
+            run2 = self._run(Path(td) / "b" if (Path(td) / "b").mkdir() is None else None,
+                             {**base, "header": {"use": "engine", "reason": "r", "height_ratio": 0.08}})
+            p2 = ps.header_plan(run2, 1080, 184)
+            self.assertEqual(ps.header_need(), p2["header_h"]); self.assertTrue(p2["note"])
+            (Path(td) / "c").mkdir()
+            run3 = self._run(Path(td) / "c", {"subtitle": {"recommend": "drop", "reason": "r"},
+                                               "message_spot": {"where": "본문 위"}}, pick="drop")
+            self.assertEqual(184 - ps.SUB_PX, ps.header_plan(run3, 1080, 184)["header_h"])
+            (Path(td) / "d").mkdir()
+            self.assertIsNone(ps.header_plan(self._run(Path(td) / "d", base), 1080, 184))
+
+    def test_typography_effective_and_install_hint(self):
+        import typo
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td, typo_doc={"family": "G마켓 산스", "fallback": "Pretendard", "title_weight": 800,
+                                          "title_tracking": "-0.02em", "body_tracking": "bad"})
+            t = typo.load(run)
+            self.assertEqual(("GmarketSans", 800, "-0.02em", ""), (t["family"], t["title_weight"], t["title_tracking"], t["body_tracking"]))
+            self.assertEqual("Pretendard", typo.effective_family(run))
+            typo.save_state(run, {"GmarketSans": False, "Pretendard": True})
+            v = typo.view(run)
+            self.assertTrue(v["recommend_install"]); self.assertIn("gmarket", v["catalog"]["url"])
+            typo.save_pick(run)
+            self.assertFalse(typo.view(run)["recommend_install"])
+            typo.save_state(run, {"GmarketSans": True, "Pretendard": True})
+            self.assertEqual("GmarketSans", typo.effective_family(run))
+            css = typo.css(run, 54)
+            self.assertIn('"GmarketSans", "Pretendard", sans-serif', css); self.assertIn("font-size: 54px", css)
+            self.assertIn("GmarketSans", typo.image_line(run))
+            self.assertIsNone(typo.load(self._run(Path(td), typo_doc={"family": "x;}<script>"})))
+
+    def test_contract_overlay(self):
+        import design_contract
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td, {"header": {"use": "engine", "reason": "r", "height_ratio": 0.2, "title_px_ratio": 0.05},
+                                 "subtitle": {"recommend": "keep", "reason": "r"}},
+                            typo_doc={"family": "Pretendard", "fallback": "Pretendard"})
+            import typo
+            typo.save_state(run, {"Pretendard": True})
+            design_contract.save(run, {"chrome_contract": {"export": {"width": 1920, "height": 1080},
+                                                           "chrome": {"header_h": 184}, "typography": {"family": "x"}}})
+            ch = design_contract.load(run)["chrome_contract"]
+            self.assertEqual((216, 216, 54, "Pretendard"), (ch["chrome"]["header_h"], ch["_structure_header_h"],
+                                                            ch["_structure_title_px"], ch["typography"]["family"]))
+            raw = json.loads(design_contract.path(run).read_text(encoding="utf-8"))
+            self.assertEqual(184, raw["chrome_contract"]["chrome"]["header_h"])
+        self.assertEqual(184, imagedeck.plain_header_need({"section": "1교시", "message": "부제"}))
+        self.assertEqual(184 - 33, imagedeck.plain_header_need({"section": "1교시", "message": "부제"}, sub=False))
+
+    def test_wiring_and_screen(self):
+        idk = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
+        for k in ('skin.get("_structure_header_h")', 'typoset.css(run, skin.get("_structure_title_px"))',
+                  "typoset.image_line(Path(run))", "typoset.recheck(run)", "typoset.STATE_FILE"):
+            self.assertIn(k, idk)
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        for k in ('id="typoCard"', "/api/font-recheck", "/api/font-pick", "설치했어요 — 다시 확인", "제목줄 높이"):
+            self.assertIn(k, page)
+        self.assertEqual(1, page.count('target="_blank"'))
+        sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
+        for k in ('"/api/font-recheck": lambda: font_recheck(', '"typo": typo.view(run)'):
+            self.assertIn(k, sv)
 
 
 if __name__ == "__main__":

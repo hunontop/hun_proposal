@@ -8,6 +8,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+import chrome_tpl
+
 MODE_FILE = "theme_mode.json"
 MODES = {"recommend": "추천(에이전트가 고름)", "all": "전부 반영(방법은 에이전트가)",
          "all_image": "전부 반영 + 배경 그림(이미지 생성)"}
@@ -241,9 +243,11 @@ def title_html(title: str, n: Any, te: dict | None) -> str:
 
 
 CSS_NAMES = [
+    ("맞춤 제목줄·바닥줄(1.57)", ".ck-h.ck-custom · .ck-f.ck-custom — theme/chrome.html 틀 안의 이름은 에이전트가 지은 것(그 이름도 걸린다)"),
     ("제목줄", ".ck-h(제목 영역) · .ck-h .badge(단락 이름표) · .ck-h .title(제목) · .ck-h .subtitle(부제) · "
               ".ck-h .t-em(제목 강조 단어) · .ck-h .logo · 띠 위 제목줄 = .ck-h.on-band .bd-label · .bd-num · .bd-title · .bd-sub"),
     ("바닥줄", ".ck-f · .ck-f .proj(덱 이름) · .ck-f .page(쪽 번호)"),
+    ("핵심 문장(06에서 부제 줄을 뺐을 때 본문 위 요지 줄)", ".slide .slide__msg"),
     ("바탕", ".slide(장) · .slide.cover · .slide.toc · .slide.divider · .inner(장 바탕) · .content(본문 자리)"),
     ("표지", ".cv-inner · .cv-label · .cv-title · .cv-rule"),
     ("목차", ".toc-grid · .toc-item · .toc-item .num · .toc-item .tt"),
@@ -341,9 +345,95 @@ def prompt_block(run: Path) -> str:
         head += ("\n반영 방식: **추천** — 옮길 것은 에이전트가 고른다. 다만 뺀 것은 이유와 함께 남긴다"
                  "(사람이 보고 「전부 반영」으로 바꾸면 다시 짠다).\n")
     head += CSS_NAMES_BLOCK
+    head += chrome_tpl.prompt_block()
+    try:
+        import page_structure
+        head += page_structure.theme_block(run)
+        import typo
+        head += typo.prompt_block(run)
+    except Exception:
+        pass
     head += ("\n### 제목 단어 강조(선택, 1.52) — 레퍼런스 제목이 핵심 단어만 다른 색·굵기·크기로 쓰면\n"
              '`"title_emphasis": {"color": "5EE6C0", "bold": true, "scale": 1.1, "words": {"6": ["청년", "지역"]}}` — '
              f"color(RRGGBB 또는 null)·bold·scale({SCALE_MIN}~{SCALE_MAX}) 중 필요한 것만 켠다. words는 장 번호마다 "
              "그 장 제목에 실제로 있는 단어(제목 글은 바꾸지 않는다 — 엔진이 띠 제목에서 그 단어만 꾸민다). "
              "강조색은 띠 바탕 위에서 읽혀야 한다.\n")
     return head
+
+
+CHECK_FILE = "theme_check.json"
+SELF_FILE = "theme/self_check.json"
+VERDICTS = ("같음", "고침", "다름")
+
+
+def self_check_on(run: Path) -> bool:
+    try:
+        return bool(json.loads((Path(run) / CHECK_FILE).read_text(encoding="utf-8")).get("on"))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def save_self_check(run: Path, on: bool, by: str = "dashboard") -> dict:
+    doc = {"_note": "사람 전속 기록 — run 화면 07에서 켠 「에이전트 자기 대조」. 에이전트가 대신 바꾸지 않는다.",
+           "on": bool(on), "by": by, "at": _now()}
+    (Path(run) / CHECK_FILE).write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return doc
+
+
+def _mtime(p: Path) -> float:
+    try:
+        return p.stat().st_mtime
+    except OSError:
+        return 0.0
+
+
+def preview_fresh(run: Path) -> bool:
+    run = Path(run)
+    meta = _mtime(run / "theme_preview" / "meta.json")
+    srcs = [run / "theme" / "theme.css", run / chrome_tpl.FILE, run / MASTER, run / "design_contract.json"]
+    return bool(meta) and meta >= max(_mtime(x) for x in srcs)
+
+
+def self_check_needed(run: Path) -> bool:
+    run = Path(run)
+    if not self_check_on(run) or not has_refs(run) or not preview_fresh(run):
+        return False
+    done = _mtime(run / SELF_FILE)
+    return done < max(_mtime(run / CHECK_FILE), _mtime(mode_path(run)))
+
+
+def self_check_rows(run: Path) -> "dict | None":
+    try:
+        doc = json.loads((Path(run) / SELF_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    items = [i for i in (doc.get("items") or []) if isinstance(i, dict)] if isinstance(doc, dict) else []
+    return {"pages": str(doc.get("reference_pages") or ""), "summary": str(doc.get("summary") or ""),
+            "items": [{"what": str(i.get("what") or ""), "reference": str(i.get("reference") or ""),
+                       "sample": str(i.get("sample") or ""),
+                       "verdict": i.get("verdict") if i.get("verdict") in VERDICTS else "다름",
+                       "fix": str(i.get("fix") or i.get("reason") or "")} for i in items]}
+
+
+SELF_CHECK_WHY = ("「에이전트 차례」 사람이 07에서 「에이전트 자기 대조」를 켰다 — 사람에게 보이기 전에, 고른 「전체 디자인」 쪽"
+                  "(imagedeck_refs/global/)과 07 견본(theme_preview/theme_*.png)을 **나란히 보고** 다른 점을 찾는다: "
+                  "제목줄 구조(이름표·번호·제목·부제의 배치와 모양) · 띠/바탕 · 상자(카드·칸 제목) · 바닥줄 · 색 자리. "
+                  "다른 것은 theme/theme.css·theme/chrome.html·master_design.json을 고쳐 맞춘다(여러 쪽 모양을 섞지 말고 고른 쪽 기준). "
+                  "결과를 theme/self_check.json에 적고 go — "
+                  '{"reference_pages": "9", "items": [{"what": "단락 이름표", "reference": "굵은 글자 + 작은 원 번호", '
+                  '"sample": "긴 둥근 알약", "verdict": "고침", "fix": "chrome.html에 번호 원을 따로 두고 알약을 뺐다"}], '
+                  '"summary": "한 줄 요약"} — verdict는 같음·고침·다름(못 고친 것은 다름 + 이유). go가 견본을 다시 찍는다. 대조는 한 번만 한다.')
+
+
+def chrome_choice(run: Path) -> "dict | None":
+    try:
+        import page_structure
+        s = page_structure.chrome_use(Path(run))
+        if s:
+            return s
+    except Exception:
+        pass
+    c = (_master(Path(run)) or {}).get("chrome_choice")
+    if not isinstance(c, dict) or c.get("use") not in ("engine", "custom"):
+        return None
+    return {"use": c["use"], "reason": str(c.get("reason") or "")}

@@ -1941,6 +1941,12 @@ def refboard_cmd(args: argparse.Namespace) -> int:
             print("[「레퍼런스 배정표」] 안 하기로 기록했다 - 다시 묻지 않는다. 「슬라이드 배치」가 종전대로 정한다.")
             return 0
         if args.bundle:
+            import page_structure
+            if page_structure.needed(run) or page_structure.awaiting_pick(run):
+                print(f"[SURFACE] [「레퍼런스 배정표」] 아직 묶지 않았다: 06 쪽 구조가 먼저다 - "
+                      + ("구조 읽기(page_structure.json)를 먼저 하라" if page_structure.needed(run)
+                         else "사람이 run 화면 「쪽 구조」에서 부제 줄을 고른 뒤") + f" (status --run {run.name})")
+                return 2
             _pw = ref_board.pending_refs_warning(run)
             if _pw and not getattr(args, "anyway", False):
                 print(f"[SURFACE] [「레퍼런스 배정표」] 아직 묶지 않았다: {_pw}\n"

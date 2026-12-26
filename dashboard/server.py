@@ -32,6 +32,8 @@ import ref_table
 import review_resolve
 import design_contract
 import ref_board
+import page_structure
+import typo
 import style_review
 import journey_folders
 import journey_check
@@ -476,6 +478,8 @@ def _run_status_summary(run: Path) -> "dict | None":
             label = ("선택 관문 대기: " if opt else "관문 대기: ") + pipeline_state.CHECKPOINT_LABEL.get(cp, cp or "관문")
     elif kind == "llm" and nxt.get("awaiting_human") == "ref_board":
         label = "「사람 차례」 · 아래 「슬라이드별 제작 방식」 표에서 슬라이드마다 「② 배치」를 고르고 저장합니다"
+    elif kind == "llm" and nxt.get("awaiting_human") == "structure":
+        label = "「사람 차례」 · 아래 「쪽 구조」에서 부제 줄 빼기/남기기를 고르고 저장합니다"
     elif kind == "llm" and nxt.get("awaiting_human") == "ref_table":
         label = "「사람 차례」 · 「레퍼런스 표」에서 지금 단계 칸을 보고 확정합니다"
     elif kind == "llm":
@@ -673,6 +677,7 @@ def _theme_view(run: Path) -> "dict | None":
             "from_ref": from_ref,
             "sheet_url": _rel_url(run, folder / "_sheet.html"),
             "css": theme_ref.css_report(run),
+            "warnings": [str(w) for w in (meta.get("warnings") or [])],
             "contract_url": _rel_url(run, journey_folders.folder_path(run, "07") / "design_contract_읽기.md")}
 
 
@@ -687,7 +692,13 @@ def _theme_ref_view(run: Path) -> "dict | None":
     bgs = [{"url": _safe_url(run, b), "name": Path(b).name} for b in theme_ref.plan_images(doc if isinstance(doc, dict) else {})]
     return {"mode": theme_ref.load_mode(run), "modes": theme_ref.MODES, "features": theme_ref.feature_rows(run),
             "redo": theme_ref.needs_redo(run), "refs": [r for r in refs if r["url"]],
-            "image_ok": ok, "image_why": why, "backgrounds": [b for b in bgs if b["url"]]}
+            "image_ok": ok, "image_why": why, "backgrounds": [b for b in bgs if b["url"]],
+
+            "self_on": theme_ref.self_check_on(run), "self": theme_ref.self_check_rows(run),
+            "self_pending": theme_ref.self_check_needed(run),
+            "chrome_choice": theme_ref.chrome_choice(run),
+            "typo": typo.view(run),
+            "chrome": bool(imagedeck.chrome_tpl.load(run)[0]), "chrome_probs": imagedeck.chrome_tpl.load(run)[1]}
 
 
 _VOL_CAPACITY = None
@@ -788,6 +799,66 @@ def set_volume_picks(run_id, picks) -> dict:
     nxt = (f"정했습니다 — 덜어내기·나누기 {len(todo)}장. 에이전트에게 “{run.name} run go”라고 하면 글을 고친 뒤 05를 다시 보여 드립니다"
            if todo else "정했습니다 — 고칠 장이 없습니다")
     return {"ok": True, "next": nxt}
+
+
+def set_structure_pick(run_id, subtitle) -> dict:
+    run = _validated_run_dir(run_id)
+    if page_structure.load(run) is None:
+        raise RequestError("아직 구조 읽기가 없습니다 — 에이전트에게 go라고 하면 레퍼런스에서 쪽 구조를 읽어 옵니다")
+    try:
+        page_structure.save_pick(run, str(subtitle or ""))
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    if subtitle == "drop":
+        sp = page_structure.spot(run)
+        return {"ok": True, "next": f"부제 줄을 뺍니다 — 장마다 요지는 본문 「핵심 문장」({sp['where']})으로 갑니다. "
+                                    f"에이전트에게 “{run.name} run go”라고 하면 이 구조로 배정표·배치를 짭니다"}
+    return {"ok": True, "next": f"부제 줄을 남깁니다(지금처럼 제목 아래 한 줄 요지) — 에이전트에게 “{run.name} run go”"}
+
+
+def _rerender_theme(run: Path) -> str:
+    if not design_contract.path(run).is_file():
+        return ""
+    try:
+        imagedeck.render_theme_preview(run, image_route=pipeline_state.render_route(run)[0] == "image_infographic")
+        return " - 07 견본을 다시 찍었습니다"
+    except Exception as exc:
+        return f" - 견본을 다시 찍지 못했습니다({str(exc)[:80]})"
+
+
+def font_recheck(run_id) -> dict:
+    run = _validated_run_dir(run_id)
+    t = typo.load(run)
+    if not t:
+        raise RequestError("아직 글자 설계가 없습니다 — 에이전트가 07 적용안을 쓰면 생깁니다")
+    try:
+        found = typo.recheck(run)
+    except Exception as exc:
+        raise RequestError(f"글꼴을 재지 못했습니다(브라우저): {str(exc)[:120]}") from exc
+    ok = found.get(t["family"])
+    msg = (f"「{t['family']}」이 설치돼 있습니다 — 이 글꼴로 씁니다" if ok else
+           f"「{t['family']}」을 아직 찾지 못했습니다 — 설치 뒤 브라우저(이 화면)를 닫았다 열거나 컴퓨터를 다시 시작해야 보일 수 있습니다")
+    return {"ok": True, "installed": bool(ok), "next": msg + (_rerender_theme(run) if ok else "")}
+
+
+def font_pick_fallback(run_id) -> dict:
+    run = _validated_run_dir(run_id)
+    t = typo.load(run)
+    if not t:
+        raise RequestError("아직 글자 설계가 없습니다")
+    typo.save_pick(run)
+    return {"ok": True, "next": f"대체 글꼴 「{t['fallback']}」로 진행합니다" + _rerender_theme(run)}
+
+
+def set_theme_check(run_id, on) -> dict:
+    run = _validated_run_dir(run_id)
+    if not theme_ref.has_refs(run):
+        raise RequestError("「전체 디자인」 레퍼런스가 없어 대조할 것이 없습니다")
+    theme_ref.save_self_check(run, bool(on))
+    if not on:
+        return {"ok": True, "next": "자기 대조를 껐습니다"}
+    return {"ok": True, "next": (f"자기 대조를 켰습니다 — 견본이 찍혀 있으면 에이전트에게 “{run.name} run go”라고 하세요. "
+                                 "에이전트가 고른 레퍼런스 쪽과 견본을 나란히 보고 다른 점을 한 번 고친 뒤 여기 표로 보여 줍니다")}
 
 
 def set_theme_mode(run_id, mode) -> dict:
@@ -1016,6 +1087,7 @@ def _slides_view(run: Path) -> "dict | None":
                   for k, v in (slide.get("fields") or {}).items()]
         rows.append({"key": key, "n": s.get("n"), "title": slide.get("title") or "",
                      "message": slide.get("message") or "", "fields": fields,
+                     "key_in_body": page_structure.drop(run),
                      "flags": list(s.get("flags") or []), "missing": list(s.get("missing_binds") or []),
                      "image_url": _rel_url(run, img), "verdict": verdict, "note": h.get("note") or "",
                      "redrawn": redrawn, "session": session.get(key) or {},
@@ -1147,6 +1219,7 @@ def run_summary(run_id: str) -> dict:
                    "check_path": pipeline_state.human_check_path(run, {"kind": "checkpoint", "checkpoint": gate})
                    if gate else None},
         "slide_form": slide_form.view(run),
+        "structure": page_structure.view(run),
         "ref_table": ref_table.view(run, current_key),
         "review": _review_view(run, gate, nxt),
         "look": {**look.view(run, SKINS_DIR), "refs": look.list_refs(run),
@@ -1507,6 +1580,9 @@ def _go_next(run: Path) -> dict:
         return {"can": False, "who": "pick",
                 "why": "「사람 차례」입니다 - 「레퍼런스 표」의 지금 단계 칸에 AI 추천이 체크돼 있습니다. 보고 고친 뒤 "
                        "칸 아래 확정 버튼을 누르면 다음으로 갑니다(안 쓰면 체크를 풀고 확정)."}
+    if kind == "llm" and nxt.get("awaiting_human") == "structure":
+        return {"can": False, "who": "pick",
+                "why": "「사람 차례」입니다 - 아래 「쪽 구조」에서 부제 줄 빼기/남기기를 고르고 저장한 뒤 다음으로 갑니다."}
     if kind == "llm" and nxt.get("awaiting_human") == "ref_board":
         return {"can": False, "who": "pick",
                 "why": "「사람 차례」입니다 - 아래 「슬라이드별 제작 방식」 표에서 「② 배치」를 고르고 저장한 뒤 다음으로 갑니다."}
@@ -1968,7 +2044,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/open-folder", "/api/ack", "/api/imagedeck-review",
             "/api/deck-form", "/api/ref-board-pick", "/api/style-pick", "/api/start-brief",
             "/api/start-bid", "/api/skeleton", "/api/go", "/api/slide-verdict", "/api/slide-form",
-            "/api/ref-add", "/api/ref-drop", "/api/look", "/api/theme-mode", "/api/volume-mode", "/api/volume-picks", "/api/review-choice", "/api/review-picks", "/api/review-again", "/api/review-paste-prompt", "/api/review-paste", "/api/review-setup", "/api/review-test", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
+            "/api/ref-add", "/api/ref-drop", "/api/look", "/api/theme-mode", "/api/theme-check", "/api/structure-pick", "/api/font-recheck", "/api/font-pick", "/api/volume-mode", "/api/volume-picks", "/api/review-choice", "/api/review-picks", "/api/review-again", "/api/review-paste-prompt", "/api/review-paste", "/api/review-setup", "/api/review-test", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
             "/api/ref-page-big", "/api/ref-table-confirm", "/api/ref-file-drop", "/api/review-waive", "/api/review-fill", "/api/ref-table-drop", "/api/ref-table-legacy-drop", "/api/ref-table-crop", "/api/ref-table-page", "/api/ref-upload-path", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/our-save", "/api/run-hide", "/api/rewind", "/api/image-setup",
         ):
             self._json(404, {"error": "not found"})
@@ -2023,6 +2099,10 @@ class Handler(BaseHTTPRequestHandler):
             "/api/ref-page-big": lambda: reference_page_big(payload.get("run_id"), payload.get("path"), payload.get("page")),
             "/api/look": lambda: set_look(payload.get("run_id"), payload.get("choice")),
             "/api/theme-mode": lambda: set_theme_mode(payload.get("run_id"), payload.get("mode")),
+            "/api/theme-check": lambda: set_theme_check(payload.get("run_id"), payload.get("on")),
+            "/api/structure-pick": lambda: set_structure_pick(payload.get("run_id"), payload.get("subtitle")),
+            "/api/font-recheck": lambda: font_recheck(payload.get("run_id")),
+            "/api/font-pick": lambda: font_pick_fallback(payload.get("run_id")),
             "/api/volume-mode": lambda: set_volume_mode(payload.get("run_id"), payload.get("mode")),
             "/api/volume-picks": lambda: set_volume_picks(payload.get("run_id"), payload.get("picks")),
             "/api/review-choice": lambda: set_review_choice(payload.get("run_id"), payload.get("by")),
