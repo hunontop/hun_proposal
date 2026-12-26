@@ -349,6 +349,8 @@ def prompt_block(run: Path) -> str:
     try:
         import page_structure
         head += page_structure.theme_block(run)
+        import theme_plan
+        head += theme_plan.prompt_block(run)
         import typo
         head += typo.prompt_block(run)
     except Exception:

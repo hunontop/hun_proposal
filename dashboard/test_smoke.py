@@ -14915,5 +14915,82 @@ class PageRolesSmoke(unittest.TestCase):
             self.assertIn(k, sv)
 
 
+class StatementAndThemePlanSmoke(unittest.TestCase):
+
+    def _story(self, run, slides):
+        (run / "storyline.json").write_text(json.dumps({"slides": slides}, ensure_ascii=False), encoding="utf-8")
+        os.utime(run / "storyline.json", (1000, 1000))
+
+    def test_statement_flow_05(self):
+        import volume
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            self._story(run, [{"n": 1, "title": "가", "message": "요지 하나"},
+                              {"n": 2, "title": "나", "message": "요지 둘", "statement": {"text": "결론 문장", "why": "결론"}}])
+            rows = {r["n"]: r for r in volume.rows(run)}
+            self.assertEqual((False, True, "결론 문장"), (rows["1"]["st_rec"], rows["2"]["st_rec"], rows["2"]["st_text"]))
+            self.assertTrue(rows["2"]["st_pick"])
+            with self.assertRaises(ValueError):
+                volume.save_statements(run, {"1": True, "2": True, "3": True, "4": True})
+            volume.save_statements(run, {"2": True})
+            pend = volume.adjust_pending(run)
+            self.assertEqual(["statement"], [x["pick"] for x in pend])
+            why = volume.adjust_why(pend)
+            self.assertIn("앞에", why); self.assertIn('"statement": true', why); self.assertIn("결론 문장", why)
+            self._story(run, [{"n": 1, "title": "가"}, {"n": 2, "title": "결론 문장", "template_id": "section_divider",
+                              "fields": {"section_title": "결론 문장", "statement": True, "statement_for": "2"}},
+                              {"n": 3, "title": "나", "statement": {"text": "결론 문장"}}])
+            os.utime(run / "storyline.json", None)
+            self.assertEqual([], volume.statement_pending(run))
+            self.assertTrue(next(r for r in volume.rows(run) if r["n"] == "2")["statement_slide"])
+        self.assertIn("0~3장", volume.statement_prompt())
+        pp = (REPO_ROOT / "proposal_system" / "scripts" / "proposal_pipeline.py").read_text(encoding="utf-8")
+        self.assertIn("prompt = prompt + volume.statement_prompt()", pp)
+
+    def test_statement_render(self):
+        h = imagedeck._divider_html({"title": "t", "fields": {"statement": True, "section_title": "한 문장 <b>"}}, [])
+        self.assertIn('class="st-text">한 문장 &lt;b&gt;</div>', h)
+        self.assertNotIn("dv-inner", h)
+        src = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
+        self.assertIn('" statement" if (slide.get("fields") or {}).get("statement") else ""', src)
+        self.assertIn(".slide.statement .st-text", src)
+
+    def test_theme_plan(self):
+        import theme_plan
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            self.assertTrue(theme_plan.validate({"themes": []}))
+            bad = {"themes": [{"name": f"t{i}", "slides": "1"} for i in range(5)]}
+            self.assertTrue(any("1~4" in e for e in theme_plan.validate(bad)))
+            doc = {"why": "w", "themes": [{"name": "표지", "slides": "1,14", "ref_pages": "1"},
+                                          {"name": "본문", "slides": "2-13", "ref_pages": "9", "cards": ["강조는-소수에만-준다"]}]}
+            self.assertEqual([], theme_plan.validate(doc))
+            (run / theme_plan.FILE).write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+            self.assertTrue(theme_plan.awaiting_pick(run))
+            with self.assertRaises(ValueError):
+                theme_plan.save_pick(run, [{"name": "표지", "slides": "1", "on": False}])
+            theme_plan.save_pick(run, [{"name": "표지", "slides": "1,14", "ref_pages": "1"},
+                                       {"name": "본문", "slides": "2-13", "ref_pages": "10", "on": True},
+                                       {"name": "전면장", "slides": "7", "on": False}])
+            eff = theme_plan.effective(run)
+            self.assertEqual(["표지", "본문"], [t["name"] for t in eff]); self.assertEqual("10", eff[1]["ref_pages"])
+            self.assertIn("「본문」: 장 2-13 · 레퍼런스 10쪽 기준", theme_plan.prompt_block(run))
+            self.assertIn("테마 종류가 몇 개 필요한지", theme_plan.build_prompt(run))
+        st = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
+        self.assertLess(st.index("theme_plan.needed(run)"), st.index("theme_ref.needs_redo(run)"))
+        self.assertIn('"awaiting_human": "theme_plan"', st)
+        tr = (REPO_ROOT / "proposal_system" / "scripts" / "theme_ref.py").read_text(encoding="utf-8")
+        self.assertIn("head += theme_plan.prompt_block(run)", tr)
+
+    def test_screens(self):
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        for k in ('id="tplanCard"', "function paintThemePlan(", "/api/theme-plan", "앞에 전면장", "data-vs=", "statements:VOLS"):
+            self.assertIn(k, page)
+        sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
+        for k in ('"/api/theme-plan": lambda: set_theme_plan(', '"theme_plan": theme_plan.view(run)',
+                  'set_volume_picks(payload.get("run_id"), payload.get("picks"), payload.get("statements"))'):
+            self.assertIn(k, sv)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

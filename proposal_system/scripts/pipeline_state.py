@@ -1421,6 +1421,29 @@ def _next_step(
             ref_step = _ref_table_next(run, rid, "secure" if mode == "secure" else "direct", "07", "design_contract")
             if ref_step is not None:
                 return ref_step
+        import theme_plan
+        if not cleared("theme_confirm") and theme_plan.needed(run):
+            tp_prompt = run / theme_plan.PROMPT_DIR / "prompt.md"
+            if not tp_prompt.is_file():
+                theme_plan.write_prompt(run)
+            return {
+                "kind": "llm",
+                "for_stage": "design_contract",
+                "handoff": "secure" if mode == "secure" else "direct",
+                "why": "「에이전트 차례」 07 테마 구성 계획 — 장 내용을 보고 테마 종류(1~4개: 표지·간지 전환 / 본문 / 핵심 메시지 "
+                       "전면장 / 데이터 강조 등)와 종류마다 쓸 장·기준 레퍼런스 쪽을 theme_plan.json에 적고 go. 추천만 한다(사람이 07에서 고친다).",
+                "command": f"{tp_prompt} 대로 {run / theme_plan.FILE} 저장 → go --run {rid}",
+            }
+        if not cleared("theme_confirm") and theme_plan.awaiting_pick(run):
+            return {
+                "kind": "llm",
+                "for_stage": "design_contract",
+                "awaiting_human": "theme_plan",
+                "handoff": "secure" if mode == "secure" else "direct",
+                "why": "「사람 차례」 07 테마 구성 계획이 나왔다 — 사람이 run 화면 07 「테마 구성」에서 보고(AI 추천이 미리 골라져 있음) "
+                       "빼거나 장·레퍼런스 쪽을 고쳐 저장한 뒤 go. 에이전트는 그때까지 적용안을 짜지 않는다.",
+                "command": f"run 화면 /run/{rid} 의 「테마 구성」에서 고르기 (실행 명령 아님)",
+            }
         import theme_ref
         if not cleared("theme_confirm") and theme_ref.needs_redo(run):
             return {

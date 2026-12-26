@@ -395,6 +395,12 @@
     <summary>07 테마확정 — 대표 슬라이드 이미지 <span class="muted" id="themeNote"></span></summary>
     <div class="muted">이 run의 실제 제목으로 표지·간지·본문을 그린 견본입니다. 색과 틀이 맞는지 봅니다.</div>
     <div class="stagehint" id="themeRefHint" style="display:none"></div>
+    <div class="subcard" id="tplanCard" style="display:none">
+      <div class="subhead"><h3>테마 구성</h3><span class="muted" id="tplanNow"></span></div>
+      <div class="muted">장 내용에 따라 테마를 몇 종류로 나눌지와, 종류마다 쓸 장·기준 레퍼런스 쪽입니다(AI 추천이 미리 들어가 있음). 빼거나 장·쪽을 고쳐 저장하면 테마 적용안이 이 구성을 따릅니다.</div>
+      <div id="tplanBody"></div>
+      <div class="row actbar sub"><span class="msg" id="tplanMsg"></span><button class="primary" id="tplanSave">이 구성으로 정하기</button></div>
+    </div>
     <div id="themeCssWarn" style="display:none"></div>
     <div id="keyCard">
     <div class="subcard">
@@ -478,7 +484,8 @@
       <div class="row actbar sub"><span class="msg" id="volMsg"></span><button class="primary" id="volSave">이렇게 정하기</button></div>
     </div>
     <div class="subcard" id="volTblCard" style="display:none"><div class="subhead"><h3>장마다 분량</h3><span class="muted" id="volTblNote"></span><span class="sp"></span><button id="volRec">전부 추천대로</button></div>
-      <table><thead><tr><th style="width:40px">번호</th><th>제목</th><th style="width:150px">글자 · 블록 · 가장 긴 블록</th><th>넘친 이유</th><th style="width:250px">고르기 <span class="muted" style="font-weight:400">— 덜어낸 설명은 발표자 메모로</span></th></tr></thead><tbody id="volRows"></tbody></table>
+      <table><thead><tr><th style="width:40px">번호</th><th>제목</th><th style="width:150px">글자 · 블록 · 가장 긴 블록</th><th>넘친 이유</th><th style="width:250px">고르기 <span class="muted" style="font-weight:400">— 덜어낸 설명은 발표자 메모로</span></th><th style="width:120px" title="그 장 앞에 짙은 바탕 위 한 문장만 크게 보여 주는 장을 넣습니다(덱에 3장까지)">앞에 전면장</th></tr></thead><tbody id="volRows"></tbody></table>
+      <div class="muted" style="font-size:12px">「앞에 전면장」 = 그 장 요지 한 문장을 짙은 바탕에 화면 가득 보여 주는 장을 그 장 앞에 넣습니다(새 글을 짓지 않음 · 덱에 3장까지). 근거(디자인지식): 「핵심 하나는 화면 가득 키운다」 · 「강조는 소수에만 준다」.</div>
       <div class="row actbar sub"><span class="msg" id="volPickMsg"></span><button class="primary" id="volPickSave">이렇게 정하기</button></div>
     </div>
   </section>
@@ -1273,6 +1280,8 @@ function paintTurn(){
   const t=turnOf(), el=document.getElementById("turn"), g=D.go||{};
   if(!t){el.style.display="none";return;}
   el.className="turn "+t; el.style.display="block";
+  if(t==="pick"&&D.theme_plan&&!D.theme_plan.pending&&!D.theme_plan.picked&&!(D.theme_plan.errors||[]).length){ el.className="turn human";   // 1.59
+    el.innerHTML='「사람 차례」입니다 — 07 「테마 구성」에서 테마 종류와 장을 보고(AI 추천이 미리 들어가 있음) 저장하세요. <button id="turnJump">「테마 구성」으로 가기</button> 저장한 뒤 채팅에 “go”.'; document.getElementById("turnJump").onclick=()=>{const s=document.getElementById("themeSec");s.open=true;document.getElementById("tplanCard").scrollIntoView({behavior:"smooth",block:"start"});}; return; }
   if(t==="pick"&&D.structure&&!D.structure.pending&&!D.structure.pick&&!(D.structure.errors||[]).length){ el.className="turn human";   // 1.57
     el.innerHTML='「사람 차례」입니다 — 아래 「쪽 구조」에서 부제 줄 빼기/남기기를 고르고(AI 추천이 미리 골라져 있음) 저장하세요. <button id="turnJump">「쪽 구조」로 가기</button> 저장한 뒤 채팅에 “go”.'; document.getElementById("turnJump").onclick=()=>jumpTo("structSec"); return; }
   if(t==="pick"){ el.className="turn human"; el.innerHTML='「사람 차례」입니다 — 아래 「슬라이드별 제작 방식」 표에서 슬라이드마다 「② 배치」를 고르고(AI 추천이 미리 골라져 있음) 저장하세요. <button id="turnJump">표로 가기</button> 저장한 뒤 채팅에 “go”.'; document.getElementById("turnJump").onclick=()=>jumpTo("sfSec"); return; }
@@ -1328,11 +1337,11 @@ function gateHere(){
     el.querySelectorAll("button[data-ack]").forEach(b=>b.onclick=()=>ack(b.dataset.ack));
   });
 }
-let VOLM=null, VOLP=null; const VOL_SHORT={trim:"덜어내기",split:"나누기",keep:"그대로"};
+let VOLM=null, VOLP=null, VOLS=null; const VOL_SHORT={trim:"덜어내기",split:"나누기",keep:"그대로"};
 function paintVolume(){
   const V=D.volume, sec=document.getElementById("volSec"); if(!V){sec.style.display="none";return;}
   sec.style.display="block";
-  if(!UNSAVED.has("volSec")){VOLM=null;VOLP=null;}   // 고치던 것이 없으면 저장본(·새 글)에서 다시 시작
+  if(!UNSAVED.has("volSec")){VOLM=null;VOLP=null;VOLS=null;}   // 고치던 것이 없으면 저장본(·새 글)에서 다시 시작
   const cur=VOLM||V.mode||V.rec;
   document.getElementById("volNow").textContent="— 지금: "+(V.mode?V.modes[V.mode]:"안 고름(기준 없이 갑니다)");
   document.getElementById("volChips").innerHTML=Object.entries(V.modes).map(([k,v])=>`<span class="chip ${cur===k?"on":""} ${k===V.rec?"rec":""}" data-vmode="${k}" title="${esc(V.help[k])}">${esc(v)}${k===V.rec?' <span class="tag">추천</span>':""}</span>`).join("");
@@ -1341,14 +1350,17 @@ function paintVolume(){
   document.getElementById("volSrc").textContent="근거(디자인지식): "+V.sources.map(s=>"「"+s+"」").join(" · ");
   const card=document.getElementById("volTblCard"); card.style.display=V.rows.length?"block":"none"; if(!V.rows.length) return;
   if(VOLP===null){VOLP={}; V.rows.forEach(r=>{VOLP[r.n]=r.pick;});}
+  if(VOLS===null){VOLS={}; V.rows.forEach(r=>{if(!r.statement_slide) VOLS[r.n]=!!r.st_pick;});}   // 1.59 전면장
   const over=V.rows.filter(r=>r.over).length, suggest=V.mode&&V.mode!=="off";
   document.getElementById("volTblNote").textContent=!V.mode?"— 기준을 고르면 넘친 장을 짚어 드립니다":V.mode==="off"?"— 「적용 안 함」: 수치만 보입니다":`— 넘친 장 ${over}개`+(V.pending.length?` · 에이전트가 고칠 차례(${V.pending.join(", ")}장 — 채팅에 “go”)`:"");
   document.getElementById("volRec").style.display=suggest?"":"none";
-  document.getElementById("volPickSave").style.display=suggest?"":"none";
+  document.getElementById("volPickSave").style.display="";
   document.getElementById("volRows").innerHTML=V.rows.map(r=>`<tr class="${r.over?"vover":""}"><td>${esc(r.n)}</td><td>${esc(r.title)}</td><td>${r.chars}자 · ${r.blocks}개 · ${r.longest}자</td>
     <td class="${r.over?"err":"muted"}">${esc(r.reasons.join(" · ")||"-")}</td>
-    <td style="white-space:nowrap">${suggest?Object.entries(V.picks_label).map(([k,l])=>`<button class="cand ${VOLP[r.n]===k?"on":""} ${r.over&&k===r.rec?"rec":""}" data-vn="${esc(r.n)}" data-vp="${k}" title="${esc(l)}">${esc(VOL_SHORT[k])}${r.over&&k===r.rec?'<span class="tag">추천</span>':""}</button>`).join(""):'<span class="muted">-</span>'}</td></tr>`).join("");
+    <td style="white-space:nowrap">${suggest&&!r.statement_slide?Object.entries(V.picks_label).map(([k,l])=>`<button class="cand ${VOLP[r.n]===k?"on":""} ${r.over&&k===r.rec?"rec":""}" data-vn="${esc(r.n)}" data-vp="${k}" title="${esc(l)}">${esc(VOL_SHORT[k])}${r.over&&k===r.rec?'<span class="tag">추천</span>':""}</button>`).join(""):'<span class="muted">-</span>'}</td>
+    <td>${r.statement_slide?'<span class="muted">전면장</span>':`<button class="cand ${VOLS[r.n]?"on":""} ${r.st_rec?"rec":""}" data-vs="${esc(r.n)}" title="${esc(r.st_text?("「"+r.st_text+"」"+(r.st_why?" — "+r.st_why:"")):"이 장 요지 문장")}">${VOLS[r.n]?"✓ ":""}넣기${r.st_rec?'<span class="tag">AI 추천</span>':""}</button>`}</td></tr>`).join("");
   document.querySelectorAll("[data-vp]").forEach(b=>b.onclick=()=>{VOLP[b.dataset.vn]=b.dataset.vp;markDirty(b);paintVolume();});
+  document.querySelectorAll("[data-vs]").forEach(b=>b.onclick=()=>{VOLS[b.dataset.vs]=!VOLS[b.dataset.vs];markDirty(b);paintVolume();});
 }
 document.getElementById("volSave").onclick=async()=>{
   const V=D.volume, m=document.getElementById("volMsg"), mode=VOLM||V.mode||V.rec;
@@ -1359,12 +1371,14 @@ document.getElementById("volSave").onclick=async()=>{
 };
 document.getElementById("volRec").onclick=()=>{D.volume.rows.forEach(r=>{VOLP[r.n]=r.over?r.rec:"keep";});markDirty(document.getElementById("volRec"));paintVolume();};
 document.getElementById("volPickSave").onclick=async()=>{
-  const m=document.getElementById("volPickMsg"), todo=Object.values(VOLP).filter(v=>v!=="keep").length;
+  const m=document.getElementById("volPickMsg"), todo=Object.values(VOLP).filter(v=>v!=="keep").length, sts=Object.values(VOLS||{}).filter(Boolean).length;
+  if(sts>3){m.className="msg err";m.textContent="전면장은 덱에 3장까지입니다(강조는 소수에만)";return;}
+  if(sts&&!todo&&!(await confirmBox(`전면장 ${sts}장을 에이전트에게 맡깁니다 — 고른 장 앞에 그 장 요지 한 문장을 크게 보여 주는 장이 들어갑니다(새 글을 짓지 않음). 고친 뒤 05를 다시 보여 드립니다.`,{ok:"이렇게 넣게 하기",cancel:"돌아가기"}))) return;
   if(todo&&!(await confirmBox(`덜어내기·나누기 ${todo}장을 에이전트에게 맡깁니다 — 덜어낸 설명은 발표자 메모로 옮기고, 나눈 장은 제목 끝에 (1/2)·(2/2)가 붙습니다. 고친 뒤 05를 다시 보여 드립니다.`,{ok:"이렇게 고치게 하기",cancel:"돌아가기"}))) return;
   m.className="msg"; m.textContent="정하는 중…";
-  const r=await post("/api/volume-picks",{run_id:RUN,picks:VOLP});
+  const r=await post("/api/volume-picks",{run_id:RUN,picks:VOLP,statements:VOLS||{}});
   m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next;
-  if(!r.error){VOLP=null;UNSAVED.delete("volSec");paintUnsaved();load();}
+  if(!r.error){VOLP=null;VOLS=null;UNSAVED.delete("volSec");paintUnsaved();load();}
 };
 let REVB=null, REVP=null;
 function paintReview05(){
@@ -1435,6 +1449,28 @@ document.getElementById("revAgain").onclick=async()=>{
   m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next; if(!r.error) load();
 };
 let TREF=null;
+function paintThemePlan(){
+  const X=D.theme_plan, card=document.getElementById("tplanCard"); card.style.display=X?"block":"none"; if(!X) return;
+  const body=document.getElementById("tplanBody"), save=document.getElementById("tplanSave");
+  if(X.pending){document.getElementById("tplanNow").textContent="";body.innerHTML='<div class="muted">에이전트가 장 내용을 보고 테마 종류를 제안할 차례입니다 — 채팅에 “go”.</div>';save.style.display="none";return;}
+  save.style.display="";
+  document.getElementById("tplanNow").textContent=X.picked?"— 정해 둔 구성":"— 아직 안 정함(AI 추천)";
+  body.innerHTML=(X.why?`<div class="muted">AI가 본 것: ${esc(X.why)}</div>`:"")
+    +((X.errors||[]).length?`<div class="warnline">${X.errors.map(esc).join(" · ")}</div>`:"")
+    +`<table class="treftbl" style="margin-top:6px"><thead><tr><th style="width:50px">사용</th><th>테마</th><th style="width:110px">장</th><th style="width:100px">레퍼런스 쪽</th><th>모양 · 이유 · 근거</th></tr></thead><tbody>${
+      X.themes.map((t,i)=>`<tr data-ti="${i}"><td><input type="checkbox" data-k="on" ${t.on?"checked":""}></td><td>${esc(t.name)}</td>
+        <td><input data-k="slides" value="${esc(t.slides)}" style="width:90px"></td><td><input data-k="ref_pages" value="${esc(t.ref_pages)}" style="width:80px" placeholder="-"></td>
+        <td class="muted">${esc(t.look)}${t.why?" · "+esc(t.why):""}${t.cards.length?" · 근거: "+t.cards.map(c=>"「"+esc(c)+"」").join(" "):""}</td></tr>`).join("")
+    }</tbody></table><div class="muted" style="font-size:12px">테마 종류는 ${esc(X.max)}개까지 — 많으면 덱이 흩어집니다(「범주별 색은 3~5개까지」 · 「강조는 소수에만」).</div>`;
+}
+document.getElementById("tplanSave").onclick=async()=>{
+  if(!(await guard("저장","themeSec"))) return;
+  const X=D.theme_plan, m=document.getElementById("tplanMsg");
+  const themes=X.themes.map((t,i)=>{const tr=document.querySelector(`#tplanBody tr[data-ti="${i}"]`);
+    return {...t, on:tr.querySelector('[data-k="on"]').checked, slides:tr.querySelector('[data-k="slides"]').value.trim(), ref_pages:tr.querySelector('[data-k="ref_pages"]').value.trim()};});
+  const r=await post("/api/theme-plan",{run_id:RUN,themes});
+  m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next; if(!r.error){UNSAVED.delete("themeSec");paintUnsaved();load();}
+};
 function paintThemeRef(){
   const X=D.theme_ref, card=document.getElementById("trefCard"), wrap=document.getElementById("themeRefWrap");
   card.style.display=X?"block":"none"; wrap.style.display=X&&X.refs.length?"block":"none"; if(!X) return;
@@ -1495,7 +1531,7 @@ const REF_ROLE={style:"「이미지 화풍」",layout:"「배치」",box:"「상
 function paintReading(){
   const R=D.reading||{}, gate=D.status.human_gate;
   const T=R.theme, ts=document.getElementById("themeSec");
-  paintThemeRef();
+  paintThemeRef(); paintThemePlan();   // 1.59
   ts.style.display="block";   // 1.49: 「키 컬러」·표지 밝기가 이 칸에 산다 — 견본이 아직 없어도 07이면 보인다(단계 밖은 stage-off)
   if(!T){document.getElementById("themeThumbs").innerHTML='<div class="muted">견본은 테마를 확정하면 여기 찍힙니다.</div>';}
   if(T){

@@ -33,6 +33,7 @@ import review_resolve
 import design_contract
 import ref_board
 import page_structure
+import theme_plan
 import typo
 import style_review
 import journey_folders
@@ -478,6 +479,8 @@ def _run_status_summary(run: Path) -> "dict | None":
             label = ("선택 관문 대기: " if opt else "관문 대기: ") + pipeline_state.CHECKPOINT_LABEL.get(cp, cp or "관문")
     elif kind == "llm" and nxt.get("awaiting_human") == "ref_board":
         label = "「사람 차례」 · 아래 「슬라이드별 제작 방식」 표에서 슬라이드마다 「② 배치」를 고르고 저장합니다"
+    elif kind == "llm" and nxt.get("awaiting_human") == "theme_plan":
+        label = "「사람 차례」 · 07 「테마 구성」에서 테마 종류와 장을 보고 저장합니다"
     elif kind == "llm" and nxt.get("awaiting_human") == "structure":
         label = "「사람 차례」 · 아래 「쪽 구조」에서 부제 줄 빼기/남기기를 고르고 저장합니다"
     elif kind == "llm" and nxt.get("awaiting_human") == "ref_table":
@@ -790,14 +793,22 @@ def set_volume_mode(run_id, mode) -> dict:
                     + ("05 검사가 이 기준으로 다시 잽니다" if story else "내용을 만들 때 이 기준을 프롬프트에 싣습니다")}
 
 
-def set_volume_picks(run_id, picks) -> dict:
+def set_volume_picks(run_id, picks, statements=None) -> dict:
     run = _validated_run_dir(run_id)
     if not isinstance(picks, dict):
         raise RequestError("picks는 {장 번호: trim|split|keep}")
+    st_on = []
+    if isinstance(statements, dict):
+        try:
+            sdoc = volume.save_statements(run, statements)
+        except ValueError as exc:
+            raise RequestError(str(exc)) from exc
+        st_on = [n for n, v in sdoc["picks"].items() if v]
     doc = volume.save_picks(run, picks)
     todo = [n for n, v in doc["picks"].items() if v in ("trim", "split")]
-    nxt = (f"정했습니다 — 덜어내기·나누기 {len(todo)}장. 에이전트에게 “{run.name} run go”라고 하면 글을 고친 뒤 05를 다시 보여 드립니다"
-           if todo else "정했습니다 — 고칠 장이 없습니다")
+    parts = ([f"덜어내기·나누기 {len(todo)}장"] if todo else []) + ([f"전면장 {len(st_on)}장({', '.join(st_on)}장 앞)"] if st_on else [])
+    nxt = (f"정했습니다 — {' · '.join(parts)}. 에이전트에게 “{run.name} run go”라고 하면 글을 고친 뒤 05를 다시 보여 드립니다"
+           if parts else "정했습니다 — 고칠 장이 없습니다")
     return {"ok": True, "next": nxt}
 
 
@@ -807,6 +818,21 @@ def _structure_view(run: Path) -> "dict | None":
         for r in v["roles"]:
             r["thumbs"] = [u for u in (_safe_url(run, t) for t in r.get("thumbs") or []) if u]
     return v
+
+
+def set_theme_plan(run_id, themes) -> dict:
+    run = _validated_run_dir(run_id)
+    if theme_plan.load(run) is None:
+        raise RequestError("아직 테마 구성 계획이 없습니다 — 에이전트에게 go라고 하면 내용을 보고 제안합니다")
+    if not isinstance(themes, list):
+        raise RequestError("themes는 목록이어야 합니다")
+    try:
+        doc = theme_plan.save_pick(run, themes)
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    on = [t for t in doc["themes"] if t["on"]]
+    return {"ok": True, "next": f"테마 {len(on)}종으로 정했습니다(" + " · ".join(f"{t['name']} {t['slides']}장" for t in on)
+            + f"). 에이전트에게 “{run.name} run go”라고 하면 이 구성으로 테마를 짭니다"}
 
 
 def set_structure_roles(run_id, roles) -> dict:
@@ -1263,6 +1289,7 @@ def run_summary(run_id: str) -> dict:
                    "check_path": pipeline_state.human_check_path(run, {"kind": "checkpoint", "checkpoint": gate})
                    if gate else None},
         "slide_form": slide_form.view(run),
+        "theme_plan": theme_plan.view(run),
         "structure": _structure_view(run),
         "ref_table": ref_table.view(run, current_key),
         "review": _review_view(run, gate, nxt),
@@ -1624,6 +1651,9 @@ def _go_next(run: Path) -> dict:
         return {"can": False, "who": "pick",
                 "why": "「사람 차례」입니다 - 「레퍼런스 표」의 지금 단계 칸에 AI 추천이 체크돼 있습니다. 보고 고친 뒤 "
                        "칸 아래 확정 버튼을 누르면 다음으로 갑니다(안 쓰면 체크를 풀고 확정)."}
+    if kind == "llm" and nxt.get("awaiting_human") == "theme_plan":
+        return {"can": False, "who": "pick",
+                "why": "「사람 차례」입니다 - 07 「테마 구성」에서 테마 종류와 장을 보고(AI 추천이 미리 골라져 있음) 저장한 뒤 다음으로 갑니다."}
     if kind == "llm" and nxt.get("awaiting_human") == "structure":
         return {"can": False, "who": "pick",
                 "why": "「사람 차례」입니다 - 아래 「쪽 구조」에서 부제 줄 빼기/남기기를 고르고 저장한 뒤 다음으로 갑니다."}
@@ -2088,7 +2118,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/open-folder", "/api/ack", "/api/imagedeck-review",
             "/api/deck-form", "/api/ref-board-pick", "/api/style-pick", "/api/start-brief",
             "/api/start-bid", "/api/skeleton", "/api/go", "/api/slide-verdict", "/api/slide-form",
-            "/api/ref-add", "/api/ref-drop", "/api/look", "/api/theme-mode", "/api/theme-check", "/api/structure-pick", "/api/structure-roles", "/api/font-recheck", "/api/font-pick", "/api/font-set", "/api/volume-mode", "/api/volume-picks", "/api/review-choice", "/api/review-picks", "/api/review-again", "/api/review-paste-prompt", "/api/review-paste", "/api/review-setup", "/api/review-test", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
+            "/api/ref-add", "/api/ref-drop", "/api/look", "/api/theme-mode", "/api/theme-check", "/api/structure-pick", "/api/structure-roles", "/api/theme-plan", "/api/font-recheck", "/api/font-pick", "/api/font-set", "/api/volume-mode", "/api/volume-picks", "/api/review-choice", "/api/review-picks", "/api/review-again", "/api/review-paste-prompt", "/api/review-paste", "/api/review-setup", "/api/review-test", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
             "/api/ref-page-big", "/api/ref-table-confirm", "/api/ref-file-drop", "/api/review-waive", "/api/review-fill", "/api/ref-table-drop", "/api/ref-table-legacy-drop", "/api/ref-table-crop", "/api/ref-table-page", "/api/ref-upload-path", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/our-save", "/api/run-hide", "/api/rewind", "/api/image-setup",
         ):
             self._json(404, {"error": "not found"})
@@ -2146,11 +2176,12 @@ class Handler(BaseHTTPRequestHandler):
             "/api/theme-check": lambda: set_theme_check(payload.get("run_id"), payload.get("on")),
             "/api/structure-pick": lambda: set_structure_pick(payload.get("run_id"), payload.get("subtitle")),
             "/api/structure-roles": lambda: set_structure_roles(payload.get("run_id"), payload.get("roles")),
+            "/api/theme-plan": lambda: set_theme_plan(payload.get("run_id"), payload.get("themes")),
             "/api/font-recheck": lambda: font_recheck(payload.get("run_id")),
             "/api/font-pick": lambda: font_pick_fallback(payload.get("run_id")),
             "/api/font-set": lambda: font_set(payload.get("run_id"), payload.get("family")),
             "/api/volume-mode": lambda: set_volume_mode(payload.get("run_id"), payload.get("mode")),
-            "/api/volume-picks": lambda: set_volume_picks(payload.get("run_id"), payload.get("picks")),
+            "/api/volume-picks": lambda: set_volume_picks(payload.get("run_id"), payload.get("picks"), payload.get("statements")),
             "/api/review-choice": lambda: set_review_choice(payload.get("run_id"), payload.get("by")),
             "/api/review-picks": lambda: set_review_picks(payload.get("run_id"), payload.get("picks")),
             "/api/review-again": lambda: review_again(payload.get("run_id")),

@@ -3415,8 +3415,17 @@ def _toc_html(slide: dict, all_slides: list, item_tpl: str = "") -> str:
     return f'<div class="toc-grid">{"".join(cells)}</div>'
 
 
+def _statement_html(slide: dict) -> str:
+    fields = slide.get("fields") or {}
+    text = fields.get("section_title") or slide.get("title") or ""
+    return (f'<div class="st-inner"><div class="st-rule"></div><div class="st-text">{_esc(text)}</div>'
+            f'<div class="st-rule"></div></div>')
+
+
 def _divider_html(slide: dict, all_slides: list) -> str:
     fields = slide.get("fields") or {}
+    if fields.get("statement"):
+        return _statement_html(slide)
     sec = slide.get("section")
     order = _section_order(all_slides)
     no = fields.get("no") or ((order.index(sec) + 1) if sec in order else "")
@@ -3594,9 +3603,10 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
                 body_cls = "slide"
             else:
                 inner = (bg_layer + decor_html + _divider_html(slide, all_slides)
-                         + _footer(fh or int((skin.get("chrome") or {}).get("footer_h") or 0),
-                                          None, project, proposer_name, page))
-                body_cls = "slide divider"
+                         + ("" if (slide.get("fields") or {}).get("statement") else
+                            _footer(fh or int((skin.get("chrome") or {}).get("footer_h") or 0),
+                                    None, project, proposer_name, page)))
+                body_cls = "slide divider" + (" statement" if (slide.get("fields") or {}).get("statement") else "")
             sections.append(f'<section class="{body_cls}{plan_cls}" style="{style}">'
                             f'<div class="inner">{inner}</div></section>')
             continue
@@ -3757,6 +3767,12 @@ _HYBRID_SHELL = """<!doctype html>
   .toc-item .ts {{ font-size:19px; color:var(--gray); margin-top:6px; }}
   /* divider(간지): 대형 숫자 워터마크 + 좌하단 섹션, 푸터만 */
   .slide.divider .inner {{ display:block; }}
+  /* 1.59 핵심 메시지 전면장 — 기본은 짙은 바탕 한 문장(맞춤 테마 .slide.statement가 이긴다) */
+  .slide.statement .inner {{ background: radial-gradient(ellipse 70% 60% at 50% 110%, rgba(80,140,230,.35), rgba(0,0,0,0) 70%),
+    linear-gradient(160deg, var(--ink-deep), var(--ink)) !important; display:flex !important; align-items:center; justify-content:center; }}
+  .slide.statement .st-inner {{ width:78%; text-align:center; color:#fff; }}
+  .slide.statement .st-text {{ font-size:64px; font-weight:800; line-height:1.3; letter-spacing:-0.02em; word-break:keep-all; }}
+  .slide.statement .st-rule {{ width:120px; height:4px; margin:36px auto; background:var(--accent); border-radius:999px; }}
   .dv-ghost {{ position:absolute; right:-30px; top:-60px; font-size:560px; font-weight:800;
     color:rgba(22,50,76,.06); line-height:1; }}
   .dv-inner {{ position:absolute; left:110px; bottom:190px; }}

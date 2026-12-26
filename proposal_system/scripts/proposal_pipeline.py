@@ -585,6 +585,7 @@ def bundle_storyline_from_brief(run: Path, args: argparse.Namespace) -> Path:
     _vb = volume.prompt_block(run)
     if _vb:
         prompt = prompt + _vb
+    prompt = prompt + volume.statement_prompt()
     out = run / "storyline_prompt" / "storyline_prompt.md"
     write_text(out, _anonymize_bundle_text(run, prompt))
     return out
