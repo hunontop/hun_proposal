@@ -3592,6 +3592,11 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
         _scss += _PLAN_CSS
     if cover_tone_used:
         _scss += _COVER_TONE_CSS
+    if body_placeholder is not None:
+        try:
+            _scss += _compose_mod().CSS + _BOX_SAMPLE_CSS
+        except Exception:
+            pass
     _scss += theme_css(run)
 
     if _sc and _viewer_mod():
@@ -4277,16 +4282,47 @@ def theme_swatches(contract: dict) -> list[dict]:
     return out
 
 
+def _compose_mod():
+    render = Path(__file__).resolve().parents[2] / "app" / "render"
+    if str(render) not in _sys.path:
+        _sys.path.insert(0, str(render))
+    import compose
+    return compose
+
+
+_BOX_SAMPLE_CSS = """
+.box-sample { width:100%; display:flex; flex-direction:column; gap:10px; font-size:24px; }
+.box-sample .bs-cap { font-size:18px; opacity:.7; }
+.box-sample .compose { margin-top:0; }
+"""
+
+
+def _theme_box_sample() -> str:
+    try:
+        cm = _compose_mod()
+        left = cm.p_text_block({"body": ["칸 글 견본 — 표·목록·수치가 이런 상자에 담깁니다", "맞춤 테마의 상자 모양이 그대로 보입니다"]})
+        right = cm.p_pillar_card({"pillars": [{"label": "기둥 하나", "line": "한 줄 요지"},
+                                              {"label": "기둥 둘", "line": "한 줄 요지"},
+                                              {"label": "기둥 셋", "line": "한 줄 요지"}]})
+    except Exception:
+        return ""
+    return ('<div class="box-sample"><div class="bs-cap">상자 견본 — 「템플릿·맞춤 슬라이드」의 칸에 이 디자인이 쓰입니다</div>'
+            '<div class="compose compose--split_v cols-2 rend-boxed">'
+            f'<div class="cslot cslot--auto has-tab"><div class="cslot__tab">칸 제목</div>{left}</div>'
+            f'<div class="cslot cslot--auto has-tab"><div class="cslot__tab">세 기둥</div>{right}</div>'
+            "</div></div>")
+
+
 def _theme_body_placeholder(swatches: list[dict]) -> str:
     chips = "".join(
-        f'<div style="text-align:center"><div style="width:150px;height:150px;border-radius:12px;'
+        f'<div style="text-align:center"><div style="width:96px;height:72px;border-radius:10px;'
         f'border:1px solid rgba(0,0,0,.15);background:{s["hex"]}"></div>'
-        f'<div style="margin-top:12px;font-size:22px;font-weight:700">{_esc(s["label"])}</div>'
-        f'<div style="font-size:18px;opacity:.7">{_esc(s["hex"])}</div></div>' for s in swatches[:7])
+        f'<div style="margin-top:8px;font-size:18px;font-weight:700">{_esc(s["label"])}</div>'
+        f'<div style="font-size:15px;opacity:.7">{_esc(s["hex"])}</div></div>' for s in swatches[:7])
     return ('<div class="content" style="display:flex;flex-direction:column;align-items:center;'
-            'justify-content:center;gap:36px;border:3px dashed rgba(120,120,120,.5);color:#555">'
-            '<div style="font-size:26px;font-weight:700">이 자리에 본문 그림이 들어갑니다 · 그림이 쓸 색</div>'
-            f'<div style="display:flex;gap:32px">{chips}</div></div>')
+            'justify-content:center;gap:22px;padding:22px 36px;border:3px dashed rgba(120,120,120,.5);color:#555">'
+            '<div style="font-size:22px;font-weight:700">그림 장은 이 자리에 본문 그림이 들어갑니다 · 그림이 쓸 색</div>'
+            f'<div style="display:flex;gap:24px">{chips}</div>{_theme_box_sample()}</div>')
 
 
 def _theme_targets(slides: list, skin: dict) -> list[tuple[int, dict, str]]:

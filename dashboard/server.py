@@ -643,7 +643,9 @@ def _rel_url(run: Path, path: "Path | None") -> "str | None":
         return None
     from urllib.parse import quote
     rel = Path(path).resolve().relative_to(run.resolve()).as_posix()
-    return f"/runs/{quote(run.name)}/{quote(rel)}"
+
+
+    return f"/runs/{quote(run.name)}/{quote(rel)}?v={Path(path).stat().st_mtime_ns // 1_000_000}"
 
 
 HUMAN_REVIEW = "imagedeck/human_review.json"
@@ -670,6 +672,7 @@ def _theme_view(run: Path) -> "dict | None":
     return {"items": [i for i in items if i["url"]],
             "from_ref": from_ref,
             "sheet_url": _rel_url(run, folder / "_sheet.html"),
+            "css": theme_ref.css_report(run),
             "contract_url": _rel_url(run, journey_folders.folder_path(run, "07") / "design_contract_읽기.md")}
 
 
@@ -1047,7 +1050,7 @@ def set_slide_verdict(run_id, key, verdict, note) -> dict:
         doc = {}
     doc["_note"] = "사람 전속 — 에이전트는 이 판정을 대신 채우지 않는다(1.19, 검토_체크.md와 같은 급)"
     slides = doc.setdefault("slides", {})
-    img = run / imagedeck.SLIDES_DIR / unquote(row["image_url"].rsplit("/", 1)[-1])
+    img = run / imagedeck.SLIDES_DIR / unquote(row["image_url"].split("?", 1)[0].rsplit("/", 1)[-1])
     if verdict:
         slides[key] = {"verdict": verdict, "note": note, "at": _now(), "by": "dashboard",
                        "image_mtime": img.stat().st_mtime if img.is_file() else 0}
@@ -1515,7 +1518,7 @@ def _go_next(run: Path) -> dict:
         cp = nxt.get("checkpoint") or ""
         if pipeline_state.is_human(cp):
             if summ.get("human_acked"):
-                return {"can": True, "confirm": False, "label": "다음 단계 진행",
+                return {"can": True, "confirm": False, "label": "▶ 확인한 대로 이어 가기",
                         "why": "확인이 기록됐습니다 - 이어 갈 수 있습니다."}
             btn = {"our_files": "다 올렸어요 버튼(또는 자료 없이 진행 버튼)",
                    "our_answers": "답 다 했어요 버튼(또는 답 없이 진행 버튼)"}.get(cp, "검토 완료 버튼(또는 건너뛰기)")
@@ -1534,7 +1537,9 @@ def _go_next(run: Path) -> dict:
         who = _produce_who() if "--produce" in cmd else "출하는 사람이 정합니다"
         return {"can": False, "who": "session", "why": f"{who} - 에이전트에게 맡기거나 터미널에서 돌려 주세요.",
                 "command": cmd, "say": say}
-    return {"can": True, "confirm": False, "label": "다음 단계 진행",
+
+    step = pipeline_state.STAGE_LABEL.get(str(nxt.get("stage") or ""), "")
+    return {"can": True, "confirm": False, "label": f"▶ {step}" if step else "다음 단계 진행", "step": step,
             "why": (summ.get("label") or "다음 단계").replace("진행 중 · ", "")}
 
 

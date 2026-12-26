@@ -387,6 +387,7 @@
     <summary>07 테마확정 — 대표 슬라이드 이미지 <span class="muted" id="themeNote"></span></summary>
     <div class="muted">이 run의 실제 제목으로 표지·간지·본문을 그린 견본입니다. 색과 틀이 맞는지 봅니다.</div>
     <div class="stagehint" id="themeRefHint" style="display:none"></div>
+    <div id="themeCssWarn" style="display:none"></div>
     <div id="keyCard">
     <div class="subcard">
       <div class="subhead"><h3>「키 컬러」</h3><span class="muted" id="lookNow"></span></div>
@@ -687,7 +688,7 @@ function render(){
     document.getElementById("pager").style.display=P.url?"flex":"none";
     document.getElementById("pvWhat").textContent=P.label?("— "+P.label+(P.kind==="assembled"?"(「슬라이드 프레임」과 본문을 조립한 모습)":"")):"";
     const key=(P.url||"")+"|"+P.mtime;
-    if(P.url&&key!==PV.mtime){PV.mtime=key; pv.src=P.url+"?t="+(P.mtime||Date.now());}
+    if(P.url&&key!==PV.mtime){PV.mtime=key; pv.src=P.url+(P.url.includes("?")?"&":"?")+"t="+(P.mtime||Date.now());}
   }
   ALLOW={...D.deck_form.allow};
   document.getElementById("formNow").textContent="지금: "+D.deck_form.text;
@@ -1230,7 +1231,7 @@ function paintTurn(){
     el.innerHTML=`「에이전트 차례」입니다 — 채팅창에 <span class="say">${esc(say)}</span>라고 치세요.<button id="turnCopy">복사</button> 이 화면의 버튼은 에이전트가 끝날 때까지 잠깁니다.`;
     document.getElementById("turnCopy").onclick=async()=>{try{await navigator.clipboard.writeText(say);document.getElementById("turnCopy").textContent="복사했습니다";}catch(e){}};
   }
-  else if(t==="go") el.innerHTML="「진행 차례」입니다 — 아래 다음 단계 진행 버튼을 누르세요(정해진 순서대로 도는 단계, 채팅 필요 없음).";
+  else if(t==="go") el.innerHTML=`「진행 차례」입니다 — 아래 <b>${esc(g.label||"다음 단계 진행")}</b> 버튼을 누르세요(정해진 순서대로 도는 일이라 채팅 필요 없음. 누르면 이 일부터 차례로 하고, 사람·에이전트 차례가 오면 멈춥니다 — 단계를 건너뛰지 않습니다).`;
   else el.innerHTML="공정이 끝났습니다 — 출하(ship)만 남았습니다.";
 }
 function paintGo(g){
@@ -1429,6 +1430,13 @@ function paintReading(){
       <figcaption>${esc(i.n)}장 · ${esc(i.label)} — ${esc(i.title)}${i.background?` · 배경 ${esc(i.background)}`:""}</figcaption></figure>`).join("");
     document.getElementById("themeLinks").innerHTML=[link(T.sheet_url,"견본 전체(HTML)"),link(T.contract_url,"디자인 계약 읽기")].filter(Boolean).join(" · ");
   }
+  const CW=document.getElementById("themeCssWarn"), C=T&&T.css;
+  CW.style.display=C&&(C.unknown.length||C.absent.length)?"block":"none";
+  if(C&&(C.unknown.length||C.absent.length)){
+    const line=x=>`<code>${esc(x.sel)}</code> <span class="muted">(${x.names.map(esc).join(", ")})</span>`;
+    CW.innerHTML=(C.unknown.length?`<div class="warnline">맞춤 테마 CSS ${C.checked}줄 중 <b>${C.unknown.length}줄이 엔진에 없는 이름</b>이라 적용되지 않았습니다 — 견본의 그 부분은 기본 모양 그대로입니다: ${C.unknown.map(line).join(" · ")}<br>채팅에 <b>“테마 CSS 이름 고쳐줘”</b>라고 하면 에이전트가 엔진 이름으로 고쳐 다시 찍습니다.</div>`:"")
+      +(C.absent.length?`<details class="muted"><summary>이 덱에 아직 그 칸이 없어 걸릴 곳이 없는 줄 ${C.absent.length}개(엔진 이름은 맞음 — 그 칸이 생기면 적용)</summary>${C.absent.map(line).join("<br>")}</details>`:"");
+  }
   const P=R.prompts, ps=document.getElementById("promptSec");
   ps.style.display=P?"block":"none";
   if(P){
@@ -1519,6 +1527,18 @@ async function load(){
   SIG=sig(D); DIRTY=false; document.getElementById("changed").style.display="none";
   render(); markTurn(); paintFab();
 }
+const MSG_LOG={};
+new MutationObserver(ms=>ms.forEach(m=>{const t=m.target.nodeType===3?m.target.parentElement:m.target;
+  const el=t&&t.closest&&t.closest(".msg[id]"); if(!el) return;
+  const prev=MSG_LOG[el.id]; if(prev&&prev.text===el.textContent) return;   // 되살린 것은 새로 적힌 것이 아니다(60초가 늘지 않게)
+  MSG_LOG[el.id]={t:Date.now(),cls:el.className,text:el.textContent};})).observe(document.body,{subtree:true,childList:true,characterData:true});
+function restoreMsgs(){
+  const now=Date.now();
+  Object.entries(MSG_LOG).forEach(([id,x])=>{const el=document.getElementById(id);
+    if(!el||!x.text||now-x.t>60000||el.textContent) return;
+    el.className=x.cls; el.textContent=x.text;});
+}
+const _renderOnce=render; render=function(){_renderOnce(); restoreMsgs();};
 async function poll(){
   try{
     if(document.visibilityState==="visible"&&!(D&&D.go&&D.go.running)&&!GO_TIMER_ON()){

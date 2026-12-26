@@ -11760,7 +11760,7 @@ class RunPageReadingSmoke(unittest.TestCase):
                 self.assertTrue(rows[0]["html_only"])
                 self.assertEqual(["style"], rows[1]["refs"][0]["roles"])
                 self.assertEqual(["outputs"], rows[1]["missing"])
-                self.assertTrue(rows[1]["prompt_url"].endswith("02.md"))
+                self.assertTrue(rows[1]["prompt_url"].split("?")[0].endswith("02.md"))
                 sl = r["slides"]
                 self.assertEqual(1, len(sl["rows"]))
                 self.assertEqual("가 · 나", sl["rows"][0]["fields"][0]["text"])
@@ -14014,7 +14014,7 @@ class PromptRefThumbSmoke(unittest.TestCase):
             (run / "imagedeck_refs" / "global").mkdir(parents=True)
             f = run / "imagedeck_refs" / "global" / "a.png"
             f.write_bytes(b"x")
-            self.assertTrue(server._safe_url(run, str(f)).endswith("imagedeck_refs/global/a.png"))
+            self.assertTrue(server._safe_url(run, str(f)).split("?")[0].endswith("imagedeck_refs/global/a.png"))
             self.assertIsNone(server._safe_url(run, str(Path(td) / "outside.png")))
         html = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
         self.assertIn("NOTE_DRAFT[r.key]!==undefined?NOTE_DRAFT[r.key]:r.note", html)
@@ -14490,6 +14490,87 @@ class Slide06OneTableSmoke(unittest.TestCase):
         save = page[page.index('document.getElementById("sfSave").onclick'):]
         save = save[:save.index("\n};")]
         self.assertLess(save.index("/api/slide-form"), save.index("/api/ref-board-pick"))
+
+
+class SaveFeedbackSmoke(unittest.TestCase):
+
+    def test_run_file_url_changes_when_file_changes(self):
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            f = run / "theme_preview" / "theme_01_cover.png"
+            f.parent.mkdir()
+            f.write_bytes(b"a")
+            os.utime(f, (1_000_000, 1_000_000))
+            u1 = server._rel_url(run, f)
+            os.utime(f, (2_000_000, 2_000_000))
+            u2 = server._rel_url(run, f)
+            self.assertNotEqual(u1, u2)
+            self.assertEqual(u1.split("?")[0], u2.split("?")[0])
+            self.assertTrue(u1.split("?")[0].endswith("theme_preview/theme_01_cover.png"))
+
+    def test_go_button_names_the_step(self):
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            with mock.patch.object(server.pipeline_state, "resolve",
+                                   return_value={"next": {"kind": "command", "stage": "design_contract", "command": "x go"}}):
+                g = server._go_next(run)
+            self.assertTrue(g["can"])
+            self.assertIn(server.pipeline_state.STAGE_LABEL["design_contract"], g["label"])
+            self.assertNotEqual("다음 단계 진행", g["label"])
+
+    def test_page_keeps_messages_and_shows_step(self):
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        for k in ("function restoreMsgs(", "const _renderOnce=render; render=function(){_renderOnce(); restoreMsgs();};",
+                  "now-x.t>60000", '${esc(g.label||"다음 단계 진행")}', 'P.url+(P.url.includes("?")?"&":"?")+"t="'):
+            self.assertIn(k, page)
+
+
+class ThemeCssCheckSmoke(unittest.TestCase):
+
+    def test_report_finds_names_the_engine_does_not_have(self):
+        import theme_ref
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            (run / "theme").mkdir()
+            (run / "theme_preview").mkdir()
+            (run / "theme_preview" / "_sheet.html").write_text(
+                '<header class="ck-h"><span class="badge">1</span><div class="title">t</div><div class="subtitle">s</div></header>',
+                encoding="utf-8")
+            (run / "theme" / "theme.css").write_text(
+                "/* x */ .ck-h .sec, .ck-h .badge { border-radius:999px }\n.ck-h .sub { color:red }\n"
+                ".ck-h .title { color:blue }\n.cp-flow__stage { color:red }\n.slide:not(.divider) .ck-h { x:1 }",
+                encoding="utf-8")
+            r = theme_ref.css_report(run)
+            unknown = {x["sel"] for x in r["unknown"]}
+            self.assertEqual({".ck-h .sec", ".ck-h .sub"}, unknown)
+            self.assertIn(".cp-flow__stage", {x["sel"] for x in r["absent"]})
+            self.assertNotIn(".ck-h .title", unknown | {x["sel"] for x in r["absent"]})
+            self.assertFalse(any("divider" in x["names"] for x in r["unknown"] + r["absent"]))
+            self.assertIsNone(theme_ref.css_report(Path(td) / "없음"))
+
+    def test_prompt_names_real_classes(self):
+        import theme_ref
+        self.assertIn(".ck-h .badge", theme_ref.CSS_NAMES_BLOCK)
+        self.assertIn(".ck-h .subtitle", theme_ref.CSS_NAMES_BLOCK)
+        self.assertIn(".cslot__tab", theme_ref.CSS_NAMES_BLOCK)
+        src = (REPO_ROOT / "proposal_system" / "scripts" / "theme_ref.py").read_text(encoding="utf-8")
+        self.assertIn("    head += CSS_NAMES_BLOCK", src)
+
+    def test_box_sample_uses_engine_box_markup(self):
+        h = imagedeck._theme_body_placeholder([{"label": "대표색", "hex": "#123456"}])
+        for k in ('class="compose compose--split_v', 'class="cslot cslot--auto has-tab"', 'class="cslot__tab"',
+                  'class="cp-pillar"', "상자 견본"):
+            self.assertIn(k, h)
+        src = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
+        i, j = src.index("_scss += _compose_mod().CSS + _BOX_SAMPLE_CSS"), src.index("    _scss += theme_css(run)")
+        self.assertLess(i, j)
+
+    def test_screen_shows_warning(self):
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        self.assertIn('id="themeCssWarn"', page)
+        self.assertIn("테마 CSS 이름 고쳐줘", page)
+        sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
+        self.assertIn('"css": theme_ref.css_report(run)', sv)
 
 
 if __name__ == "__main__":

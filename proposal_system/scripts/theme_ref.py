@@ -240,6 +240,82 @@ def title_html(title: str, n: Any, te: dict | None) -> str:
     return "".join(out)
 
 
+CSS_NAMES = [
+    ("제목줄", ".ck-h(제목 영역) · .ck-h .badge(단락 이름표) · .ck-h .title(제목) · .ck-h .subtitle(부제) · "
+              ".ck-h .t-em(제목 강조 단어) · .ck-h .logo · 띠 위 제목줄 = .ck-h.on-band .bd-label · .bd-num · .bd-title · .bd-sub"),
+    ("바닥줄", ".ck-f · .ck-f .proj(덱 이름) · .ck-f .page(쪽 번호)"),
+    ("바탕", ".slide(장) · .slide.cover · .slide.toc · .slide.divider · .inner(장 바탕) · .content(본문 자리)"),
+    ("표지", ".cv-inner · .cv-label · .cv-title · .cv-rule"),
+    ("목차", ".toc-grid · .toc-item · .toc-item .num · .toc-item .tt"),
+    ("상자(「템플릿·맞춤 슬라이드」의 칸)", ".compose(칸 묶음) · .cslot(칸 하나) · .cslot__tab(칸 제목) · .cp-text(칸 글) · "
+     ".cp-pillar__col · .cp-pillar__n · .cp-pillar__label · .cp-pillar__line · .compose table th · td"),
+]
+CSS_NAMES_BLOCK = ("\n### 맞춤 테마 CSS의 칸 이름 — 이 이름만 걸린다(1.56)\n"
+                   "엔진 화면의 실제 이름이다. 여기 없는 이름(예: `.sec`·`.kicker`·`.sub`)으로 쓰면 아무 데도 걸리지 않고 조용히 무시된다. "
+                   "07 견본을 찍은 뒤 엔진이 줄마다 실제로 걸렸는지 검사해 화면에 알린다.\n"
+                   + "".join(f"- {k}: {v}\n" for k, v in CSS_NAMES))
+
+_CSS_COMMENT = re.compile(r"/\*.*?\*/", re.S)
+_CSS_RULE = re.compile(r"([^{}@]+)\{[^{}]*\}")
+_CLASS = re.compile(r"\.([A-Za-z_][\w-]*)")
+_HTML_CLASS = re.compile(r"""class\s*=\s*\\?["']([^"'{}<>]*)""")
+
+
+def _classes_in(text: str) -> set[str]:
+    out: set[str] = set()
+    for m in _HTML_CLASS.finditer(text):
+        out.update(m.group(1).split())
+    return out
+
+
+def _engine_vocab() -> set[str]:
+    root = Path(__file__).resolve().parents[2]
+    out: set[str] = set()
+    for f in (root / "proposal_system" / "scripts" / "imagedeck.py", root / "app" / "render" / "compose.py",
+              root / "app" / "render" / "htmlgen.py"):
+        try:
+            t = f.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        out |= _classes_in(t)
+        out |= set(re.findall(r"\.([a-z][\w-]*)\s*[{,.:>\[ ]", t))
+    for k, v in CSS_NAMES:
+        out |= set(_CLASS.findall(v))
+    return out
+
+
+def css_report(run: Path) -> "dict | None":
+    run = Path(run)
+    css = run / "theme" / "theme.css"
+    if not css.is_file():
+        return None
+    try:
+        text = _CSS_COMMENT.sub("", css.read_text(encoding="utf-8"))
+    except OSError:
+        return None
+    corpus: set[str] = set()
+    for f in (run / "theme_preview" / "_sheet.html", run / "deck.html", run / "deck.images.html"):
+        try:
+            corpus |= _classes_in(f.read_text(encoding="utf-8"))
+        except OSError:
+            pass
+    vocab = _engine_vocab() | corpus
+    unknown, absent, n = [], [], 0
+    for m in _CSS_RULE.finditer(text):
+        for sel in m.group(1).split(","):
+            sel = " ".join(sel.split())
+            names = _CLASS.findall(re.sub(r":not\([^)]*\)", "", sel))
+            if not sel or not names:
+                continue
+            n += 1
+            miss = [c for c in names if c not in corpus]
+            if not miss:
+                continue
+            bad = [c for c in miss if c not in vocab]
+            (unknown if bad else absent).append({"sel": sel, "names": bad or miss})
+    return {"checked": n, "unknown": unknown, "absent": absent}
+
+
 def prompt_block(run: Path) -> str:
     mode = load_mode(run)
     head = ("\n\n### 레퍼런스 장식 목록 — 반드시 적는다(1.52)\n"
@@ -264,6 +340,7 @@ def prompt_block(run: Path) -> str:
     else:
         head += ("\n반영 방식: **추천** — 옮길 것은 에이전트가 고른다. 다만 뺀 것은 이유와 함께 남긴다"
                  "(사람이 보고 「전부 반영」으로 바꾸면 다시 짠다).\n")
+    head += CSS_NAMES_BLOCK
     head += ("\n### 제목 단어 강조(선택, 1.52) — 레퍼런스 제목이 핵심 단어만 다른 색·굵기·크기로 쓰면\n"
              '`"title_emphasis": {"color": "5EE6C0", "bold": true, "scale": 1.1, "words": {"6": ["청년", "지역"]}}` — '
              f"color(RRGGBB 또는 null)·bold·scale({SCALE_MIN}~{SCALE_MAX}) 중 필요한 것만 켠다. words는 장 번호마다 "
