@@ -272,6 +272,30 @@
 </div>
 
 <script>
+
+(function(){const s=document.createElement("style");s.textContent=`.uidlg{position:fixed;inset:0;background:rgba(20,28,40,.45);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px}
+.uidlg-box{background:#fff;color:#1f2937;width:min(580px,94vw);max-height:86vh;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.3);padding:20px 22px 16px;display:flex;flex-direction:column;gap:14px}
+.uidlg-msg{white-space:pre-wrap;line-height:1.65;overflow:auto;font-size:14px;word-break:keep-all;overflow-wrap:anywhere}
+.uidlg-btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.uidlg-btns button{font:inherit;font-size:14px;padding:8px 14px;border-radius:8px;border:1px solid #cbd2dc;background:#fff;color:#1f2937;cursor:pointer}
+.uidlg-btns button.uidlg-ok{background:var(--accent,#e8590c);border-color:var(--accent,#e8590c);color:#fff;font-weight:700}
+.uidlg-btns button:focus-visible{outline:3px solid #9ec5ff;outline-offset:1px}`;document.head.appendChild(s);})();
+function confirmBox(msg,o){o=o||{};return new Promise(done=>{
+  const bg=document.createElement("div"); bg.className="uidlg";
+  bg.innerHTML='<div class="uidlg-box" role="alertdialog" aria-modal="true"><div class="uidlg-msg"></div><div class="uidlg-btns"></div></div>';
+  bg.querySelector(".uidlg-msg").textContent=String(msg==null?"":msg);
+  const btns=bg.querySelector(".uidlg-btns"), prev=document.activeElement, alone=o.cancel===null;
+  const key=e=>{if(e.key==="Escape"){e.preventDefault();e.stopPropagation();end(alone);}};
+  const end=v=>{document.removeEventListener("keydown",key,true);bg.remove();if(prev&&prev.focus)prev.focus();done(v);};
+  const mk=(t,v,cls)=>{const b=document.createElement("button");b.type="button";b.textContent=t;if(cls)b.className=cls;b.onclick=()=>end(v);btns.appendChild(b);return b;};
+  if(!alone) mk(o.cancel||"취소",false);
+  const ok=mk(o.ok||"확인",true,"uidlg-ok");
+  document.addEventListener("keydown",key,true);
+  bg.onclick=e=>{if(e.target===bg) end(alone);};
+  document.body.appendChild(bg); ok.focus();
+});}
+function alertBox(msg){return confirmBox(msg,{cancel:null});}
+
 let BIDS=[], FB={}, FILTER="all";
 const EMPTY_DIRECTION="(디렉션을 입력하세요.)";
 const EMPTY_TARGET="(미지정 — 최신 digest의 decision=go 공고를 자동 선택)";
@@ -388,12 +412,12 @@ function card(b){
   if(b.kind==="brief"){ sb.style.display="none"; }
   else sb.onclick=async()=>{   // 1.16: 웹에서는 클릭으로도 착수(정책 변경 2026-12-21)
     if(b.run_name){ location.href="/run/"+encodeURIComponent(b.run_name); return; }
-    if(!confirm(open
-      ?`이 공고로 착수할까요?\n${b.bid_name}\n(공고 본문과 첨부를 받아 브리프로 run을 만들고 여정 화면으로 갑니다 — 몇십 초 걸릴 수 있습니다)`
-      :`이 공고로 착수할까요?\n${b.bid_name}\n(run을 만들고 여정 화면으로 갑니다)`)) return;
+    if(!(await confirmBox(open
+      ?`이 공고로 착수할까요?\n${b.bid_name}\n\n공고 본문과 첨부를 받아 브리프로 run을 만들고 여정 화면으로 갑니다 — 몇십 초 걸릴 수 있습니다.`
+      :`이 공고로 착수할까요?\n${b.bid_name}\n\nrun을 만들고 여정 화면으로 갑니다.`,{ok:"▶ 착수"}))) return;
     sb.disabled=true; sb.textContent=open?"본문·첨부 받는 중…":"착수 중…";
     const r=await api(open?"/api/start-notice":"/api/start-bid",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({bid_no:b.bid_no})});
-    if(r.error){ sb.disabled=false; sb.textContent="▶ 착수"; alert(r.error); return; }
+    if(r.error){ sb.disabled=false; sb.textContent="▶ 착수"; alertBox(r.error); return; }
     location.href=r.url;
   };
   el.querySelector(".analyzeBtn").onclick=()=>analyze(b);
@@ -508,7 +532,7 @@ function addHide(el,b){
 }
 async function setHidden(run,hide){
   const r=await api("/api/run-hide",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({run_id:run,hide})});
-  if(r.error){alert(r.error);return;}
+  if(r.error){alertBox(r.error);return;}
   const data=await api("/api/bids"); BIDS=data.bids||[]; BRIEFS=data.brief_runs||[]; FB=data.feedback||FB; rerender();
 }
 function rerender(){

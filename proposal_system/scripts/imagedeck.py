@@ -19,6 +19,7 @@ import look
 import slide_form
 import free_edit
 import background_plan
+import theme_ref
 import design_contract
 import gates
 import design_knowledge_cards
@@ -1200,6 +1201,8 @@ def build_master_prompt(run: Path, *, skins_dir: Path) -> str:
     )
     text = text + "\n\n" + THEME_VOCAB
     text = text + _master_box_block(run)
+    if theme_ref.has_refs(run):
+        text = text + theme_ref.prompt_block(run)
     return text + _background_sections(run) if background_plan_applies(run) else text
 
 
@@ -1290,6 +1293,11 @@ def validate_master_design(doc: Any, run: Path) -> dict:
                         errors.append(f"decor_slots '{slot_id}': 이미지 없음({image})")
                 if not slot.get("width"):
                     errors.append(f"decor_slots '{slot_id}': width 없음")
+
+    _fe, _fw = theme_ref.validate_features(doc, Path(run))
+    errors += _fe
+    warnings += _fw
+    errors += theme_ref.validate_title_emphasis(doc)
 
     plan = doc.get(background_plan.PLAN_KEY)
     if plan is not None:
@@ -3166,7 +3174,7 @@ def _chrome_header(slide: dict, hh: int, proposer_logo: str | None,
     if hh <= 0:
         return ""
     badge = f'<span class="badge">{_esc(slide.get("section"))}</span>' if slide.get("section") else ""
-    title = f'<div class="title">{_esc(slide.get("title") or "")}</div>'
+    title = f'<div class="title">{theme_ref.title_html(slide.get("title") or "", slide.get("n"), slide.get("_title_em"))}</div>'
     subtitle = f'<div class="subtitle">{_esc(slide.get("message"))}</div>' if slide.get("message") else ""
     if proposer_logo:
         logo = f'<div class="logo"><img src="{proposer_logo}" alt="proposer"></div>'
@@ -3231,7 +3239,8 @@ def _band_header(slide: dict, hh: int, inner_w: int, proposer_logo: str | None,
     if t["label_y"] is not None:
         parts.append(f'<div class="bd-label" style="{lx}top:{t["label_y"]}px">{_esc(s2["section"])}</div>')
     parts.append(f'<div class="bd-title" style="{lx}top:{t["title_y"]}px;width:{t["width"]}px;'
-                 f'font-size:{t["title_px"]}px;line-height:{t["title_h"]}px">{_esc(slide.get("title") or "")}</div>')
+                 f'font-size:{t["title_px"]}px;line-height:{t["title_h"]}px">'
+                 f'{theme_ref.title_html(slide.get("title") or "", slide.get("n"), slide.get("_title_em"))}</div>')
     if t["sub_y"] is not None:
         parts.append(f'<div class="bd-sub" style="{lx}top:{t["sub_y"]}px">{_esc(slide["message"])}</div>')
     if proposer_logo:
@@ -3410,6 +3419,9 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
         all_slides = [{**s, "_para_no": _pno.get(str(s.get("n")))} for s in all_slides]
     except Exception:
         pass
+    _te = theme_ref.load_title_emphasis(run)
+    if _te:
+        all_slides = [{**s, "_title_em": _te} for s in all_slides]
     lost_bg = background_plan.unassigned(all_slides, skin)
     by_n = {str(s.get("n")): s for s in all_slides}
 

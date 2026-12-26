@@ -12257,9 +12257,9 @@ class RunPageUnsavedAndFabSmoke(unittest.TestCase):
                   'id="fab"', 'id="fabGo"', 'id="fabTop"', "IntersectionObserver", "function paintFab("):
             self.assertIn(k, html)
 
-        for k in ('if(!guard("다음 단계 진행")) return;', 'if(!guard("저장","sfSec")) return;',
-                  'if(!guard("저장","formSec")) return;', 'if(!guard("저장",keyCardSec())) return;',
-                  'if(!guard("저장","skelSec")) return;', 'if(!guard("저장","boardSec")) return;'):
+        for k in ('if(!(await guard("다음 단계 진행"))) return;', 'if(!(await guard("저장","sfSec"))) return;',
+                  'if(!(await guard("저장","formSec"))) return;', 'if(!(await guard("저장",keyCardSec()))) return;',
+                  'if(!(await guard("저장","skelSec"))) return;', 'if(!(await guard("저장","boardSec"))) return;'):
             self.assertIn(k, html)
 
 
@@ -13635,6 +13635,21 @@ class RefTableSmoke(unittest.TestCase):
             with self.assertRaises(server.RequestError):
                 server.ref_table_crop("rr", "x.png", 0, "layout", [])
 
+            rows = [{"name": "a.pdf", "page": 1, "cells": {"look": "added", "box": None}},
+                    {"name": "a.pdf", "page": 6, "cells": {"look": "added", "box": "added"}}]
+            with mock.patch.object(server.pipeline_state, "resolve", return_value={"next": {"checkpoint": "theme_confirm"}}), \
+                    mock.patch.object(server.ref_table, "rows", return_value=rows), \
+                    mock.patch.object(server.ref_table, "confirm", return_value={"added": [], "errors": [], "confirmed": ["look", "box"]}):
+                msg = server.ref_table_confirm("rr", [])["next"]
+            self.assertIn("새로 0개", msg)
+            self.assertIn("「전체 디자인」 2개", msg)
+            self.assertIn("「상자 디자인」 1개", msg)
+        self.assertIn('T.rows.some(r=>r.cells[c.use]==="added")', html)
+        for s in ("function fitRegions", "fitRegions(box)", "data-rgw="):
+            self.assertIn(s, html)
+        for s in ("function openPageBig", 'data-big="', "ArrowRight", "/api/ref-page-big"):
+            self.assertIn(s, html)
+
 
 class ReviewWarnSmoke(unittest.TestCase):
 
@@ -13863,6 +13878,123 @@ class RunsTabSmoke(unittest.TestCase):
         runs = html[html.index('id="runsView"'):html.index('id="cockpitView"')]
         self.assertIn('id="briefList"', runs)
         self.assertIn('id="runsCount"', html)
+
+
+class ThemeRefSmoke(unittest.TestCase):
+
+    def _run(self, td, refs=True):
+        run = Path(td) / "r"
+        g = run / "imagedeck_refs" / "global"
+        g.mkdir(parents=True)
+        if refs:
+            from PIL import Image
+            Image.new("RGB", (20, 12)).save(g / "_ref_p06.png")
+        return run
+
+    FEAT_OK = [{"what": "띠 왼쪽 숫자 상자", "pages": "6", "decision": "옮김", "how": ["image", "place"]},
+               {"what": "곡선 연결부", "pages": "6", "decision": "뺌", "reason": "본문 칸이 좁아진다"}]
+
+    def test_features_required_when_refs(self):
+        import theme_ref
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            e, _ = theme_ref.validate_features({"look": "x"}, run)
+            self.assertTrue(any("reference_features 없음" in x for x in e))
+            e, _ = theme_ref.validate_features({"reference_features": self.FEAT_OK}, run)
+            self.assertEqual([], e)
+            e, _ = theme_ref.validate_features({"reference_features": [{"what": "a", "decision": "뺌"}]}, run)
+            self.assertTrue(any("이유" in x for x in e))
+            e, _ = theme_ref.validate_features({"reference_features": [{"what": "a", "decision": "옮김", "how": "magic"}]}, run)
+            self.assertTrue(any("how" in x for x in e))
+        with tempfile.TemporaryDirectory() as td:
+            self.assertEqual(([], []), theme_ref.validate_features({"look": "x"}, self._run(td, refs=False)))
+
+    def test_all_mode_forbids_drop_and_asks_redo(self):
+        import theme_ref
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            (run / "master_design.json").write_text(json.dumps({"look": "x", "reference_features": self.FEAT_OK}, ensure_ascii=False), encoding="utf-8")
+            self.assertEqual("recommend", theme_ref.load_mode(run))
+            self.assertFalse(theme_ref.needs_redo(run))
+            theme_ref.save_mode(run, "all")
+            self.assertTrue(theme_ref.needs_redo(run))
+            e, _ = theme_ref.validate_features({"reference_features": self.FEAT_OK}, run)
+            self.assertTrue(any("전부 반영" in x for x in e))
+            time.sleep(0.02)
+            allin = [{**f, "decision": "옮김", "how": "css"} for f in self.FEAT_OK]
+            (run / "master_design.json").write_text(json.dumps({"look": "x", "reference_features": allin}, ensure_ascii=False), encoding="utf-8")
+            os.utime(run / "master_design.json", (time.time() + 5, time.time() + 5))
+            self.assertFalse(theme_ref.needs_redo(run))
+            self.assertIn("전부 반영", theme_ref.prompt_block(run))
+            with self.assertRaises(ValueError):
+                theme_ref.save_mode(run, "most")
+
+    def test_redo_step_in_pipeline(self):
+        src = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
+        self.assertIn("theme_ref.needs_redo(run)", src)
+        self.assertIn('"theme_mode.json"', src)
+        md = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
+        self.assertIn("theme_ref.validate_features(doc", md)
+        self.assertIn("theme_ref.prompt_block(run)", md)
+
+    def test_title_emphasis(self):
+        import theme_ref
+        te = {"color": "5EE6C0", "bold": True, "scale": 1.1, "words": {"3": ["청년", "지역"]}}
+        self.assertEqual([], theme_ref.validate_title_emphasis({"title_emphasis": te}))
+        h = theme_ref.title_html("청년은 지역에서 <성장>", 3, te)
+        self.assertEqual(2, h.count('class="t-em"'))
+        self.assertIn("color:#5EE6C0", h)
+        self.assertIn("font-weight:900", h)
+        self.assertIn("font-size:1.1em", h)
+        self.assertIn("&lt;성장&gt;", h)
+        self.assertEqual("청년", theme_ref.title_html("청년", 4, te))
+        bad = theme_ref.validate_title_emphasis({"title_emphasis": {"scale": 2, "words": {}}})
+        self.assertTrue(any("scale" in x for x in bad))
+        self.assertTrue(theme_ref.validate_title_emphasis({"title_emphasis": {"words": {"1": ["a"]}}}))
+
+    def test_web(self):
+        html = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        for s in ('id="trefCard"', "function paintThemeRef", "/api/theme-mode", 'id="themeRefs"', "전부 반영으로 다시 짜기"):
+            self.assertIn(s, html)
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(server, "RUNS", Path(td)):
+            run = Path(td) / "rr"
+            (run / "imagedeck_refs" / "global").mkdir(parents=True)
+            with self.assertRaises(server.RequestError):
+                server.set_theme_mode("rr", "all")
+            from PIL import Image
+            Image.new("RGB", (20, 12)).save(run / "imagedeck_refs" / "global" / "_ref_p06.png")
+            self.assertIn("전부 반영", server.set_theme_mode("rr", "all")["next"])
+            v = server._theme_ref_view(run)
+            self.assertEqual("all", v["mode"])
+            self.assertEqual(1, len(v["refs"]))
+
+
+class PageDialogSmoke(unittest.TestCase):
+
+    @staticmethod
+    def _page(name):
+        return (REPO_ROOT / "dashboard" / name).read_text(encoding="utf-8")
+
+    def test_no_native_popups(self):
+        for name in ("index.html", "run.html"):
+            left = re.findall(r"(?<![\w.])(?:window\.)?(confirm|alert)\(", self._page(name))
+            self.assertEqual([], left, name)
+
+    def test_one_helper_same_in_both_pages(self):
+        blocks = []
+        for name in ("index.html", "run.html"):
+            t = self._page(name)
+            start, end = 's.textContent=`.uidlg{', "function alertBox(msg){return confirmBox(msg,{cancel:null});}"
+            self.assertEqual(1, t.count(start), name)
+            blocks.append(t[t.index(start):t.index(end)])
+        self.assertEqual(blocks[0], blocks[1])
+
+    def test_button_labels_replace_bracket_hints(self):
+        t = self._page("run.html")
+        self.assertNotIn("[확인]", t)
+        self.assertNotIn("[취소]", t)
+        self.assertIn("async function guard(", t)
+        self.assertNotRegex(t, r"(?<!await )\bguard\(\"")
 
 
 class VersionCheckSmoke(unittest.TestCase):

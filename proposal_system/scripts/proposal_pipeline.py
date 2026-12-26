@@ -3601,8 +3601,10 @@ def _go_background_plan(run: Path) -> None:
         _mp = run / "master_design_prompt.md"
         _ver = Path(__file__).resolve().parents[2] / "VERSION"
         _br = run / "imagedeck_refs" / "body" / "refs.json"
+        _tm = imagedeck.theme_ref.mode_path(run)
         if _mp.is_file() and ((_ver.is_file() and _mp.stat().st_mtime < _ver.stat().st_mtime)
-                              or (_br.is_file() and _mp.stat().st_mtime < _br.stat().st_mtime)):
+                              or (_br.is_file() and _mp.stat().st_mtime < _br.stat().st_mtime)
+                              or (_tm.is_file() and _mp.stat().st_mtime < _tm.stat().st_mtime)):
             imagedeck.master_bundle(run, skins_dir=SKINS_DIR)
             print(f"[THEME] 엔진이 바뀌어 테마 적용안 프롬프트를 새 판으로 다시 만들었다: {_mp} — "
                   "세션은 새 절(맞춤 테마 등)을 읽고 필요하면 적용안·theme.css를 고쳐 go.")

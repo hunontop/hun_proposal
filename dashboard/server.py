@@ -37,6 +37,7 @@ import journey_folders
 import journey_check
 import rewind
 import our_info
+import theme_ref
 import imagedeck
 
 INDEX = HERE / "index.html"
@@ -645,6 +646,35 @@ def _theme_view(run: Path) -> "dict | None":
             "contract_url": _rel_url(run, journey_folders.folder_path(run, "07") / "design_contract_읽기.md")}
 
 
+def _theme_ref_view(run: Path) -> "dict | None":
+    if not theme_ref.has_refs(run):
+        return None
+    g = run / "imagedeck_refs" / "global"
+    refs = [{"url": _rel_url(run, p), "name": p.stem.lstrip("_")}
+            for p in sorted(g.iterdir()) if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp")] if g.is_dir() else []
+    return {"mode": theme_ref.load_mode(run), "modes": theme_ref.MODES, "features": theme_ref.feature_rows(run),
+            "redo": theme_ref.needs_redo(run), "refs": [r for r in refs if r["url"]]}
+
+
+def set_theme_mode(run_id, mode) -> dict:
+    run = _validated_run_dir(run_id)
+    if (_GO_JOBS.get(run.name) or {}).get("state") == "running":
+        raise RequestError("지금 진행 중입니다 - 끝난 뒤에 정해 주세요")
+    if not theme_ref.has_refs(run):
+        raise RequestError("「전체 디자인」·「상자 디자인」 레퍼런스가 없어 고를 것이 없습니다")
+    try:
+        theme_ref.save_mode(run, str(mode or ""))
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    if mode == "all" and theme_ref.needs_redo(run):
+        nxt = f"「전부 반영」으로 정했습니다 — 에이전트에게 “{run.name} run go”라고 하면 레퍼런스 장식을 빠짐없이 옮겨 테마를 다시 짭니다"
+    elif mode == "all":
+        nxt = "「전부 반영」으로 정했습니다 — 지금 적용안이 이미 모든 장식을 옮겼습니다"
+    else:
+        nxt = "「추천」으로 정했습니다 — 지금 적용안을 그대로 씁니다"
+    return {"ok": True, "mode": mode, "next": nxt}
+
+
 def _prompts_view(run: Path) -> "dict | None":
     man = _json_or(run / imagedeck.MANIFEST_NAME, None)
     if not isinstance(man, dict) or not man.get("slides"):
@@ -954,6 +984,7 @@ def run_summary(run_id: str) -> dict:
         "our_info": (our_info.view(run) if (our_info.root(run).is_dir() or gate in pipeline_state.INPUT_CHECKPOINTS)
                      else None),
         "reading": {"theme": _theme_view(run), "prompts": _prompts_view(run), "slides": _slides_view(run)},
+        "theme_ref": _theme_ref_view(run),
         "free_edit": _free_edit_view(run),
         "go": {**_go_next(run), "running": (_GO_JOBS.get(run.name) or {}).get("state") == "running"},
     }
@@ -1052,7 +1083,15 @@ def ref_table_confirm(run_id, picks) -> dict:
         raise RequestError("picks는 목록이어야 합니다")
     got = ref_table.confirm(run, uses, picks)
     names = "·".join(look.USE_SHORT[u] for u in uses)
-    msg = f"「{names}」 확정 — {len(got['added'])}개 넣었습니다" + (" - 다음 단계 진행 버튼을 누르세요" if not got["errors"] else "")
+
+    have = {u: 0 for u in uses}
+    for r in ref_table.rows(run):
+        for u in uses:
+            if r["cells"].get(u) == "added":
+                have[u] += 1
+    per = " · ".join(f"「{look.USE_SHORT[u]}」 {have[u]}개" for u in uses)
+    msg = (f"「{names}」 확정 — 새로 {len(got['added'])}개 넣음, 지금 {per}"
+           + (" - 다음 단계 진행 버튼을 누르세요" if not got["errors"] else ""))
     if got["errors"]:
         msg += " · 못 넣은 것: " + "; ".join(got["errors"][:3])
     return {"ok": True, **got, "next": msg}
@@ -1739,7 +1778,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/open-folder", "/api/ack", "/api/imagedeck-review",
             "/api/deck-form", "/api/ref-board-pick", "/api/style-pick", "/api/start-brief",
             "/api/start-bid", "/api/skeleton", "/api/go", "/api/slide-verdict", "/api/slide-form",
-            "/api/ref-add", "/api/ref-drop", "/api/look", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
+            "/api/ref-add", "/api/ref-drop", "/api/look", "/api/theme-mode", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
             "/api/ref-page-big", "/api/ref-table-confirm", "/api/ref-file-drop", "/api/review-waive", "/api/review-fill", "/api/ref-table-drop", "/api/ref-table-legacy-drop", "/api/ref-table-crop", "/api/ref-table-page", "/api/ref-upload-path", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/our-save", "/api/run-hide", "/api/rewind", "/api/image-setup",
         ):
             self._json(404, {"error": "not found"})
@@ -1793,6 +1832,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/ref-pages": lambda: reference_pages(payload.get("run_id"), payload.get("path")),
             "/api/ref-page-big": lambda: reference_page_big(payload.get("run_id"), payload.get("path"), payload.get("page")),
             "/api/look": lambda: set_look(payload.get("run_id"), payload.get("choice")),
+            "/api/theme-mode": lambda: set_theme_mode(payload.get("run_id"), payload.get("mode")),
             "/api/ref-board-pick": lambda: pick_ref_board(payload.get("run_id"), payload.get("spec")),
             "/api/style-pick": lambda: pick_style(payload.get("run_id"), payload.get("pick")),
             "/api/start-brief": lambda: start_brief_run(payload.get("name"), payload.get("text"),

@@ -47,7 +47,7 @@ HUMAN_CHECKPOINT_WATCH = {
 
     "imagedeck_ack": ("imagedeck_manifest.json", "imagedeck_collect.json", "imagedeck/produce_log.jsonl"),
 
-    "theme_confirm": ("design_contract.json", "look.json", "theme/theme.css"),
+    "theme_confirm": ("design_contract.json", "look.json", "theme/theme.css", "theme_mode.json"),
     "our_answers": ("our_info/questions.json",),
 }
 
@@ -1380,6 +1380,18 @@ def _next_step(
             ref_step = _ref_table_next(run, rid, "secure" if mode == "secure" else "direct", "07", "design_contract")
             if ref_step is not None:
                 return ref_step
+        import theme_ref
+        if not cleared("theme_confirm") and theme_ref.needs_redo(run):
+            return {
+                "kind": "llm",
+                "for_stage": "design_contract",
+                "handoff": "secure" if mode == "secure" else "direct",
+                "why": "「에이전트 차례」 사람이 07에서 레퍼런스 반영 방식을 「전부 반영」으로 골랐다 — master_design_prompt.md의 "
+                       "「레퍼런스 장식 목록」대로 레퍼런스의 장식을 하나도 빼지 않고 옮겨 master_design.json(reference_features 전부 "
+                       "「옮김」)과 theme/theme.css·배경 그림을 다시 만들고 go. CSS로 안 되는 모양(띠 숫자 상자·띠와 본문 판의 곡선 연결·"
+                       "바탕 장식)은 배경 그림(이미지 생성)으로 그린다. 제목 단어 강조가 레퍼런스에 있으면 title_emphasis로 옮긴다.",
+                "command": f"{run / 'master_design_prompt.md'} 대로 {run / 'master_design.json'} 다시 저장 → go --run {rid}",
+            }
         if not cleared("theme_confirm") and theme_ref_pending(run):
 
             return {

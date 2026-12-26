@@ -1,0 +1,211 @@
+# -*- coding: utf-8 -*-
+from __future__ import annotations
+
+import datetime as dt
+import html
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+MODE_FILE = "theme_mode.json"
+MODES = {"recommend": "추천(에이전트가 고름)", "all": "전부 반영(의무)"}
+DEFAULT_MODE = "recommend"
+DECISIONS = ("옮김", "뺌")
+HOWS = {"css": "CSS(theme.css)", "image": "배경 그림(이미지 생성)", "place": "숫자 상자 자리(place.number)",
+        "title_emphasis": "제목 단어 강조", "palette": "색(배경 계획)", "engine": "엔진 기본값"}
+MASTER = "master_design.json"
+SCALE_MIN, SCALE_MAX = 1.0, 1.3
+
+
+def _now() -> str:
+    return dt.datetime.now().isoformat(timespec="seconds")
+
+
+def mode_path(run: Path) -> Path:
+    return Path(run) / MODE_FILE
+
+
+def load_mode(run: Path) -> str:
+    try:
+        m = json.loads(mode_path(run).read_text(encoding="utf-8")).get("mode")
+    except (OSError, ValueError, AttributeError):
+        return DEFAULT_MODE
+    return m if m in MODES else DEFAULT_MODE
+
+
+def save_mode(run: Path, mode: str, by: str = "dashboard") -> dict:
+    if mode not in MODES:
+        raise ValueError(f"반영 방식은 {', '.join(MODES)} 중 하나입니다")
+    doc = {"_note": "사람 전속 기록 — run 화면 07에서 고른 레퍼런스 반영 방식. 에이전트가 대신 바꾸지 않는다.",
+           "mode": mode, "by": by, "at": _now()}
+    mode_path(run).write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return doc
+
+
+def has_refs(run: Path) -> bool:
+    run = Path(run)
+    g = run / "imagedeck_refs" / "global"
+    if g.is_dir() and any(p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") for p in g.iterdir()):
+        return True
+    try:
+        items = json.loads((run / "imagedeck_refs" / "body" / "refs.json").read_text(encoding="utf-8")).get("items") or []
+    except (OSError, ValueError, AttributeError):
+        return False
+    return any("box" in (i.get("roles") or []) for i in items if isinstance(i, dict))
+
+
+def _master(run: Path) -> dict | None:
+    try:
+        d = json.loads((Path(run) / MASTER).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def needs_redo(run: Path) -> bool:
+    run = Path(run)
+    if load_mode(run) != "all":
+        return False
+    mp = run / MASTER
+    if not mp.is_file() or (run / "master_design.none").is_file():
+        return False
+    if mp.stat().st_mtime < mode_path(run).stat().st_mtime:
+        return True
+    doc = _master(run) or {}
+    feats = doc.get("reference_features")
+    return not isinstance(feats, list) or not feats or any(
+        isinstance(f, dict) and f.get("decision") != "옮김" for f in feats)
+
+
+def validate_features(doc: dict, run: Path) -> tuple[list[str], list[str]]:
+    errors: list[str] = []
+    warnings: list[str] = []
+    feats = doc.get("reference_features")
+    if feats is None:
+        if has_refs(run):
+            errors.append("reference_features 없음 — 레퍼런스에서 본 장식(띠·연결부·숫자 상자·제목 꾸밈·상자 모양·바탕 장식)을 "
+                          "하나씩 적고 옮김/뺌을 밝혀라(프롬프트 「레퍼런스 장식 목록」)")
+        return errors, warnings
+    if not isinstance(feats, list) or not feats:
+        return ["reference_features는 장식 항목의 배열이어야 한다(비어 있으면 안 된다)"], warnings
+    mode = load_mode(run)
+    for i, f in enumerate(feats, 1):
+        if not isinstance(f, dict):
+            errors.append(f"reference_features {i}번이 객체가 아니다")
+            continue
+        what = str(f.get("what") or "").strip()
+        tag = f"reference_features {i}번({what or '?'})"
+        if not what:
+            errors.append(f"{tag}: what(무슨 장식인지) 없음")
+        dec = f.get("decision")
+        if dec not in DECISIONS:
+            errors.append(f"{tag}: decision은 {'/'.join(DECISIONS)} 중 하나")
+            continue
+        if dec == "옮김":
+            hows = f.get("how") if isinstance(f.get("how"), list) else [f.get("how")]
+            bad = [h for h in hows if h not in HOWS]
+            if bad or not hows:
+                errors.append(f"{tag}: how는 {', '.join(HOWS)} 중에서(여러 개면 배열)")
+        else:
+            if not str(f.get("reason") or "").strip():
+                errors.append(f"{tag}: 뺀 이유(reason) 없음")
+            if mode == "all":
+                errors.append(f"{tag}: 사람이 「전부 반영」을 골랐다 — 뺄 수 없다. 옮기는 방법(how)을 정해 다시 짜라")
+    return errors, warnings
+
+
+def feature_rows(run: Path) -> list[dict]:
+    doc = _master(run) or {}
+    out = []
+    for f in doc.get("reference_features") or []:
+        if not isinstance(f, dict):
+            continue
+        hows = f.get("how") if isinstance(f.get("how"), list) else ([f.get("how")] if f.get("how") else [])
+        out.append({"what": str(f.get("what") or ""), "pages": str(f.get("pages") or ""),
+                    "decision": f.get("decision") or "", "how": [HOWS.get(h, str(h)) for h in hows],
+                    "reason": str(f.get("reason") or "")})
+    return out
+
+
+def validate_title_emphasis(doc: dict) -> list[str]:
+    te = doc.get("title_emphasis")
+    if te is None:
+        return []
+    if not isinstance(te, dict):
+        return ["title_emphasis는 객체여야 한다"]
+    errs = []
+    c = te.get("color")
+    if c is not None and not re.fullmatch(r"#?[0-9a-fA-F]{6}", str(c)):
+        errs.append("title_emphasis.color는 RRGGBB(또는 null)")
+    s = te.get("scale", 1.0)
+    if not isinstance(s, (int, float)) or not SCALE_MIN <= float(s) <= SCALE_MAX:
+        errs.append(f"title_emphasis.scale은 {SCALE_MIN}~{SCALE_MAX}")
+    if not isinstance(te.get("bold", False), bool):
+        errs.append("title_emphasis.bold는 true/false")
+    w = te.get("words")
+    if not isinstance(w, dict) or not all(isinstance(v, list) and all(isinstance(x, str) for x in v) for v in w.values()):
+        errs.append('title_emphasis.words는 {"장 번호": ["단어", ...]}')
+    if c is None and not te.get("bold") and float(s if isinstance(s, (int, float)) else 1) == 1.0:
+        errs.append("title_emphasis: 색·굵게·크기 중 하나는 켜야 강조가 보인다")
+    return errs
+
+
+def load_title_emphasis(run: Path) -> dict | None:
+    te = (_master(run) or {}).get("title_emphasis")
+    return te if isinstance(te, dict) and not validate_title_emphasis({"title_emphasis": te}) else None
+
+
+def emphasis_style(te: dict) -> str:
+    parts = []
+    c = te.get("color")
+    if c:
+        parts.append(f"color:#{str(c).lstrip('#')}")
+    if te.get("bold"):
+        parts.append("font-weight:900")
+    s = float(te.get("scale") or 1.0)
+    if s != 1.0:
+        parts.append(f"font-size:{s:g}em")
+    return ";".join(parts)
+
+
+def title_html(title: str, n: Any, te: dict | None) -> str:
+    t = str(title or "")
+    words = [w for w in ((te or {}).get("words") or {}).get(str(n), []) if w and w in t]
+    if not words:
+        return html.escape(t)
+    pat = re.compile("|".join(re.escape(w) for w in sorted(set(words), key=len, reverse=True)))
+    style = emphasis_style(te)
+    out, i = [], 0
+    for m in pat.finditer(t):
+        out.append(html.escape(t[i:m.start()]))
+        out.append(f'<span class="t-em" style="{style}">{html.escape(m.group())}</span>')
+        i = m.end()
+    out.append(html.escape(t[i:]))
+    return "".join(out)
+
+
+def prompt_block(run: Path) -> str:
+    mode = load_mode(run)
+    head = ("\n\n### 레퍼런스 장식 목록 — 반드시 적는다(1.52)\n"
+            "레퍼런스(「전체 디자인」 쪽·「상자 디자인」 영역)에서 본 장식을 **하나씩** `reference_features`에 적는다. "
+            "띠 모양·띠와 본문 판의 연결(곧은 선인지 곡선·둥근 판인지)·띠 왼쪽 숫자 상자·제목 글자 꾸밈(단어 색·굵기·크기)·"
+            "소제목 띠(알약 모양 등)·상자 모양·바탕 장식·표지 배치를 빠짐없이 본다. 항목마다:\n"
+            '`{"what": "띠 왼쪽 큰 숫자 상자", "pages": "6", "decision": "옮김", "how": ["image", "place"]}` 또는 '
+            '`{"what": "...", "pages": "...", "decision": "뺌", "reason": "왜 뺐는지"}`\n'
+            f"- how: {' · '.join(f'`{k}`={v}' for k, v in HOWS.items())}\n"
+            "- 엔진 값(띠 색·원호)으로 안 나오는 모양(곡선 연결부·숫자 상자·바탕 장식)은 `image`(배경 그림, 이미지 생성) 또는 "
+            "`css`로 옮긴다 — 「기존 슬라이드 프레임을 쓴다」는 옮긴 것이 아니다.\n"
+            "- 사람은 07 화면에서 이 목록을 표로 보고, 레퍼런스와 견본을 나란히 본다.\n")
+    if mode == "all":
+        head += ("\n**⚠ 사람이 「전부 반영」을 골랐다** — 목록의 장식을 **모두 옮긴다**. `decision: \"뺌\"`이 하나라도 있으면 "
+                 "엔진이 적용하지 않고 돌려보낸다. 이미지 생성이 필요한 장식은 배경 그림으로 그린다(글자 없이, 자리만 비움).\n")
+    else:
+        head += ("\n반영 방식: **추천** — 옮길 것은 에이전트가 고른다. 다만 뺀 것은 이유와 함께 남긴다"
+                 "(사람이 보고 「전부 반영」으로 바꾸면 다시 짠다).\n")
+    head += ("\n### 제목 단어 강조(선택, 1.52) — 레퍼런스 제목이 핵심 단어만 다른 색·굵기·크기로 쓰면\n"
+             '`"title_emphasis": {"color": "5EE6C0", "bold": true, "scale": 1.1, "words": {"6": ["청년", "지역"]}}` — '
+             f"color(RRGGBB 또는 null)·bold·scale({SCALE_MIN}~{SCALE_MAX}) 중 필요한 것만 켠다. words는 장 번호마다 "
+             "그 장 제목에 실제로 있는 단어(제목 글은 바꾸지 않는다 — 엔진이 띠 제목에서 그 단어만 꾸민다). "
+             "강조색은 띠 바탕 위에서 읽혀야 한다.\n")
+    return head
