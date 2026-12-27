@@ -1550,7 +1550,7 @@ def _one_prompt(slide: dict, wf_slide: dict | None, wf_mode: str, wf_res: str,
             _rb = None
         if _rb:
             _art_note = "\n".join(x for x in (_art_note, _rb) if x)
-        _km = page_structure.body_line(Path(run), slide)
+        _km = page_structure.body_line(Path(run), slide, overlay=True)
         if _km:
             _art_note = "\n".join(x for x in (_art_note, _km) if x)
         _ty = typoset.image_line(Path(run))
@@ -3617,6 +3617,11 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
         elif img.exists():
             used += 1
             img_html = f'<img class="content" src="{img.resolve().as_uri()}" alt="slide {s["n"]}">'
+            _kmo = page_structure.overlay_msg(run, slide)
+            if _kmo:
+                img_html = (f'<div class="content km-wrap" style="position:relative;padding:0">'
+                            f'<img src="{img.resolve().as_uri()}" alt="slide {s["n"]}" style="width:100%;height:100%;display:block">'
+                            f'<div class="slide__msg km-over">{_esc(_kmo)}</div></div>')
         else:
             missing.append(s["out_name"])
             img_html = (f'<div class="content missing">이미지 없음: {SLIDES_DIR}/{_esc(s["out_name"])}'
@@ -3665,6 +3670,8 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
         except Exception:
             pass
     _scss += chrome_tpl.EMPTY_CSS
+    if page_structure.drop(run):
+        _scss += page_structure.OVERLAY_CSS
     _scss += typoset.css(run, skin.get("_structure_title_px"))
     _scss += theme_css(run)
 
@@ -4389,17 +4396,18 @@ def _theme_box_sample() -> str:
             "</div></div>")
 
 
-def _theme_body_placeholder(swatches: list[dict], key_msg: str = "") -> str:
+def _theme_body_placeholder(swatches: list[dict], key_msg: str = "", box: bool = True) -> str:
     chips = "".join(
         f'<div style="text-align:center"><div style="width:96px;height:72px;border-radius:10px;'
         f'border:1px solid rgba(0,0,0,.15);background:{s["hex"]}"></div>'
         f'<div style="margin-top:8px;font-size:18px;font-weight:700">{_esc(s["label"])}</div>'
         f'<div style="font-size:15px;opacity:.7">{_esc(s["hex"])}</div></div>' for s in swatches[:7])
     return ('<div class="content" style="display:flex;flex-direction:column;align-items:center;'
-            'justify-content:center;gap:22px;padding:22px 36px;border:3px dashed rgba(120,120,120,.5);color:#555">'
+            'justify-content:center;gap:22px;padding:22px 36px;border:3px dashed rgba(120,120,120,.5);color:#555;'
+            'box-sizing:border-box;width:100%;height:100%;flex:1">'
             + (f'<div class="slide__msg" style="align-self:stretch">{_esc(key_msg)}</div>' if key_msg else "")
             + '<div style="font-size:22px;font-weight:700">그림 장은 이 자리에 본문 그림이 들어갑니다 · 그림이 쓸 색</div>'
-            f'<div style="display:flex;gap:24px">{chips}</div>{_theme_box_sample()}</div>')
+            f'<div style="display:flex;gap:24px">{chips}</div>{_theme_box_sample() if box else ""}</div>')
 
 
 def _theme_targets(slides: list, skin: dict) -> list[tuple[int, dict, str]]:
@@ -4541,7 +4549,8 @@ def render_theme_preview(run: Path, *, image_route: bool) -> dict:
                             else _theme_body_placeholder(
                                 background_plan.swatches(s["_background"], _THEME_COLOR_LABEL) if s.get("_background")
                                 else theme_swatches(contract),
-                                key_msg=str(s.get("message") or "") if page_structure.drop(run) else "")))
+                                key_msg=str(s.get("message") or "") if page_structure.drop(run) else "",
+                                box=slide_class(s, skin) == "content")))
     else:
         source = run / "deck.html"
         if not source.is_file():

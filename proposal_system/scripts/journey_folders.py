@@ -527,6 +527,7 @@ CHECKPOINT_FOLDER: dict[str, str] = {
     "start": "02", "research": "03", "decision": "05", "design": "12",
     "skeleton_review": "04", "wireframe_review": "06", "theme_confirm": "07",
     "our_files": "04", "our_answers": "04",
+    "refs_in": "06",
     "imagedeck_prompt_ack": "08", "imagedeck_ack": "11",
 
 }

@@ -179,10 +179,21 @@ def spot(run: Path) -> dict:
     return {"where": str(s.get("where") or "본문 맨 위 강조 문장"), "how": str(s.get("how") or "")}
 
 
-def body_line(run: "Path | None", slide: dict) -> str:
+OVERLAY_H = 96
+
+
+def overlay_msg(run: "Path | None", slide: dict) -> str:
+    msg = str((slide or {}).get("message") or "").strip()
+    return msg if (msg and run is not None and drop(Path(run))) else ""
+
+
+def body_line(run: "Path | None", slide: dict, overlay: bool = False) -> str:
     msg = str((slide or {}).get("message") or "").strip()
     if not msg or not drop(run):
         return ""
+    if overlay:
+        return (f"이 장의 한 줄 요지는 조립 때 엔진이 그림 맨 위에 글자로 얹는다(사람이 06에서 부제 줄 빼기를 골랐다) — "
+                f"그림의 **맨 위 약 {OVERLAY_H}px 띠는 비워 둔다**(밝고 무늬 없는 바탕). 요지 문장을 그림 안에 다시 쓰지 않는다: 「{msg}」")
     sp = spot(Path(run))
     return (f"이 장의 한 줄 요지는 제목줄에 없다(사람이 06에서 부제 줄 빼기를 골랐다) — 본문 안 「핵심 문장」 자리"
             f"({sp['where']}{' · ' + sp['how'] if sp['how'] else ''})에 다음 문장을 글자 그대로 넣는다: 「{msg}」")
@@ -193,8 +204,13 @@ BODY_MSG_CSS = (".slide .slide__msg{display:block!important;order:-1;margin:0 0 
                 "background:rgba(0,0,0,.035)}")
 
 
+OVERLAY_CSS = (".km-wrap .km-over{position:absolute;left:0;right:0;top:0;min-height:" + str(OVERLAY_H) + "px;box-sizing:border-box;"
+               "display:flex!important;align-items:center;margin:0!important;font-weight:800;font-size:30px;line-height:1.3;padding:10px 24px;"
+               "border-left:8px solid var(--accent,#1B7A88);background:rgba(255,255,255,.94);color:#1a1a1a;word-break:keep-all}")
+
+
 def body_msg_css(run: "Path | None") -> str:
-    return BODY_MSG_CSS if drop(run) else ""
+    return (BODY_MSG_CSS + OVERLAY_CSS) if drop(run) else ""
 
 
 SUB_PX = 8 + 25
@@ -220,6 +236,14 @@ def header_plan(run: "Path | None", canvas_h: int, default_h: int) -> "dict | No
     need = header_need(title_px=title_px, lines=lines, sub=not dropped)
     if hr:
         target = round(hr * canvas_h)
+        if dropped:
+
+
+            mr = hd.get("msg_ratio")
+            if isinstance(mr, (int, float)) and 0 < mr < hr:
+                target = round((hr - mr) * canvas_h)
+            else:
+                target = min(target, need + round(0.06 * canvas_h))
         h = max(target, need)
         note = (f"레퍼런스 제목줄 높이(쪽의 {round(hr * 100)}% = {target}px)보다 {h - target}px 높게 잡았다 — "
                 f"제목 {lines}줄{'·부제' if not dropped else ''}가 들어갈 최소 높이") if h > target else ""
@@ -322,6 +346,8 @@ def build_prompt(run: Path) -> str:
 4. **제목줄 높이·제목 크기** — 대표 쪽에서 제목줄(이름표~제목~부제 아래 경계까지)이 쪽 높이의 몇 %인지(`header.height_ratio`,
    0.06~0.35), 제목 글자 높이가 쪽 높이의 몇 %인지(`header.title_px_ratio`, 0.02~0.08), 제목이 보통 몇 줄인지(`title_lines` 1|2).
    엔진이 이 비율로 제목줄 높이·제목 크기를 정한다(들어갈 줄보다 낮으면 최소값). 그림 캔버스 크기가 여기에 달려 있다.
+   제목줄 안에 **큰 요지 문장 덩어리**(제목 아래 굵은 한두 줄 헤드라인)가 들어 있으면 그 덩어리 높이 비율을 `header.msg_ratio`로 따로 적는다
+   — 사람이 부제 줄을 빼면 요지는 본문으로 가니 엔진이 그만큼 제목줄을 줄인다(안 적으면 제목줄 아래가 크게 빈다).
    글꼴·굵기·자간은 07에서 정한다(꾸밈). 본문 최소 글자 크기는 04 분량 기준 그대로다(레퍼런스가 작아도 따라 하지 않는다).
 
 ## 저장: run 루트 `page_structure.json`
@@ -329,7 +355,7 @@ def build_prompt(run: Path) -> str:
 {{"pages": "9",
   "roles": {{"cover": "1", "toc": "4", "divider": "3", "body": "5-12"}},
   "header": {{"use": "custom", "reason": "9쪽 이름표는 굵은 글자 뒤에 작은 원 번호 — 번호 칸이 따로 필요",
-             "height_ratio": 0.15, "title_px_ratio": 0.045, "title_lines": 1}},
+             "height_ratio": 0.15, "msg_ratio": 0.0, "title_px_ratio": 0.045, "title_lines": 1}},
   "subtitle": {{"recommend": "drop", "reason": "9~12쪽 모두 제목 아래 부제가 없고 요지는 본문 위 띠에 있다"}},
   "message_spot": {{"where": "본문 맨 위 강조 띠", "how": "짙은 남색 띠 안 흰 굵은 글, 왼쪽 작은 아이콘"}},
   "fixed": [{{"what": "오른쪽 아래 쪽 번호", "pages": "5-12"}}]}}

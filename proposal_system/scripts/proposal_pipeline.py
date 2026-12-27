@@ -1204,7 +1204,12 @@ def _compute_length_rhythm(deck: dict) -> dict | None:
         wc = _slide_word_count(s)
         counts.append(wc)
         band = s.get("length_band")
-        if isinstance(band, list) and len(band) == 2:
+
+        _f = s.get("fields") if isinstance(s.get("fields"), dict) else {}
+        frame = (str(s.get("template_id") or "") in ("cover_slide", "agenda", "closing_thanks", "section_divider")
+                 or str(s.get("role") or "") in ("cover", "agenda", "closing", "divider")
+                 or bool(_f.get("statement")))
+        if isinstance(band, list) and len(band) == 2 and not frame:
             lo, hi = band
             if wc < lo or wc > hi:
                 violations.append({
@@ -3180,11 +3185,57 @@ def _copy_bid_analysis_assets(run: Path, bid: str) -> list[str]:
     return copied
 
 
+_NOTICE_SOURCES = ("bizinfo", "nipa", "kocca", "smtech")
+
+
+def _notice_bid_no(bid: str) -> "str | None":
+    b = str(bid or "").strip()
+    if re.match(rf"^({'|'.join(_NOTICE_SOURCES)})-", b):
+        return b
+    if re.match(r"^PBLN_\d+$", b):
+        return f"bizinfo-{b}"
+    return None
+
+
+def _notice_brief(bid_no: str, name: str) -> Path:
+    dash = REPO_ROOT / "dashboard"
+    if str(dash) not in sys.path:
+        sys.path.insert(0, str(dash))
+    import open_notices
+    try:
+        found = json.loads((dash / "last_search.json").read_text(encoding="utf-8")).get("bids") or []
+    except (OSError, ValueError):
+        found = []
+    bid = next((b for b in found if b.get("bid_no") == bid_no and b.get("source") in open_notices.SOURCES), None)
+    if not bid:
+        raise PipelineInputError(f"{bid_no}: 기업마당·NIPA·KOCCA·SMTECH 공고는 대시보드 마지막 검색 결과에서 찾아 본문·첨부를 받는다 — "
+                                 "대시보드에서 이 공고를 검색한 뒤 다시 치거나, 카드의 「착수」 버튼을 쓰세요")
+    briefs = REPO_ROOT / "proposal_system" / "workspace" / "briefs"
+    briefs.mkdir(parents=True, exist_ok=True)
+    detail = open_notices.fetch_detail(bid, briefs / f"{name}_files")
+
+    def rel(p):
+        try:
+            return Path(p).resolve().relative_to(REPO_ROOT).as_posix()
+        except ValueError:
+            return str(p)
+    out = briefs / f"{name}.md"
+    out.write_text(open_notices.brief_text(bid, detail, rel), encoding="utf-8")
+    print(f"[착수] {bid_no} — 본문 {'받음' if detail['body'] else '못 받음'} · 첨부 {len(detail['files'])}개 → {display_path(out)}")
+    return out
+
+
 def start_cmd(args: argparse.Namespace) -> int:
     if bool(args.bid) == bool(args.brief):
         raise PipelineInputError("start는 --bid 또는 --brief 중 정확히 하나가 필요하다")
 
     brief: Path | None = None
+    notice = _notice_bid_no(args.bid) if args.bid else None
+    if notice:
+        _name = args.run_name or f"gen_{re.sub(r'[^A-Za-z0-9_.-]', '_', notice)}"
+        args.run_name = _name
+        args.brief = str(_notice_brief(notice, _name))
+        args.bid = None
     if args.bid:
         kind, ref = "bid", args.bid
         default_name = f"gen_{re.sub(r'[^A-Za-z0-9_.-]', '_', args.bid)}"
@@ -3647,6 +3698,12 @@ def _go_design_contract(run: Path, args: argparse.Namespace) -> None:
         print(f"  {_line}")
 
 
+def _go_statement_insert(run: Path) -> None:
+    res = volume.insert_statements(run)
+    print(f"[전면장] {', '.join(res['added']) or '없음'}장 앞에 넣음 · 이제 {res['slides']}장")
+    _record_state(run, "statement_insert", artifacts={"storyline": str(run / "storyline.json")}, added=res["added"])
+
+
 def _go_review_run(run: Path) -> "bool | None":
     s = review.load_setup()
     print(f"  검토자: {review.CLI_LABEL.get(s.get('cli'), '?')} — 1~3분 걸릴 수 있다(그 CLI 사용량)")
@@ -3691,8 +3748,10 @@ def _go_background_plan(run: Path) -> None:
         if isinstance(doc, dict) and doc.get(plan_key) and \
                 _file_digest(doc_path) != (contract.get("art_direction") or {}).get("doc_digest"):
             _master_apply_cmd(run, argparse.Namespace(master_file=None))
+            (run / PLAN_ERROR_FILE).unlink(missing_ok=True)
             return
         if applied:
+            (run / PLAN_ERROR_FILE).unlink(missing_ok=True)
             slides, _ = imagedeck._plan_slides(run)
             lost = imagedeck.background_plan.unassigned(
                 imagedeck.background_plan.attach(slides, contract["chrome_contract"]), contract["chrome_contract"])
@@ -3709,6 +3768,15 @@ def _go_background_plan(run: Path) -> None:
                   f"--run {run.name} (전체 쪽을 펼쳐 규칙을 찾는다)")
     except (PipelineInputError, imagedeck.ImagedeckError, imagedeck.background_plan.BackgroundPlanError) as exc:
         print(f"[SURFACE] 배경 계획을 적용하지 못했다 - 지금 07 이미지는 계획이 빠진 모습이다: {exc}")
+        try:
+            (run / PLAN_ERROR_FILE).parent.mkdir(parents=True, exist_ok=True)
+            (run / PLAN_ERROR_FILE).write_text(json.dumps({"error": str(exc), "at": pipeline_state.now()},
+                                                          ensure_ascii=False, indent=1), encoding="utf-8")
+        except OSError:
+            pass
+
+
+PLAN_ERROR_FILE = "theme/plan_error.json"
 
 
 def _go_theme_preview(run: Path) -> None:
@@ -4040,6 +4108,7 @@ def go_cmd(args: argparse.Namespace) -> int:
         "deck_review_bundle": lambda: _go_deck_review_bundle(run, args),
         "deck_review": lambda: _go_deck_review_collect(run, args),
         "review_run": lambda: _go_review_run(run),
+        "statement_insert": lambda: _go_statement_insert(run),
     }
 
     paused_stage: str | None = None
@@ -4143,7 +4212,7 @@ def go_cmd(args: argparse.Namespace) -> int:
 
     if step["kind"] == "checkpoint" and pipeline_state.is_human(step["checkpoint"]):
         try:
-            check_path = journey_check.issue(run, step["checkpoint"])
+            check_path = journey_check.issue(run, step["checkpoint"], create=True)
             if check_path:
                 print(f"[JOURNEY] 검토_체크 발급/갱신: {check_path}")
         except Exception as exc:

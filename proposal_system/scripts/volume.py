@@ -77,7 +77,7 @@ def save_statements(run: Path, picks: dict, by: str = "dashboard") -> dict:
     clean = {str(k): bool(v) for k, v in (picks or {}).items()}
     if sum(clean.values()) > STATEMENT_MAX:
         raise ValueError(f"전면장은 덱에 {STATEMENT_MAX}장까지입니다(강조는 소수에만 — 많으면 강조가 사라집니다)")
-    doc = {"_note": "사람 전속 기록 — run 화면 05에서 고른 핵심 메시지 전면장. 에이전트가 대신 고르지 않는다.",
+    doc = {"_note": "사람 전속 기록 — run 화면 06 시작에서 고른 핵심 메시지 전면장(키 = 원래 장 번호). 에이전트가 대신 고르지 않는다.",
            "picks": clean, "by": by, "at": _now()}
     (Path(run) / STATEMENT_FILE).write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     return doc
@@ -194,36 +194,117 @@ def adjust_pending(run: Path) -> list[dict]:
     run = Path(run)
     pp, sp = run / PICKS_FILE, run / "storyline.json"
     if not pp.is_file() or not sp.is_file() or sp.stat().st_mtime > pp.stat().st_mtime:
-        return statement_pending(run)
+        return []
     picks = load_picks(run)["picks"]
     st = _read(sp) or {}
     by = {str(s.get("n") or s.get("slide_id") or ""): s for s in st.get("slides") or [] if isinstance(s, dict)}
     return [{"n": n, "pick": p, "title": str((by.get(n) or {}).get("title") or "")}
-            for n, p in picks.items() if p in ("trim", "split") and n in by] + statement_pending(run)
+            for n, p in picks.items() if p in ("trim", "split") and n in by]
 
 
-def statement_pending(run: Path) -> list[dict]:
+INSERT_FILE = "statement_insert.json"
+
+
+def _slides(run: Path) -> tuple[dict, list]:
+    st = _read(Path(run) / "storyline.json") or {}
+    return st, [x for x in st.get("slides") or [] if isinstance(x, dict)]
+
+
+def _engine_inserted(s: dict) -> bool:
+    return is_statement(s) and (s.get("fields") or {}).get("statement_by") == "engine"
+
+
+def statement_rows(run: Path) -> list[dict]:
+    _, slides = _slides(run)
+    picks = load_statements(run)
+    has_pick_file = (Path(run) / STATEMENT_FILE).is_file()
+    inserted = {str((x.get("fields") or {}).get("statement_for")) for x in slides if _engine_inserted(x)}
+    out, k = [], 0
+    for x in slides:
+        if _engine_inserted(x):
+            continue
+        k += 1
+        if is_statement(x):
+            continue
+        n = str(k)
+        rec = isinstance(x.get("statement"), dict) and bool(statement_text(x))
+        out.append({"n": n, "title": str(x.get("title") or ""), "rec": rec, "text": statement_text(x),
+                    "why": str((x.get("statement") or {}).get("why") or "") if rec else "",
+                    "pick": picks.get(n, rec) if has_pick_file else rec, "inserted": n in inserted,
+                    "frame": str(x.get("template_id") or "") in FRAME_TEMPLATES})
+    return out
+
+
+FRAME_TEMPLATES = ("cover_slide", "agenda", "closing_thanks", "section_divider")
+
+
+def statement_view(run: Path) -> dict:
     run = Path(run)
-    stf, sp = run / STATEMENT_FILE, run / "storyline.json"
-    if not stf.is_file() or not sp.is_file() or sp.stat().st_mtime > stf.stat().st_mtime:
-        return []
-    st = _read(sp) or {}
-    slides = [s for s in st.get("slides") or [] if isinstance(s, dict)]
-    done = {str((s.get("fields") or {}).get("statement_for")) for s in slides if is_statement(s)}
-    by = {str(s.get("n") or s.get("slide_id") or ""): s for s in slides}
-    return [{"n": n, "pick": "statement", "title": str(by[n].get("title") or ""), "text": statement_text(by[n])}
-            for n, on in load_statements(run).items() if on and n in by and n not in done]
+    rows_ = statement_rows(run)
+    locked = (run / "wireframe.json").is_file()
+    return {"rows": rows_, "max": STATEMENT_MAX, "saved": (run / STATEMENT_FILE).is_file(), "locked": locked,
+            "picked": sum(1 for r in rows_ if r["pick"]), "inserted": sum(1 for r in rows_ if r["inserted"])}
+
+
+def statement_sync_needed(run: Path) -> bool:
+    run = Path(run)
+    if (run / "wireframe.json").is_file() or not (run / STATEMENT_FILE).is_file():
+        return False
+    _, slides = _slides(run)
+    if not slides:
+        return False
+    want = {n for n, on in load_statements(run).items() if on}
+    have = {str((x.get("fields") or {}).get("statement_for")) for x in slides if _engine_inserted(x)}
+    valid = {r["n"] for r in statement_rows(run)}
+    return (want & valid) != have
+
+
+def insert_statements(run: Path) -> dict:
+    run = Path(run)
+    sp = run / "storyline.json"
+    st, slides = _slides(run)
+    base = [x for x in slides if not _engine_inserted(x)]
+    picks = {n for n, on in load_statements(run).items() if on}
+    out, added = [], []
+    for k, x in enumerate(base, 1):
+        n = str(k)
+        text = statement_text(x)
+        if n in picks and text and str(x.get("template_id") or "") not in FRAME_TEMPLATES:
+            out.append({"title": text, "message": "", "section": x.get("section"), "template_id": "section_divider",
+                        "fields": {"section_number": "", "section_title": text, "statement": True,
+                                   "statement_for": n, "statement_by": "engine"},
+                        "form_choice_rec": {"draw": "html", "motion": False,
+                                            "why": "핵심 메시지 전면장 — 엔진이 짙은 바탕 한 문장으로 그린다(그림 장으로 그리지 않는다)"}})
+            added.append(n)
+        out.append(x)
+    for k, x in enumerate(out, 1):
+        x["n"] = str(k)
+    st["slides"] = out
+    sp.write_text(json.dumps(st, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    import hashlib
+    sha = hashlib.sha256(sp.read_bytes()).hexdigest()[:16]
+    (run / INSERT_FILE).write_text(json.dumps({"_note": "엔진 기록 — 전면장만 넣은 storyline 지문(05 재확인 면제 판정용)",
+                                               "sha": sha, "added": added, "at": _now()},
+                                              ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    return {"added": added, "slides": len(out)}
+
+
+def engine_only_change(run: Path) -> bool:
+    run = Path(run)
+    rec = _read(run / INSERT_FILE) or {}
+    if not isinstance(rec, dict) or not rec.get("sha"):
+        return False
+    try:
+        import hashlib
+        return hashlib.sha256((run / "storyline.json").read_bytes()).hexdigest()[:16] == rec["sha"]
+    except OSError:
+        return False
 
 
 def adjust_why(items: list[dict]) -> str:
     lines = "; ".join(f"{x['n']}장({x['title'][:20]}) → " + ("앞에 핵심 메시지 전면장" if x["pick"] == "statement" else PICKS[x["pick"]])
                       for x in items)
-    st = [x for x in items if x["pick"] == "statement"]
-    st_line = ("전면장: 그 장 **앞에** 새 장 하나를 넣는다 — "
-               '`{"title": "<문장 그대로>", "message": "", "section": <그 장 section>, "template_id": "section_divider", '
-               '"fields": {"section_number": "", "section_title": "<문장 그대로>", "statement": true, "statement_for": "<그 장 번호>"}}` '
-               "— 문장: " + " / ".join(f"{x['n']}장 「{x['text']}」" for x in st) + " (새 글을 지어내지 않는다, 장 번호 n은 다시 매긴다). "
-               if st else "")
+    st_line = ""
     return ("「에이전트 차례」 사람이 05에서 분량 조정을 골랐다 — " + lines + ". " + st_line +
             "덜어내기: 부연·중복 문장을 지우고 키워드와 숫자만 남긴다(근거·증거는 남긴다). 지운 설명은 그 장의 notes(발표자 메모)로 옮긴다. "
             "나누기: 맥락 단위로 두 장으로 자르고 제목 끝에 (1/2)·(2/2)를 붙여 한 덩어리임을 보인다(장 번호 n은 뒤로 밀어 다시 매긴다). "
@@ -234,7 +315,7 @@ def statement_prompt() -> str:
     return ("\n\n## 핵심 메시지 전면장 후보(선택, 1.59)\n"
             f"덱 전체에서 **0~{STATEMENT_MAX}장**만, 그 장의 메시지가 덱의 결론·전환점이라 한 문장을 화면 가득 보여 줄 가치가 있으면 그 장에 "
             '`"statement": {"text": "그 장 요지(또는 핵심 주장) 문장 그대로", "why": "왜 이 장인지 한 줄"}`을 적는다. '
-            "새 문장을 지어내지 않는다. 엔진이 05에서 사람에게 「앞에 전면장」으로 권하고, 사람이 고르면 그 장 앞에 짙은 바탕 한 문장 장이 들어간다.\n"
+            "새 문장을 지어내지 않는다. 엔진이 06 시작에서 사람에게 권하고, 사람이 고르면 엔진이 그 장 앞에 짙은 바탕 한 문장 장을 넣는다(직접 넣지 말 것).\n"
             "- 근거(디자인지식): 「핵심 하나는 화면 가득 키운다」 · 「강조는 소수에만 준다」 — 많으면 강조가 사라진다.\n")
 
 

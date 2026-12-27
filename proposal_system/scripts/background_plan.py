@@ -412,7 +412,8 @@ def _check_shape(name: str, sh: dict, mine: list[dict], classes: dict[str, str],
         return
     for s in mine:
         n, cls = s.get("n"), classes.get(str(s.get("n")))
-        if cls in ("content", "toc") and kind == "dark":
+        closing = str(s.get("template_id") or "") in ("closing_thanks", "closing")
+        if cls in ("content", "toc") and kind == "dark" and not closing:
             err.append(f"모양 '{name}': 본문·목차({n}장)에는 dark를 쓸 수 없다")
             break
         if cls in ("cover", "divider") and kind == "band":

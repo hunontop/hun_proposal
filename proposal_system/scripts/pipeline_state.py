@@ -22,7 +22,7 @@ OPTIONAL_CHECKPOINTS = ("research", "design_refs", "skeleton_review", "wireframe
 ROUTE_CHECKPOINTS = ("imagedeck_prompt_ack", "imagedeck_ack")
 
 
-INPUT_CHECKPOINTS = ("our_files", "our_answers")
+INPUT_CHECKPOINTS = ("our_files", "our_answers", "refs_in")
 
 HUMAN_CHECKPOINTS = ("skeleton_review", "decision", "wireframe_review", "design_refs", "design",
                      "imagedeck_prompt_ack", "imagedeck_ack", "theme_confirm") + INPUT_CHECKPOINTS
@@ -69,6 +69,8 @@ CHECKPOINT_LABEL = {
 
     "our_files": "우리 쪽 자료 올리기 (회사소개서·실적·메모 - 내용 만들기 전)",
     "our_answers": "질문에 답하기 (AI가 뽑은 모자란 정보 - 빈 답은 「확인 필요」로)",
+
+    "refs_in": "06 시작 (레퍼런스 올리기 - 구조용·디자인용 · 덱 제작 방식 · 핵심 메시지 전면장)",
 }
 
 
@@ -98,6 +100,7 @@ STAGE_LABEL = {
 
     "design_contract": "테마 확정 (색·「슬라이드 프레임」 규칙 묶기)",
     "volume_adjust": "분량 조정 (05에서 고른 덜어내기·나누기를 글에 반영)",
+    "statement_insert": "핵심 메시지 전면장 넣기 (06에서 고른 장 앞에 — 엔진이 넣는다)",
     "review_run": "검토 의견 받기 (쓴 맥락을 모르는 새 눈으로)",
     "review_apply": "검토 반영 (05에서 고른 의견을 글에 반영)",
     "stage9_bundle": "디자인 입히기 - 프롬프트 묶기",
@@ -473,6 +476,13 @@ def is_stale(run: Path, name: str, cleared_at: str | None) -> str | None:
 
 
         if mtime > stamp:
+            if name == "decision" and filename == "storyline.json":
+                try:
+                    import volume
+                    if volume.engine_only_change(run):
+                        continue
+                except Exception:
+                    pass
             return filename
     return None
 
@@ -947,8 +957,10 @@ def _ref_table_next(run: Path, rid: str, handoff: str, stage: str, for_stage: st
         return {
             "kind": "llm", "for_stage": for_stage, "handoff": handoff,
             "why": f"「에이전트 차례」 사람이 레퍼런스를 올렸다({files}) — 쪽마다 보고 쓰임새를 추천해 {run / 'ref_suggest.json'} 에 "
-                   "쓴 뒤 go. 지금 단계와 상관없이 **쓰임새 전부를 한 번에**(구성·「전체 디자인」·「이미지 화풍」·「상자 디자인」·「맞춤 슬라이드」 참고) — "
-                   "화면이 단계마다 그 칸만 열어 보여 준다. 파일이 여럿이면 {\"files\": [{source, pages, note}, …]}. "
+                   "쓴 뒤 go. **쓰임새 전부를 한 번에**(구성·「전체 디자인」·「이미지 화풍」·「상자 디자인」·「맞춤 슬라이드」 참고) — "
+                   "사람이 06에서 표 하나로 한 번에 확정한다(1.60). 사람이 올릴 때 밝힌 쓰임을 지킨다: **구조용** 파일은 구성(layout)만, "
+                   "**디자인용** 파일은 전체 디자인·상자·화풍·맞춤장만 추천한다(구조용 파일의 색이 테마로 새지 않게 — 쓰임은 ref_table.json의 kinds). "
+                   "파일이 여럿이면 {\"files\": [{source, pages, note}, …]}. "
                    "형식·잘라 넣기 네모는 status 출력의 「사람이 웹에 올렸지만」 절.",
             "command": f"{run / 'ref_suggest.json'} 작성 → go --run {rid}",
         }
@@ -960,6 +972,45 @@ def _ref_table_next(run: Path, rid: str, handoff: str, stage: str, for_stage: st
                    "보고 고친 뒤 확정한다(안 쓰면 체크를 풀고 확정). 에이전트는 그때까지 이 단계 작업을 하지 않는다.",
             "command": f"run 화면 /run/{rid} 의 레퍼런스 표에서 확정 (실행 명령 아님)",
         }
+    return None
+
+
+def start06_applies(run: Path, stages: dict[str, dict[str, Any]]) -> bool:
+    run = Path(run)
+    if read_ack(run, "refs_in") is not None:
+        return True
+    if not (run / "our_info").is_dir():
+        return False
+    return not any(k in stages for k in ("wireframe_bundle", "wireframe_apply", "design_contract", "imagedeck_bundle")) \
+        and not (run / "wireframe.json").is_file()
+
+
+def _start06_next(run: Path, stages: dict[str, dict[str, Any]], rid: str, cleared, checkpoint_why) -> dict[str, Any] | None:
+    if not start06_applies(run, stages):
+        return None
+    if not cleared("refs_in"):
+        try:
+            import ref_table
+            ref_table.seed_from_content(run)
+        except Exception:
+            pass
+        return {
+            "kind": "checkpoint", "checkpoint": "refs_in", "optional": True, "human": True,
+            "why": checkpoint_why("refs_in",
+                                  "06 시작 — 05까지는 가안이었다(간이덱 저장됨). 여기서부터 디자인이다. run 화면 06에서 ① 레퍼런스를 "
+                                  "「구조용」(쪽 구성·제목줄·요지 자리·배치를 따를 것)과 「디자인용」(색·룩·상자·그림체를 따를 것)으로 올리고 "
+                                  "② 「덱 제작 방식」을 정하고 ③ 「핵심 메시지 전면장」(AI 추천이 미리 골라짐, 3장까지)을 고른 뒤 다 정했어요 버튼. "
+                                  "레퍼런스가 없으면 레퍼런스 없이 진행 버튼."),
+            "command": "run 화면 06에서 다 정했어요 버튼 또는 레퍼런스 없이 진행 버튼 (실행 명령 아님)",
+            "review": [str(run / "_uploads")],
+        }
+    try:
+        import volume
+        if volume.statement_sync_needed(run):
+            return {"kind": "command", "stage": "statement_insert", "command": f"{_py()} go --run {rid}",
+                    "why": "사람이 06에서 고른 핵심 메시지 전면장을 장 앞에 넣는다(엔진이 넣는다 — 그 장의 요지 문장 그대로, 새 글 없음)."}
+    except Exception:
+        pass
     return None
 
 
@@ -1297,6 +1348,11 @@ def _next_step(
         }
 
 
+    start06 = _start06_next(run, stages, rid, cleared, checkpoint_why)
+    if start06 is not None:
+        return start06
+
+
     skip_wireframe = is_image_route and wf_mode_img == "off"
     if not skip_wireframe and not cleared("design"):
         wf_json = run / "wireframe.json"
@@ -1444,6 +1500,19 @@ def _next_step(
                        "빼거나 장·레퍼런스 쪽을 고쳐 저장한 뒤 go. 에이전트는 그때까지 적용안을 짜지 않는다.",
                 "command": f"run 화면 /run/{rid} 의 「테마 구성」에서 고르기 (실행 명령 아님)",
             }
+        plan_err = run / "theme" / "plan_error.json"
+        if not cleared("theme_confirm") and plan_err.is_file() and (run / "master_design.json").is_file() \
+                and plan_err.stat().st_mtime >= (run / "master_design.json").stat().st_mtime:
+            try:
+                msg = json.loads(plan_err.read_text(encoding="utf-8")).get("error") or ""
+            except (OSError, ValueError):
+                msg = ""
+            return {
+                "kind": "llm", "for_stage": "design_contract", "handoff": "secure" if mode == "secure" else "direct",
+                "why": f"「에이전트 차례」 테마 적용안(master_design.json)의 배경 계획을 엔진이 받지 못했다 — {msg[:300]}. "
+                       "고쳐 저장하고 go(07 견본은 지금 계획이 빠진 모습이라 사람에게 확정을 넘기지 않는다).",
+                "command": f"{run / 'master_design.json'} 고쳐 저장 → go --run {rid}",
+            }
         import theme_ref
         if not cleared("theme_confirm") and theme_ref.needs_redo(run):
             return {
@@ -1474,6 +1543,20 @@ def _next_step(
                        "사람이 「키 컬러」를 정했으면 강조색은 그 색을 쓴다. 적용하지 않기로 했으면 master_design.none 파일을 만들고 go.",
                 "command": f"{run / 'master_design_prompt.md'} 대로 {run / 'master_design.json'} 저장 → go --run {rid}",
             }
+        if not cleared("theme_confirm"):
+            try:
+                rep = theme_ref.css_report(run)
+            except Exception:
+                rep = None
+            if rep and rep.get("unknown") and theme_ref.preview_fresh(run):
+                bad = "; ".join(f"{x['sel']}({', '.join(x['names'])})" for x in rep["unknown"][:6])
+                return {
+                    "kind": "llm", "for_stage": "design_contract", "handoff": "secure" if mode == "secure" else "direct",
+                    "why": f"「에이전트 차례」 맞춤 테마 CSS {len(rep['unknown'])}줄이 엔진에 없는 이름이라 적용되지 않았다 — {bad}. "
+                           "master_design_prompt.md의 「맞춤 테마 CSS의 칸 이름」 목록의 이름으로 theme/theme.css를 고쳐 저장하고 go"
+                           "(사람에게 확정을 넘기기 전에 — 지금 견본은 그 부분이 기본 모양이다).",
+                    "command": f"{run / 'theme' / 'theme.css'} 고쳐 저장 → go --run {rid}",
+                }
         if not cleared("theme_confirm") and theme_ref.self_check_needed(run):
 
             return {
@@ -2007,7 +2090,8 @@ def format_status(view: dict[str, Any]) -> str:
     lines.append(f"- 왜: {step['why']}")
     lines.append(f"- 다음 커맨드: {step['command']}")
     for path in step.get("review", []):
-        lines.append(f"- 검토: {path}")
+        if Path(path).exists():
+            lines.append(f"- 검토: {path}")
     check = human_check_path(run_dir, step)
     if check:
 
@@ -2020,6 +2104,12 @@ _WEB_CHOICE_FILES = {
     "slide_form.json": "슬라이드별 그리는 방식",
     "deck_form.json": "「덱 제작 방식」",
     "ref_board.json": "「레퍼런스 배정표」 선택",
+
+    "volume_mode.json": "「분량 기준」", "volume_picks.json": "분량 조정(덜어내기·나누기)",
+    "statement_picks.json": "핵심 메시지 전면장", "ref_table.json": "레퍼런스 표(쓰임·확정)",
+    "structure_pick.json": "06 「쪽 구조」(부제 줄·쪽 역할)", "theme_plan_pick.json": "07 「테마 구성」",
+    "theme_mode.json": "07 레퍼런스 반영 방식", "theme_check.json": "07 에이전트 자기 대조",
+    "font_pick.json": "07 글꼴", "review_choice.json": "05 검토 의견(누가 검토)",
 }
 
 

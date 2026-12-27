@@ -10,7 +10,11 @@ import look
 FILE = "ref_table.json"
 COLUMNS = [("layout", "06"), ("look", "07"), ("box", "07"), ("style", "08"), ("drawn", "08")]
 REGION_USES = ("style", "box")
-STAGE_USES = {"06": ["layout"], "07": ["look", "box"], "08": ["style", "drawn"], "11": ["style"]}
+
+STAGE_USES = {"06": ["layout", "look", "box", "style", "drawn"], "07": ["look", "box"], "08": ["style", "drawn"], "11": ["style"]}
+
+KINDS = {"structure": "구조용", "design": "디자인용"}
+KIND_USES = {"structure": {"layout"}, "design": {"look", "box", "style", "drawn"}}
 STAGE_NAME = {"06": "06 슬라이드배치", "07": "07 테마확정", "08": "08 이미지프롬프트확인", "11": "11 슬라이드정독"}
 ASK = "레퍼런스 추천해줘"
 TO_HINT = "특정 슬라이드에만 쓰려면 채팅에 말하세요 (예: “업무보고 8쪽 배치를 5장에만”)"
@@ -27,7 +31,7 @@ def load(run: Path) -> dict:
         doc = {}
     if not isinstance(doc, dict):
         doc = {}
-    for k, v in (("refs", []), ("confirmed", {}), ("crops", {}), ("extra_pages", {})):
+    for k, v in (("refs", []), ("confirmed", {}), ("crops", {}), ("extra_pages", {}), ("kinds", {}), ("seeded", [])):
         doc.setdefault(k, v)
     return doc
 
@@ -38,6 +42,52 @@ def _save(run: Path, doc: dict) -> None:
 
 def _k(name: str, page: Any, use: str) -> str:
     return f"{name}|{int(page or 0)}|{use}"
+
+
+def kinds_of(doc: dict, name: str) -> list[str]:
+    ks = [k for k in (doc.get("kinds") or {}).get(name) or [] if k in KINDS]
+    return ks or list(KINDS)
+
+
+def allowed_uses(doc: dict, name: str) -> set[str]:
+    out: set[str] = set()
+    for k in kinds_of(doc, name):
+        out |= KIND_USES[k]
+    return out
+
+
+def set_kinds(run: Path, name: str, kinds: list[str]) -> list[str]:
+    ks = [k for k in dict.fromkeys(kinds or []) if k in KINDS]
+    if not ks:
+        raise ValueError("구조용·디자인용 중 하나는 골라야 합니다")
+    doc = load(run)
+    doc["kinds"][Path(str(name)).name] = ks
+    _save(run, doc)
+    return ks
+
+
+def seed_from_content(run: Path) -> list[str]:
+    run = Path(run)
+    try:
+        import our_info
+        files = our_info.list_content(run)
+    except Exception:
+        return []
+    doc = load(run)
+    added = []
+    for f in files:
+        if f.suffix.lower() not in look._IMG + (".pdf",) or f.name in doc["seeded"]:
+            continue
+        try:
+            up = look.save_upload(run, f.name, f.read_bytes())
+        except Exception:
+            continue
+        doc = load(run)
+        doc["seeded"].append(f.name)
+        doc["kinds"][up.name] = ["structure"]
+        _save(run, doc)
+        added.append(up.name)
+    return added
 
 
 def record(run: Path, source: "str | Path", page: Any, use: str, crops: "list | None", handles: list[dict]) -> None:
@@ -184,9 +234,10 @@ def rows(run: Path) -> list[dict]:
             except Exception:
                 pass
         if not pages:
-            out.append({"source": str(f), "name": name, "page": None, "thumb": None, "cells": {}, "regions": {},
+            out.append({"source": str(f), "name": name, "page": None, "thumb": None, "cells": {}, "regions": {}, "kinds": kinds_of(doc, name),
                         "pending": sg is None, "pdf": is_pdf, "npages": npages, "thumbs": thumbs})
             continue
+        ok_uses = allowed_uses(doc, name)
         for pg in pages:
             sugg = (sg or {}).get("pages", {}).get(str(pg)) if is_pdf else (sg or {}).get("uses")
             cells, regions = {}, {}
@@ -194,6 +245,8 @@ def rows(run: Path) -> list[dict]:
                 rec = recs.get(_k(name, pg, use))
                 if rec:
                     cells[use] = "added"
+                elif use not in ok_uses:
+                    cells[use] = "na"
                 elif sugg and use in sugg:
                     cells[use] = "rec"
                 if use in REGION_USES:
@@ -206,6 +259,7 @@ def rows(run: Path) -> list[dict]:
                 except ValueError:
                     thumb = None
             out.append({"source": str(f), "name": name, "page": pg, "thumb": thumb, "cells": cells, "regions": regions,
+                        "kinds": kinds_of(doc, name),
                         "pending": sg is None and not any(c == "added" for c in cells.values()),
                         "pdf": is_pdf, "npages": npages, "thumbs": thumbs if is_pdf else []})
     return out
@@ -254,7 +308,8 @@ def view(run: Path, stage: "str | None") -> dict:
     return {"columns": [{"use": u, "label": look.USE_SHORT[u], "stage": st, "stage_name": STAGE_NAME.get(st, st),
                          "state": cs[u], "region": u in REGION_USES} for u, st in COLUMNS],
             "rows": rows(run), "legacy": legacy(run), "unsuggested": [f.name for f in unsuggested(run)],
-            "confirmed": load(run)["confirmed"], "ask": ASK, "to_hint": TO_HINT, "stage": stage}
+            "confirmed": load(run)["confirmed"], "ask": ASK, "to_hint": TO_HINT, "stage": stage,
+            "kinds": KINDS, "kind_uses": {k: sorted(v) for k, v in KIND_USES.items()}}
 
 
 def waiting(run: Path, uses: list[str]) -> "str | None":
@@ -277,7 +332,7 @@ def confirm(run: Path, uses: list[str], picks: list[dict]) -> dict:
         if use not in uses:
             continue
         r = by.get((str(p.get("name")), p.get("page")))
-        if not r or r["page"] is None or r["cells"].get(use) == "added":
+        if not r or r["page"] is None or r["cells"].get(use) in ("added", "na"):
             continue
         region = r["regions"].get(use) if use in REGION_USES else None
         crops = region if isinstance(region, list) and region else None

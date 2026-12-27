@@ -11,7 +11,7 @@ DIRNAME = ".rewind"
 LOG = "log.json"
 SKIP = {DIRNAME, "checkpoint_ack", "journey"}
 
-GATE_ORDER = ["our_files", "our_answers", "skeleton_review", "decision", "wireframe_review", "theme_confirm",
+GATE_ORDER = ["our_files", "our_answers", "skeleton_review", "decision", "refs_in", "wireframe_review", "theme_confirm",
               "imagedeck_prompt_ack", "imagedeck_ack", "design"]
 
 
@@ -94,6 +94,14 @@ def rewind(run: Path, gate: str) -> dict[str, Any]:
         if p.name != DIRNAME:
             shutil.move(str(p), str(keep / p.name))
     _copy_run(src, run)
+
+
+    up_old = keep / "_uploads"
+    if up_old.is_dir():
+        (run / "_uploads").mkdir(exist_ok=True)
+        for f in up_old.iterdir():
+            if f.is_file() and not (run / "_uploads" / f.name).exists():
+                shutil.copy2(f, run / "_uploads" / f.name)
 
     before = GATE_ORDER[:GATE_ORDER.index(gate)] if gate in GATE_ORDER else []
     old_acks = keep / "checkpoint_ack"

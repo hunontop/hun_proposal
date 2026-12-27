@@ -500,5 +500,6 @@ def image_note(run: Path, n: Any) -> "str | None":
     if not c:
         return None
     if c.get("approach") == "bespoke":
-        return f"레퍼런스 장 표 결정(사람 선택): 이 장만을 위해 짠 배치 — {c.get('why') or ''}".strip()
+
+        return "레퍼런스 장 표 결정(사람 선택): 이 장만을 위해 짠 배치 — 「배치 가안」의 자리를 그대로 따른다"
     return None

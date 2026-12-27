@@ -165,6 +165,10 @@ def _base_css(tokens: dict) -> str:
       linear-gradient(135deg, var(--c-section-cover, #1f3864), var(--primary)); color: #fff; }}
     .cover .slide__title {{ color: #fff; font-size: var(--type-title); }}
     .cover .slide__msg {{ color: #d6dce5; }}
+    .cover.statement {{ align-items: center; text-align: center; }}
+    .statement .st-text {{ font-size: calc(var(--type-title) * .82); font-weight: 800; line-height: 1.35; color: #fff;
+      max-width: 82%; margin: 0 auto; word-break: keep-all; }}
+    .statement .st-rule {{ width: 72px; height: 4px; background: rgba(255,255,255,.55); margin: 28px auto 0; border-radius: 2px; }}
     /* 카드 그리드 */
     .cards {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(0,1fr)); gap: 1.2vw; margin-top: .6em; }}
     .card {{ border: 1px solid var(--line); border-radius: 8px; padding: 1em; background: #fafafa; }}
@@ -563,6 +567,11 @@ def _fallback_text_items(f: dict) -> list[str]:
     return out
 
 
+def r_statement(slide, f):
+    text = f.get("section_title") or slide.get("title") or ""
+    return f'<div class="st-text">{_esc(text)}</div><div class="st-rule"></div>'
+
+
 def r_fallback(slide, f):
     items = [str(b) for b in (slide.get("body") or [])] + _fallback_text_items(f)
     lis = "".join(f"<li>{_esc(x)}</li>" for x in dict.fromkeys(items))
@@ -768,6 +777,9 @@ def render(deck: dict, catalog: "str | list[str] | None" = None,
                     f"slide {s.get('slide_id')}: compose 렌더 실패({type(exc).__name__}: {exc}) → fallback"
                 )
                 inner = r_fallback(s, fields)
+        elif fields.get("statement"):
+            cls = "cover statement"
+            inner = r_statement(s, fields)
         else:
             tid = s.get("template_id")
             tdef = tmap.get(tid) if tid else None

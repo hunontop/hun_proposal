@@ -216,6 +216,7 @@
       <div style="margin-top:8px;display:grid;gap:8px">
         <input id="sbName" placeholder="run 이름(예: 신입교육-0105)" style="padding:8px;border:1px solid #dfe3e8;border-radius:8px">
         <textarea id="sbText" rows="8" placeholder="# 요구사항 — 무엇을 만들지&#10;## 만들 것&#10;- …&#10;(슬라이드 목록을 「### 1. 제목」 꼴로 적으면 그 목록이 그대로 「슬라이드 구성」이 됩니다)" style="padding:8px;border:1px solid #dfe3e8;border-radius:8px;font:inherit"></textarea>
+        <div style="font-size:13px">시작 자료(있으면) <input type="file" id="sbFiles" multiple accept=".pdf,.hwp,.hwpx,.pptx,.docx,.xlsx,.txt,.md"> <small style="color:var(--muted)">PDF·HWP·HWPX·PPTX·DOCX — 글자를 뽑아 브리프에 붙이고, 원본은 뒤 단계가 첨부로 읽습니다. 자료만 올리고 위 칸은 비워도 됩니다</small></div>
         <div><button type="button" id="sbGo" style="padding:7px 14px;border-radius:8px;border:1px solid #e8590c;background:#e8590c;color:#fff;font-weight:700">시작하기</button>
           <span id="sbMsg" role="status" aria-live="polite" style="margin-left:8px;font-size:13px"></span></div>
       </div>
@@ -789,8 +790,12 @@ async function doSearch(){
 document.getElementById("sbGo").onclick=async()=>{   // 1.15: 브리프로 새 run 시작
   const m=document.getElementById("sbMsg"); m.style.color="";
   const btn=document.getElementById("sbGo"); btn.disabled=true; m.textContent="시작하는 중…";
+  const files=[];   // 1.60: 시작 자료(PDF·HWP·PPT 등)
+  for(const f of [...document.getElementById("sbFiles").files]){
+    const data=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=no;fr.readAsDataURL(f);});
+    files.push({name:f.name,data});}
   const r=await api("/api/start-brief",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({name:document.getElementById("sbName").value.trim(),text:document.getElementById("sbText").value})});
+    body:JSON.stringify({name:document.getElementById("sbName").value.trim(),text:document.getElementById("sbText").value,files})});
   btn.disabled=false;
   if(r.error){ m.style.color="#b3261e"; m.textContent=r.error; return; }
   m.textContent=r.next+" 여정 화면으로 갑니다…";

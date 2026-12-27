@@ -34,6 +34,7 @@ import design_contract
 import ref_board
 import page_structure
 import theme_plan
+import quickdeck
 import typo
 import style_review
 import journey_folders
@@ -53,7 +54,7 @@ FOLD_IDLE_DAYS = 14
 VALID_DECISIONS = {"go", "hold", "skip", ""}
 VALID_ACK_DECISIONS = {"confirm", "skip"}
 SKIPPABLE_ACK_GATES = ("design_refs", "skeleton_review", "wireframe_review", "theme_confirm",
-                       "our_files", "our_answers")
+                       "our_files", "our_answers", "refs_in")
 ROOT = HERE.parent
 RUNS = ROOT / "proposal_system" / "workspace" / "runs"
 
@@ -110,6 +111,7 @@ def engine_status() -> dict:
     changed = now_version != STARTED_VERSION or _engine_mtime() > STARTED_MTIME + 1
     return {
         "version": STARTED_VERSION, "disk_version": now_version, "stale": changed, "update": dict(UPDATE),
+        "root": str(ROOT),
         "message": ((f"엔진이 바뀌었습니다(켤 때 {STARTED_VERSION} → 지금 {now_version}). "
                      if now_version != STARTED_VERSION else
                      f"대시보드를 켠 뒤에 엔진 파일이 바뀌었습니다(엔진 {now_version}). ")
@@ -366,7 +368,7 @@ def _validated_run_dir(value) -> Path:
     if run.parent != RUNS.resolve():
         raise RequestError("안전하지 않은 run 경로입니다")
     if not run.is_dir():
-        raise FileNotFoundError(f"run을 찾지 못했습니다: {run_id}")
+        raise FileNotFoundError(f"run을 찾지 못했습니다: {run_id} — 이 대시보드는 {RUNS} 를 봅니다(다른 폴더의 run이면 그 폴더의 대시보드를 따로 띄우세요)")
     return run
 
 
@@ -385,7 +387,27 @@ def write_checkpoint_ack(run_id, gate, decision) -> dict:
     path = pipeline_state.ack_path(run, gate)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(ack, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return {"ok": True, "run_id": run.name, "ack": ack, "path": str(path)}
+    out = {"ok": True, "run_id": run.name, "ack": ack, "path": str(path)}
+    if gate == "decision" and decision == "confirm":
+        try:
+            q = quickdeck.save(run)
+            out["quickdeck"] = {"html": q["html"].name, "pdf": q["pdf"].name if q["pdf"] else None, "note": q["note"]}
+        except Exception as exc:
+            out["quickdeck"] = {"error": f"{type(exc).__name__}: {exc}"}
+    return out
+
+
+def save_quickdeck(run_id) -> dict:
+    run = _validated_run_dir(run_id)
+    try:
+        q = quickdeck.save(run)
+    except FileNotFoundError as exc:
+        raise RequestError(str(exc)) from exc
+    where = f"run 폴더의 {quickdeck.DIRNAME}/"
+    msg = f"간이덱을 저장했습니다 — {where}{q['html'].name}" + (f" · {q['pdf'].name}" if q["pdf"] else "")
+    if q["note"]:
+        msg += f" ({q['note']})"
+    return {"ok": True, "next": msg, "quickdeck": quickdeck.view(run)}
 
 
 def request_imagedeck_review(run_id) -> dict:
@@ -727,7 +749,21 @@ def _review05_view(run: Path) -> dict:
             "cli_label": review.CLI_LABEL.get(s.get("cli") or "", ""), "cli_ok": bool((s.get("test") or {}).get("ok")),
             "secure": secure, "result": res, "picks": review.load_picks(run),
             "pending": len(review.apply_pending(run)), "has_story": (run / "storyline.json").is_file(),
-            "stray": review.stray_changes(run)}
+            "stray": review.stray_changes(run),
+            "detected": _review_detected() if not s.get("cli") else []}
+
+
+_REVIEW_DETECTED: "list | None" = None
+
+
+def _review_detected() -> list:
+    global _REVIEW_DETECTED
+    if _REVIEW_DETECTED is None:
+        try:
+            _REVIEW_DETECTED = [review.CLI_LABEL.get(k, k) for k, v in review.detect().items() if v]
+        except Exception:
+            _REVIEW_DETECTED = []
+    return _REVIEW_DETECTED
 
 
 def set_review_choice(run_id, by) -> dict:
@@ -797,19 +833,39 @@ def set_volume_picks(run_id, picks, statements=None) -> dict:
     run = _validated_run_dir(run_id)
     if not isinstance(picks, dict):
         raise RequestError("picks는 {장 번호: trim|split|keep}")
-    st_on = []
-    if isinstance(statements, dict):
-        try:
-            sdoc = volume.save_statements(run, statements)
-        except ValueError as exc:
-            raise RequestError(str(exc)) from exc
-        st_on = [n for n, v in sdoc["picks"].items() if v]
     doc = volume.save_picks(run, picks)
     todo = [n for n, v in doc["picks"].items() if v in ("trim", "split")]
-    parts = ([f"덜어내기·나누기 {len(todo)}장"] if todo else []) + ([f"전면장 {len(st_on)}장({', '.join(st_on)}장 앞)"] if st_on else [])
+    parts = [f"덜어내기·나누기 {len(todo)}장"] if todo else []
     nxt = (f"정했습니다 — {' · '.join(parts)}. 에이전트에게 “{run.name} run go”라고 하면 글을 고친 뒤 05를 다시 보여 드립니다"
            if parts else "정했습니다 — 고칠 장이 없습니다")
     return {"ok": True, "next": nxt}
+
+
+def set_statement_picks(run_id, statements) -> dict:
+    run = _validated_run_dir(run_id)
+    if not isinstance(statements, dict):
+        raise RequestError("statements는 {장 번호: true|false}")
+    if (run / "wireframe.json").is_file():
+        raise RequestError("「슬라이드 배치」를 짠 뒤에는 전면장을 바꾸지 않습니다(장 번호가 배치에 묶여 있음) — 06 시작으로 되돌아가세요")
+    try:
+        sdoc = volume.save_statements(run, statements)
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    on = [n for n, v in sdoc["picks"].items() if v]
+    return {"ok": True, "next": (f"전면장 {len(on)}장({', '.join(on)}장 앞)을 골랐습니다 — 06 시작을 마치면 엔진이 넣습니다"
+                                 if on else "전면장 없이 갑니다"), "statements": volume.statement_view(run)}
+
+
+def set_ref_kinds(run_id, name, kinds) -> dict:
+    run = _validated_run_dir(run_id)
+    name = Path(str(name or "")).name
+    if not name:
+        raise RequestError("파일 이름이 필요합니다")
+    try:
+        ks = ref_table.set_kinds(run, name, kinds if isinstance(kinds, list) else [])
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    return {"ok": True, "next": f"{name}: " + "·".join(ref_table.KINDS[k] for k in ks)}
 
 
 def _structure_view(run: Path) -> "dict | None":
@@ -1317,6 +1373,8 @@ def run_summary(run_id: str) -> dict:
         "theme_ref": _theme_ref_view(run),
         "volume": _volume_view(run),
         "review05": _review05_view(run),
+        "quickdeck": quickdeck.view(run),
+        "statements": volume.statement_view(run) if (run / "storyline.json").is_file() else None,
         "free_edit": _free_edit_view(run),
         "go": {**_go_next(run), "running": (_GO_JOBS.get(run.name) or {}).get("state") == "running"},
     }
@@ -1353,13 +1411,15 @@ def _style_limit_note(run: Path, got: dict) -> str:
             "가장 닮게 하고 싶은 쪽만 남기고 나머지는 빼 주세요(삽화가 큰 쪽이 잘 먹힙니다)")
 
 
-def upload_reference(run_id, name, data_b64) -> dict:
+def upload_reference(run_id, name, data_b64, kind=None) -> dict:
     import base64
     run = _validated_run_dir(run_id)
     try:
         data = base64.b64decode(str(data_b64 or "").split(",")[-1], validate=False)
         f = look.save_upload(run, str(name or ""), data)
         th = look.page_thumbs(run, str(f))
+        if kind in ref_table.KINDS:
+            ref_table.set_kinds(run, f.name, [kind])
     except (look.LookError, ValueError) as exc:
         raise RequestError(str(exc)) from exc
     return {"ok": True, "path": str(f), **th,
@@ -1480,13 +1540,15 @@ def ref_table_page(run_id, name, page) -> dict:
     return {"ok": True, "next": f"{pg}쪽을 표에 더했습니다"}
 
 
-def ref_upload_path(run_id, path) -> dict:
+def ref_upload_path(run_id, path, kind=None) -> dict:
     run = _validated_run_dir(run_id)
     src = Path(str(path or "").strip().strip('"'))
     if not src.is_file():
         raise RequestError(f"파일이 없습니다: {src}")
     try:
         f = look.save_upload(run, src.name, src.read_bytes())
+        if kind in ref_table.KINDS:
+            ref_table.set_kinds(run, f.name, [kind])
     except look.LookError as exc:
         raise RequestError(str(exc)) from exc
     return {"ok": True, "path": str(f), "next": f"올렸습니다: {f.name} — 쓰임새는 AI가 추천합니다(다음 단계 진행 버튼 또는 채팅에 「{ref_table.ASK}」)"}
@@ -1835,18 +1897,25 @@ def rewind_run(run_id, gate) -> dict:
     return {"ok": True, **r, "next": f"「{label}」로 되돌아갔습니다. 고친 뒤 확인을 누르면 그 뒤 단계를 다시 거칩니다."}
 
 
-def our_upload(run_id, name, data) -> dict:
+def _our_kind(kind) -> str:
+    return "content" if str(kind or "") == "content" else "own"
+
+
+def our_upload(run_id, name, data, kind=None) -> dict:
     run = _validated_run_dir(run_id)
     try:
-        out = our_info.save_upload(run, name, data)
+        out = our_info.save_upload(run, name, data, _our_kind(kind))
     except our_info.OurInfoError as exc:
         raise RequestError(str(exc)) from exc
-    return {"ok": True, "name": out.name, "files": our_info.view(run)["files"]}
+    v = our_info.view(run)
+    return {"ok": True, "name": out.name, "files": v["files"], "content_files": v["content_files"]}
 
 
-def our_drop(run_id, name) -> dict:
+def our_drop(run_id, name, kind=None) -> dict:
     run = _validated_run_dir(run_id)
-    return {"ok": our_info.drop_file(run, name), "files": our_info.view(run)["files"]}
+    ok = our_info.drop_file(run, name, _our_kind(kind))
+    v = our_info.view(run)
+    return {"ok": ok, "files": v["files"], "content_files": v["content_files"]}
 
 
 def our_save(run_id, memo, answers) -> dict:
@@ -1939,19 +2008,22 @@ def save_skeleton(run_id, rows) -> dict:
 BRIEFS = ROOT / "proposal_system" / "workspace" / "briefs"
 
 
-def start_brief_run(name, text, mode="direct") -> dict:
+def start_brief_run(name, text, mode="direct", files=None) -> dict:
     name = str(name or "").strip()
     text = str(text or "")
     if not name or not SAFE_RUN.fullmatch(name) or ".." in name or name.startswith(("_", ".")):
         raise RequestError("run 이름은 글자·숫자·점·밑줄·하이픈으로(맨 앞에 _ · . 금지)")
-    if len(text.strip()) < 20:
-        raise RequestError("브리프가 너무 짧습니다 - 무엇을 만들지 몇 줄이라도 적어 주세요")
+    files = [f for f in (files or []) if isinstance(f, dict) and f.get("name") and f.get("data")]
+    if len(text.strip()) < 20 and not files:
+        raise RequestError("브리프가 너무 짧습니다 - 무엇을 만들지 몇 줄이라도 적거나, 시작 자료(PDF·HWP·PPT 등)를 올려 주세요")
     if mode not in pipeline_state.MODES:
         raise RequestError(f"모드는 {', '.join(pipeline_state.MODES)} 중 하나")
     if (RUNS / name).exists():
         raise RequestError(f"이미 있는 run 이름입니다: {name}")
     BRIEFS.mkdir(parents=True, exist_ok=True)
     brief = BRIEFS / f"{name}.md"
+    if files:
+        text = _brief_with_files(name, text, files)
     brief.write_text(text if text.endswith("\n") else text + "\n", encoding="utf-8")
     proc = _pipeline("start", "--brief", str(brief), "--mode", mode, "--run-name", name, "--selected-by", "dashboard")
     if proc.returncode != 0 or not (RUNS / name).is_dir():
@@ -1959,6 +2031,31 @@ def start_brief_run(name, text, mode="direct") -> dict:
     from urllib.parse import quote
     return {"ok": True, "run": name, "url": f"/run/{quote(name)}",
             "next": f"시작했습니다. 이제 에이전트에게 “{name} run go”라고 하면 이어 갑니다."}
+
+
+def _brief_with_files(name: str, text: str, files: list) -> str:
+    import base64
+    d = BRIEFS / f"{name}_files"
+    d.mkdir(parents=True, exist_ok=True)
+    lines, bodies = [], []
+    for f in files[:10]:
+        try:
+            fname = our_info._safe_name(str(f["name"]))
+        except our_info.OurInfoError as exc:
+            raise RequestError(f"{f['name']}: {exc}") from exc
+        raw = base64.b64decode(str(f["data"]).split(",", 1)[-1], validate=False)
+        if not raw or len(raw) > our_info.MAX_UPLOAD:
+            raise RequestError(f"{fname}: 비었거나 너무 큽니다(최대 {our_info.MAX_UPLOAD // 1024 // 1024}MB)")
+        out = d / fname
+        out.write_bytes(raw)
+        lines.append(f"- {out.resolve().relative_to(ROOT).as_posix()}")
+        got, note = our_info.extract_text(out)
+        got = (got or "").encode("utf-8", "ignore").decode("utf-8").strip()
+        head = f"### {fname}" + (f"\n({note})" if note else "")
+        bodies.append(f"{head}\n\n{got[:15000]}" + ("\n(…길어서 여기까지 — 원본은 위 경로)" if len(got) > 15000 else "") if got else head)
+    title = text.strip() or f"# {name}\n\n(시작 자료로 시작 — 무엇을 만들지는 자료와 이어지는 질문에서 정한다)"
+    return (title.rstrip() + "\n\n## 시작 자료(올린 파일)\n" + "\n".join(lines)
+            + "\n\n## 시작 자료에서 뽑은 글자\n\n" + "\n\n".join(bodies) + "\n")
 
 
 def pick_style(run_id, pick) -> dict:
@@ -2119,7 +2216,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/deck-form", "/api/ref-board-pick", "/api/style-pick", "/api/start-brief",
             "/api/start-bid", "/api/skeleton", "/api/go", "/api/slide-verdict", "/api/slide-form",
             "/api/ref-add", "/api/ref-drop", "/api/look", "/api/theme-mode", "/api/theme-check", "/api/structure-pick", "/api/structure-roles", "/api/theme-plan", "/api/font-recheck", "/api/font-pick", "/api/font-set", "/api/volume-mode", "/api/volume-picks", "/api/review-choice", "/api/review-picks", "/api/review-again", "/api/review-paste-prompt", "/api/review-paste", "/api/review-setup", "/api/review-test", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
-            "/api/ref-page-big", "/api/ref-table-confirm", "/api/ref-file-drop", "/api/review-waive", "/api/review-fill", "/api/ref-table-drop", "/api/ref-table-legacy-drop", "/api/ref-table-crop", "/api/ref-table-page", "/api/ref-upload-path", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/our-save", "/api/run-hide", "/api/rewind", "/api/image-setup",
+            "/api/ref-page-big", "/api/ref-table-confirm", "/api/ref-file-drop", "/api/review-waive", "/api/review-fill", "/api/ref-table-drop", "/api/ref-table-legacy-drop", "/api/ref-table-crop", "/api/ref-table-page", "/api/ref-upload-path", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/quickdeck-save", "/api/ref-kinds", "/api/statement-picks", "/api/our-save", "/api/run-hide", "/api/rewind", "/api/image-setup",
         ):
             self._json(404, {"error": "not found"})
             return
@@ -2158,7 +2255,9 @@ class Handler(BaseHTTPRequestHandler):
                                                   payload.get("pages"), payload.get("to"), payload.get("note"),
                                                   payload.get("crops")),
             "/api/ref-drop": lambda: drop_reference(payload.get("run_id"), payload.get("use"), payload.get("key")),
-            "/api/ref-upload": lambda: upload_reference(payload.get("run_id"), payload.get("name"), payload.get("data")),
+            "/api/ref-upload": lambda: upload_reference(payload.get("run_id"), payload.get("name"), payload.get("data"), payload.get("kind")),
+            "/api/ref-kinds": lambda: set_ref_kinds(payload.get("run_id"), payload.get("name"), payload.get("kinds")),
+            "/api/statement-picks": lambda: set_statement_picks(payload.get("run_id"), payload.get("statements")),
             "/api/ref-table-confirm": lambda: ref_table_confirm(payload.get("run_id"), payload.get("picks")),
             "/api/ref-file-drop": lambda: ref_table_drop_file(payload.get("run_id"), payload.get("name")),
             "/api/review-waive": lambda: review_waive(payload.get("run_id")),
@@ -2166,7 +2265,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/ref-table-legacy-drop": lambda: ref_table_drop_legacy(payload.get("run_id"), payload.get("use"), payload.get("key")),
             "/api/ref-table-crop": lambda: ref_table_crop(payload.get("run_id"), payload.get("name"), payload.get("page"), payload.get("use"), payload.get("crops")),
             "/api/ref-table-page": lambda: ref_table_page(payload.get("run_id"), payload.get("name"), payload.get("page")),
-            "/api/ref-upload-path": lambda: ref_upload_path(payload.get("run_id"), payload.get("path")),
+            "/api/ref-upload-path": lambda: ref_upload_path(payload.get("run_id"), payload.get("path"), payload.get("kind")),
             "/api/review-fill": lambda: review_fill(payload.get("run_id"), payload.get("slide_id"), payload.get("tag"), payload.get("fact")),
             "/api/free-revert": lambda: revert_free_edit(payload.get("run_id"), payload.get("n")),
             "/api/ref-pages": lambda: reference_pages(payload.get("run_id"), payload.get("path")),
@@ -2192,11 +2291,12 @@ class Handler(BaseHTTPRequestHandler):
             "/api/ref-board-pick": lambda: pick_ref_board(payload.get("run_id"), payload.get("spec")),
             "/api/style-pick": lambda: pick_style(payload.get("run_id"), payload.get("pick")),
             "/api/start-brief": lambda: start_brief_run(payload.get("name"), payload.get("text"),
-                                                        payload.get("mode") or "direct"),
+                                                        payload.get("mode") or "direct", payload.get("files")),
             "/api/start-bid": lambda: start_bid_run(payload.get("bid_no")),
             "/api/start-notice": lambda: start_notice_run(payload.get("bid_no")),
-            "/api/our-upload": lambda: our_upload(payload.get("run_id"), payload.get("name"), payload.get("data")),
-            "/api/our-drop": lambda: our_drop(payload.get("run_id"), payload.get("name")),
+            "/api/quickdeck-save": lambda: save_quickdeck(payload.get("run_id")),
+            "/api/our-upload": lambda: our_upload(payload.get("run_id"), payload.get("name"), payload.get("data"), payload.get("kind")),
+            "/api/our-drop": lambda: our_drop(payload.get("run_id"), payload.get("name"), payload.get("kind")),
             "/api/rewind": lambda: rewind_run(payload.get("run_id"), payload.get("gate")),
             "/api/run-hide": lambda: hide_run(payload.get("run_id"), bool(payload.get("hide", True))),
             "/api/our-save": lambda: our_save(payload.get("run_id"), payload.get("memo"), payload.get("answers")),

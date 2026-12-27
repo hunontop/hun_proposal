@@ -122,7 +122,21 @@ def view(run: Path) -> "dict | None":
     p = pick(run)
     return {"pending": False, "errors": errs, "why": str(doc.get("why") or ""), "recommended": rec,
             "themes": [t for t in (_clean_theme(x) for x in (p or {}).get("themes") or rec) if t],
-            "picked": p is not None, "cards": CARDS, "max": MAX_THEMES}
+            "picked": p is not None, "cards": CARDS, "max": MAX_THEMES, "page_thumbs": _design_thumbs(run)}
+
+
+def _design_thumbs(run: Path) -> list[str]:
+    try:
+        import look, ref_table
+        d = Path(run) / look.UPLOAD_DIR
+        pdfs = [f for f in sorted(d.iterdir()) if f.suffix.lower() == ".pdf"] if d.is_dir() else []
+        if not pdfs:
+            return []
+        doc = ref_table.load(run)
+        pdfs.sort(key=lambda f: "design" not in ref_table.kinds_of(doc, f.name))
+        return look.page_thumbs(Path(run), str(pdfs[0]))["thumbs"]
+    except Exception:
+        return []
 
 
 def prompt_block(run: Path) -> str:
@@ -133,7 +147,7 @@ def prompt_block(run: Path) -> str:
                      + (f" · {t['look']}" if t["look"] else "") for t in th)
     return ("\n### 테마 구성 — 사람이 07에서 정했다(1.59, 바꾸지 않는다)\n"
             "background_plan의 shapes·palettes 묶음을 아래 테마마다 하나씩, 장 번호 그대로 짠다. 테마마다 그 레퍼런스 쪽을 기준으로 "
-            "모양·색을 읽는다(여러 쪽을 섞지 않는다). 핵심 메시지 전면장(05에서 고른 장 — fields.statement)은 `.slide.statement`로 꾸민다.\n"
+            "모양·색을 읽는다(여러 쪽을 섞지 않는다). 핵심 메시지 전면장(06 시작에서 고른 장 — fields.statement)은 `.slide.statement`로 꾸민다.\n"
             + rows + "\n")
 
 

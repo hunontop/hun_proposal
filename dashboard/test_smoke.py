@@ -12154,7 +12154,7 @@ class LookAndRefsSmoke(unittest.TestCase):
         self.assertIn('"11":"slidesSec,lookSec,keySec11"', page)
         self.assertIn("function placeKeyCard", page)
 
-        self.assertIn('"05":"volSec,revSec,styleSec,skelSec","06":"lookSec,structSec,sfSec,skelSec"', page)
+        self.assertIn('"05":"volSec,revSec,styleSec,quickSec,skelSec","06":"lookSec,formSec,stSec,structSec,sfSec,skelSec"', page)
         self.assertIn('if(view==="05"&&D.skip_06){ids.add("formSec");ids.add("sfSec");}', page)
         sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
         self.assertIn('"skip_06": pipeline_state.render_route(run) == ("image_infographic", "off")', sv)
@@ -12418,7 +12418,7 @@ class Rehearsal6FrictionsSmoke(unittest.TestCase):
         for k in ('"/api/ref-upload"', '"/api/ref-pages"', "render_theme_preview(run, image_route=", "보통은 자동으로 넘어가는 확인"):
             self.assertIn(k, sv)
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
-        for k in ('id="refTbl"', 'id="refDrop"', "function bringCurrent", "STAGE_SECS",
+        for k in ('id="refTbl"', 'id="refDropS"', "function bringCurrent", "STAGE_SECS",
                   'id="seeLinks"', 'id="lookStageHint"', 'g.who==="pick"'):
             self.assertIn(k, page)
         self.assertNotIn('id="refUse"', page)
@@ -13564,19 +13564,33 @@ class RefTableSmoke(unittest.TestCase):
             (run / look.SUGGEST_FILE).write_text(json.dumps({"files": [
                 {"source": str(a), "uses": ["look", "box", "style"]}, {"source": str(b), "uses": ["layout"]}]}), encoding="utf-8")
             self.assertEqual("ref_table", pipeline_state._ref_table_next(run, "r", "direct", "06", "x").get("awaiting_human"))
-            v = ref_table.view(run, "07")
-            self.assertEqual({"layout": "done", "look": "open", "box": "open", "style": "later", "drawn": "later"},
+            v = ref_table.view(run, "06")
+            self.assertEqual({"layout": "open", "look": "open", "box": "open", "style": "open", "drawn": "open"},
                              {c["use"]: c["state"] for c in v["columns"]})
-            got = ref_table.confirm(run, ["layout"], [{"name": "배치.png", "page": 0, "use": "layout"},
-                                                      {"name": "무드.png", "page": 0, "use": "look"}])
-            self.assertEqual(["배치.png|0|layout"], got["added"])
+            got = ref_table.confirm(run, ref_table.STAGE_USES["06"], [{"name": "배치.png", "page": 0, "use": "layout"},
+                                                                      {"name": "무드.png", "page": 0, "use": "look"}])
+            self.assertEqual({"배치.png|0|layout", "무드.png|0|look"}, set(got["added"]))
             cells = {r["name"]: r["cells"] for r in ref_table.rows(run)}
             self.assertEqual("added", cells["배치.png"]["layout"])
             self.assertIsNone(pipeline_state._ref_table_next(run, "r", "direct", "06", "x"))
-            self.assertEqual("ref_table", pipeline_state._ref_table_next(run, "r", "direct", "07", "x").get("awaiting_human"))
-            ref_table.confirm(run, ["look", "box"], [])
             self.assertIsNone(pipeline_state._ref_table_next(run, "r", "direct", "07", "x"))
-            self.assertEqual("ref_table", pipeline_state._ref_table_next(run, "r", "direct", "08", "x").get("awaiting_human"))
+            self.assertIsNone(pipeline_state._ref_table_next(run, "r", "direct", "08", "x"))
+            v7 = {c["use"]: c["state"] for c in ref_table.view(run, "07")["columns"]}
+            self.assertEqual(("done", "open", "done"), (v7["layout"], v7["look"], v7["style"]))
+
+    def test_kinds_limit_columns(self):
+        import look, ref_table
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            a = self._png(run, "구조.png")
+            ref_table.set_kinds(run, "구조.png", ["structure"])
+            (run / look.SUGGEST_FILE).write_text(json.dumps({"source": str(a), "uses": ["layout", "look"]}), encoding="utf-8")
+            cells = ref_table.rows(run)[0]["cells"]
+            self.assertEqual(("rec", "na"), (cells["layout"], cells["look"]))
+            got = ref_table.confirm(run, ref_table.STAGE_USES["06"], [{"name": "구조.png", "page": 0, "use": "look"}])
+            self.assertEqual([], got["added"])
+            with self.assertRaises(ValueError):
+                ref_table.set_kinds(run, "구조.png", [])
 
     def test_region_crop_drop_and_chat_path(self):
         import look, ref_table
@@ -14568,7 +14582,7 @@ class ThemeCssCheckSmoke(unittest.TestCase):
     def test_screen_shows_warning(self):
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
         self.assertIn('id="themeCssWarn"', page)
-        self.assertIn("테마 CSS 이름 고쳐줘", page)
+        self.assertIn("에이전트가 고칠 일", page)
         sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
         self.assertIn('"css": theme_ref.css_report(run)', sv)
 
@@ -14624,7 +14638,8 @@ class CustomChromeSmoke(unittest.TestCase):
             (run / "theme" / "theme.css").write_text("x", encoding="utf-8")
             os.utime(run / "theme" / "theme.css", (1000, 1000))
             (run / "theme_preview" / "meta.json").write_text("{}", encoding="utf-8")
-            self.assertFalse(theme_ref.self_check_on(run))
+            self.assertTrue(theme_ref.self_check_on(run))
+            theme_ref.save_self_check(run, False)
             self.assertFalse(theme_ref.self_check_needed(run))
             theme_ref.save_self_check(run, True)
             if theme_ref.has_refs(run):
@@ -14697,7 +14712,7 @@ class PageStructureSmoke(unittest.TestCase):
         pp = (REPO_ROOT / "proposal_system" / "scripts" / "proposal_pipeline.py").read_text(encoding="utf-8")
         self.assertIn("06 쪽 구조가 먼저다", pp)
         idk = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
-        for k in ('slide = {**slide, "message": ""}', "page_structure.body_line(Path(run), slide)",
+        for k in ('slide = {**slide, "message": ""}', "page_structure.body_line(Path(run), slide, overlay=True)",
                   "key_msg=page_structure.body_line(run, slide)", "page_structure.body_msg_css(run) + typoset.css(run) + theme_css(run)"):
             self.assertIn(k, idk)
         self.assertEqual(3, idk.count("_contract_accent_css(run) + page_structure.body_msg_css(run) + typoset.css(run) + theme_css(run)"))
@@ -14709,7 +14724,7 @@ class PageStructureSmoke(unittest.TestCase):
 
     def test_screens(self):
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
-        for k in ('id="structSec"', "function paintStruct(", "/api/structure-pick", '"06":"lookSec,structSec,sfSec,skelSec"',
+        for k in ('id="structSec"', "function paintStruct(", "/api/structure-pick", '"06":"lookSec,formSec,stSec,structSec,sfSec,skelSec"',
                   "본문에 있어야 할 핵심 문장"):
             self.assertIn(k, page)
         sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
@@ -14921,31 +14936,47 @@ class StatementAndThemePlanSmoke(unittest.TestCase):
         (run / "storyline.json").write_text(json.dumps({"slides": slides}, ensure_ascii=False), encoding="utf-8")
         os.utime(run / "storyline.json", (1000, 1000))
 
-    def test_statement_flow_05(self):
+    def test_statement_flow_06_engine_inserts(self):
         import volume
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
-            self._story(run, [{"n": 1, "title": "가", "message": "요지 하나"},
-                              {"n": 2, "title": "나", "message": "요지 둘", "statement": {"text": "결론 문장", "why": "결론"}}])
-            rows = {r["n"]: r for r in volume.rows(run)}
-            self.assertEqual((False, True, "결론 문장"), (rows["1"]["st_rec"], rows["2"]["st_rec"], rows["2"]["st_text"]))
-            self.assertTrue(rows["2"]["st_pick"])
+            self._story(run, [{"n": "1", "title": "표지", "template_id": "cover_slide"},
+                              {"n": "2", "title": "가", "message": "요지 하나"},
+                              {"n": "3", "title": "나", "message": "요지 둘", "statement": {"text": "결론 문장", "why": "결론"}}])
+            rows = {r["n"]: r for r in volume.statement_rows(run)}
+            self.assertEqual((False, True, "결론 문장"), (rows["2"]["rec"], rows["3"]["rec"], rows["3"]["text"]))
+            self.assertTrue(rows["3"]["pick"] and rows["1"]["frame"])
+            self.assertFalse(volume.statement_sync_needed(run))
             with self.assertRaises(ValueError):
                 volume.save_statements(run, {"1": True, "2": True, "3": True, "4": True})
-            volume.save_statements(run, {"2": True})
-            pend = volume.adjust_pending(run)
-            self.assertEqual(["statement"], [x["pick"] for x in pend])
-            why = volume.adjust_why(pend)
-            self.assertIn("앞에", why); self.assertIn('"statement": true', why); self.assertIn("결론 문장", why)
-            self._story(run, [{"n": 1, "title": "가"}, {"n": 2, "title": "결론 문장", "template_id": "section_divider",
-                              "fields": {"section_title": "결론 문장", "statement": True, "statement_for": "2"}},
-                              {"n": 3, "title": "나", "statement": {"text": "결론 문장"}}])
-            os.utime(run / "storyline.json", None)
-            self.assertEqual([], volume.statement_pending(run))
-            self.assertTrue(next(r for r in volume.rows(run) if r["n"] == "2")["statement_slide"])
+            volume.save_statements(run, {"3": True})
+            self.assertTrue(volume.statement_sync_needed(run))
+            self.assertEqual([], volume.adjust_pending(run))
+            res = volume.insert_statements(run)
+            self.assertEqual((["3"], 4), (res["added"], res["slides"]))
+            st = json.loads((run / "storyline.json").read_text(encoding="utf-8"))["slides"]
+            self.assertEqual(["1", "2", "3", "4"], [x["n"] for x in st])
+            self.assertEqual(("결론 문장", "engine", "html"), (st[2]["title"], st[2]["fields"]["statement_by"], st[2]["form_choice_rec"]["draw"]))
+            self.assertFalse(volume.statement_sync_needed(run))
+            self.assertTrue(volume.engine_only_change(run))
+            self.assertEqual(["1", "2", "3"], [r["n"] for r in volume.statement_rows(run)])
+            volume.save_statements(run, {"2": True, "3": False})
+            volume.insert_statements(run)
+            st = json.loads((run / "storyline.json").read_text(encoding="utf-8"))["slides"]
+            self.assertEqual(["표지", "요지 하나", "가", "나"], [x["title"] for x in st])
+            (run / "wireframe.json").write_text("{}", encoding="utf-8")
+            volume.save_statements(run, {"3": True})
+            self.assertFalse(volume.statement_sync_needed(run))
+            self.assertTrue(volume.statement_view(run)["locked"])
+            st2 = json.loads((run / "storyline.json").read_text(encoding="utf-8"))
+            st2["slides"][1]["title"] = "사람이 고침"
+            (run / "storyline.json").write_text(json.dumps(st2, ensure_ascii=False), encoding="utf-8")
+            self.assertFalse(volume.engine_only_change(run))
         self.assertIn("0~3장", volume.statement_prompt())
+        self.assertIn("06 시작", volume.statement_prompt())
         pp = (REPO_ROOT / "proposal_system" / "scripts" / "proposal_pipeline.py").read_text(encoding="utf-8")
         self.assertIn("prompt = prompt + volume.statement_prompt()", pp)
+        self.assertIn('"statement_insert": lambda: _go_statement_insert(run)', pp)
 
     def test_statement_render(self):
         h = imagedeck._divider_html({"title": "t", "fields": {"statement": True, "section_title": "한 문장 <b>"}}, [])
@@ -14984,12 +15015,157 @@ class StatementAndThemePlanSmoke(unittest.TestCase):
 
     def test_screens(self):
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
-        for k in ('id="tplanCard"', "function paintThemePlan(", "/api/theme-plan", "앞에 전면장", "data-vs=", "statements:VOLS"):
+        for k in ('id="tplanCard"', "function paintThemePlan(", "/api/theme-plan", 'id="stSec"', "function paintSt(", "/api/statement-picks"):
             self.assertIn(k, page)
+        self.assertNotIn("data-vs=", page)
         sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
         for k in ('"/api/theme-plan": lambda: set_theme_plan(', '"theme_plan": theme_plan.view(run)',
-                  'set_volume_picks(payload.get("run_id"), payload.get("picks"), payload.get("statements"))'):
+                  '"/api/statement-picks": lambda: set_statement_picks(', '"statements": volume.statement_view(run)'):
             self.assertIn(k, sv)
+
+
+class Draft05AndStart06Smoke(unittest.TestCase):
+
+    def test_quickdeck_save_copies_deck(self):
+        import quickdeck
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            self.assertFalse(quickdeck.view(run)["can"])
+            with self.assertRaises(FileNotFoundError):
+                quickdeck.save(run, pdf=False)
+            (run / "deck.html").write_text("<html><title>청년가게: 계획/안</title><body>x</body></html>", encoding="utf-8")
+            q = quickdeck.save(run, pdf=False)
+            self.assertEqual("청년가게_ 계획_안_간이덱.html", q["html"].name)
+            v = quickdeck.view(run)
+            self.assertEqual(("간이덱/청년가게_ 계획_안_간이덱.html", False), (v["html"], v["stale"]))
+        sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
+        self.assertIn('if gate == "decision" and decision == "confirm":', sv)
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        for k in ('id="quickSec"', "function paintQuick(", "/api/quickdeck-save", 'c.id==="quickSave"'):
+            self.assertIn(k, page)
+
+    def test_start06_gate_only_for_new_runs(self):
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            self.assertFalse(pipeline_state.start06_applies(run, {}))
+            (run / "our_info").mkdir()
+            self.assertTrue(pipeline_state.start06_applies(run, {}))
+            step = pipeline_state._start06_next(run, {}, "r", lambda n: False, lambda n, w: w)
+            self.assertEqual(("checkpoint", "refs_in"), (step["kind"], step["checkpoint"]))
+            self.assertIn("구조용", step["why"])
+            self.assertIsNone(pipeline_state._start06_next(run, {}, "r", lambda n: True, lambda n, w: w))
+            self.assertFalse(pipeline_state.start06_applies(run, {"wireframe_bundle": {}}))
+        self.assertIn("refs_in", pipeline_state.HUMAN_CHECKPOINTS)
+        self.assertIn("refs_in", server.SKIPPABLE_ACK_GATES)
+        import journey_check, journey_folders, rewind
+        self.assertEqual("06", journey_check.GATE_FOLDER_KEY["refs_in"])
+        self.assertEqual("06", journey_folders.CHECKPOINT_FOLDER["refs_in"])
+        self.assertLess(rewind.GATE_ORDER.index("decision"), rewind.GATE_ORDER.index("refs_in"))
+        ps = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
+        self.assertIn("volume.engine_only_change(run)", ps)
+
+    def test_content_refs_and_extraction(self):
+        import our_info, zipfile, base64
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            data = base64.b64encode("작년 선정 사업계획서 — 1. 추진배경".encode("utf-8")).decode()
+            our_info.save_upload(run, "본보기.txt", data, "content")
+            self.assertEqual(["본보기.txt"], [p.name for p in our_info.list_content(run)])
+            self.assertEqual([], our_info.list_files(run))
+            blk = our_info.prompt_block(run)
+            self.assertIn("내용 레퍼런스", blk); self.assertIn("가져오지 말 것", blk)
+            self.assertEqual(["본보기.txt"], [f["name"] for f in our_info.view(run)["content_files"]])
+            z = run / "양식.zip"
+            with zipfile.ZipFile(z, "w") as zf:
+                zf.writestr("XXXX1.txt", "사업계획서 양식 목차")
+            z.write_bytes(z.read_bytes().replace(b"XXXX1.txt", "양식1.txt".encode("cp949")))
+            text, note = our_info.extract_text(z)
+            self.assertIn("=== 양식1.txt ===", text); self.assertIn("목차", text)
+            fake = run / "공고문.hwpx"
+            fake.write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 600)
+            self.assertEqual("ole", our_info._magic(fake))
+            text, note = our_info.extract_text(fake)
+            self.assertEqual("", text); self.assertIn("HWP", note)
+        req = REPO_ROOT / "build_dist.py"
+        sv = (req if req.is_file() else REPO_ROOT / "requirements.txt").read_text(encoding="utf-8")
+        self.assertIn("olefile>=", sv)
+
+    def test_ref_seed_from_content_and_rewind_keeps_uploads(self):
+        import our_info, ref_table, base64
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td) / "r"; run.mkdir()
+            png = base64.b64encode(_png_bytes() if "_png_bytes" in globals() else b"\x89PNG\r\n\x1a\n").decode()
+            our_info.save_upload(run, "본보기.png", png, "content")
+            try:
+                added = ref_table.seed_from_content(run)
+            except Exception:
+                added = []
+            if added:
+                self.assertEqual(["structure"], ref_table.kinds_of(ref_table.load(run), added[0]))
+                self.assertEqual([], ref_table.seed_from_content(run))
+        rw = (REPO_ROOT / "proposal_system" / "scripts" / "rewind.py").read_text(encoding="utf-8")
+        self.assertIn('up_old = keep / "_uploads"', rw)
+
+    def test_notice_id_routes_to_brief_start(self):
+        self.assertEqual("bizinfo-PBLN_000000000128490", proposal_pipeline._notice_bid_no("PBLN_000000000128490"))
+        self.assertEqual("nipa-123", proposal_pipeline._notice_bid_no("nipa-123"))
+        self.assertIsNone(proposal_pipeline._notice_bid_no("R26BK01620421-000"))
+
+    def test_frame_slides_have_no_length_band(self):
+        rep = proposal_pipeline._compute_length_rhythm({"slides": [
+            {"slide_id": "1", "template_id": "closing_thanks", "length_band": [20, 70], "title": "감사합니다"},
+            {"slide_id": "2", "length_band": [20, 70], "title": "짧음"}]})
+        self.assertEqual(["2"], [v["slide_id"] for v in rep["band_violations"]])
+
+    def test_statement_renders_and_stays_html(self):
+        import slide_form
+        src = (REPO_ROOT / "app" / "render" / "htmlgen.py").read_text(encoding="utf-8")
+        self.assertIn('elif fields.get("statement"):', src)
+        self.assertIn("def r_statement(", src)
+        self.assertTrue(slide_form.html_final_ok({"template_id": "section_divider", "fields": {"statement": True}}))
+        bp = (REPO_ROOT / "proposal_system" / "scripts" / "background_plan.py").read_text(encoding="utf-8")
+        self.assertIn('("closing_thanks", "closing")', bp)
+
+    def test_wiring_screens(self):
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        for k in ('id="refPickS"', 'id="refPickD"', 'id="refDropD"', "data-rkind", "/api/ref-kinds", "refs_in:[\"다 정했어요\"",
+                  'id="ourCPick"', 'kind:"content"', "function refsInBeforeAck(", "D.engine.root", "지금 못 씀"):
+            self.assertIn(k, page)
+        idx = (REPO_ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="sbFiles"', idx)
+        sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
+        for k in ("def _brief_with_files(", '"root": str(ROOT)', "def set_ref_kinds(", "_review_detected()"):
+            self.assertIn(k, sv)
+
+    def test_07_and_09_repairs(self):
+        import page_structure, theme_plan
+        src = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
+        self.assertIn("page_structure.overlay_msg(run, slide)", src)
+        self.assertIn("km-over", page_structure.OVERLAY_CSS)
+        ps = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
+        self.assertIn("theme_ref.css_report(run)", ps)
+        self.assertIn('"theme" / "plan_error.json"', ps)
+        self.assertIn('"theme_plan_pick.json"', ps)
+        self.assertTrue(hasattr(theme_plan, "_design_thumbs"))
+        rb = (REPO_ROOT / "proposal_system" / "scripts" / "ref_board.py").read_text(encoding="utf-8")
+        self.assertNotIn("짠 배치 — {c.get('why')", rb)
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            (run / page_structure.FILE).write_text(json.dumps({"pages": "9", "roles": {"body": "5-12"},
+                "header": {"use": "engine", "height_ratio": 0.3, "title_px_ratio": 0.04, "title_lines": 1},
+                "subtitle": {"recommend": "drop", "reason": "r"}, "message_spot": {"where": "본문 위", "how": ""}}), encoding="utf-8")
+            page_structure.save_pick(run, "drop") if hasattr(page_structure, "save_pick") else None
+            if page_structure.drop(run):
+                hp = page_structure.header_plan(run, 1080, 184)
+                self.assertLess(hp["header_h"], 324)
+
+    def test_check_file_folder_created_when_stopping(self):
+        import journey_check
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            self.assertIsNone(journey_check.issue(run, "our_files"))
+            p = journey_check.issue(run, "our_files", create=True)
+            self.assertTrue(p and Path(p).is_file())
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ from typing import Any
 
 DIRNAME = "our_info"
 FILES = "files"
+CONTENT = "content_refs"
 MEMO = "memo.md"
 EXTRACTED = "extracted"
 PROMPT = "questions_prompt.md"
@@ -33,13 +34,17 @@ def root(run: Path) -> Path:
     return Path(run) / DIRNAME
 
 
-def files_dir(run: Path) -> Path:
-    return root(run) / FILES
+def files_dir(run: Path, kind: str = "own") -> Path:
+    return root(run) / (CONTENT if kind == "content" else FILES)
 
 
-def list_files(run: Path) -> list[Path]:
-    d = files_dir(run)
+def list_files(run: Path, kind: str = "own") -> list[Path]:
+    d = files_dir(run, kind)
     return sorted(p for p in d.iterdir() if p.is_file()) if d.is_dir() else []
+
+
+def list_content(run: Path) -> list[Path]:
+    return list_files(run, "content")
 
 
 def _safe_name(name: str) -> str:
@@ -53,7 +58,7 @@ def _safe_name(name: str) -> str:
     return base[:120]
 
 
-def save_upload(run: Path, name: str, data_b64: str) -> Path:
+def save_upload(run: Path, name: str, data_b64: str, kind: str = "own") -> Path:
     try:
         raw = base64.b64decode(str(data_b64 or "").split(",", 1)[-1], validate=False)
     except (ValueError, TypeError) as exc:
@@ -62,16 +67,16 @@ def save_upload(run: Path, name: str, data_b64: str) -> Path:
         raise OurInfoError("빈 파일입니다")
     if len(raw) > MAX_UPLOAD:
         raise OurInfoError(f"파일이 너무 큽니다(최대 {MAX_UPLOAD // 1024 // 1024}MB)")
-    d = files_dir(run)
+    d = files_dir(run, kind)
     d.mkdir(parents=True, exist_ok=True)
     out = d / _safe_name(name)
     out.write_bytes(raw)
     return out
 
 
-def drop_file(run: Path, name: str) -> bool:
-    p = files_dir(run) / Path(str(name or "")).name
-    if p.is_file() and p.parent == files_dir(run):
+def drop_file(run: Path, name: str, kind: str = "own") -> bool:
+    p = files_dir(run, kind) / Path(str(name or "")).name
+    if p.is_file() and p.parent == files_dir(run, kind):
         p.unlink()
         return True
     return False
@@ -98,8 +103,92 @@ def _zip_xml_text(path: Path, members: str) -> str:
     return "\n".join(out)
 
 
+def _magic(path: Path) -> str:
+    try:
+        head = Path(path).read_bytes()[:8]
+    except OSError:
+        return ""
+    if head.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+        return "ole"
+    if head.startswith(b"PK\x03\x04"):
+        return "zip"
+    if head.startswith(b"%PDF"):
+        return "pdf"
+    return ""
+
+
+def _hwp_mod():
+    import importlib.util
+    hp = REPO_ROOT / "proposal_system" / "vendor" / "proposal_core" / "hwp_parser.py"
+    spec = importlib.util.spec_from_file_location("_hwp_parser", hp)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _hwp_ole(path: Path) -> tuple[str, str]:
+    text = ""
+    try:
+        text = _hwp_mod().extract_text(str(path))
+    except Exception:
+        text = ""
+    if text and text.strip():
+        return text, ""
+    try:
+        import olefile
+        with olefile.OleFileIO(str(path)) as ole:
+            if ole.exists("PrvText"):
+                prv = ole.openstream("PrvText").read().decode("utf-16-le", "ignore")
+                if prv.strip():
+                    return prv, ("배포용(잠긴) HWP라 앞부분 미리보기 글자만 뽑았다 — 심사 기준·배점 같은 뒷부분이 빠졌을 수 있다. "
+                                 "세션이 원본을 직접 열어 보고, 못 읽은 부분은 사람에게 물을 것")
+    except Exception:
+        pass
+    return "", "HWP 글자를 뽑지 못했다(배포용·잠긴 문서일 수 있다) — 세션이 원본을 직접 연다"
+
+
+_INNER_OK = {".pdf", ".hwp", ".hwpx", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".csv"}
+
+
+def _zip_members(path: Path) -> tuple[str, str]:
+    import tempfile
+    parts, notes = [], []
+    with zipfile.ZipFile(path) as z, tempfile.TemporaryDirectory() as tmp:
+        for info in z.infolist():
+            if info.is_dir():
+                continue
+            name = info.filename
+            if not (info.flag_bits & 0x800):
+                try:
+                    name = name.encode("cp437").decode("cp949")
+                except (UnicodeEncodeError, UnicodeDecodeError):
+                    pass
+            ext = Path(name).suffix.lower()
+            if ext not in _INNER_OK:
+                continue
+            out = Path(tmp) / f"m{len(parts) + len(notes)}{ext}"
+            out.write_bytes(z.read(info))
+            t, n = extract_text(out)
+            if t.strip():
+                parts.append(f"=== {name} ===\n{t.strip()}")
+            if n:
+                notes.append(f"{name}: {n}")
+    note = "; ".join(notes)
+    if not parts:
+        return "", note or "zip 안에 글자를 뽑을 문서가 없다"
+    return "\n\n".join(parts), note
+
+
 def extract_text(path: Path) -> tuple[str, str]:
     ext = path.suffix.lower()
+    magic = _magic(path)
+    if magic == "ole" and ext in (".hwp", ".hwpx", ""):
+        return _hwp_ole(path)
+    if magic == "zip" and ext in (".zip", ""):
+        try:
+            return _zip_members(path)
+        except Exception as exc:
+            return "", f"zip을 풀지 못했다({type(exc).__name__}) — 세션이 원본을 직접 연다"
     try:
         if ext in (".txt", ".md", ".csv"):
             return path.read_text(encoding="utf-8", errors="replace"), ""
@@ -110,12 +199,9 @@ def extract_text(path: Path) -> tuple[str, str]:
         if ext == ".xlsx":
             return _zip_xml_text(path, r"xl/sharedStrings\.xml$"), ""
         if ext in (".hwp", ".hwpx"):
-            import importlib.util
-            hp = REPO_ROOT / "proposal_system" / "vendor" / "proposal_core" / "hwp_parser.py"
-            spec = importlib.util.spec_from_file_location("_hwp_parser", hp)
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
-            return mod.extract_any(str(path)), ""
+            if magic == "ole":
+                return _hwp_ole(path)
+            return _hwp_mod().extract_any(str(path)), ""
         if ext == ".pdf":
             import fitz
             with fitz.open(str(path)) as doc:
@@ -195,6 +281,7 @@ QUESTIONS_SCHEMA = """{
 def build_prompt(run: Path, source_text: str) -> Path:
     run = Path(run)
     up = _extract_all(run, list_files(run), "자료")
+    cr = _extract_all(run, list_content(run), "내용레퍼런스")
     nf = _extract_all(run, notice_files(run), "공고")
     budget = TOTAL_CHARS
     notice_part, budget = _excerpts(nf, budget // 2)
@@ -232,6 +319,12 @@ def build_prompt(run: Path, source_text: str) -> Path:
     if notice_part:
         lines += ["## 공고 첨부(뽑은 글자)", "", notice_part, ""]
     lines += ["## 사람이 올린 우리 쪽 자료", "", own_part or "(올린 파일 없음)", ""]
+    if cr:
+        content_part, _ = _excerpts(cr, TOTAL_CHARS // 3)
+        lines += ["## 내용 레퍼런스(사람이 「이렇게 쓰고 싶다」고 올린 문서 — 우리 쪽 사실이 아니다)", "",
+                  "글 짜임·목차·문체의 본보기다. 여기 적힌 회사·수치·실적을 우리 쪽 정보로 `covered`에 넣지 않는다. "
+                  "공고가 정한 작성 목차가 없을 때만 `form_outline`을 이 문서의 절 순서에서 빌려 와도 된다.", "",
+                  content_part, ""]
     lines += ["## 사람의 메모", "", memo or "(메모 없음)", ""]
     out = root(run) / PROMPT
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -330,6 +423,7 @@ def view(run: Path) -> dict[str, Any]:
          "priority": q.get("priority"), "answer": ans.get(str(q.get("id")), "")} for q in doc["questions"]]
     return {
         "files": [{"name": p.name, "size": p.stat().st_size} for p in list_files(run)],
+        "content_files": [{"name": p.name, "size": p.stat().st_size} for p in list_content(run)],
         "memo": load_memo(run),
         "covered": [] if (doc is None or errs) else [c for c in doc.get("covered") or [] if isinstance(c, dict)],
         "form_outline": [] if (doc is None or errs) else [
@@ -358,6 +452,9 @@ def prompt_block(run: Path) -> str | None:
         for p in files:
             t = ex / f"자료_{p.stem[:60]}.txt"
             lines.append(f"- {_rel(p)}" + (f" (뽑은 글자: {_rel(t)})" if t.is_file() else ""))
+    content = list_content(run)
+    if content:
+        lines.append(content_block(run).rstrip())
     if memo:
         lines += ["## 메모", memo]
     if ok and doc.get("covered"):
@@ -369,3 +466,20 @@ def prompt_block(run: Path) -> str | None:
             a = ans.get(str(q.get("id")), "")
             lines.append(f"- Q[{q.get('priority')}] {q.get('ask')}  → " + (a if a else "(답 없음 — 확인 필요)"))
     return "\n".join(lines) if len(lines) > 1 else None
+
+
+def content_block(run: Path) -> str:
+    run = Path(run)
+    files = list_content(run)
+    if not files:
+        return ""
+    ex = root(run) / EXTRACTED
+    lines = ["## 내용 레퍼런스 — 사람이 「이렇게 쓰고 싶다」고 올린 문서(본보기, 우리 쪽 사실 아님)"]
+    for p in files:
+        t = ex / f"내용레퍼런스_{p.stem[:60]}.txt"
+        lines.append(f"- {_rel(p)}" + (f" (뽑은 글자: {_rel(t)})" if t.is_file() else ""))
+    lines += ["- **따를 것**: 글 짜임(절 순서·논리 흐름) · 목차 짜는 법 · 문체(어미·문장 호흡·용어 수준) · 한 장에 담는 양과 요지 쓰는 법.",
+              "- **가져오지 말 것**: 그 문서의 회사·사업·수치·실적·고유명사·문장 그대로. 우리 쪽 사실은 위 자료와 문답에서만 온다.",
+              "- 공고가 정한 작성 목차가 있으면 그것이 먼저다 — 내용 레퍼런스는 그 안에서 쓰는 방식을 빌린다.",
+              ""]
+    return "\n".join(lines)

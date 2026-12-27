@@ -17,6 +17,7 @@ HUMAN_ONLY_HEADER = (
 
 GATE_FOLDER_KEY: dict[str, str] = {
     "our_files": "04",
+    "refs_in": "06",
     "our_answers": "04",
     "skeleton_review": "04",
     "decision": "05",
@@ -133,8 +134,11 @@ def _render(run: Path, gate: str, token: str) -> str:
 OUTPUT_VIEW_NAME = "산출물.html"
 
 
-def issue(run: Path, gate: str) -> Path | None:
+def issue(run: Path, gate: str, create: bool = False) -> Path | None:
     folder = _folder(run, gate)
+    if folder is not None and create and not Path(folder).is_dir():
+
+        Path(folder).mkdir(parents=True, exist_ok=True)
     if folder is None or not Path(folder).is_dir():
         return None
     token = round_token(run, gate)

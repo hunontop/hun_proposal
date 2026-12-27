@@ -372,7 +372,7 @@ def self_check_on(run: Path) -> bool:
     try:
         return bool(json.loads((Path(run) / CHECK_FILE).read_text(encoding="utf-8")).get("on"))
     except (OSError, ValueError, AttributeError):
-        return False
+        return True
 
 
 def save_self_check(run: Path, on: bool, by: str = "dashboard") -> dict:

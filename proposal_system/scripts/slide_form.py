@@ -45,9 +45,13 @@ HTML_FINAL_OK_SECTIONS = ("표지", "간지", "목차")
 HTML_STEER_NOTE = "엔진 조판 장은 「배치 가안」으로만 쓴다 — 최종은 「맞춤 슬라이드」·그림이 레퍼런스를 더 닮는다"
 
 
+def is_statement(slide: dict) -> bool:
+    return bool(isinstance(slide.get("fields"), dict) and slide["fields"].get("statement"))
+
+
 def html_final_ok(slide: dict) -> bool:
     tid = str(slide.get("template_id") or "")
-    return tid in _TEXT_TEMPLATES or str(slide.get("section") or "") in HTML_FINAL_OK_SECTIONS \
+    return is_statement(slide) or tid in _TEXT_TEMPLATES or str(slide.get("section") or "") in HTML_FINAL_OK_SECTIONS \
         or bool(slide.get("capture")) or tid == "image_board"
 
 
@@ -193,6 +197,8 @@ def view(run: Path) -> "dict | None":
         pick = chosen.get(n)
         if pick:
             pick = _fit_via(pick, allow)
+        if is_statement(s):
+            rec, why, pick, llm = {"draw": "html", "motion": False}, "핵심 메시지 전면장 — 엔진이 짙은 바탕 한 문장으로 그린다(그림으로 그리지 않음)", None, True
         off = None
         if pick and (not allow.get(pick["draw"]) or (pick["motion"] and not allow.get("motion"))):
             off = f"고른 방식({label(pick)})을 「덱 제작 방식」에서 꺼 두었다 - 다시 골라 주세요"
