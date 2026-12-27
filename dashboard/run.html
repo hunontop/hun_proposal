@@ -33,6 +33,20 @@
   .subcard{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:12px 0;background:#fff}
   details.read .subcard details>summary,.subcard details>summary{font-size:13px;font-weight:400;color:#666;cursor:pointer;margin:2px 0}
   #ourSec textarea{font-family:inherit;font-size:13px}
+  
+  .pane > section.s-todo, .pane > details.s-todo{border:2px solid #D85A30!important;background:#FFF7F2}
+  .pane > section.s-read, .pane > details.s-read{border:1px dashed #B3B3B3!important}
+  .pane > section.s-done, .pane > details.s-done{border:2px solid #639922!important;background:#F7FBF1}
+  .stag{font-size:11px;font-weight:500;padding:2px 8px;border-radius:6px;white-space:nowrap}
+  .stag.todo{background:#F5C4B3;color:#712B13}.stag.read{background:#EFEFEF;color:#5E5E5E}.stag.done{background:#C0DD97;color:#27500A}
+  
+  .subs{list-style:none;margin:6px 0 2px;padding:0 0 0 8px;border-left:2px solid #F0997B}
+  .subs li{display:flex!important;align-items:center;gap:6px;border:0!important;background:none!important;padding:2px 0!important;font-size:12px;box-shadow:none!important}
+  .subs .dot{width:9px;height:9px;border-radius:50%;flex:none;box-sizing:border-box}
+  .subs .now .dot{background:#D85A30}.subs .later .dot{border:1.5px solid #878787}.subs .done .dot{background:#3B6D11}
+  .subs .now{font-weight:600}.subs .later{color:var(--muted)}
+  .subs .now.agent .dot,.subs .now.engine .dot{background:#fff;border:2px solid #D85A30}
+  .subs .who{margin-left:auto;font-size:10px;padding:0 5px;border-radius:5px;background:#eef0f3;color:#5E5E5E}
   .kinds{display:inline-flex;gap:4px;margin-left:6px;vertical-align:middle}
   .kchip{font-size:11px;border:1px solid var(--line);border-radius:10px;padding:1px 7px;cursor:pointer;color:var(--muted)}
   .kchip.on{border-color:#2f6fed;color:#2f6fed;background:#eef4ff}
@@ -766,7 +780,7 @@ function render(){
     <b class="jump" data-k="${esc(j.key)}" title="이 단계 화면 보기">${esc(j.key)} ${esc(j.name)}</b>
     ${j.current?`<span class="here">← 지금: ${esc(turnShort())}</span>`:""}
     <span class="jl">${link(j.view_url,"산출물")}${link(j.guide_url,"할 일")}${j.check_url?link(j.check_url,"체크 파일"):""}</span>
-    ${j.gate?(j.check_done?'<span class="done">✓ 체크됨</span>':''):""}</li>`;}).join("");
+    ${j.gate?(j.check_done?'<span class="done">✓ 체크됨</span>':''):""}${j.current?subsHtml():""}</li>`;}).join("");
   document.querySelectorAll("#journey b.jump").forEach(b=>b.onclick=()=>{
     const curK=(D.journey.find(j=>j.current)||{}).key; VIEW=(b.dataset.k===curK)?null:b.dataset.k; render(); window.scrollTo({top:0,behavior:"smooth"});});
   const cur=document.querySelector("#journey li.cur");
@@ -1863,6 +1877,38 @@ function applyStage(){
     document.getElementById("stageBack").onclick=()=>{VIEW=null;render();};
   }
 }
+function subsHtml(){   // 지금 단계의 하위 단계 — 점 색 = 끝남·지금·아직, 오른쪽 = 누구 차례
+  const S=D.substeps; if(!S||!S.items.length) return "";
+  return `<ul class="subs">${S.items.map(x=>`<li class="${x.state} ${x.who}" title="${x.state==="now"?"지금":x.state==="done"?"끝남":"아직"} · ${esc(x.who_label)} 차례"><span class="dot"></span><span>${esc(x.label)}</span><span class="who">${esc(x.who_label)}</span></li>`).join("")}</ul>`;
+}
+function paintStates(view,cur,vi,ci,ids){   // 칸마다 할 일·읽을거리·끝남
+  const S=D.substeps, gate=(D.status||{}).human_gate, by={};
+  if(view===cur&&S) S.items.forEach(x=>{const k=x.sec; (by[k]=by[k]||[]).push(x);});
+  document.querySelectorAll(".pane > section, .pane > details").forEach(el=>{
+    if(el.id==="statusSec") return;
+    el.classList.remove("s-todo","s-read","s-done");
+    const head=el.querySelector(":scope > h2, :scope > summary"); let tag=head&&head.querySelector(".stag");
+    if(!ids.has(el.id)||el.style.display==="none"){ if(tag) tag.remove(); return; }
+    let st="read";
+    if(vi<ci) st="done";
+    else if(view===cur){
+      const xs=by[el.id]||[];
+      if((SEC_GATE[el.id]||[]).includes(gate)||xs.some(x=>x.state==="now"&&x.who==="human")) st="todo";
+      else if(xs.length&&xs.every(x=>x.state==="done")) st="done";
+    }
+    el.classList.add("s-"+st);
+    if(head){ if(!tag){tag=document.createElement("span");tag.className="stag";head.appendChild(tag);}
+      tag.className="stag "+st; tag.textContent=st==="todo"?"할 일":st==="done"?"✓ 끝남":"읽기"; }
+  });
+}
+let LAST_SUB;   // go로 하위 단계가 바뀌면 화면이 그 칸으로 옮겨 간다
+function followSub(){
+  const S=D.substeps, now=S?S.current:null;
+  if(LAST_SUB!==undefined&&now&&now!==LAST_SUB&&VIEW===null&&!DIRTY){
+    const x=S.items.find(i=>i.key===now); if(x&&x.sec&&x.sec!=="statusSec") setTimeout(()=>jumpTo(x.sec),50);
+  }
+  LAST_SUB=now;
+}
 function bringCurrent(){
   applyStage();   // 
   const cur=(D.journey.find(j=>j.current)||{}).key, ids=(STAGE_SECS[VIEW||cur]||"").split(",").filter(Boolean);
@@ -1873,6 +1919,7 @@ function bringCurrent(){
   const sl=document.getElementById("seeLinks");
   sl.innerHTML=shown.length?"이 단계에서 볼 것: "+shown.map(id=>`<a href="#" data-see="${id}">${esc(seeName(id))} ▸</a>`).join(""):"";
   sl.querySelectorAll("[data-see]").forEach(a=>a.onclick=e=>{e.preventDefault();jumpTo(a.dataset.see);});
+  {const keys=D.journey.map(j=>j.key); paintStates(VIEW||cur,cur,keys.indexOf(VIEW||cur),keys.indexOf(cur),new Set(ids)); followSub();}
   const sh=document.getElementById("lookStageHint");
   sh.style.display=STAGE_LOOK_HINT[cur]?"block":"none";
   sh.textContent=STAGE_LOOK_HINT[cur]||"";

@@ -35,6 +35,7 @@ import ref_board
 import page_structure
 import theme_plan
 import quickdeck
+import substeps
 import typo
 import style_review
 import journey_folders
@@ -1348,6 +1349,7 @@ def run_summary(run_id: str) -> dict:
         "theme_plan": theme_plan.view(run),
         "structure": _structure_view(run),
         "ref_table": ref_table.view(run, current_key),
+        "substeps": substeps.view(current_key, nxt),
         "review": _review_view(run, gate, nxt),
         "look": {**look.view(run, SKINS_DIR), "refs": look.list_refs(run),
                  "frozen": design_contract.path(run).is_file()},

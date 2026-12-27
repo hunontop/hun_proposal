@@ -15168,5 +15168,40 @@ class Draft05AndStart06Smoke(unittest.TestCase):
             self.assertTrue(p and Path(p).is_file())
 
 
+class SubstepsAndStatesSmoke(unittest.TestCase):
+
+    def test_find_current_substep(self):
+        import substeps
+        cases = [("06", {"kind": "checkpoint", "checkpoint": "refs_in"}, "refs_in"),
+                 ("06", {"kind": "command", "stage": "statement_insert"}, "statement"),
+                 ("06", {"kind": "llm", "command": "r/ref_suggest.json 작성 → go", "why": "w"}, "ref_suggest"),
+                 ("06", {"kind": "llm", "awaiting_human": "ref_table", "command": "run 화면"}, "ref_table"),
+                 ("06", {"kind": "llm", "command": "p 대로 r/page_structure.json 저장"}, "structure_read"),
+                 ("06", {"kind": "llm", "awaiting_human": "structure", "command": "x"}, "structure_pick"),
+                 ("06", {"kind": "checkpoint", "checkpoint": "wireframe_review"}, "wireframe_review"),
+                 ("07", {"kind": "llm", "awaiting_human": "theme_plan", "command": "x"}, "theme_plan_pick"),
+                 ("07", {"kind": "llm", "command": "r/theme/self_check.json 저장 → go"}, "self_check"),
+                 ("04", {"kind": "checkpoint", "checkpoint": "our_answers"}, "our_answers")]
+        for stage, nxt, want in cases:
+            self.assertEqual(want, substeps.find(stage, nxt), (stage, nxt))
+        v = substeps.view("06", {"kind": "llm", "awaiting_human": "ref_table"})
+        st = {x["key"]: x["state"] for x in v["items"]}
+        self.assertEqual(("done", "now", "later"), (st["refs_in"], st["ref_table"], st["wireframe"]))
+        self.assertIsNone(substeps.view("13", {}))
+        for steps in substeps.STEPS.values():
+            page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+            for _k, _l, who, sec, _r in steps:
+                self.assertIn(who, substeps.WHO)
+                self.assertIn(f'id="{sec}"', page)
+
+    def test_wiring(self):
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        for k in ("function subsHtml(", "function paintStates(", "function followSub(", ".s-todo", ".s-done", ".s-read",
+                  '"할 일"', "✓ 끝남", "j.current?subsHtml()"):
+            self.assertIn(k, page)
+        sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
+        self.assertIn('"substeps": substeps.view(current_key, nxt)', sv)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
