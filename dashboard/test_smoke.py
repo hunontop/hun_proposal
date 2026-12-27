@@ -15301,6 +15301,8 @@ class Rehearsal11FrictionsSmoke(unittest.TestCase):
             self.assertTrue(volume.statement_sync_needed(run))
             (run / "deck.json").touch()
             self.assertFalse(volume.statement_sync_needed(run))
+            volume.record_insert_sha(run)
+            self.assertFalse(volume.statement_sync_needed(run))
 
     def test_206_no_empty_confirm_and_reconfirm_after_new_suggestions(self):
         import look, ref_table

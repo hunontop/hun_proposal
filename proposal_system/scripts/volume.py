@@ -260,7 +260,13 @@ def statement_sync_needed(run: Path) -> bool:
         return True
 
     ins, deck = run / INSERT_FILE, run / "deck.json"
-    return bool(have) and ins.is_file() and deck.is_file() and deck.stat().st_mtime < ins.stat().st_mtime
+    if not (have and ins.is_file() and deck.is_file()):
+        return False
+    rec = _read(ins) or {}
+    ts = rec.get("inserted_ts") if isinstance(rec, dict) else None
+    if ts is None:
+        ts = ins.stat().st_mtime
+    return deck.stat().st_mtime < float(ts)
 
 
 def insert_statements(run: Path) -> dict:
@@ -285,18 +291,21 @@ def insert_statements(run: Path) -> dict:
         x["n"] = str(k)
     st["slides"] = out
     sp.write_text(json.dumps(st, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    record_insert_sha(run, added)
+    record_insert_sha(run, added, inserted_ts=dt.datetime.now().timestamp())
     return {"added": added, "slides": len(out)}
 
 
-def record_insert_sha(run: Path, added: "list | None" = None) -> None:
+def record_insert_sha(run: Path, added: "list | None" = None, inserted_ts: "float | None" = None) -> None:
     import hashlib
     run = Path(run)
     prev = _read(run / INSERT_FILE) or {}
     sha = hashlib.sha256((run / "storyline.json").read_bytes()).hexdigest()[:16]
+
+
+    ts = inserted_ts if inserted_ts is not None else prev.get("inserted_ts")
     (run / INSERT_FILE).write_text(json.dumps({"_note": "엔진 기록 — 전면장만 넣은 storyline 지문(05 재확인 면제 판정용)",
                                                "sha": sha, "added": added if added is not None else prev.get("added") or [],
-                                               "at": _now()}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+                                               "inserted_ts": ts, "at": _now()}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
 def engine_only_change(run: Path) -> bool:
