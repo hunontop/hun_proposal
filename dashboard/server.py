@@ -396,7 +396,7 @@ def write_checkpoint_ack(run_id, gate, decision, auto_go: bool = False) -> dict:
             out["quickdeck"] = {"html": q["html"].name, "pdf": q["pdf"].name if q["pdf"] else None, "note": q["note"]}
         except Exception as exc:
             out["quickdeck"] = {"error": f"{type(exc).__name__}: {exc}"}
-    if auto_go:
+    if auto_go and not os.environ.get("AUTOPROPOSAL_NO_AUTO_GO"):
 
 
         try:
@@ -1486,6 +1486,8 @@ def ref_table_confirm(run_id, picks) -> dict:
         raise RequestError("지금 단계에선 레퍼런스 칸을 고르지 않습니다(06 「배치」 · 07 「전체 디자인」·「상자 디자인」 · 08 「이미지 화풍」·「맞춤 슬라이드 참고」)")
     if not isinstance(picks, list):
         raise RequestError("picks는 목록이어야 합니다")
+    if ref_table.unsuggested(run):
+        raise RequestError("새로 올린 파일의 쓰임새를 AI가 아직 추천하지 않았습니다 — 추천이 들어온 뒤(체크된 채 뜹니다) 확정하세요")
     got = ref_table.confirm(run, uses, picks)
     names = "·".join(look.USE_SHORT[u] for u in uses)
 
@@ -1726,7 +1728,7 @@ def _saved_marks(run: Path) -> dict:
     for sec, names in SAVED_FILES.items():
         ts = [p.stat().st_mtime for p in (run / n for n in names) if p.is_file()]
         if sec == "lookSec":
-            ts = ts if (ref_table.load(run).get("confirmed") or {}) else []
+            ts = ts if ref_table.confirmed_now(run) else []
         if ts:
             out[sec] = datetime.fromtimestamp(max(ts)).strftime("%H:%M")
     q = quickdeck.files(run)
@@ -1742,7 +1744,8 @@ def _after_save(run_id, res: dict) -> dict:
     except Exception:
         return res
     base = re.sub(r"\s*[—-]?\s*(이제\s*)?에이전트에게 “[^”]*”(라고 하(면|세요)[^.·]*)?\.?", "", str(res.get("next") or "")).rstrip(" .—-·")
-    if n.get("can") and not n.get("confirm") and n.get("label") != "▶ 확인한 대로 이어 가기":
+    if n.get("can") and not n.get("confirm") and n.get("label") != "▶ 확인한 대로 이어 가기" \
+            and not os.environ.get("AUTOPROPOSAL_NO_AUTO_GO"):
         try:
             start_go(run.name)
             res["go"] = "running"

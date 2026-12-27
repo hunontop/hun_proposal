@@ -1664,6 +1664,12 @@ def _layout_notes(run: Path) -> dict[str, str]:
 
 
 def _ask_deck_form(run: Path) -> None:
+    if pipeline_state.start06_applies(run, (pipeline_state.load(run) or {}).get("stages") or {}):
+        return
+    _ask_deck_form_now(run)
+
+
+def _ask_deck_form_now(run: Path) -> None:
     if deck_form.load(run):
         return
     print(f"\n[「덱 제작 방식」] 「슬라이드 구성」을 정하기 전에 사용자에게 채팅으로 한 번 물어라: 「{deck_form.ASK}」")
@@ -3433,6 +3439,8 @@ def bundle_message_map(run: Path, args: argparse.Namespace) -> Path:
         knowledge_pull_block=knowledge_pull_block,
     )
     out = message_map.prompt_path(run)
+
+    prompt += f"\n\n## 저장\n결과 JSON은 **run 루트**의 `{display_path(run / message_map.MAP_NAME)}` 에 저장하고 go(이 프롬프트 옆 폴더가 아니다).\n"
     write_text(out, _anonymize_bundle_text(run, prompt))
     return out
 
@@ -3699,9 +3707,11 @@ def _go_design_contract(run: Path, args: argparse.Namespace) -> None:
         print(f"  {_line}")
 
 
-def _go_statement_insert(run: Path) -> None:
+def _go_statement_insert(run: Path, args: argparse.Namespace) -> None:
     res = volume.insert_statements(run)
-    print(f"[전면장] {', '.join(res['added']) or '없음'}장 앞에 넣음 · 이제 {res['slides']}장")
+    print(f"[전면장] {', '.join(res['added']) or '없음'}장 앞에 넣음 · 이제 {res['slides']}장 — 검토 덱을 다시 찍는다")
+    _go_render(run, args)
+    volume.record_insert_sha(run)
     _record_state(run, "statement_insert", artifacts={"storyline": str(run / "storyline.json")}, added=res["added"])
 
 
@@ -4142,7 +4152,7 @@ def _go_cmd_locked(run: Path, args: argparse.Namespace) -> int:
         "deck_review_bundle": lambda: _go_deck_review_bundle(run, args),
         "deck_review": lambda: _go_deck_review_collect(run, args),
         "review_run": lambda: _go_review_run(run),
-        "statement_insert": lambda: _go_statement_insert(run),
+        "statement_insert": lambda: _go_statement_insert(run, args),
     }
 
     paused_stage: str | None = None
@@ -4283,6 +4293,11 @@ def _go_cmd_locked(run: Path, args: argparse.Namespace) -> int:
         print("  실행자(Claude Design 등)에 전달하고, 산출물은 (A) design_overrides.json 확장 후 "
               "`stage9 --apply` 또는 (B) 완성 HTML을 `approve --ingest`로 회수하라.")
         print("  고도화를 건너뛰고 평가로 진행하려면 그냥 `go`를 다시 쳐라(핸드오프는 선택적 정련이다).")
+    elif step["kind"] == "llm" and step.get("awaiting_human"):
+
+        _what = {"structure": "「쪽 구조」 고르기", "ref_board": "「슬라이드별 제작 방식」 고르기", "ref_table": "레퍼런스 표 확정",
+                 "theme_plan": "「테마 구성」 정하기"}.get(step["awaiting_human"], "웹에서 고르기")
+        print(f"\n[GO 정지] 사람 결정 필요 — {_what} (run 화면에서. 에이전트는 기다린다)")
     elif step["kind"] == "llm":
         print(f"\n[GO 정지] LLM 산출물 필요 ({step['handoff']} 모드)")
         if str(step.get("command") or "").startswith(str(run / "wireframe_prompt")):

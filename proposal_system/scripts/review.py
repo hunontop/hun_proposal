@@ -4,6 +4,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
+import os
 import shutil
 import subprocess
 import sys
@@ -42,11 +43,27 @@ def _write(p: Path, doc: dict) -> None:
     Path(p).write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
+def resolve_claude_exe() -> "str | None":
+    found = shutil.which("claude")
+    if found:
+        return found
+    home = Path.home()
+    cands = [home / ".local" / "bin" / "claude.exe", home / ".local" / "bin" / "claude",
+             home / ".claude" / "local" / "claude.exe", home / ".claude" / "local" / "claude"]
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        cands += [Path(appdata) / "npm" / "claude.cmd", Path(appdata) / "npm" / "claude"]
+    for c in cands:
+        if c.is_file():
+            return str(c)
+    return None
+
+
 def detect() -> dict:
     app = str(REPO_ROOT / "app")
     if app not in sys.path:
         sys.path.insert(0, app)
-    out = {"codex": None, "claude": shutil.which("claude"), "agy": None}
+    out = {"codex": None, "claude": resolve_claude_exe(), "agy": None}
     try:
         import codex_runner
         out["codex"] = codex_runner.resolve_codex_exe()

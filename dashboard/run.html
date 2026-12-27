@@ -37,6 +37,8 @@
   .pane > section.s-todo, .pane > details.s-todo{border:2px solid #D85A30!important;background:#FFF7F2}
   .pane > section.s-read, .pane > details.s-read{border:1px dashed #B3B3B3!important}
   .pane > section.s-done, .pane > details.s-done{border:2px solid #639922!important;background:#F7FBF1}
+  .todosum{margin:6px 0;font-size:13px}.todosum:empty{display:none}
+  .todosum b{color:#712B13}.todosum a{margin-right:10px}.todosum .nowi{font-weight:600}
   .stag{font-size:11px;font-weight:500;padding:2px 8px;border-radius:6px;white-space:nowrap}
   .stag.todo{background:#F5C4B3;color:#712B13}.stag.read{background:#EFEFEF;color:#5E5E5E}.stag.done{background:#C0DD97;color:#27500A}
   
@@ -306,6 +308,7 @@
     <div class="now" id="now">불러오는 중…</div>
     <div class="reopen" id="reopen" style="display:none"></div>
     <div class="seelinks" id="seeLinks"></div>
+    <div class="todosum" id="todoSum"></div>
     <div class="stagehint" id="suggestNote" style="display:none"></div>
     <div class="row" id="gateRow" style="display:none">
       <span id="gateLabel"></span>
@@ -329,13 +332,13 @@
 
   <details class="read" id="lookSec">
     <summary>레퍼런스와 디자인 <span class="muted" id="lookNote"></span></summary>
-    <div class="muted" style="margin-top:8px">디자인 재료는 <b>06에서 한 번에</b> 받습니다. 의도에 맞는 칸으로 올리세요 — <b>구조용</b>: 쪽 구성·제목줄·요지 자리·배치를 따를 것 · <b>디자인용</b>: 색·룩·상자·「이미지 화풍」을 따를 것(한 파일이 둘 다면 표에서 둘 다 켜면 됩니다). AI가 쪽마다 쓰임새를 추천하면 아래 표 하나로 한 번에 확정합니다. 「이미지 화풍」·상자는 쪽 전체가 아니라 영역으로 넣습니다.</div>
+    <div class="muted" style="margin-top:8px">디자인 재료는 <b>06에서 한 번에</b> 받습니다. 파일을 <b>그냥 올리면</b> AI가 <b>쪽마다</b> 쓰임새(「배치」·「전체 디자인」·「상자 디자인」·「이미지 화풍」·「맞춤 슬라이드 참고」)를 추천하고, 아래 표 하나로 한 번에 확정합니다 — 한 파일을 구조와 디자인에 함께 써도, 쪽마다 섞어 써도 됩니다. 한 파일을 <b>구조만</b> 또는 <b>디자인만</b> 쓰고 싶으면 표의 파일 이름 옆 「구조용·디자인용」 중 하나를 끄세요(꺼진 쪽 칸은 추천도 넣기도 막힙니다 — 예: 배치만 보라고 준 자료의 색이 테마로 새지 않게). 「이미지 화풍」·상자는 쪽 전체가 아니라 영역으로 넣습니다.</div>
     <div class="subcard">
       <div class="subhead"><h3>레퍼런스</h3><span class="muted" id="refCount"></span><span class="sp"></span>
-        <button id="refPickS">구조용 올리기</button><button id="refPickD">디자인용 올리기</button><button id="refPathBtn">경로로 올리기</button><button id="refReload">새로고침</button>
+        <button id="refPick">레퍼런스 올리기</button><button id="refPathBtn">경로로 올리기</button><button id="refReload">새로고침</button>
         <input type="file" id="refFile" accept=".pdf,.png,.jpg,.jpeg,.webp" multiple style="display:none"></div>
-      <div class="row" id="refPathRow" style="display:none"><input id="refPathIn" placeholder="파일 경로 (예: <개발 원본 전용 경로>)" style="flex:1;min-width:320px;padding:7px;border:1px solid var(--line);border-radius:8px"><select id="refPathKind"><option value="structure">구조용</option><option value="design">디자인용</option></select><button id="refPathGo">올리기</button></div>
-      <div style="display:flex;gap:10px"><div class="drop" id="refDropS" style="flex:1" tabindex="0" data-idle="<b>구조용</b> — 끌어다 놓기 · 누른 뒤 Ctrl+V"></div><div class="drop" id="refDropD" style="flex:1" tabindex="0" data-idle="<b>디자인용</b> — 끌어다 놓기 · 누른 뒤 Ctrl+V"></div></div>
+      <div class="row" id="refPathRow" style="display:none"><input id="refPathIn" placeholder="파일 경로 (예: <개발 원본 전용 경로>)" style="flex:1;min-width:320px;padding:7px;border:1px solid var(--line);border-radius:8px"><select id="refPathKind"><option value="">구조·디자인 둘 다</option><option value="structure">구조용만</option><option value="design">디자인용만</option></select><button id="refPathGo">올리기</button></div>
+      <div class="drop" id="refDrop" tabindex="0" data-idle="여기를 누른 뒤 <b>Ctrl+V</b>로 이미지 붙여넣기 · 이미지·PDF를 끌어다 놓기 · 레퍼런스 올리기 버튼 — 쓰임새는 AI가 쪽마다 추천합니다"></div>
       <div class="stagehint" id="lookStageHint" style="display:none"></div>
       <div id="refTbl"></div>
       <div id="cropBig"></div>
@@ -645,7 +648,10 @@ function paintUnsaved(){
     const head0=sec.querySelector("h2,summary");if(!head0)return;const head=secState(head0);let tag=head.querySelector(".unsaved");
     if(UNSAVED.has(id)){if(!tag){tag=document.createElement("span");tag.className="unsaved";tag.textContent=SAVE_HINT[id]||"● 저장 안 됨 — 이 칸의 저장 버튼을 눌러야 반영됩니다";head.appendChild(tag);}}
     else if(tag) tag.remove();});
-  const f=document.getElementById("fabUnsaved"); if(f) f.textContent=UNSAVED.size?`● 저장 안 한 칸 ${UNSAVED.size}`:"";
+  const f=document.getElementById("fabUnsaved");
+  const left=D&&D.substeps&&!VIEW?D.substeps.items.filter(x=>x.who==="human"&&x.state!=="done").length:0;   // 진행 막대에도 남은 사람 일
+  if(f) f.textContent=[left?`할 일 ${left}개 남음`:"",UNSAVED.size?`● 저장 안 한 칸 ${UNSAVED.size}`:""].filter(Boolean).join(" · ");
+  if(D&&D.journey&&typeof paintTodoSum==="function"){const cur=(D.journey.find(j=>j.current)||{}).key; paintTodoSum(VIEW||cur,cur);}
 }
 async function guard(action,own){
   const names=[...UNSAVED].filter(x=>x!==own).map(x=>SEC_NAMES[x]);
@@ -657,7 +663,7 @@ async function guard(action,own){
 const OUR_ACK={our_files:["다 올렸어요","자료 없이 진행"],our_answers:["답 다 했어요","답 없이 진행"],refs_in:["다 정했어요","레퍼런스 없이 진행"]};
 const OUR_TURN={our_files:"「사람 차례」입니다 — 아래 「우리 쪽 정보」에 회사소개서 같은 자료를 올리고 메모를 적은 뒤 다 올렸어요 버튼(자료가 없으면 자료 없이 진행 버튼). 그다음 AI가 모자란 것을 질문으로 뽑습니다.",
   our_answers:"「사람 차례」입니다 — 아래 「우리 쪽 정보」의 질문에 답하고 답 다 했어요 버튼. 모르는 것은 비워 두면 「확인 필요」로 남습니다.",
-  refs_in:"「사람 차례」 06 시작입니다 — 05까지는 가안이었고 여기서부터 디자인입니다. 레퍼런스를 구조용·디자인용으로 올리고, 「덱 제작 방식」과 「핵심 메시지 전면장」을 정한 뒤 다 정했어요 버튼(레퍼런스가 없으면 레퍼런스 없이 진행 버튼)."};
+  refs_in:"「사람 차례」 06 시작입니다 — 05까지는 가안이었고 여기서부터 디자인입니다. 레퍼런스를 올리고(쓰임새는 AI가 쪽마다 추천), 「덱 제작 방식」과 「핵심 메시지 전면장」을 정한 뒤 다 정했어요 버튼(레퍼런스가 없으면 레퍼런스 없이 진행 버튼)."};
 const TURN_JUMP={refs_in:["lookSec","레퍼런스 올리기로 가기"]};   // 1.60
 function paintOur(){
   const O=D.our_info, sec=document.getElementById("ourSec");
@@ -1167,7 +1173,8 @@ function paintRefTable(){
     h+=`<tr><td>${bigOpen({label:x.label,url:src},`<img src="${src}" alt="">${esc(x.label)}`)} <span class="muted" style="font-size:11px">전에 넣은 것</span></td>`+
       cols.map(c=>`<td class="c-${c.state}">${c.use===x.use?`<span class="rec">✓</span>${c.state==="done"?"":` <button class="mini" data-lgx="${esc(x.drop_use)}|${esc(x.key)}">빼기</button>`}`:""}</td>`).join("")+"<td></td></tr>";});
   h+=`</tbody></table><div class="muted" style="font-size:12px">☆ = AI가 이미 추천해 둔 것(그 단계가 오면 체크된 채 열림) · ✓ = 넣음${cols.some(c=>c.state==="done")?" · 확정이 끝난 칸은 뺄 수 없습니다(바꾸려면 그 단계 화면의 🔓 다시 열기 버튼)":""} · 「이미지 화풍」·상자는 칸 안의 영역 이미지를 눌러 고칩니다 · ${esc(T.to_hint)}</div>`;
-  h+=open.length?`<div class="row actbar sub"><span class="msg" id="refTblMsg"></span><button class="primary" id="rtConfirm">${esc(open.map(c=>c.label).join("·"))} 확정</button></div>`
+  h+=open.length&&T.unsuggested.length?`<div class="row actbar sub"><span class="msg" id="refTblMsg"></span><span class="muted">AI가 쓰임새를 추천하면(체크된 채 뜹니다) 여기서 확정합니다</span></div>`   // 추천 전엔 확정 없음
+    :open.length?`<div class="row actbar sub"><span class="msg" id="refTblMsg"></span><button class="primary" id="rtConfirm">${esc(open.map(c=>c.label).join("·"))} 확정</button></div>`
     :`<div class="row actbar sub"><span class="msg" id="refTblMsg"></span><span class="muted">지금 단계엔 고를 칸이 없습니다 — 레퍼런스는 06에서 한 번에 확정합니다</span></div>`;
   box.innerHTML=h;
   const say=r=>{const m=document.getElementById("refTblMsg"); m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next;};
@@ -1224,16 +1231,14 @@ function makeDrop(dz,onFiles){
   dz.addEventListener("drop",e=>{e.preventDefault();dz.classList.remove("over");if(e.dataTransfer.files.length) onFiles([...e.dataTransfer.files]);});
 }
 (function(){
-  const fi=document.getElementById("refFile"); let KIND="structure";   // 1.60: 구조용·디자인용
-  document.getElementById("refPickS").onclick=e=>{e.preventDefault();KIND="structure";fi.click();};
-  document.getElementById("refPickD").onclick=e=>{e.preventDefault();KIND="design";fi.click();};
+  const fi=document.getElementById("refFile");   // 올리기는 한 곳 — 쓰임은 AI가 쪽마다 추천, 파일 단위로 끄기만
+  document.getElementById("refPick").onclick=e=>{e.preventDefault();fi.click();};
   document.getElementById("refReload").onclick=()=>load();
-  fi.onchange=async()=>{for(const f of [...fi.files]) await uploadRef(f,KIND); fi.value="";};
-  makeDrop(document.getElementById("refDropS"),async files=>{for(const f of files) await uploadRef(f,"structure");});
-  makeDrop(document.getElementById("refDropD"),async files=>{for(const f of files) await uploadRef(f,"design");});
+  fi.onchange=async()=>{for(const f of [...fi.files]) await uploadRef(f); fi.value="";};
+  makeDrop(document.getElementById("refDrop"),async files=>{for(const f of files) await uploadRef(f);});
   document.getElementById("refPathBtn").onclick=()=>{const r=document.getElementById("refPathRow"); r.style.display=r.style.display==="none"?"flex":"none";};
   document.getElementById("refPathGo").onclick=async()=>{const v=document.getElementById("refPathIn").value.trim(); if(!v) return;
-    const r=await post("/api/ref-upload-path",{run_id:RUN,path:v,kind:document.getElementById("refPathKind").value}); if(!r.error){document.getElementById("refPathIn").value="";await load();}
+    const r=await post("/api/ref-upload-path",{run_id:RUN,path:v,kind:document.getElementById("refPathKind").value||null}); if(!r.error){document.getElementById("refPathIn").value="";await load();}
     const m=document.getElementById("refTblMsg"); if(m){m.className="msg"+(r.error?" err":"");m.textContent=r.error||r.next;}};
 })();
 document.getElementById("lookPick").oninput=e=>{document.getElementById("lookHex").value=e.target.value.toUpperCase();markDirty(e.target);};
@@ -1901,14 +1906,26 @@ function paintStates(view,cur,vi,ci,ids){   // 칸마다 할 일·읽을거리·
       const acked=(D.status||{}).human_acked&&(SEC_GATE[el.id]||[]).includes(gate);   // 1.62: 눌렀으면 진행이 끝나기 전에도 끝남
       if(acked) st="done";
       else if((SEC_GATE[el.id]||[]).includes(gate)||xs.some(x=>x.state==="now"&&x.who==="human")) st="todo";
-      else if(xs.length&&xs.every(x=>x.state==="done")) st="done";
+      else if(xs.some(x=>x.who==="human"&&x.state==="later")) st="read";   // 뒤에 사람이 다시 고를 차례가 남았으면 저장했어도 끝남이 아니다
+      else if(xs.some(x=>x.who==="human")&&xs.every(x=>x.state==="done")) st="done";   // AI 단계만 끝난 칸은 끝남으로 치지 않는다
       else if((D.saved||{})[el.id]) st="done";   // 저장한 칸은 끝남(다시 고칠 수 있다)
     }
     el.classList.add("s-"+st);
     if(head){ if(!tag){tag=document.createElement("span");tag.className="stag";head.appendChild(tag);}
       const sv=(D.saved||{})[el.id];
-      tag.className="stag "+st; tag.textContent=st==="todo"?"할 일":st==="done"?(sv&&view===cur?`✓ 저장함 ${sv}`:"✓ 끝남"):"읽기"; }
+      tag.className="stag "+st; tag.textContent=st==="todo"?"할 일":st==="done"?(sv&&view===cur?`✓ 저장함 ${sv}`:"✓ 끝남"):(sv&&view===cur?`저장함 ${sv} · 뒤에 다시 고름`:"읽기"); }
   });
+}
+function paintTodoSum(view,cur){   // 이 단계에서 사람이 고르고 저장·확정할 것이 몇 개 남았나 — 바로가기와 함께
+  const el=document.getElementById("todoSum"), S=D.substeps;
+  if(!S||view!==cur){el.innerHTML="";return;}
+  const acked=(D.status||{}).human_acked;
+  const left=S.items.filter(x=>x.who==="human"&&x.state!=="done"&&!(acked&&x.state==="now"));
+  const unsaved=[...UNSAVED].map(id=>SEC_NAMES[id]||id);
+  if(!left.length&&!unsaved.length){el.innerHTML=`<span class="muted">이 단계에서 사람이 할 일은 남지 않았습니다</span>`;return;}
+  el.innerHTML=(left.length?`<b>이 단계에서 사람이 할 일 ${left.length}개 남음</b> — `+left.map((x,i)=>`<a href="#" data-tj="${esc(x.sec)}" class="${x.state==="now"?"nowi":""}">${"①②③④⑤⑥⑦⑧⑨"[i]||(i+1)+"."} ${esc(x.label)}${x.state==="now"?"(지금)":""}</a>`).join(""):"")
+    +(unsaved.length?` <span class="muted">· 저장 안 한 칸: ${esc(unsaved.join(", "))}</span>`:"");
+  el.querySelectorAll("[data-tj]").forEach(a=>a.onclick=e=>{e.preventDefault();jumpTo(a.dataset.tj);});
 }
 let LAST_SUB;   // go로 하위 단계가 바뀌면 화면이 그 칸으로 옮겨 간다
 function followSub(){
@@ -1928,7 +1945,7 @@ function bringCurrent(){
   const sl=document.getElementById("seeLinks");
   sl.innerHTML=shown.length?"이 단계에서 볼 것: "+shown.map(id=>`<a href="#" data-see="${id}">${esc(seeName(id))} ▸</a>`).join(""):"";
   sl.querySelectorAll("[data-see]").forEach(a=>a.onclick=e=>{e.preventDefault();jumpTo(a.dataset.see);});
-  {const keys=D.journey.map(j=>j.key); paintStates(VIEW||cur,cur,keys.indexOf(VIEW||cur),keys.indexOf(cur),new Set(ids)); followSub();}
+  {const keys=D.journey.map(j=>j.key); paintStates(VIEW||cur,cur,keys.indexOf(VIEW||cur),keys.indexOf(cur),new Set(ids)); paintTodoSum(VIEW||cur,cur); followSub();}
   const sh=document.getElementById("lookStageHint");
   sh.style.display=STAGE_LOOK_HINT[cur]?"block":"none";
   sh.textContent=STAGE_LOOK_HINT[cur]||"";

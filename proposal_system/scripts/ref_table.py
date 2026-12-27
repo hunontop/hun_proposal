@@ -296,7 +296,7 @@ def column_state(run: Path, stage: "str | None") -> dict[str, str]:
     for use, st in COLUMNS:
         if use in open_uses:
             out[use] = "open"
-        elif use in doc["confirmed"] or (stage and stage.isdigit() and int(stage) > int(st)):
+        elif use in confirmed_now(run) or (stage and stage.isdigit() and int(stage) > int(st)):
             out[use] = "done"
         else:
             out[use] = "later"
@@ -308,17 +308,35 @@ def view(run: Path, stage: "str | None") -> dict:
     return {"columns": [{"use": u, "label": look.USE_SHORT[u], "stage": st, "stage_name": STAGE_NAME.get(st, st),
                          "state": cs[u], "region": u in REGION_USES} for u, st in COLUMNS],
             "rows": rows(run), "legacy": legacy(run), "unsuggested": [f.name for f in unsuggested(run)],
-            "confirmed": load(run)["confirmed"], "ask": ASK, "to_hint": TO_HINT, "stage": stage,
+            "confirmed": confirmed_now(run), "ask": ASK, "to_hint": TO_HINT, "stage": stage,
             "kinds": KINDS, "kind_uses": {k: sorted(v) for k, v in KIND_USES.items()}}
+
+
+def _sugg_at(run: Path) -> str:
+    p = Path(run) / look.SUGGEST_FILE
+    try:
+        return dt.datetime.fromtimestamp(p.stat().st_mtime).astimezone().isoformat(timespec="seconds")
+    except OSError:
+        return ""
+
+
+def reconfirm(run: Path) -> list[str]:
+    doc, at = load(run), _sugg_at(run)
+    return [u for u, t in (doc["confirmed"] or {}).items() if at and str(t) < at]
+
+
+def confirmed_now(run: Path) -> dict:
+    re_ = set(reconfirm(run))
+    return {u: t for u, t in (load(run)["confirmed"] or {}).items() if u not in re_}
 
 
 def waiting(run: Path, uses: list[str]) -> "str | None":
     if unsuggested(run):
         return "suggest"
-    doc = load(run)
+    done = confirmed_now(run)
     for r in rows(run):
         for u in uses:
-            if u not in doc["confirmed"] and r["cells"].get(u) == "rec":
+            if u not in done and r["cells"].get(u) == "rec":
                 return "confirm"
     return None
 

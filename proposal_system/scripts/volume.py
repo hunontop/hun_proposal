@@ -256,7 +256,11 @@ def statement_sync_needed(run: Path) -> bool:
     want = {n for n, on in load_statements(run).items() if on}
     have = {str((x.get("fields") or {}).get("statement_for")) for x in slides if _engine_inserted(x)}
     valid = {r["n"] for r in statement_rows(run)}
-    return (want & valid) != have
+    if (want & valid) != have:
+        return True
+
+    ins, deck = run / INSERT_FILE, run / "deck.json"
+    return bool(have) and ins.is_file() and deck.is_file() and deck.stat().st_mtime < ins.stat().st_mtime
 
 
 def insert_statements(run: Path) -> dict:
@@ -281,12 +285,18 @@ def insert_statements(run: Path) -> dict:
         x["n"] = str(k)
     st["slides"] = out
     sp.write_text(json.dumps(st, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    import hashlib
-    sha = hashlib.sha256(sp.read_bytes()).hexdigest()[:16]
-    (run / INSERT_FILE).write_text(json.dumps({"_note": "엔진 기록 — 전면장만 넣은 storyline 지문(05 재확인 면제 판정용)",
-                                               "sha": sha, "added": added, "at": _now()},
-                                              ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    record_insert_sha(run, added)
     return {"added": added, "slides": len(out)}
+
+
+def record_insert_sha(run: Path, added: "list | None" = None) -> None:
+    import hashlib
+    run = Path(run)
+    prev = _read(run / INSERT_FILE) or {}
+    sha = hashlib.sha256((run / "storyline.json").read_bytes()).hexdigest()[:16]
+    (run / INSERT_FILE).write_text(json.dumps({"_note": "엔진 기록 — 전면장만 넣은 storyline 지문(05 재확인 면제 판정용)",
+                                               "sha": sha, "added": added if added is not None else prev.get("added") or [],
+                                               "at": _now()}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
 def engine_only_change(run: Path) -> bool:

@@ -16,7 +16,7 @@ STEPS: dict[str, list[tuple[str, str, str, str, list[tuple[str, str]]]]] = {
     "05": [
         ("volume", "분량 조정", "agent", "volSec", [("stage", "volume_adjust"), ("in", "분량 조정")]),
         ("review", "검토 의견", "agent", "revSec", [("stage", "review_run"), ("in", "review_result"), ("in", "검토 의견")]),
-        ("decision", "내용 확인", "human", "volSec", [("cp", "decision"), ("stage", "review_resolve")]),
+        ("decision", "내용 확인", "human", "statusSec", [("cp", "decision"), ("stage", "review_resolve")]),
     ],
     "06": [
         ("refs_in", "06 시작 정하기", "human", "lookSec", [("cp", "refs_in")]),

@@ -16,6 +16,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 import build_data
+os.environ.setdefault("AUTOPROPOSAL_NO_AUTO_GO", "1")
 import server
 
 import sys as _sys
@@ -4325,7 +4326,11 @@ class OptionalCheckpointsSmoke(unittest.TestCase):
                 td, start="2026-07-14T00:00:00", decision="2026-07-14T00:01:00"
             )
             self._wireframe_phase(run)
-            with mock.patch.object(server, "RUNS", Path(td)):
+            for _f in ("wireframe.json", "structure_pick.json"):
+                if (run / _f).is_file():
+                    os.utime(run / _f, (time.time() - 60, time.time() - 60))
+            with mock.patch.object(server, "RUNS", Path(td)), \
+                 mock.patch.object(server, "start_go", return_value={"ok": True}):
                 code, body = _post_json("/api/ack", {
                     "run_id": run.name,
                     "gate": "wireframe_review",
@@ -12418,7 +12423,7 @@ class Rehearsal6FrictionsSmoke(unittest.TestCase):
         for k in ('"/api/ref-upload"', '"/api/ref-pages"', "render_theme_preview(run, image_route=", "보통은 자동으로 넘어가는 확인"):
             self.assertIn(k, sv)
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
-        for k in ('id="refTbl"', 'id="refDropS"', "function bringCurrent", "STAGE_SECS",
+        for k in ('id="refTbl"', 'id="refDrop"', "function bringCurrent", "STAGE_SECS",
                   'id="seeLinks"', 'id="lookStageHint"', 'g.who==="pick"'):
             self.assertIn(k, page)
         self.assertNotIn('id="refUse"', page)
@@ -14976,7 +14981,7 @@ class StatementAndThemePlanSmoke(unittest.TestCase):
         self.assertIn("06 시작", volume.statement_prompt())
         pp = (REPO_ROOT / "proposal_system" / "scripts" / "proposal_pipeline.py").read_text(encoding="utf-8")
         self.assertIn("prompt = prompt + volume.statement_prompt()", pp)
-        self.assertIn('"statement_insert": lambda: _go_statement_insert(run)', pp)
+        self.assertIn('"statement_insert": lambda: _go_statement_insert(run, args)', pp)
 
     def test_statement_render(self):
         h = imagedeck._divider_html({"title": "t", "fields": {"statement": True, "section_title": "한 문장 <b>"}}, [])
@@ -15052,7 +15057,7 @@ class Draft05AndStart06Smoke(unittest.TestCase):
             self.assertTrue(pipeline_state.start06_applies(run, {}))
             step = pipeline_state._start06_next(run, {}, "r", lambda n: False, lambda n, w: w)
             self.assertEqual(("checkpoint", "refs_in"), (step["kind"], step["checkpoint"]))
-            self.assertIn("구조용", step["why"])
+            self.assertIn("쪽마다 추천", step["why"])
             self.assertIsNone(pipeline_state._start06_next(run, {}, "r", lambda n: True, lambda n, w: w))
             self.assertFalse(pipeline_state.start06_applies(run, {"wireframe_bundle": {}}))
         self.assertIn("refs_in", pipeline_state.HUMAN_CHECKPOINTS)
@@ -15128,7 +15133,7 @@ class Draft05AndStart06Smoke(unittest.TestCase):
 
     def test_wiring_screens(self):
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
-        for k in ('id="refPickS"', 'id="refPickD"', 'id="refDropD"', "data-rkind", "/api/ref-kinds", "refs_in:[\"다 정했어요\"",
+        for k in ('id="refPick"', 'id="refDrop"', "data-rkind", "/api/ref-kinds", "refs_in:[\"다 정했어요\"",
                   'id="ourCPick"', 'kind:"content"', "function refsInBeforeAck(", "D.engine.root", "지금 못 씀"):
             self.assertIn(k, page)
         idx = (REPO_ROOT / "dashboard" / "index.html").read_text(encoding="utf-8")
@@ -15220,7 +15225,8 @@ class OneClickAckSmoke(unittest.TestCase):
                     r = server._after_save(run.name, {"ok": True, "next": "정했습니다 — 에이전트에게 “x run go”라고 하면 고칩니다"})
                 self.assertEqual(f"정했습니다 · 다음은 에이전트 차례 — 채팅에 “{run.name} run go”", r["next"])
                 with mock.patch.object(server, "_go_next", return_value={"can": True, "confirm": False, "label": "▶ 슬라이드 찍기"}), \
-                        mock.patch.object(server, "start_go", return_value={"ok": True}) as sg:
+                        mock.patch.object(server, "start_go", return_value={"ok": True}) as sg, \
+                        mock.patch.dict(os.environ, {"AUTOPROPOSAL_NO_AUTO_GO": ""}):
                     r = server._after_save(run.name, {"ok": True, "next": "골랐습니다"})
                 self.assertEqual("running", r["go"]); sg.assert_called_once()
                 self.assertIn("「슬라이드 찍기」을 진행합니다", r["next"])
@@ -15252,6 +15258,79 @@ class OneClickAckSmoke(unittest.TestCase):
             self.assertTrue(b and b.is_file())
         import rewind
         self.assertIn(".go.lock", rewind.SKIP)
+
+
+class ClaudeCliFindSmoke(unittest.TestCase):
+
+    def test_falls_back_to_local_bin(self):
+        import review
+        with tempfile.TemporaryDirectory() as td:
+            home = Path(td)
+            exe = home / ".local" / "bin" / "claude.exe"
+            exe.parent.mkdir(parents=True); exe.write_bytes(b"x")
+            with mock.patch.object(review.shutil, "which", return_value=None), \
+                    mock.patch.object(review.Path, "home", return_value=home):
+                self.assertEqual(str(exe), review.resolve_claude_exe())
+            with mock.patch.object(review.shutil, "which", return_value="<개발 원본 전용 경로>"):
+                self.assertEqual("<개발 원본 전용 경로>", review.resolve_claude_exe())
+
+
+class Rehearsal11FrictionsSmoke(unittest.TestCase):
+
+    def test_209_insert_rerenders_then_records_sha(self):
+        pp = (REPO_ROOT / "proposal_system" / "scripts" / "proposal_pipeline.py").read_text(encoding="utf-8")
+        i = pp.index("def _go_statement_insert(")
+        body = pp[i:i + 1200]
+        self.assertLess(body.index("_go_render(run, args)"), body.index("volume.record_insert_sha(run)"))
+
+    def test_every_stage_has_a_journey_folder(self):
+        import journey_folders
+        miss = [s for s in pipeline_state.STAGE_LABEL if s != "start" and s not in journey_folders.STAGE_FOLDER]
+        self.assertEqual([], miss)
+
+    def test_209_stale_deck_after_old_insert_resyncs(self):
+        import volume
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            (run / "storyline.json").write_text(json.dumps({"slides": [
+                {"n": "1", "title": "가", "message": "요지", "statement": {"text": "문장"}}]}, ensure_ascii=False), encoding="utf-8")
+            volume.save_statements(run, {"1": True})
+            volume.insert_statements(run)
+            (run / "deck.json").write_text("{}", encoding="utf-8")
+            os.utime(run / "deck.json", (1000, 1000))
+            self.assertTrue(volume.statement_sync_needed(run))
+            (run / "deck.json").touch()
+            self.assertFalse(volume.statement_sync_needed(run))
+
+    def test_206_no_empty_confirm_and_reconfirm_after_new_suggestions(self):
+        import look, ref_table
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            (run / look.UPLOAD_DIR).mkdir()
+            img = run / look.UPLOAD_DIR / "a.png"; img.write_bytes(b"x")
+            self.assertTrue(ref_table.unsuggested(run))
+            ref_table.confirm(run, ref_table.STAGE_USES["06"], [])
+            time.sleep(1.1)
+            (run / look.SUGGEST_FILE).write_text(json.dumps({"source": str(img), "uses": ["layout"]}), encoding="utf-8")
+            self.assertIn("layout", ref_table.reconfirm(run))
+            self.assertEqual("confirm", ref_table.waiting(run, ref_table.STAGE_USES["06"]))
+        sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
+        self.assertIn("if ref_table.unsuggested(run):", sv)
+
+    def test_screens_and_texts(self):
+        import substeps
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        for k in ("function paintTodoSum(", 'id="todoSum"', "뒤에 다시 고름", 'x.who==="human"&&x.state==="later"', "할 일 ${left}개 남음"):
+            self.assertIn(k, page)
+        self.assertNotIn('id="refPickS"', page)
+        self.assertEqual("statusSec", next(x[3] for x in substeps.STEPS["05"] if x[0] == "decision"))
+        pp = (REPO_ROOT / "proposal_system" / "scripts" / "proposal_pipeline.py").read_text(encoding="utf-8")
+        self.assertIn("[GO 정지] 사람 결정 필요 — {_what}", pp)
+        self.assertIn("결과 JSON은 **run 루트**의", pp)
+        self.assertIn("if pipeline_state.start06_applies(run, (pipeline_state.load(run) or {}).get(\"stages\") or {}):", pp)
+        hg = (REPO_ROOT / "app" / "render" / "htmlgen.py").read_text(encoding="utf-8")
+        self.assertIn("align-self: stretch", hg)
+        self.assertIn("any(not d or len(l) > 18 for l, d in pairs)", hg)
 
 
 if __name__ == "__main__":

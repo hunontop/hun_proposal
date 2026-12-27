@@ -177,7 +177,7 @@ def _base_css(tokens: dict) -> str:
     .data {{ display: grid; grid-template-columns: 1.1fr 1fr; gap: 3vw; align-items: center; flex: 1; margin-top: .4em; }}
     .data .metric {{ color: var(--muted); font-size: var(--label); font-weight: 700; letter-spacing: .03em; margin-bottom: .3em; }}   /* B4: KPI 지표 라벨 = label */
     .bars {{ display: flex; gap: 4vw; align-items: flex-end; height: 44vh; padding: 0 2vw; border-bottom: 2px solid var(--line); }}
-    .bar {{ flex: 1; max-width: 14vw; display: flex; flex-direction: column; justify-content: flex-end; text-align: center; }}
+    .bar {{ flex: 1; max-width: 14vw; display: flex; flex-direction: column; justify-content: flex-end; text-align: center; align-self: stretch; }}
     .bar .val {{ font-size: 2.4vw; font-weight: 800; color: var(--primary); margin-bottom: .15em; }}
     .bar .fill {{ background: linear-gradient(var(--accent), color-mix(in srgb, var(--accent) 65%, var(--paper)));
                   border-radius: 8px 8px 0 0; min-height: 8px; }}
@@ -450,7 +450,9 @@ def _split_label(s) -> tuple[str, str]:
 def r_org(slide, f):
     pairs = [_split_label(r) for r in (f.get("roles") or _body(slide))]
     pairs = [p for p in pairs if p[0]]
-    if not pairs:
+
+
+    if not pairs or (not f.get("roles") and any(not d or len(l) > 18 for l, d in pairs)):
         return r_content(slide, f)
     top, kids = pairs[0], pairs[1:]
     W, H, bw, bh = 1000.0, 240.0, 260.0, 64.0
