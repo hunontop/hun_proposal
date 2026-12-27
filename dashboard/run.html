@@ -605,7 +605,9 @@ function alertBox(msg){return confirmBox(msg,{cancel:null});}
 
 const RUN=decodeURIComponent(location.pathname.replace(/^\/run\//,""));
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-async function post(path,body){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});return r.json();}
+async function post(path,body){const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();
+  if(j&&j.go==="running"&&path!=="/api/ack"&&typeof pollGo==="function") setTimeout(()=>{const b=document.getElementById("goBtn"); if(b){b.disabled=true;b.textContent="진행 중…";} pollGo();},0);   // 1.62: 저장 뒤 서버가 이어서 진행
+  return j;}
 let D=null, PICK={};
 
 function link(url,label){return url?`<a href="${esc(url)}" data-view="${esc(label)}">${esc(label)}</a>`:"";}
@@ -1135,7 +1137,7 @@ function paintRefTable(){
   T.rows.forEach(r=>open.forEach(c=>{const k=r.name+"|"+r.page+"|"+c.use;
     if(r.cells[c.use]==="rec"&&!RT_PICK._seen[k]){RT_PICK._seen[k]=1; if(!(T.confirmed||{})[c.use]) RT_PICK[k]=true;}}));
   const ask=`“${D.run} ${T.ask}”`;
-  let h=T.unsuggested.length?`<div class="rtblbar"><span>새로 올린 파일은 AI가 쓰임새를 추천합니다 — 다음 단계 진행 버튼을 누르거나 채팅에 ${esc(ask)}라고 한 뒤 새로고침 버튼</span><span style="flex:1"></span><button id="rtAsk">말 복사</button></div>`:"";
+  let h=T.unsuggested.length?`<div class="rtblbar"><span>새로 올린 파일은 AI가 쓰임새를 추천합니다 — 다 올렸으면 ${D.status&&D.status.human_gate==="refs_in"?"「다 정했어요」 버튼":"채팅에 "+esc(ask)}</span><span style="flex:1"></span><button id="rtAsk">말 복사</button></div>`:"";
   h+=`<table class="rtbl"><thead><tr><th style="width:30%">쪽</th>`+cols.map(c=>`<th class="c-${c.state}">${esc(c.stage)} 「${esc(c.label)}」<small>${c.state==="open"?((T.confirmed||{})[c.use]?"확정함 · 바꿔서 다시 확정 가능":"지금 고르는 칸"):c.state==="done"?"확정":esc(c.stage)+"에서 열림"}${c.region?" · 영역":""}</small></th>`).join("")+`<th></th></tr></thead><tbody>`;
   const seen=new Set(), BIG=[];   // 1.51: 쪽을 누르면 크게 — 표 순서대로 앞뒤 넘기기
   const bigOpen=(it,inner)=>{BIG.push(it);return `<span class="pbopen" data-big="${BIG.length-1}" title="눌러서 크게 보기">${inner}</span>`;};
@@ -1317,7 +1319,9 @@ async function ack(decision){
   if(OUR_ACK[D.status.human_gate]){ if(!(await ourBeforeAck(decision))) return; }
   else if(decision==="skip"&&!(await confirmBox(`「${label}」을(를) 건너뜁니다.\n\n이 확인 단계를 보지 않고 다음으로 넘어갑니다. 저장한 선택은 그대로 반영되고, 나중에 공정이 다시 이 자리에 오면 다시 묻습니다.`,{ok:"건너뛰기",cancel:"돌아가기"}))) return;
   const r=await post("/api/ack",{run_id:RUN,gate:D.status.human_gate,decision});
-  m.className="msg"+(r.error?" err":""); m.textContent=r.error||"기록했습니다 — 다음 go가 이어 갑니다"; if(!r.error) load();
+  m.className="msg"+(r.error?" err":"");
+  m.textContent=r.error||(r.go==="running"?"기록했습니다 — 이어서 진행합니다(따로 누를 것 없음)":"기록했습니다");   // 한 번에
+  if(!r.error){ await load(); if(r.go==="running"){const b=document.getElementById("goBtn"); if(b){b.disabled=true;b.textContent="진행 중…";} pollGo();} }
 }
 document.getElementById("ackConfirm").onclick=()=>ack("confirm");
 document.getElementById("ackSkip").onclick=()=>ack("skip");
@@ -1879,7 +1883,8 @@ function applyStage(){
 }
 function subsHtml(){   // 지금 단계의 하위 단계 — 점 색 = 끝남·지금·아직, 오른쪽 = 누구 차례
   const S=D.substeps; if(!S||!S.items.length) return "";
-  return `<ul class="subs">${S.items.map(x=>`<li class="${x.state} ${x.who}" title="${x.state==="now"?"지금":x.state==="done"?"끝남":"아직"} · ${esc(x.who_label)} 차례"><span class="dot"></span><span>${esc(x.label)}</span><span class="who">${esc(x.who_label)}</span></li>`).join("")}</ul>`;
+  const acked=(D.status||{}).human_acked;   // 1.62: 관문을 눌렀으면 지금 칸은 끝남으로(진행이 그 기록을 읽는 중)
+  return `<ul class="subs">${S.items.map(x=>{x={...x,state:acked&&x.state==="now"&&x.who==="human"?"done":x.state};return x;}).map(x=>`<li class="${x.state} ${x.who}" title="${x.state==="now"?"지금":x.state==="done"?"끝남":"아직"} · ${esc(x.who_label)} 차례"><span class="dot"></span><span>${esc(x.label)}</span><span class="who">${esc(x.who_label)}</span></li>`).join("")}</ul>`;
 }
 function paintStates(view,cur,vi,ci,ids){   // 칸마다 할 일·읽을거리·끝남
   const S=D.substeps, gate=(D.status||{}).human_gate, by={};
@@ -1893,12 +1898,16 @@ function paintStates(view,cur,vi,ci,ids){   // 칸마다 할 일·읽을거리·
     if(vi<ci) st="done";
     else if(view===cur){
       const xs=by[el.id]||[];
-      if((SEC_GATE[el.id]||[]).includes(gate)||xs.some(x=>x.state==="now"&&x.who==="human")) st="todo";
+      const acked=(D.status||{}).human_acked&&(SEC_GATE[el.id]||[]).includes(gate);   // 1.62: 눌렀으면 진행이 끝나기 전에도 끝남
+      if(acked) st="done";
+      else if((SEC_GATE[el.id]||[]).includes(gate)||xs.some(x=>x.state==="now"&&x.who==="human")) st="todo";
       else if(xs.length&&xs.every(x=>x.state==="done")) st="done";
+      else if((D.saved||{})[el.id]) st="done";   // 저장한 칸은 끝남(다시 고칠 수 있다)
     }
     el.classList.add("s-"+st);
     if(head){ if(!tag){tag=document.createElement("span");tag.className="stag";head.appendChild(tag);}
-      tag.className="stag "+st; tag.textContent=st==="todo"?"할 일":st==="done"?"✓ 끝남":"읽기"; }
+      const sv=(D.saved||{})[el.id];
+      tag.className="stag "+st; tag.textContent=st==="todo"?"할 일":st==="done"?(sv&&view===cur?`✓ 저장함 ${sv}`:"✓ 끝남"):"읽기"; }
   });
 }
 let LAST_SUB;   // go로 하위 단계가 바뀌면 화면이 그 칸으로 옮겨 간다

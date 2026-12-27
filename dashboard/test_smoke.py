@@ -15203,5 +15203,56 @@ class SubstepsAndStatesSmoke(unittest.TestCase):
         self.assertIn('"substeps": substeps.view(current_key, nxt)', sv)
 
 
+class OneClickAckSmoke(unittest.TestCase):
+
+    def test_ack_route_runs_go_and_after_save(self):
+        sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
+        self.assertIn('payload.get("decision"), auto_go=True,', sv)
+        self.assertIn("res = _after_save(payload.get(\"run_id\"), res)", sv)
+        self.assertNotIn("다음 단계 진행 버튼을 누르거나", sv)
+        for path in ("/api/ref-table-confirm", "/api/structure-pick", "/api/theme-plan", "/api/volume-picks"):
+            self.assertIn(path, server.AFTER_SAVE)
+        with tempfile.TemporaryDirectory() as td:
+            run = server.RUNS.parent / "runs" / f"_t_after_{uuid.uuid4().hex[:6]}"
+            run.mkdir(parents=True)
+            try:
+                with mock.patch.object(server, "_go_next", return_value={"can": False, "who": "session"}):
+                    r = server._after_save(run.name, {"ok": True, "next": "정했습니다 — 에이전트에게 “x run go”라고 하면 고칩니다"})
+                self.assertEqual(f"정했습니다 · 다음은 에이전트 차례 — 채팅에 “{run.name} run go”", r["next"])
+                with mock.patch.object(server, "_go_next", return_value={"can": True, "confirm": False, "label": "▶ 슬라이드 찍기"}), \
+                        mock.patch.object(server, "start_go", return_value={"ok": True}) as sg:
+                    r = server._after_save(run.name, {"ok": True, "next": "골랐습니다"})
+                self.assertEqual("running", r["go"]); sg.assert_called_once()
+                self.assertIn("「슬라이드 찍기」을 진행합니다", r["next"])
+            finally:
+                shutil.rmtree(run, ignore_errors=True)
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        self.assertIn('r.go==="running"?"기록했습니다 — 이어서 진행합니다', page)
+        self.assertIn('j.go==="running"', page)
+
+    def test_saved_marks_turn_section_done(self):
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            self.assertEqual({}, server._saved_marks(run))
+            (run / "volume_mode.json").write_text("{}", encoding="utf-8")
+            (run / "ref_table.json").write_text(json.dumps({"confirmed": {}}), encoding="utf-8")
+            m = server._saved_marks(run)
+            self.assertIn("volSec", m); self.assertNotIn("lookSec", m)
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        self.assertIn('(D.saved||{})[el.id]) st="done"', page)
+
+    def test_go_lock(self):
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            a = proposal_pipeline._go_lock(run)
+            self.assertTrue(a and a.is_file())
+            self.assertIsNone(proposal_pipeline._go_lock(run))
+            os.utime(a, (time.time() - 2000, time.time() - 2000))
+            b = proposal_pipeline._go_lock(run)
+            self.assertTrue(b and b.is_file())
+        import rewind
+        self.assertIn(".go.lock", rewind.SKIP)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

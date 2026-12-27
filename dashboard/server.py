@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -373,7 +374,7 @@ def _validated_run_dir(value) -> Path:
     return run
 
 
-def write_checkpoint_ack(run_id, gate, decision) -> dict:
+def write_checkpoint_ack(run_id, gate, decision, auto_go: bool = False) -> dict:
     run = _validated_run_dir(run_id)
     gate = str(gate or "").strip()
     decision = str(decision or "").strip().lower()
@@ -395,6 +396,15 @@ def write_checkpoint_ack(run_id, gate, decision) -> dict:
             out["quickdeck"] = {"html": q["html"].name, "pdf": q["pdf"].name if q["pdf"] else None, "note": q["note"]}
         except Exception as exc:
             out["quickdeck"] = {"error": f"{type(exc).__name__}: {exc}"}
+    if auto_go:
+
+
+        try:
+            start_go(run.name)
+            out["go"] = "running"
+        except RequestError as exc:
+            out["go"] = "skip"
+            out["go_why"] = str(exc)
     return out
 
 
@@ -1350,6 +1360,7 @@ def run_summary(run_id: str) -> dict:
         "structure": _structure_view(run),
         "ref_table": ref_table.view(run, current_key),
         "substeps": substeps.view(current_key, nxt),
+        "saved": _saved_marks(run),
         "review": _review_view(run, gate, nxt),
         "look": {**look.view(run, SKINS_DIR), "refs": look.list_refs(run),
                  "frozen": design_contract.path(run).is_file()},
@@ -1426,7 +1437,7 @@ def upload_reference(run_id, name, data_b64, kind=None) -> dict:
         raise RequestError(str(exc)) from exc
     return {"ok": True, "path": str(f), **th,
             "next": f"올렸습니다: {f.name}" + (f" ({th['pages']}쪽)" if th["pages"] else "")
-            + f" — 쓰임새는 AI가 추천합니다: 다음 단계 진행 버튼을 누르거나 채팅에 「{ref_table.ASK}」라고 한 뒤 새로고침"}
+            + f" — 쓰임새는 AI가 추천합니다: 다 올렸으면 채팅에 「{ref_table.ASK}」(06 시작이면 「다 정했어요」 버튼)"}
 
 
 def _review_mode(run: Path) -> str:
@@ -1485,7 +1496,7 @@ def ref_table_confirm(run_id, picks) -> dict:
                 have[u] += 1
     per = " · ".join(f"「{look.USE_SHORT[u]}」 {have[u]}개" for u in uses)
     msg = (f"「{names}」 확정 — 새로 {len(got['added'])}개 넣음, 지금 {per}"
-           + (" - 다음 단계 진행 버튼을 누르세요" if not got["errors"] else ""))
+           )
     if got["errors"]:
         msg += " · 못 넣은 것: " + "; ".join(got["errors"][:3])
     return {"ok": True, **got, "next": msg}
@@ -1553,7 +1564,7 @@ def ref_upload_path(run_id, path, kind=None) -> dict:
             ref_table.set_kinds(run, f.name, [kind])
     except look.LookError as exc:
         raise RequestError(str(exc)) from exc
-    return {"ok": True, "path": str(f), "next": f"올렸습니다: {f.name} — 쓰임새는 AI가 추천합니다(다음 단계 진행 버튼 또는 채팅에 「{ref_table.ASK}」)"}
+    return {"ok": True, "path": str(f), "next": f"올렸습니다: {f.name} — 쓰임새는 AI가 추천합니다(다 올렸으면 채팅에 「{ref_table.ASK}」, 06 시작이면 「다 정했어요」 버튼)"}
 
 
 def ref_table_drop_file(run_id, name) -> dict:
@@ -1697,7 +1708,64 @@ def _produce_who() -> str:
 _NOT_BY_GO = (" --produce", " ship --run")
 
 
+AFTER_SAVE = {"/api/theme-plan", "/api/structure-pick", "/api/ref-table-confirm", "/api/volume-picks", "/api/statement-picks",
+              "/api/ref-board-pick", "/api/slide-form", "/api/review-picks", "/api/review-choice", "/api/theme-mode",
+              "/api/style-pick", "/api/theme-check", "/api/font-pick", "/api/font-set", "/api/look", "/api/deck-form"}
+
+
+SAVED_FILES = {
+    "volSec": ("volume_mode.json", "volume_picks.json"), "stSec": ("statement_picks.json",), "formSec": ("deck_form.json",),
+    "structSec": ("structure_pick.json",), "sfSec": ("slide_form.json", "ref_board.json"), "revSec": ("review_choice.json",),
+    "styleSec": ("style_review/pick.json",), "themeSec": ("theme_plan_pick.json", "look.json", "theme_mode.json"),
+    "keySec11": ("look.json",), "lookSec": ("ref_table.json",),
+}
+
+
+def _saved_marks(run: Path) -> dict:
+    out = {}
+    for sec, names in SAVED_FILES.items():
+        ts = [p.stat().st_mtime for p in (run / n for n in names) if p.is_file()]
+        if sec == "lookSec":
+            ts = ts if (ref_table.load(run).get("confirmed") or {}) else []
+        if ts:
+            out[sec] = datetime.fromtimestamp(max(ts)).strftime("%H:%M")
+    q = quickdeck.files(run)
+    if q.get("html"):
+        out["quickSec"] = datetime.fromtimestamp(q["html"].stat().st_mtime).strftime("%H:%M")
+    return out
+
+
+def _after_save(run_id, res: dict) -> dict:
+    try:
+        run = _validated_run_dir(run_id)
+        n = _go_next(run)
+    except Exception:
+        return res
+    base = re.sub(r"\s*[—-]?\s*(이제\s*)?에이전트에게 “[^”]*”(라고 하(면|세요)[^.·]*)?\.?", "", str(res.get("next") or "")).rstrip(" .—-·")
+    if n.get("can") and not n.get("confirm") and n.get("label") != "▶ 확인한 대로 이어 가기":
+        try:
+            start_go(run.name)
+            res["go"] = "running"
+            hint = f"이어서 「{str(n.get('label') or '').lstrip('▶ ')}」을 진행합니다(따로 누를 것 없음)"
+        except RequestError:
+            hint = ""
+    elif n.get("who") == "session":
+        hint = f"다음은 에이전트 차례 — 채팅에 “{run.name} run go”"
+    elif n.get("who") in ("pick", "human"):
+        hint = "다음은 사람 차례 — " + str(n.get("why") or "").replace("「사람 차례」입니다 - ", "")
+    else:
+        hint = ""
+    res["next"] = (base + (" · " + hint if hint else "")) if base else hint
+    return res
+
+
 def _go_next(run: Path) -> dict:
+    lk = run / ".go.lock"
+    try:
+        if lk.is_file() and time.time() - lk.stat().st_mtime < 900 and (_GO_JOBS.get(run.name) or {}).get("state") != "running":
+            return {"can": False, "who": "session", "why": "지금 에이전트(채팅)의 go가 진행 중입니다 - 끝나면 이 화면이 다음 할 일을 보여 줍니다."}
+    except OSError:
+        pass
     try:
         nxt = pipeline_state.resolve(run).get("next") or {}
     except Exception as exc:
@@ -2240,7 +2308,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/ack":
             try:
                 self._json(200, write_checkpoint_ack(
-                    payload.get("run_id"), payload.get("gate"), payload.get("decision"),
+                    payload.get("run_id"), payload.get("gate"), payload.get("decision"), auto_go=True,
                 ))
             except RequestError as e:
                 self._json(400, {"error": str(e)})
@@ -2309,7 +2377,10 @@ class Handler(BaseHTTPRequestHandler):
         }
         if self.path in run_actions:
             try:
-                self._json(200, run_actions[self.path]())
+                res = run_actions[self.path]()
+                if self.path in AFTER_SAVE and isinstance(res, dict) and res.get("ok"):
+                    res = _after_save(payload.get("run_id"), res)
+                self._json(200, res)
             except RequestError as e:
                 self._json(400, {"error": str(e)})
             except FileNotFoundError as e:

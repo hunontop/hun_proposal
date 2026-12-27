@@ -7,6 +7,7 @@ import datetime as dt
 import glob
 import json
 import os
+import time
 import re
 import shutil
 import subprocess
@@ -4029,7 +4030,40 @@ _DOWNSTREAM_NOTICE = ("이후 남은 단계: 「슬라이드 배치」 잡기 > 
 
 def go_cmd(args: argparse.Namespace) -> int:
     run = _render_run_dir(args.run, must_exist=True)
+    lock = _go_lock(run)
+    if lock is None:
+        return 0
+    try:
+        return _go_cmd_locked(run, args)
+    finally:
+        lock.unlink(missing_ok=True)
 
+
+GO_LOCK = ".go.lock"
+GO_LOCK_STALE_S = 900
+
+
+def _go_lock(run: Path) -> "Path | None":
+    p = run / GO_LOCK
+    try:
+        fd = os.open(str(p), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        try:
+            age = time.time() - p.stat().st_mtime
+        except OSError:
+            age = 0
+        if age < GO_LOCK_STALE_S:
+            print(f"[GO 대기] 이 run에서 다른 go가 진행 중이다(웹 화면의 진행 또는 다른 채팅 — {int(age)}초 전 시작). "
+                  "끝난 뒤 status로 다음 할 일을 보고 다시 go를 친다(겹쳐 돌면 같은 파일을 두 번 쓴다).")
+            return None
+        p.unlink(missing_ok=True)
+        return _go_lock(run)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(f"{os.getpid()} {pipeline_state.now()}\n")
+    return p
+
+
+def _go_cmd_locked(run: Path, args: argparse.Namespace) -> int:
 
     saved = _go_saved_render(run)
     if not getattr(args, "pack", None):
