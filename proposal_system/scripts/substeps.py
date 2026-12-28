@@ -34,7 +34,9 @@ STEPS: dict[str, list[tuple[str, str, str, str, list[tuple[str, str]]]]] = {
         ("theme_plan_pick", "테마 구성 정하기", "human", "themeSec", [("await", "theme_plan")]),
         ("master", "테마 적용안 만들기", "agent", "themeSec", [("in", "master_design.json"), ("in", "theme.css"),
                                                          ("stage", "design_brief"), ("stage", "design_contract")]),
+        ("key_message", "핵심 문장 모양 고르기", "human", "themeSec", [("await", "key_message")]),
         ("self_check", "에이전트 자기 대조", "agent", "themeSec", [("in", "self_check.json")]),
+        ("ref_check", "레퍼런스와 다른 것 정하기", "human", "themeSec", [("await", "ref_check_07")]),
         ("theme_confirm", "테마 확정", "human", "themeSec", [("cp", "theme_confirm")]),
     ],
     "08": [
@@ -43,6 +45,8 @@ STEPS: dict[str, list[tuple[str, str, str, str, list[tuple[str, str]]]]] = {
         ("prompt_ack", "프롬프트·레퍼런스 확인", "human", "promptSec", [("cp", "imagedeck_prompt_ack")]),
     ],
     "11": [
+        ("ref_check_agent", "맞춤 슬라이드 레퍼런스 대조", "agent", "slidesSec", [("in", "ref_check.json")]),
+        ("ref_check", "레퍼런스와 다른 것 정하기", "human", "slidesSec", [("await", "ref_check_11")]),
         ("slides_ack", "슬라이드마다 판정", "human", "slidesSec", [("cp", "imagedeck_ack")]),
     ],
     "12": [
@@ -70,6 +74,8 @@ def find(stage: "str | None", nxt: dict[str, Any]) -> "str | None":
     steps = STEPS.get(stage or "")
     if not steps or not isinstance(nxt, dict):
         return None
+    if nxt.get("substep") in {s[0] for s in steps}:
+        return nxt["substep"]
     for kinds in (("cp", "await"), ("stage",), ("in",)):
         for key, _l, _w, _s, rules in steps:
             if any(r[0] in kinds and _hit(r, nxt) for r in rules):

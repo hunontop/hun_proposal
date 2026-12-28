@@ -192,9 +192,19 @@ def body_line(run: "Path | None", slide: dict, overlay: bool = False) -> str:
     if not msg or not drop(run):
         return ""
     if overlay:
-        return (f"이 장의 한 줄 요지는 조립 때 엔진이 그림 맨 위에 글자로 얹는다(사람이 06에서 부제 줄 빼기를 골랐다) — "
-                f"그림의 **맨 위 약 {OVERLAY_H}px 띠는 비워 둔다**(밝고 무늬 없는 바탕). 요지 문장을 그림 안에 다시 쓰지 않는다: 「{msg}」")
+        import key_message
+        side = "아래" if key_message.form(Path(run)) == "below" else "위"
+        return (f"이 장의 한 줄 요지는 조립 때 엔진이 그림 맨 {side}에 글자로 얹는다(사람이 06에서 부제 줄 빼기를 골랐다) — "
+                f"그림의 **맨 {side} 약 {OVERLAY_H}px 띠는 비워 둔다**(밝고 무늬 없는 바탕). 요지 문장을 그림 안에 다시 쓰지 않는다: 「{msg}」")
     sp = spot(Path(run))
+    try:
+        import key_message
+        km = key_message.place(Path(run))
+    except Exception:
+        km = None
+    if km:
+        sp = {"where": km["where"], "how": km["shape"] + (
+            " — 모양은 맞춤 테마의 .slide__msg를 따른다" if km["own_css"] else " — 사람이 07에서 고른 모양이다. 맞춤 테마의 .slide__msg 모양은 쓰지 않는다")}
     return (f"이 장의 한 줄 요지는 제목줄에 없다(사람이 06에서 부제 줄 빼기를 골랐다) — 본문 안 「핵심 문장」 자리"
             f"({sp['where']}{' · ' + sp['how'] if sp['how'] else ''})에 다음 문장을 글자 그대로 넣는다: 「{msg}」")
 
@@ -214,7 +224,10 @@ OVERLAY_CSS = (".km-wrap .km-over{position:absolute;left:0;right:0;top:0;height:
 
 
 def body_msg_css(run: "Path | None") -> str:
-    return (BODY_MSG_CSS + OVERLAY_CSS) if drop(run) else ""
+    if not drop(run):
+        return ""
+    import key_message
+    return BODY_MSG_CSS + OVERLAY_CSS + key_message.css(run)
 
 
 SUB_PX = 8 + 25
@@ -307,7 +320,7 @@ def theme_block(run: Path) -> str:
     if drop(run):
         sp = spot(run)
         lines.append(f"- 부제 줄 없음 — 요지는 본문 「핵심 문장」({sp['where']}). 그 모양({sp['how'] or '레퍼런스대로'})을 "
-                     "theme.css에서 `.slide__msg`(「템플릿 슬라이드」의 핵심 문장 줄)로 꾸민다.")
+                     "theme.css에서 `.slide__msg`(「템플릿 슬라이드」의 핵심 문장 줄)로 꾸민다. 06에서 읽은 자리는 출발점이다 — 최종 자리·모양은 key_message에 적는다.")
     else:
         lines.append("- 부제 줄 있음(제목 아래 한 줄 요지).")
     return "\n".join(lines) + "\n"

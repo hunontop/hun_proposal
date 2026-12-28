@@ -61,9 +61,19 @@ def set_kinds(run: Path, name: str, kinds: list[str]) -> list[str]:
     if not ks:
         raise ValueError("구조용·디자인용 중 하나는 골라야 합니다")
     doc = load(run)
-    doc["kinds"][Path(str(name)).name] = ks
+    name = Path(str(name)).name
+    doc["kinds"][name] = ks
+    doc["kinds_by_human"] = sorted({*(doc.get("kinds_by_human") or []), name})
     _save(run, doc)
     return ks
+
+
+def auto_kinds(doc: dict, name: str) -> bool:
+    return bool((doc.get("kinds") or {}).get(name)) and name in _seed_names(doc) and name not in (doc.get("kinds_by_human") or [])
+
+
+def _seed_names(doc: dict) -> set[str]:
+    return {str(x) for x in doc.get("seeded_names") or []} | {str(x) for x in doc.get("seeded") or []}
 
 
 def seed_from_content(run: Path) -> list[str]:
@@ -85,6 +95,7 @@ def seed_from_content(run: Path) -> list[str]:
         doc = load(run)
         doc["seeded"].append(f.name)
         doc["kinds"][up.name] = ["structure"]
+        doc["seeded_names"] = sorted({*(doc.get("seeded_names") or []), up.name})
         _save(run, doc)
         added.append(up.name)
     return added
@@ -240,13 +251,15 @@ def rows(run: Path) -> list[dict]:
         ok_uses = allowed_uses(doc, name)
         for pg in pages:
             sugg = (sg or {}).get("pages", {}).get(str(pg)) if is_pdf else (sg or {}).get("uses")
-            cells, regions = {}, {}
+            cells, regions, hidden = {}, {}, []
             for use, _st in COLUMNS:
                 rec = recs.get(_k(name, pg, use))
                 if rec:
                     cells[use] = "added"
                 elif use not in ok_uses:
                     cells[use] = "na"
+                    if sugg and use in sugg:
+                        hidden.append(use)
                 elif sugg and use in sugg:
                     cells[use] = "rec"
                 if use in REGION_USES:
@@ -259,7 +272,7 @@ def rows(run: Path) -> list[dict]:
                 except ValueError:
                     thumb = None
             out.append({"source": str(f), "name": name, "page": pg, "thumb": thumb, "cells": cells, "regions": regions,
-                        "kinds": kinds_of(doc, name),
+                        "kinds": kinds_of(doc, name), "hidden": hidden,
                         "pending": sg is None and not any(c == "added" for c in cells.values()),
                         "pdf": is_pdf, "npages": npages, "thumbs": thumbs if is_pdf else []})
     return out
@@ -308,8 +321,21 @@ def view(run: Path, stage: "str | None") -> dict:
     return {"columns": [{"use": u, "label": look.USE_SHORT[u], "stage": st, "stage_name": STAGE_NAME.get(st, st),
                          "state": cs[u], "region": u in REGION_USES} for u, st in COLUMNS],
             "rows": rows(run), "legacy": legacy(run), "unsuggested": [f.name for f in unsuggested(run)],
+            "hidden": hidden_recs(run),
             "confirmed": confirmed_now(run), "ask": ASK, "to_hint": TO_HINT, "stage": stage,
             "kinds": KINDS, "kind_uses": {k: sorted(v) for k, v in KIND_USES.items()}}
+
+
+def hidden_recs(run: Path) -> list[dict]:
+    doc, out = load(run), {}
+    for r in rows(run):
+        for u in r.get("hidden") or []:
+            e = out.setdefault(r["name"], {"name": r["name"], "uses": [], "n": 0, "auto": auto_kinds(doc, r["name"]),
+                                           "off": [k for k in KINDS if k not in kinds_of(doc, r["name"])]})
+            e["n"] += 1
+            if u not in e["uses"]:
+                e["uses"].append(u)
+    return list(out.values())
 
 
 def _sugg_at(run: Path) -> str:
@@ -333,10 +359,11 @@ def confirmed_now(run: Path) -> dict:
 def waiting(run: Path, uses: list[str]) -> "str | None":
     if unsuggested(run):
         return "suggest"
-    done = confirmed_now(run)
+    done, doc = confirmed_now(run), load(run)
     for r in rows(run):
         for u in uses:
-            if u not in done and r["cells"].get(u) == "rec":
+            if u not in done and (r["cells"].get(u) == "rec"
+                                  or u in (r.get("hidden") or []) and auto_kinds(doc, r["name"])):
                 return "confirm"
     return None
 

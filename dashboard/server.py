@@ -34,6 +34,8 @@ import review_resolve
 import design_contract
 import ref_board
 import page_structure
+import key_message
+import ref_check
 import theme_plan
 import quickdeck
 import substeps
@@ -514,6 +516,8 @@ def _run_status_summary(run: Path) -> "dict | None":
         label = "「사람 차례」 · 아래 「슬라이드별 제작 방식」 표에서 슬라이드마다 「② 배치」를 고르고 저장합니다"
     elif kind == "llm" and nxt.get("awaiting_human") == "theme_plan":
         label = "「사람 차례」 · 07 「테마 구성」에서 테마 종류와 장을 보고 저장합니다"
+    elif kind == "llm" and nxt.get("awaiting_human") in PICK_1_71:
+        label = "「사람 차례」 · " + PICK_1_71[nxt["awaiting_human"]]
     elif kind == "llm" and nxt.get("awaiting_human") == "structure":
         label = "「사람 차례」 · 아래 「쪽 구조」에서 부제 줄 빼기/남기기를 고르고 저장합니다"
     elif kind == "llm" and nxt.get("awaiting_human") == "ref_table":
@@ -718,6 +722,48 @@ def _theme_view(run: Path) -> "dict | None":
             "contract_url": _rel_url(run, journey_folders.folder_path(run, "07") / "design_contract_읽기.md")}
 
 
+PICK_1_71 = {
+    "key_message": "07 「핵심 문장 모양」에서 셋 중 하나를 고르고 저장합니다(AI 추천이 미리 골라져 있음)",
+    "ref_check_07": "07 「레퍼런스와 다른 것」에서 항목마다 「고치기 / 이대로 두기」를 고르고 저장합니다",
+    "ref_check_11": "11 「레퍼런스와 다른 것」에서 항목마다 「고치기 / 이대로 두기」를 고르고 저장합니다",
+}
+
+
+def set_key_message(run_id, form) -> dict:
+    run = _validated_run_dir(run_id)
+    if (_GO_JOBS.get(run.name) or {}).get("state") == "running":
+        raise RequestError("지금 진행 중입니다 - 끝난 뒤에 정해 주세요")
+    if not key_message.applies(run):
+        raise RequestError("06에서 부제 줄을 뺀 덱에서만 고릅니다(요지가 제목 아래에 있습니다)")
+    if (run / imagedeck.MANIFEST_NAME).is_file():
+        raise RequestError("이미 이 모양으로 이미지 프롬프트를 묶었습니다 - 바꾸려면 07의 🔓 다시 열기 버튼으로 되돌아가세요")
+    try:
+        doc = key_message.save_pick(run, str(form or ""))
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    return {"ok": True, "next": f"「{key_message.FORMS[doc['form']]['label']}」로 정했습니다" + _rerender_theme(run)}
+
+
+def set_ref_check(run_id, rnd, chosen) -> dict:
+    run = _validated_run_dir(run_id)
+    if rnd not in ref_check.PICK or ref_check.status(run, rnd) not in ("pick", "fix"):
+        raise RequestError("지금은 고를 항목이 없습니다 - 화면을 새로고침해 주세요")
+    try:
+        ref_check.save_picks(run, rnd, chosen if isinstance(chosen, dict) else {})
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    n = sum(1 for v in (chosen or {}).values() if v == "fix")
+    return {"ok": True, "next": f"저장했습니다 — {n}개를 고칩니다" if n else "저장했습니다 — 모두 이대로 둡니다"}
+
+
+def _ref_check_view(run: Path, rnd: str) -> "dict | None":
+    v = ref_check.view(run, rnd)
+    for i in (v or {}).get("items") or []:
+        for k in ("ref_img", "out_img"):
+            i[k] = _safe_url(run, i[k]) if i[k] else None
+    return v
+
+
 def _theme_ref_view(run: Path) -> "dict | None":
     if not theme_ref.has_refs(run):
         return None
@@ -728,11 +774,13 @@ def _theme_ref_view(run: Path) -> "dict | None":
     doc = _json_or(run / imagedeck.MASTER_DESIGN_NAME, {}) or {}
     bgs = [{"url": _safe_url(run, b), "name": Path(b).name} for b in theme_ref.plan_images(doc if isinstance(doc, dict) else {})]
     return {"mode": theme_ref.load_mode(run), "modes": theme_ref.MODES, "features": theme_ref.feature_rows(run),
+            "key_message": theme_ref.key_message(run),
+            "key_spot": page_structure.spot(run)["where"] if page_structure.drop(run) else "",
             "redo": theme_ref.needs_redo(run), "refs": [r for r in refs if r["url"]],
             "image_ok": ok, "image_why": why, "backgrounds": [b for b in bgs if b["url"]],
 
             "self_on": theme_ref.self_check_on(run), "self": theme_ref.self_check_rows(run),
-            "self_pending": theme_ref.self_check_needed(run),
+            "self_pending": ref_check.status(run, "07") == "check" and not key_message.awaiting_pick(run),
             "chrome_choice": theme_ref.chrome_choice(run),
             "typo": typo.view(run),
             "chrome": bool(imagedeck.chrome_tpl.load(run)[0]), "chrome_probs": imagedeck.chrome_tpl.load(run)[1]}
@@ -1062,12 +1110,15 @@ def _prompts_view(run: Path) -> "dict | None":
     if not isinstance(man, dict) or not man.get("slides"):
         return None
     by_n = imagedeck._storyline_by_n(run)
+
+    route = imagedeck.resolve_producer()["route"]
     try:
         import codex_runner
         default = codex_runner.IMAGE_MODEL
     except Exception:
         default = "기본 모델"
     plan = imagedeck.load_model_plan(run)
+    plan_unused = route != "codex" and bool(plan["slides"] or plan["by_kind"])
     rows = []
     for s in man["slides"]:
         if not isinstance(s, dict):
@@ -1081,7 +1132,7 @@ def _prompts_view(run: Path) -> "dict | None":
             rows.append({"n": n, "title": title, "html_only": True,
                          "kind": "슬라이드별 선택: " + slide_form.CHOICES.get(s.get("form_choice"), "「템플릿 슬라이드」")})
             continue
-        model, src = imagedeck.model_for(run, n, default, plan)
+        model, src = imagedeck.model_for(run, n, default, plan) if route == "codex" else (imagedeck.producer_label(route), "")
 
         refs, seen = [], set()
         for r in s.get("body_refs") or []:
@@ -1108,7 +1159,8 @@ def _prompts_view(run: Path) -> "dict | None":
                      "px": s.get("expected_px") or {},
                      "prompt_url": _rel_url(run, run / str(s.get("prompt_file") or ""))
                      if s.get("prompt_file") else None})
-    return {"rows": rows, "indicator_url": _rel_url(run, journey_folders.folder_path(run, "08") / "디자인지표_읽기.md")}
+    return {"rows": rows, "model_note": "슬라이드별로 정해 둔 모델은 이 방식에서 쓰이지 않습니다(codex에서만 적용)." if plan_unused else "",
+            "indicator_url": _rel_url(run, journey_folders.folder_path(run, "08") / "디자인지표_읽기.md")}
 
 
 def _session_review(run: Path) -> dict:
@@ -1290,6 +1342,13 @@ def _substeps_view(run: Path, key, nxt: dict) -> "dict | None":
     for it in (v or {}).get("items") or []:
         if it["key"] == "review" and it["state"] == "done" and not review.load_choice(run):
             it["state"], it["label"] = "skip", "검토 의견 — 안 고름"
+    if v and key in ("07", "11"):
+        gone = {"key_message"} if not key_message.applies(run) else set()
+        if not ref_check.picks(run, key):
+            gone.add("ref_check")
+        if key == "11" and not ref_check.applies(run, "11"):
+            gone.add("ref_check_agent")
+        v["items"] = [it for it in v["items"] if it["key"] not in gone or it["state"] == "now"]
     return v
 
 
@@ -1378,6 +1437,8 @@ def run_summary(run_id: str) -> dict:
                    "check_path": pipeline_state.human_check_path(run, {"kind": "checkpoint", "checkpoint": gate})
                    if gate else None},
         "slide_form": slide_form.view(run),
+        "key_forms": key_message.view(run),
+        "ref_check": {k: _ref_check_view(run, k) for k in ref_check.PICK},
         "theme_plan": theme_plan.view(run),
         "structure": _structure_view(run),
         "ref_table": ref_table.view(run, current_key),
@@ -1636,7 +1697,7 @@ def set_look(run_id, choice) -> dict:
     def _snap():
         ov = _json_or(run / look.OVERRIDES, {}) or {}
         br = _json_or(run / "design_brief.json", {}) or {}
-        acc = str((ov.get("colors") or {}).get("accent") or "").lstrip("#").upper()
+        acc = str((ov.get("colors") or {}).get("accent") or look.key_color(run) or "").lstrip("#").upper()
         return (acc, (br.get("skin") or {}).get("value"))
     if isinstance(choice, dict) and choice.get("kind") == "cover":
         try:
@@ -1658,7 +1719,7 @@ def set_look(run_id, choice) -> dict:
         raise RequestError(str(exc)) from exc
     msg = "정했습니다"
     if design_contract.path(run).is_file() and _snap() == before:
-        return {"ok": True, "look": doc, "next": "이미 그 색입니다 - 바뀐 것이 없어 테마를 다시 확정하지 않았습니다"}
+        return {"ok": True, "look": doc, "next": "저장했습니다 - 지금 견본과 같은 색이라 견본을 다시 찍지 않습니다"}
     if design_contract.path(run).is_file():
         proc = _pipeline("go", "--run", run.name, "--refreeze-contract", timeout=300)
         if proc.returncode != 0:
@@ -1739,7 +1800,8 @@ _NOT_BY_GO = (" --produce", " ship --run")
 
 AFTER_SAVE = {"/api/theme-plan", "/api/structure-pick", "/api/ref-table-confirm", "/api/volume-picks", "/api/statement-picks",
               "/api/ref-board-pick", "/api/slide-form", "/api/review-picks", "/api/review-choice", "/api/theme-mode",
-              "/api/style-pick", "/api/theme-check", "/api/font-pick", "/api/font-set", "/api/look", "/api/deck-form"}
+              "/api/style-pick", "/api/theme-check", "/api/font-pick", "/api/font-set", "/api/look", "/api/deck-form",
+              "/api/key-message", "/api/ref-check"}
 
 
 SAVED_FILES = {
@@ -1771,7 +1833,8 @@ def _theme_saved(run: Path) -> dict:
     lk = _json_or(run / "look.json", {})
     lk = lk if isinstance(lk, dict) else {}
     out = {"key": hm(lk) if lk.get("kind") else "", "cover": hm(lk.get("cover")),
-           "tplan": hm(_json_or(run / "theme_plan_pick.json", {})), "tref": hm(_json_or(run / "theme_mode.json", {}))}
+           "tplan": hm(_json_or(run / "theme_plan_pick.json", {})), "tref": hm(_json_or(run / "theme_mode.json", {})),
+           "kmsg": hm(_json_or(run / key_message.PICK_FILE, {})), "rchk": hm(_json_or(run / ref_check.PICK["07"], {}))}
     return {k: v for k, v in out.items() if v}
 
 
@@ -1835,6 +1898,8 @@ def _go_next(run: Path) -> dict:
     if kind == "llm" and nxt.get("awaiting_human") == "theme_plan":
         return {"can": False, "who": "pick",
                 "why": "「사람 차례」입니다 - 07 「테마 구성」에서 테마 종류와 장을 보고(AI 추천이 미리 골라져 있음) 저장한 뒤 다음으로 갑니다."}
+    if kind == "llm" and nxt.get("awaiting_human") in PICK_1_71:
+        return {"can": False, "who": "pick", "why": "「사람 차례」입니다 - " + PICK_1_71[nxt["awaiting_human"]] + "."}
     if kind == "llm" and nxt.get("awaiting_human") == "structure":
         return {"can": False, "who": "pick",
                 "why": "「사람 차례」입니다 - 아래 「쪽 구조」에서 부제 줄 빼기/남기기를 고르고 저장한 뒤 다음으로 갑니다."}
@@ -2341,7 +2406,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/open-folder", "/api/ack", "/api/imagedeck-review",
             "/api/deck-form", "/api/ref-board-pick", "/api/style-pick", "/api/start-brief",
             "/api/start-bid", "/api/skeleton", "/api/go", "/api/slide-verdict", "/api/slide-form",
-            "/api/ref-add", "/api/ref-drop", "/api/look", "/api/theme-mode", "/api/theme-check", "/api/structure-pick", "/api/structure-roles", "/api/theme-plan", "/api/font-recheck", "/api/font-pick", "/api/font-set", "/api/volume-mode", "/api/volume-picks", "/api/review-choice", "/api/review-picks", "/api/review-again", "/api/review-paste-prompt", "/api/review-paste", "/api/review-setup", "/api/review-test", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
+            "/api/ref-add", "/api/ref-drop", "/api/look", "/api/theme-mode", "/api/theme-check", "/api/key-message", "/api/ref-check", "/api/structure-pick", "/api/structure-roles", "/api/theme-plan", "/api/font-recheck", "/api/font-pick", "/api/font-set", "/api/volume-mode", "/api/volume-picks", "/api/review-choice", "/api/review-picks", "/api/review-again", "/api/review-paste-prompt", "/api/review-paste", "/api/review-setup", "/api/review-test", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
             "/api/ref-page-big", "/api/ref-table-confirm", "/api/ref-file-drop", "/api/review-waive", "/api/review-fill", "/api/ref-table-drop", "/api/ref-table-legacy-drop", "/api/ref-table-crop", "/api/ref-table-page", "/api/ref-upload-path", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/quickdeck-save", "/api/ref-kinds", "/api/statement-picks", "/api/our-save", "/api/run-hide", "/api/rewind", "/api/image-setup",
         ):
             self._json(404, {"error": "not found"})
@@ -2401,6 +2466,8 @@ class Handler(BaseHTTPRequestHandler):
             "/api/theme-check": lambda: set_theme_check(payload.get("run_id"), payload.get("on")),
             "/api/structure-pick": lambda: set_structure_pick(payload.get("run_id"), payload.get("subtitle")),
             "/api/structure-roles": lambda: set_structure_roles(payload.get("run_id"), payload.get("roles")),
+            "/api/key-message": lambda: set_key_message(payload.get("run_id"), payload.get("form")),
+            "/api/ref-check": lambda: set_ref_check(payload.get("run_id"), payload.get("round"), payload.get("picks")),
             "/api/theme-plan": lambda: set_theme_plan(payload.get("run_id"), payload.get("themes")),
             "/api/font-recheck": lambda: font_recheck(payload.get("run_id")),
             "/api/font-pick": lambda: font_pick_fallback(payload.get("run_id")),

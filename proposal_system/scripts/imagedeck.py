@@ -15,6 +15,7 @@ _sys.path.insert(0, str(Path(__file__).resolve().parent))
 import body_refs
 import codex_usage
 import capture_slides
+import key_message
 import look
 import slide_form
 import free_edit
@@ -2391,6 +2392,14 @@ def resolve_producer(choice: "str | None" = None) -> dict:
             "why": "자동: codex CLI " + ("감지 → codex" if det.get("codex") else "미감지 → 수동(에이전트가 직접 그리려면 설정을 session으로)")}
 
 
+PRODUCER_LABEL = {"codex": "codex", "agy": "agy(CLI 기본 모델)", "session": "에이전트의 이미지 도구",
+                  "manual": "사람이 웹 이미지 도구에 붙여 그리기"}
+
+
+def producer_label(route: str) -> str:
+    return PRODUCER_LABEL.get(route, route)
+
+
 def _saved_exe(route: str) -> "str | None":
     try:
         import image_setup
@@ -3487,7 +3496,7 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
         all_slides = [{**s, "_para_no": _pno.get(str(s.get("n")))} for s in all_slides]
     except Exception:
         pass
-    _own_msg = ".slide__msg" in theme_css(run)
+    _own_msg = ".slide__msg" in theme_css(run) and not key_message.overriding(run)
     _te = theme_ref.load_title_emphasis(run)
     if _te:
         all_slides = [{**s, "_title_em": _te} for s in all_slides]
@@ -3701,7 +3710,7 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
     _scss += (".km-end{width:100%;height:100%;display:flex;align-items:center;justify-content:center}"
               ".km-end .slide__msg{font-size:34px;font-weight:800;line-height:1.4;text-align:center;color:var(--ink);word-break:keep-all}")
     if page_structure.drop(run):
-        _scss += page_structure.OVERLAY_CSS
+        _scss += page_structure.OVERLAY_CSS + key_message.css(run)
     _scss += typoset.css(run, skin.get("_structure_title_px"))
     _scss += theme_css(run)
 
@@ -4120,7 +4129,9 @@ _BODY_FIT_JS = """() => {
     if (!kids.length) continue;
     const w = document.createElement('div'); w.className = '__fit';
     w.style.cssText = 'width:100%;flex:0 0 auto';
-    s.insertBefore(w, kids[0]); kids.forEach(c => w.appendChild(c));
+    // 1.71: 묶으면 CSS order가 듣지 않는다 — 「카드 아래 결론」(order 99)은 실제로 맨 뒤에 넣는다
+    const late = c => +getComputedStyle(c).order >= 1;
+    s.insertBefore(w, kids[0]); [...kids.filter(c => !late(c)), ...kids.filter(late)].forEach(c => w.appendChild(c));
     s.style.justifyContent = 'center'; s.style.alignItems = 'center';
     const sr = s.getBoundingClientRect(), r = w.getBoundingClientRect();
     if (!r.width || !r.height) continue;
@@ -4461,18 +4472,22 @@ def _theme_box_sample() -> str:
             "</div></div>")
 
 
-def _theme_body_placeholder(swatches: list[dict], key_msg: str = "", box: bool = True) -> str:
+def _theme_body_placeholder(swatches: list[dict], key_msg: str = "", box: bool = True, below: bool = False) -> str:
     chips = "".join(
         f'<div style="text-align:center"><div style="width:96px;height:72px;border-radius:10px;'
         f'border:1px solid rgba(0,0,0,.15);background:{s["hex"]}"></div>'
         f'<div style="margin-top:8px;font-size:18px;font-weight:700">{_esc(s["label"])}</div>'
         f'<div style="font-size:15px;opacity:.7">{_esc(s["hex"])}</div></div>' for s in swatches[:7])
+
+    msg = ('<div style="align-self:stretch"><div style="font-size:16px;font-weight:700;opacity:.75;margin-bottom:6px">'
+           '↓ 핵심 문장 줄(본문에 실제로 들어가는 모양)</div>'
+           f'<div class="slide__msg">{_esc(key_msg)}</div></div>' if key_msg else "")
     return ('<div class="content" style="display:flex;flex-direction:column;align-items:center;'
             'justify-content:center;gap:22px;padding:22px 36px;border:3px dashed rgba(120,120,120,.5);color:#555;'
             'box-sizing:border-box;width:100%;height:100%;flex:1">'
-            + (f'<div class="slide__msg" style="align-self:stretch">{_esc(key_msg)}</div>' if key_msg else "")
+            + ("" if below else msg)
             + '<div style="font-size:22px;font-weight:700">그림 장은 이 자리에 본문 그림이 들어갑니다 · 그림이 쓸 색</div>'
-            f'<div style="display:flex;gap:24px">{chips}</div>{_theme_box_sample() if box else ""}</div>')
+            f'<div style="display:flex;gap:24px">{chips}</div>{_theme_box_sample() if box else ""}{msg if below else ""}</div>')
 
 
 def _theme_targets(slides: list, skin: dict) -> list[tuple[int, dict, str]]:
@@ -4501,7 +4516,8 @@ def _theme_signature(run: Path, image_route: bool) -> dict:
         pass
     names = ["design_contract.json", "storyline.json", "deck_overrides.json", "design_brief.json",
              "look.json", THEME_CSS, "slide_form.json", chrome_tpl.FILE,
-             typoset.STATE_FILE, typoset.PICK_FILE, page_structure.FILE, page_structure.PICK_FILE, "master_design.json"]
+             typoset.STATE_FILE, typoset.PICK_FILE, page_structure.FILE, page_structure.PICK_FILE, "master_design.json",
+             key_message.PICK_FILE]
     for name in names + ([] if image_route else ["deck.html"]):
         p = run / name
         if p.is_file():
@@ -4615,7 +4631,7 @@ def render_theme_preview(run: Path, *, image_route: bool) -> dict:
                                 background_plan.swatches(s["_background"], _THEME_COLOR_LABEL) if s.get("_background")
                                 else theme_swatches(contract),
                                 key_msg=str(s.get("message") or "") if page_structure.drop(run) else "",
-                                box=slide_class(s, skin) == "content")))
+                                box=slide_class(s, skin) == "content", below=key_message.form(run) == "below")))
     else:
         source = run / "deck.html"
         if not source.is_file():

@@ -533,12 +533,21 @@ def _consistency(plan: dict, with_: Any, paras: list[dict], classes: dict[str, s
     return out
 
 
+KEY_ACCENT = "_key_accent"
+
+
 def attach(slides: list[dict], skin: "dict | None") -> list[dict]:
     plan = (skin or {}).get(PLAN_KEY)
     if not plan:
         return slides
     group = {g: {n: name for name, it in (plan.get(g) or {}).items() for n in parse_slides(it.get("slides"))}
              for g in ("shapes", "palettes")}
+
+
+    key = str((skin or {}).get(KEY_ACCENT) or "").lstrip("#")
+    light = {pn for s in slides for sn, pn in [(group["shapes"].get(str(s.get("n"))), group["palettes"].get(str(s.get("n"))))]
+             if sn and pn and plan["shapes"][sn]["kind"] != "dark"}
+    one_accent = len({_hex(plan["palettes"][p].get("accent")) for p in light if plan["palettes"][p].get("accent")}) == 1
     out = []
     for s in slides:
         sn, pn = group["shapes"].get(str(s.get("n"))), group["palettes"].get(str(s.get("n")))
@@ -549,6 +558,8 @@ def attach(slides: list[dict], skin: "dict | None") -> list[dict]:
         colors = {k: _hex(pal[k]) for k in _TEXT_KEYS if pal.get(k)}
         base = [_hex(c) for c in _as_list(pal.get("base"))]
         colors["bg"] = base[0]
+        if key and one_accent and sh["kind"] != "dark":
+            colors["accent"] = _hex(key)
         var = (skin.get("variants") or {}).get(str(s.get("style_variant"))) if s.get("style_variant") else None
         vcol = {k: _hex(v) for k, v in (var.get("colors") or {}).items()} if isinstance(var, dict) else {}
         colors.update(vcol)

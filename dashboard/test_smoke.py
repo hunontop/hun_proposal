@@ -12930,7 +12930,7 @@ class Rehearsal3FixesSmoke(unittest.TestCase):
             (run / "design_contract_overrides.json").write_text(json.dumps({"colors": {"accent": "102C65"}}) + "\n", encoding="utf-8")
             with mock.patch.object(server, "RUNS", runs), mock.patch.object(server, "_pipeline") as pl:
                 r = server.set_look("lecture-색", {"kind": "manual", "hex": "#102c65"})
-            self.assertIn("이미 그 색", r["next"])
+            self.assertIn("같은 색이라", r["next"])
             pl.assert_not_called()
 
     def test_run_page_confirms_key_color_and_unjudged_slides(self):
@@ -14639,7 +14639,7 @@ class CustomChromeSmoke(unittest.TestCase):
         self.assertIn('"chrome_choice"', chrome_tpl.prompt_block())
 
     def test_self_check_off_by_default_and_runs_once(self):
-        import theme_ref
+        import ref_check, theme_ref
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             (run / "imagedeck_refs" / "global").mkdir(parents=True)
@@ -14650,16 +14650,16 @@ class CustomChromeSmoke(unittest.TestCase):
             (run / "theme_preview" / "meta.json").write_text("{}", encoding="utf-8")
             self.assertTrue(theme_ref.self_check_on(run))
             theme_ref.save_self_check(run, False)
-            self.assertFalse(theme_ref.self_check_needed(run))
+            self.assertNotEqual("check", ref_check.status(run, "07"))
             theme_ref.save_self_check(run, True)
             if theme_ref.has_refs(run):
-                self.assertTrue(theme_ref.self_check_needed(run))
+                self.assertEqual("check", ref_check.status(run, "07"))
                 time.sleep(0.02)
                 (run / theme_ref.SELF_FILE).write_text(json.dumps({"items": [{"what": "이름표", "verdict": "고침"}]}), encoding="utf-8")
-                self.assertFalse(theme_ref.self_check_needed(run))
+                self.assertNotEqual("check", ref_check.status(run, "07"))
                 self.assertEqual("고침", theme_ref.self_check_rows(run)["items"][0]["verdict"])
         st = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
-        self.assertLess(st.index("theme_ref.self_check_needed(run)"), st.index('"checkpoint": "theme_confirm",'))
+        self.assertLess(st.index('ref_check.step(run, "07"'), st.index('"checkpoint": "theme_confirm",'))
 
     def test_screen(self):
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
@@ -15327,7 +15327,7 @@ class Rehearsal11FrictionsSmoke(unittest.TestCase):
     def test_screens_and_texts(self):
         import substeps
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
-        for k in ("function paintTodoSum(", 'id="todoSum"', "뒤에 다시 고름", 'x.who==="human"&&x.state==="later"', "할 일 ${left}개 남음"):
+        for k in ("function paintTodoSum(", 'id="todoSum"', "뒤에 다시 고름", 'x.who==="human"&&x.state==="later"', "에서 뒤에 ${L.later.length}개"):
             self.assertIn(k, page)
         self.assertNotIn('id="refPickS"', page)
         self.assertEqual("deckSec", next(x[3] for x in substeps.STEPS["05"] if x[0] == "decision"))
@@ -15411,11 +15411,11 @@ class ThemeBlocksSmoke(unittest.TestCase):
     def test_screen(self):
         import substeps
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
-        for k in ("key", "cover", "tplan", "tref", "shots"):
+        for k in ("key", "cover", "tplan", "kmsg", "tref", "rchk", "shots"):
             self.assertEqual(1, page.count(f'data-blk="{k}"'))
         keys = {x[0] for x in substeps.STEPS["07"] if x[2] == "human"}
-        self.assertEqual({"theme_plan_pick", "theme_confirm"}, keys)
-        self.assertIn('({theme_plan_pick:"tplan",theme_confirm:"shots"})[now.key]', page)
+        self.assertEqual({"theme_plan_pick", "key_message", "ref_check", "theme_confirm"}, keys)
+        self.assertIn('({theme_plan_pick:"tplan",key_message:"kmsg",ref_check:"rchk",theme_confirm:"shots"})[now.key]', page)
         self.assertIn('L.frozen?(themePassed()?" · 테마 확정됨', page)
         self.assertIn('c.classList.contains("foldBtn")', page)
 
@@ -15647,6 +15647,215 @@ class Rehearsal11SecondHalfSmoke(unittest.TestCase):
     def test_status_tells_agent_the_web_moves_on(self):
         text = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
         self.assertIn("웹이 다음 사람 차례나 에이전트 차례까지 알아서 이어 간다", text)
+
+
+class Frictions231Smoke(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+
+    def _refs(self, run):
+        (run / "imagedeck_refs" / "global").mkdir(parents=True)
+        (run / "imagedeck_refs" / "global" / "p01.png").write_bytes(b"x")
+
+    def test_self_check_runs_on_untouched_run(self):
+        import ref_check, theme_ref
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td); self._refs(run)
+            (run / "theme_preview").mkdir(); (run / "theme").mkdir()
+            self.assertNotEqual("check", ref_check.status(run, "07"))
+            (run / "theme_preview" / "meta.json").write_text("{}", encoding="utf-8")
+            self.assertEqual("check", ref_check.status(run, "07"))
+            (run / theme_ref.SELF_FILE).write_text(json.dumps({"judge": "other", "items": [
+                {"what": "핵심 문장 줄", "verdict": "레퍼런스에 없음"}]}), encoding="utf-8")
+            self.assertNotEqual("check", ref_check.status(run, "07"))
+            got = theme_ref.self_check_rows(run)
+            self.assertEqual(("other", "레퍼런스에 없음"), (got["judge"], got["items"][0]["verdict"]))
+            (run / theme_ref.SELF_FILE).write_text("[]", encoding="utf-8")
+            self.assertIsNone(theme_ref.self_check_rows(run))
+        self.assertIn("핵심 문장 줄", theme_ref.SELF_CHECK_WHY)
+
+    def test_key_message_has_one_place_and_a_source(self):
+        import page_structure, theme_ref
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td); self._refs(run)
+            (run / page_structure.FILE).write_text(json.dumps({"message_spot": {"where": "카드 하단 결론", "how": "연한 칸"}}), encoding="utf-8")
+            self.assertEqual([], theme_ref.key_message_errors({}, run))
+            page_structure.save_pick(run, "drop")
+            self.assertTrue(theme_ref.key_message_errors({}, run))
+            self.assertIn("카드 하단 결론", page_structure.body_line(run, {"message": "요지"}))
+            km = {"form": "band", "where": "본문 맨 위", "shape": "세로선 띠", "from": "new"}
+            self.assertEqual(1, len(theme_ref.key_message_errors({"key_message": km}, run)))
+            km["reason"] = "레퍼런스에 요지 줄이 없다"
+            self.assertEqual([], theme_ref.key_message_errors({"key_message": km}, run))
+            (run / theme_ref.MASTER).write_text(json.dumps({"key_message": km}), encoding="utf-8")
+            line = page_structure.body_line(run, {"message": "요지"})
+            self.assertIn("본문 맨 위", line); self.assertNotIn("카드 하단 결론", line)
+            self.assertIn("key_message", theme_ref.prompt_block(run))
+        self.assertIn("레퍼런스에 없는 모양(AI가 새로 정함)", self.page)
+
+    def test_key_message_shape_is_picked_by_human(self):
+        import key_message as km, page_structure as ps, substeps, theme_ref
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td); self._refs(run)
+            self.assertIsNone(km.view(run)); self.assertFalse(km.awaiting_pick(run))
+            ps.save_pick(run, "drop")
+            self.assertTrue(km.awaiting_pick(run)); self.assertEqual("", km.css(run))
+            (run / theme_ref.MASTER).write_text(json.dumps({"key_message": {"form": "below", "where": "카드 아래", "shape": "큰 결론 글",
+                                                            "from": "reference", "pages": "4, 12"}}), encoding="utf-8")
+            v = km.view(run)
+            self.assertEqual(("below", "below", None), (v["rec"], v["now"], v["pick"]))
+            self.assertIn("레퍼런스 4, 12쪽", v["forms"][0]["why"])
+            self.assertIn("bottom:0", km.css(run)); self.assertNotIn("font-weight:800!important", km.css(run))
+            msg = {"message": "요지"}
+            self.assertIn("맨 아래 약", ps.body_line(run, msg, overlay=True)); self.assertIn("카드 아래", ps.body_line(run, msg))
+            km.save_pick(run, "big")
+            self.assertTrue(km.overriding(run)); self.assertIn("font-weight:800!important", km.css(run))
+            line = ps.body_line(run, msg)
+            self.assertIn(km.FORMS["big"]["shape"], line); self.assertIn(".slide__msg 모양은 쓰지 않는다", line)
+            self.assertIn("맨 위 약", ps.body_line(run, msg, overlay=True))
+            with self.assertRaises(ValueError):
+                km.save_pick(run, "x")
+        self.assertEqual("key_message", substeps.find("07", {"kind": "llm", "awaiting_human": "key_message"}))
+        self.assertIn('id="kmSave"', self.page)
+
+    def test_ref_check_round_trip(self):
+        import ref_check as rc, substeps, theme_ref
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td); self._refs(run)
+            at = lambda p, t: os.utime(run / p, (t, t))
+            (run / "imagedeck" / "slides").mkdir(parents=True); (run / "drawn").mkdir()
+            self.assertIsNone(rc.status(run, "11"))
+            (run / "imagedeck_manifest.json").write_text(json.dumps({"slides": [{"n": 3, "render": "html_form", "form_choice": "drawn",
+                "out_name": "03.png", "drawn_file": "drawn/03.html"}]}), encoding="utf-8")
+            (run / "drawn" / "03.html").write_text("x", encoding="utf-8"); at("drawn/03.html", 1000)
+            self.assertIsNone(rc.status(run, "11"))
+            Image.new("RGB", (200, 100), "#205E97").save(run / "imagedeck" / "slides" / "03.png"); at("imagedeck/slides/03.png", 1001)
+            st = rc.step(run, "11", "r", "direct")
+            self.assertEqual(("ref_check_agent", "11"), (substeps.find("11", st), st["folder"]))
+            res = lambda items, t: ((run / rc.RESULT["11"]).write_text(json.dumps({"judge": "other", "items": items}), encoding="utf-8"), at(rc.RESULT["11"], t))
+            A = {"what": "핵심 문장 줄", "verdict": "레퍼런스에 없음", "fix": "theme.css 띠", "out": {"n": 3, "box": [0.1, 0.1, 0.5, 0.2]}}
+            B = {"what": "칸 제목", "verdict": "비슷함", "out": {"n": 3, "box": ["x"]}}
+            res([A, B, {"what": "알약", "verdict": "같음"}], 1010)
+            self.assertEqual("ref_check_11", rc.step(run, "11", "r", "direct")["awaiting_human"])
+            v = rc.view(run, "11")
+            self.assertEqual(["fix", "keep"], [i["default"] for i in v["items"][:2]])
+            with Image.open(run / v["items"][0]["out_img"]) as im:
+                self.assertEqual((100, 20), im.size)
+            self.assertIsNone(v["items"][0]["ref_img"])
+            with self.assertRaises(ValueError):
+                rc.save_picks(run, "11", {"칸 제목": "keep"})
+            rc.save_picks(run, "11", {"핵심 문장 줄": "fix", "칸 제목": "keep"}); at(rc.PICK["11"], 1020)
+            st = rc.step(run, "11", "r", "direct")
+            self.assertIn("핵심 문장 줄", st["why"]); self.assertNotIn("칸 제목", st["why"])
+            self.assertEqual("ref_check_agent", substeps.find("11", st))
+            at("drawn/03.html", 1030); self.assertIsNone(rc.status(run, "11"))
+            at("imagedeck/slides/03.png", 1031); self.assertEqual("check", rc.status(run, "11"))
+            res([{**A, "verdict": "고침"}, B], 1040)
+            self.assertEqual("done", rc.status(run, "11"))
+            res([{**A, "verdict": "고침"}, {**B, "verdict": "다름"}], 1050)
+            self.assertEqual("pick", rc.status(run, "11"))
+            theme_ref.save_self_check(run, False)
+            self.assertIsNone(rc.status(run, "11"))
+
+    def test_ref_check_steps_and_screen(self):
+        ps = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
+        self.assertLess(ps.index("key_message.awaiting_pick(run)"), ps.index('ref_check.step(run, "07"'))
+        self.assertLess(ps.index('ref_check.step(run, "11"'), ps.index('"checkpoint": "imagedeck_ack"'))
+        sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
+        for k in ('"/api/key-message": lambda', '"/api/ref-check": lambda', "PICK_1_71"):
+            self.assertIn(k, sv)
+        for k in ('id="rchk07"', 'id="rchk11"', 'paintRefCheck("11")', "이대로"):
+            self.assertIn(k, self.page + sv)
+
+    def test_hidden_recommendations_are_told(self):
+        import look, ref_table
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td); (run / look.UPLOAD_DIR).mkdir(parents=True)
+            from PIL import Image
+            f = run / look.UPLOAD_DIR / "업무보고.png"; Image.new("RGB", (40, 30), "#205E97").save(f)
+            (run / "ref_table.json").write_text(json.dumps({"kinds": {f.name: ["structure"]}, "seeded": [f.name]}), encoding="utf-8")
+            (run / look.SUGGEST_FILE).write_text(json.dumps({"source": str(f), "uses": ["look", "style"]}), encoding="utf-8")
+            h = ref_table.view(run, "06")["hidden"]
+            self.assertEqual((f.name, 2, ["design"], True), (h[0]["name"], h[0]["n"], h[0]["off"], h[0]["auto"]))
+            self.assertEqual("confirm", ref_table.waiting(run, ref_table.STAGE_USES["06"]))
+            ref_table.set_kinds(run, f.name, ["structure"])
+            self.assertIsNone(ref_table.waiting(run, ref_table.STAGE_USES["06"]))
+            self.assertFalse(ref_table.hidden_recs(run)[0]["auto"])
+            ref_table.set_kinds(run, f.name, ["structure", "design"])
+            self.assertEqual([], ref_table.hidden_recs(run))
+        self.assertIn("data-rkon", self.page)
+
+    def test_recommended_color_is_the_default(self):
+        import design_contract, look
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            build = lambda: design_contract.build(run, brief={}, skins_dir=REPO_ROOT / "skins")
+            neutral = build()["chrome_contract"]["colors"]["accent"]
+            self.assertIsNone(look.key_color(run))
+            (run / "institution_research.json").write_text(json.dumps({"institution": "가나구",
+                "brand_tokens": {"colors": {"primary": "#0E6BAF"}}}), encoding="utf-8")
+            design_contract.save(run, build())
+            self.assertEqual("#0E6BAF", look.key_color(run))
+            self.assertIsNone(look.load(run))
+            self.assertEqual("#0E6BAF", look.view(run, REPO_ROOT / "skins")["applied"]["hex"])
+            self.assertIsNone(look.conflict_note(run, REPO_ROOT / "skins"))
+            look.record(run, {"kind": "neutral"}, skins_dir=REPO_ROOT / "skins")
+            self.assertIsNone(look.key_color(run))
+            self.assertEqual(neutral, build()["chrome_contract"]["colors"]["accent"])
+            look.record(run, {"kind": "manual", "hex": "#112233"}, skins_dir=REPO_ROOT / "skins")
+            self.assertEqual("112233", build()["chrome_contract"]["colors"]["accent"].lstrip("#"))
+        self.assertIn("추천색으로 확정", self.page)
+
+    def test_key_color_wins_on_light_slides(self):
+        import background_plan as bp
+        shape = lambda k, s: {"kind": k, "slides": s}
+        pal = lambda a, s: {"slides": s, "accent": a, "base": ["FFFFFF"], "band": ["001122"], "title": "FFFFFF"}
+        plan = {"shapes": {"표지": shape("dark", "1"), "본문": shape("band", "2-3")},
+                "palettes": {"표지": pal("50AE48", "1"), "본문": pal("0E6BAF", "2-3")}}
+        slides = [{"n": i} for i in (1, 2, 3)]
+        acc = lambda skin: [s["_background"]["colors"]["accent"] for s in bp.attach(slides, skin)]
+        self.assertEqual(["50AE48", "0E6BAF", "0E6BAF"], acc({bp.PLAN_KEY: plan}))
+        self.assertEqual(["50AE48", "205E97", "205E97"], acc({bp.PLAN_KEY: plan, bp.KEY_ACCENT: "#205E97"}))
+        plan["palettes"].update({"본문": pal("0E6BAF", "2"), "본문2": pal("AA3300", "3")})
+        self.assertEqual(["50AE48", "0E6BAF", "AA3300"], acc({bp.PLAN_KEY: plan, bp.KEY_ACCENT: "#205E97"}))
+
+    def test_produce_plan_never_draws(self):
+        import argparse, contextlib, imagedeck, proposal_pipeline as pp
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            (run / imagedeck.MANIFEST_NAME).write_text(json.dumps({"slides": [
+                {"n": 1, "render": "image", "out_name": "01.png"}, {"n": 2, "render": "html_form", "out_name": "02.png"}]}), encoding="utf-8")
+            for route in ("agy", "session", "manual"):
+                buf = io.StringIO()
+                with mock.patch.object(imagedeck, "resolve_producer", lambda c=None, r=route: {"route": r, "why": "", "setting": r}), \
+                        mock.patch.object(pp, "_render_run_dir", lambda *a, **k: run), \
+                        mock.patch.object(pp, "_produce_agy", side_effect=AssertionError("그렸다")), contextlib.redirect_stdout(buf):
+                    args = pp.build_parser().parse_args(["imagedeck", "--run", "x", "--produce-plan"]) if hasattr(pp, "build_parser") else \
+                        argparse.Namespace(run="x", produce_plan=True, bundle=False, collect=False, compose=False)
+                    self.assertEqual(0, pp.imagedeck_cmd(args), route)
+                    self.assertIn("슬라이드 1개", buf.getvalue())
+                    pp._ask_produce_mode(run)
+                self.assertNotIn("--jobs", buf.getvalue())
+
+    def test_prompt_table_names_the_real_producer(self):
+        import imagedeck, server
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            (run / imagedeck.MANIFEST_NAME).write_text(json.dumps({"slides": [{"n": 1, "render": "image", "out_name": "01.png"}]}), encoding="utf-8")
+            imagedeck.set_model_plan(run, ["1=gpt-x"])
+            for route, want in (("codex", "gpt-x"), ("agy", "agy(CLI 기본 모델)")):
+                with mock.patch.object(imagedeck, "resolve_producer", lambda c=None, r=route: {"route": r, "why": "", "setting": r}):
+                    v = server._prompts_view(run)
+                self.assertEqual(want, v["rows"][0]["model"])
+                self.assertEqual(route != "codex", bool(v["model_note"]))
+
+    def test_screen_holds_on_agent_turn_and_counts_once(self):
+        self.assertEqual(3, self.page.count("todoLeft()"))
+        self.assertIn('return !!D&&(turnOf()==="session"', self.page)
+        self.assertIn("잠금 풀기", self.page)
 
 
 if __name__ == "__main__":

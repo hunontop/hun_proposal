@@ -2099,12 +2099,37 @@ def _produce_todo(run: Path) -> list[dict]:
             and not (run / imagedeck.SLIDES_DIR / s["out_name"]).exists()]
 
 
+def _produce_ai(run: Path, todo: list[dict]) -> list[dict]:
+    return [s for s in todo if s.get("render") != "html_form"
+            and (s.get("render") != "capture" or imagedeck.capture_slides.mode(run, s["n"]) == "ai")]
+
+
+def _produce_plan_plain(run: Path, route: dict) -> int:
+    todo = _produce_todo(run)
+    ai = _produce_ai(run, todo)
+    rest = len(todo) - len(ai)
+    print(f"[생산 계획] AI가 그리는 슬라이드 {len(ai)}개 · 방식 {imagedeck.producer_label(route['route'])}"
+          + (f" (그 밖에 {rest}개는 AI 그림이 아니다 — HTML을 찍거나 실제 캡처를 조립)" if rest else ""))
+    if route["route"] == "agy":
+        secs = []
+        try:
+            for line in (run / imagedeck.PRODUCE_LOG).read_text(encoding="utf-8").splitlines():
+                d = json.loads(line)
+                if d.get("model") == "agy" and d.get("result") == "generated":
+                    secs.append(float(d["seconds"]))
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        print("  agy는 한 장씩만 그린다(동시에 여러 장·슬라이드별 모델·사용량 확인은 codex에서만 된다)")
+        print(f"  예상 시간: 약 {-(-len(ai) * sum(secs) / len(secs) // 60):.0f}분(이 run에서 그린 {len(secs)}장 평균)" if secs
+              else "  예상 시간: 이 run에서 그린 기록이 아직 없어 말할 수 없다")
+    print("  아직 아무것도 그리지 않았다 — 그리려면 `imagedeck --produce`")
+    return 0
+
+
 def _produce_plan(run: Path, model: str) -> int:
     cu = imagedeck.codex_usage
     todo = _produce_todo(run)
-
-    ai = [s for s in todo if s.get("render") != "html_form"
-          and (s.get("render") != "capture" or imagedeck.capture_slides.mode(run, s["n"]) == "ai")]
+    ai = _produce_ai(run, todo)
     rest = len(todo) - len(ai)
     print(f"[생산 계획] AI가 그리는 슬라이드 {len(ai)}개 · 모델 {model}"
           + (f" (그 밖에 {rest}개는 AI 그림이 아니다 — HTML을 찍거나 실제 캡처를 조립)" if rest else ""))
@@ -2141,6 +2166,11 @@ def _model_plan_report(run: Path, default: str) -> None:
 
 def _ask_produce_mode(run: Path) -> None:
     if not _produce_todo(run):
+        return
+    route = imagedeck.resolve_producer()["route"]
+    if route != "codex":
+        print(f"\n[생산 방식] {imagedeck.producer_label(route)} — 슬라이드 수는 `imagedeck --produce-plan --run {run.name}`"
+              "(보기만, 그리지 않는다). 한 장씩 그리므로 동시에 몇 장 만들지는 묻지 않는다. 프롬프트 확인을 마친 뒤 만든다.")
         return
     print(f"\n[생산 방식] 이미지를 만들기 전에 `imagedeck --produce-plan --run {run.name}`으로 슬라이드 수·예상 시간·남은 "
           "사용량을 보고, 사용자에게 채팅으로 한 번 물어라: 「한 장씩 만들까요(느리지만 중간에 멈추고 다시 하기 쉽습니다), "
@@ -4313,7 +4343,8 @@ def _go_cmd_locked(run: Path, args: argparse.Namespace) -> int:
     elif step["kind"] == "llm" and step.get("awaiting_human"):
 
         _what = {"structure": "「쪽 구조」 고르기", "ref_board": "「슬라이드별 제작 방식」 고르기", "ref_table": "레퍼런스 표 확정",
-                 "theme_plan": "「테마 구성」 정하기"}.get(step["awaiting_human"], "웹에서 고르기")
+                 "theme_plan": "「테마 구성」 정하기", "key_message": "「핵심 문장 모양」 고르기",
+                 "ref_check_07": "「레퍼런스와 다른 것」 정하기", "ref_check_11": "「레퍼런스와 다른 것」 정하기"}.get(step["awaiting_human"], "웹에서 고르기")
         print(f"\n[GO 정지] 사람 결정 필요 — {_what} (run 화면에서. 에이전트는 기다린다)")
     elif step["kind"] == "llm":
         print(f"\n[GO 정지] LLM 산출물 필요 ({step['handoff']} 모드)")
@@ -4789,6 +4820,8 @@ def imagedeck_cmd(args: argparse.Namespace) -> int:
 
         det = imagedeck.detect_producers()
         _route = imagedeck.resolve_producer(getattr(args, "by", None))
+        if getattr(args, "produce_plan", False) and _route["route"] != "codex":
+            return _produce_plan_plain(run, _route)
         if _route["route"] == "session":
             guide = imagedeck.write_session_guide(run)
             print(f"[IMAGEDECK produce] 세션 에이전트가 직접 그리는 길({_route['why']}).")

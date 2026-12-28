@@ -1027,8 +1027,8 @@ def _ref_table_next(run: Path, rid: str, handoff: str, stage: str, for_stage: st
             "kind": "llm", "for_stage": for_stage, "handoff": handoff,
             "why": f"「에이전트 차례」 사람이 레퍼런스를 올렸다({files}) — 쪽마다 보고 쓰임새를 추천해 {run / 'ref_suggest.json'} 에 "
                    "쓴 뒤 go. **쓰임새 전부를 한 번에**(구성·「전체 디자인」·「이미지 화풍」·「상자 디자인」·「맞춤 슬라이드」 참고) — "
-                   "사람이 06에서 표 하나로 한 번에 확정한다(1.60). 파일 하나를 구조·디자인에 함께 쓰거나 쪽마다 섞어도 된다 — 쪽마다 가장 맞는 쓰임을 고른다. 다만 사람이 표에서 한쪽을 끈 파일은 지킨다: **구조용만** 파일은 구성(layout)만, "
-                   "**디자인용** 파일은 전체 디자인·상자·화풍·맞춤장만 추천한다(구조용 파일의 색이 테마로 새지 않게 — 쓰임은 ref_table.json의 kinds). "
+                   "사람이 06에서 표 하나로 한 번에 확정한다(1.60). 파일 하나를 구조·디자인에 함께 쓰거나 쪽마다 섞어도 된다 — 쪽마다 가장 맞는 쓰임을 고른다. 다만 사람이 표에서 한쪽을 끈 파일(ref_table.json의 kinds_by_human에 있는 이름)은 지킨다: **구조용만** 파일은 구성(layout)만, "
+                   "**디자인용** 파일은 전체 디자인·상자·화풍·맞춤장만 추천한다(구조용 파일의 색이 테마로 새지 않게 — 쓰임은 ref_table.json의 kinds). 04 자료라서 저절로 구조용이 된 파일은 디자인 쓰임도 그대로 추천한다 — 켤지는 사람이 표에서 정한다. "
                    "파일이 여럿이면 {\"files\": [{source, pages, note}, …]}. "
                    "형식·잘라 넣기 네모는 status 출력의 「사람이 웹에 올렸지만」 절.",
             "command": f"{run / 'ref_suggest.json'} 작성 → go --run {rid}",
@@ -1634,15 +1634,23 @@ def _next_step(
                            "(사람에게 확정을 넘기기 전에 — 지금 견본은 그 부분이 기본 모양이다).",
                     "command": f"{run / 'theme' / 'theme.css'} 고쳐 저장 → go --run {rid}",
                 }
-        if not cleared("theme_confirm") and theme_ref.self_check_needed(run):
+        if not cleared("theme_confirm"):
+            import key_message
+            if key_message.awaiting_pick(run) and not (run / "imagedeck_manifest.json").is_file():
+                return {
+                    "kind": "llm",
+                    "for_stage": "design_contract",
+                    "awaiting_human": "key_message",
+                    "handoff": "secure" if mode == "secure" else "direct",
+                    "why": "「사람 차례」 07 핵심 문장 모양 — 06에서 부제 줄을 빼 장마다 한 줄 요지가 본문으로 갔다. 사람이 run 화면 07 "
+                           "「핵심 문장 모양」에서 셋 중 하나를 고른다(AI 추천이 미리 골라져 있음). 에이전트는 그때까지 기다린다.",
+                    "command": f"run 화면 /run/{rid} 의 「핵심 문장 모양」에서 고르기 (실행 명령 아님)",
+                }
 
-            return {
-                "kind": "llm",
-                "for_stage": "design_contract",
-                "handoff": "secure" if mode == "secure" else "direct",
-                "why": theme_ref.SELF_CHECK_WHY,
-                "command": f"{run / theme_ref.SELF_FILE} 저장 → go --run {rid}",
-            }
+            import ref_check
+            rc_step = ref_check.step(run, "07", rid, "secure" if mode == "secure" else "direct")
+            if rc_step is not None:
+                return rc_step
         if not cleared("theme_confirm"):
             return {
                 "kind": "checkpoint",
@@ -1823,6 +1831,11 @@ def _next_step(
                 "command": (f"{run / 'imagedeck' / 'collect_report.md'} 의 불합격 항목을 고쳐 "
                             f"{run / 'imagedeck' / 'slides'}/ 재저장 → `{_py()} imagedeck --run {rid} --collect`"),
             }
+        if not cleared("imagedeck_ack"):
+            import ref_check
+            rc_step = ref_check.step(run, "11", rid, "secure" if mode == "secure" else "direct")
+            if rc_step is not None:
+                return rc_step
 
         if not cleared("imagedeck_ack"):
             return {
@@ -2192,6 +2205,8 @@ _WEB_CHOICE_FILES = {
     "statement_picks.json": "핵심 메시지 전면장", "ref_table.json": "레퍼런스 표(쓰임·확정)",
     "structure_pick.json": "06 「쪽 구조」(부제 줄·쪽 역할)", "theme_plan_pick.json": "07 「테마 구성」",
     "theme_mode.json": "07 레퍼런스 반영 방식", "theme_check.json": "07 에이전트 자기 대조",
+    "key_message_pick.json": "07 핵심 문장 모양", "ref_check_07_pick.json": "07 레퍼런스와 다른 것(고치기·이대로)",
+    "ref_check_11_pick.json": "11 레퍼런스와 다른 것(고치기·이대로)",
     "font_pick.json": "07 글꼴", "review_choice.json": "05 검토 의견(누가 검토)",
 }
 

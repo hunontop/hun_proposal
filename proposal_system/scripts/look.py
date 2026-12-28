@@ -204,11 +204,30 @@ def sources(run: Path) -> list[dict]:
     return out
 
 
+def recommended(run: Path) -> "dict | None":
+    if (load(run) or {}).get("kind"):
+        return None
+    r = next((s for s in sources(run) if s.get("rec")), None)
+    return {k: r.get(k) or "" for k in ("hex", "from", "kind", "label")} if r else None
+
+
+def applied_default(run: Path) -> "dict | None":
+    if (load(run) or {}).get("kind"):
+        return None
+    try:
+        doc = json.loads((Path(run) / "design_contract.json").read_text(encoding="utf-8"))
+        d = (doc.get("meta") or {}).get("accent_recommended")
+        return d if isinstance(d, dict) and norm_hex(d.get("hex")) else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
 def view(run: Path, skins_dir: Path) -> dict:
     doc = load(run)
     cands = candidates(run)
     return {"current": doc, "candidates": cands, "sources": sources(run), "skins": skin_options(skins_dir),
             "refs": [str(p.relative_to(run)).replace("\\", "/") for p in _ref_images(run)],
+            "applied": applied_default(run),
             "conflict": conflict_note(run, skins_dir, cands),
             "cover": {**cover_tone(run, skins_dir), "recommend": cover_recommend(run, skins_dir), "options": COVER_TONES}}
 
@@ -307,10 +326,10 @@ def family_text(hex_: str) -> str:
 
 
 def cover_style(run: Path, skins_dir: "Path | None" = None) -> "dict | None":
-    if not path(run).is_file():
+    if not path(run).is_file() and not applied_default(run):
         return None
     t = cover_tone(run, skins_dir)["tone"]
-    key = (load(run) or {}).get("key")
+    key = key_color(run)
     a, b = (_darken(key), key) if key else ("var(--ink-deep)", "var(--ink)")
     scrim = (f"rgba({','.join(str(int(_darken(key, .55)[i:i + 2], 16)) for i in (1, 3, 5))},.55)" if key
              else "rgba(15,36,56,.55)")
@@ -329,11 +348,11 @@ def chosen_hex(run: Path, skins_dir: "Path | None" = None) -> "str | None":
         return doc["key"]
     if doc.get("skin") and skins_dir is not None:
         return next((s["hex"] for s in skin_options(skins_dir) if s["name"] == doc["skin"]), None)
-    return None
+    return (applied_default(run) or {}).get("hex")
 
 
 def conflict_note(run: Path, skins_dir: "Path | None" = None, cands: "list[dict] | None" = None) -> "str | None":
-    if not _ref_images(run):
+    if not _ref_images(run) or not (load(run) or {}).get("kind"):
         return None
     pick = chosen_hex(run, skins_dir)
     cands = candidates(run) if cands is None else cands
@@ -416,8 +435,7 @@ def _set_brief_skin(run: Path, name: "str | None", only_if: Any = "always") -> N
 
 
 def key_color(run: Path) -> "str | None":
-    doc = load(run) or {}
-    return doc.get("key")
+    return (load(run) or {}).get("key") or (applied_default(run) or {}).get("hex")
 
 
 def prompt_block(run: Path, kind: str = "drawn") -> str:

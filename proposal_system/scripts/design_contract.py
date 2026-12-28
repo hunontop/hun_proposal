@@ -124,9 +124,16 @@ def _run_overlay(run: Path, data: dict) -> dict:
     default_h = int((ch.get("chrome") or {}).get("header_h") or 184)
     plan = page_structure.header_plan(run, canvas_h, default_h)
     fam = typo.effective_family(run)
-    if not plan and not fam:
+    try:
+        import look
+        key = look.key_color(run)
+    except Exception:
+        key = None
+    if not plan and not fam and not key:
         return data
     ch = dict(ch)
+    if key:
+        ch["_key_accent"] = key
     if plan:
         ch["chrome"] = {**(ch.get("chrome") or {}), "header_h": plan["header_h"]}
         ch["_structure_header_h"] = plan["header_h"]
@@ -228,6 +235,17 @@ def build(run: Path, *, brief: dict[str, Any] | None, skins_dir: Path) -> dict[s
         else:
             merged[key] = value
 
+
+    accent_rec = None
+    if borrowed_path is None and not (isinstance(overrides.get("colors"), dict) and overrides["colors"].get("accent")):
+        try:
+            import look
+            accent_rec = look.recommended(run)
+        except Exception:
+            accent_rec = None
+        if accent_rec:
+            merged["colors"] = {**(merged.get("colors") or {}), "accent": accent_rec["hex"].lstrip("#")}
+
     chrome_contract, image_contract = _split(merged)
 
     digest = hashlib.sha256(
@@ -244,6 +262,7 @@ def build(run: Path, *, brief: dict[str, Any] | None, skins_dir: Path) -> dict[s
             "neutral_path": str(neutral_path),
             "merged_with_neutral": borrowed_path is not None,
             "run_overrides_applied": bool(overrides),
+            **({"accent_recommended": accent_rec} if accent_rec else {}),
             "full_skin": full_skin,
 
 

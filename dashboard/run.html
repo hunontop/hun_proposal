@@ -125,6 +125,24 @@
   .pgthumbs a.big{font-size:11px;margin-left:4px}
   .stage-locked .cb,.stage-locked .uc span,.stage-locked a.big,.stage-locked .crop i{pointer-events:none!important}
   .stage-locked button,.stage-locked input,.stage-locked select,.stage-locked textarea,.stage-locked .chip,.stage-locked .cand{pointer-events:none!important;opacity:.55}
+  
+  .turn-hold input,.turn-hold select,.turn-hold textarea,.turn-hold button:not(.navok):not(.foldBtn):not(.secFold):not(.reopenBtn):not(.cand):not(#rtAsk):not(#quickSave){pointer-events:none!important;opacity:.55}
+  .turn-hold .chip,.turn-hold .kchip,.turn-hold .drop,.turn-hold .cb,.turn-hold .uc span,.turn-hold .crop i,.turn-hold .pp,.turn-hold .rgbox{pointer-events:none!important;opacity:.55}
+  .holdchip{font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;background:#e6eefb;color:#1a4a8a}
+  
+  .kmopts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin:10px 0}
+  button.kmopt{border:2px solid var(--line);border-radius:10px;padding:10px;background:#fff;color:inherit;text-align:left;font-weight:400;white-space:normal}
+  button.kmopt.on{background:#fff;color:inherit;border-color:var(--navy);box-shadow:0 0 0 1px var(--navy)}
+  .kmsl{--k:#205E97;height:124px;background:#f3f7fc;border:1px solid #d4e1f0;border-radius:4px;overflow:hidden;display:flex;flex-direction:column;gap:6px;padding:0 10px 8px;margin-bottom:8px;font-size:11px;line-height:1.35}
+  .kmsl .b{background:var(--k);filter:brightness(.7);height:20px;margin:0 -10px;flex:none}.kmsl .cs{display:flex;gap:6px;flex:1}
+  .kmsl .c{flex:1;background:#fff;border:1px solid #cfdbe8;border-radius:3px}.kmsl .c i{display:block;height:9px;background:var(--k)}
+  .kmsl .m{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}.kmsl .band{border-left:4px solid var(--k);background:#e9eff5;padding:4px 8px}
+  .kmsl .big{font-weight:800;font-size:14px;text-align:center;color:var(--k)}.kmsl .below{font-weight:800;font-size:14px;text-align:center;color:var(--k);background:#e9eff5;padding:5px}
+  .rcrow{display:grid;grid-template-columns:130px 1fr 1fr 210px;gap:12px;padding:12px 0;border-top:1px solid var(--line);align-items:start}
+  .rcrow img{max-width:100%;max-height:150px;border:1px solid var(--line);display:block;cursor:zoom-in}.rcrow .cap{font-size:12px;color:var(--muted);margin-bottom:4px}
+  .rcv{font-weight:700}.rcv.x{color:#b3261e}.rcv.n{color:#8a5a00}.rcv.o{color:var(--ok)}
+  button.rcp{font-size:13px;padding:5px 10px}button.rcp.on{background:var(--navy);border-color:var(--navy);color:#fff}
+  @media(max-width:900px){.rcrow{grid-template-columns:1fr}}
   .stagebanner{border-radius:8px;padding:10px 14px;margin:0 0 12px;font-size:14px;font-weight:700}
   .stagebanner.past{background:#eef2f6;border:2px solid #9aa3ad;color:#3d4650}
   .stagebanner.future{background:#f6f6f6;border:2px dashed #bbb;color:#666}
@@ -516,6 +534,12 @@
       <div id="tplanBody"></div>
       <div class="row actbar sub"><span class="msg" id="tplanMsg"></span><span class="bnow">이것만 저장하면 됩니다</span><button class="primary" id="tplanSave">이 구성으로 정하기</button></div>
     </div>
+    <div class="subcard tblk" id="kmsgCard" data-blk="kmsg" style="display:none">
+      <div class="subhead"><span class="btag"></span><h3>핵심 문장 모양</h3><span class="muted bold"></span><span class="bval muted"></span><span class="sp bold"></span><button type="button" class="foldBtn"></button></div>
+      <div class="muted">06에서 부제 줄을 뺐으므로 장마다 한 줄 요지가 본문으로 갑니다. 본문 어디에 어떤 모양으로 둘지 고르세요 — 저장하면 견본을 그 모양으로 다시 찍습니다.</div>
+      <div class="kmopts" id="kmOpts"></div>
+      <div class="row actbar sub"><span class="msg" id="kmMsg"></span><span class="bnow">이것만 저장하면 됩니다</span><button class="primary" id="kmSave">이 모양으로 정하기</button></div>
+    </div>
     <div id="keyCard">
     <div class="subcard tblk" data-blk="key">
       <div class="subhead"><span class="btag"></span><h3>「키 컬러」</h3><span class="muted bold" id="lookNow"></span><span class="bval muted"></span><span class="sp bold"></span><button type="button" class="foldBtn"></button></div>
@@ -538,12 +562,16 @@
       <table class="treftbl" style="margin-top:8px"><thead><tr><th>장식</th><th style="width:70px">쪽</th><th style="width:70px">결정</th><th>방법 · 뺀 이유</th></tr></thead><tbody id="trefRows"></tbody></table>
       <div class="row" id="trefChips" style="margin-top:8px"></div>
       <div class="row actbar sub"><span class="msg" id="trefMsg"></span><button class="primary" id="trefSave">이렇게 정하기</button></div>
+      <div id="keyMsgNote" style="margin-top:8px;display:none"></div>
       <div class="muted" id="chromeChoice" style="margin-top:8px"></div>
       <div id="typoCard" style="margin-top:8px;display:none"></div>
       <div class="row" style="margin-top:8px;align-items:center"><label><input type="checkbox" id="selfOn"> 에이전트 자기 대조(선택)</label>
         <span class="muted" style="font-size:12px">— 견본을 찍은 뒤 에이전트가 고른 레퍼런스 쪽과 나란히 보고 다른 점을 한 번 고칩니다. 사람이 대조 담당이 되지 않게 기본은 켜 둡니다(한 번 더 도는 만큼 시간·토큰이 들어 끌 수 있습니다).</span>
         <span class="msg" id="selfMsg"></span></div>
-      <div id="selfWrap" style="display:none"><table class="treftbl" style="margin-top:6px"><thead><tr><th>살핀 것</th><th>레퍼런스</th><th>견본</th><th style="width:60px">결과</th><th>고친 것 · 못 고친 이유</th></tr></thead><tbody id="selfRows"></tbody></table><div class="muted" id="selfSum"></div></div>
+    </div>
+    <div class="subcard tblk" id="rchkCard" data-blk="rchk" style="display:none">
+      <div class="subhead"><span class="btag"></span><h3>레퍼런스와 다른 것</h3><span class="muted bold"></span><span class="bval muted"></span><span class="sp bold"></span><button type="button" class="foldBtn"></button></div>
+      <div id="rchk07"></div>
     </div>
     <div id="themeCssWarn" style="display:none"></div>
     <div class="subcard tblk" id="themeShots" data-blk="shots"><div class="subhead"><span class="btag"></span><h3>견본 보고 테마 확정</h3><span class="bval muted"></span><span class="sp bold"></span><button type="button" class="foldBtn"></button></div>
@@ -579,6 +607,7 @@
     <summary>11 슬라이드정독 — 이미지와 정본 글을 나란히 <span class="muted" id="slidesNote"></span></summary>
     <div class="muted">슬라이드마다 이미지 속 글이 정본과 맞는지 보고 「맞음 / 고칠 곳 있음」을 고릅니다. 사람만 고르는 칸입니다(에이전트는 대신 채우지 않음). 이미지를 다시 그리면 그 슬라이드의 판정은 풀립니다.</div>
     <div class="row" id="redoRow" style="display:none"><span>고칠 슬라이드 다시 그리기:</span> <code id="redoCli"></code><button id="redoCopy">복사</button><span class="msg" id="redoMsg"></span></div>
+    <div class="subcard" id="rchk11Card" style="display:none"><div class="subhead"><h3>레퍼런스와 다른 것</h3><span class="muted" id="rchk11Now"></span></div><div id="rchk11"></div></div>
     <div class="subcard"><div class="subhead"><h3>슬라이드마다 판정</h3><span class="muted">맞음 / 고칠 곳 있음</span><span class="sp"></span></div>
     <div id="slideRows"></div>
     <div class="row actbar gateHere" data-gate="imagedeck_ack"></div>
@@ -728,6 +757,7 @@ const SEC_SEL="#"+Object.keys(SEC_NAMES).join(",#");
 function markDirty(el){const bk=el&&el.closest?el.closest(".tblk"):null; if(bk&&bk.dataset.dirty!=="1"){bk.dataset.dirty="1";if(!bk.querySelector(".bdirty")){const d=document.createElement("span");d.className="bdirty";d.textContent="● 저장 안 됨";const v=bk.querySelector(".bval");if(v)v.after(d);}}
   const s=el&&el.closest?el.closest(SEC_SEL):null;if(s&&!UNSAVED.has(s.id)){UNSAVED.add(s.id);paintUnsaved();}}
 Object.defineProperty(window,"DIRTY",{get(){return UNSAVED.size>0;},set(v){if(!v){UNSAVED.clear();paintUnsaved();}}});
+document.addEventListener("click",e=>{const t=e.target.closest(".turn-hold .cand,.turn-hold .chip,.turn-hold .pp,.turn-hold .rgbox"); if(t&&!e.target.closest("[data-big]")){e.preventDefault();e.stopImmediatePropagation();}},true);
 document.addEventListener("input",e=>markDirty(e.target));
 document.addEventListener("click",e=>{const t=e.target.closest(".cand,.chip,[data-allow],[data-m],#skel [data-up],#skel [data-down],#skel [data-del],#skelAdd,#sfRec");
   if(t&&!t.closest("#slidesSec")&&!e.target.closest("[data-big]")) markDirty(t);},true);   // 1.55: 「크게 보기」는 고르기가 아니다
@@ -737,8 +767,8 @@ function paintUnsaved(){
     if(UNSAVED.has(id)){if(!tag){tag=document.createElement("span");tag.className="unsaved";tag.textContent=SAVE_HINT[id]||"● 저장 안 됨 — 이 칸의 저장 버튼을 눌러야 반영됩니다";head.appendChild(tag);}}
     else if(tag) tag.remove();});
   const f=document.getElementById("fabUnsaved");
-  const left=D&&D.substeps&&!VIEW?D.substeps.items.filter(x=>x.who==="human"&&x.state!=="done").length:0;   // 진행 막대에도 남은 사람 일
-  if(f) f.textContent=[left?`할 일 ${left}개 남음`:"",UNSAVED.size?`● 저장 안 한 칸 ${UNSAVED.size}`:""].filter(Boolean).join(" · ");
+  const L=D&&D.substeps&&!VIEW?todoLeft():{now:null,later:[]};
+  if(f) f.textContent=[L.now?`지금: ${L.now.label}`:"",L.later.length?`${D.substeps.stage}에서 뒤에 ${L.later.length}개${L.now?" 더":""}`:"",UNSAVED.size?`● 저장 안 한 칸 ${UNSAVED.size}`:""].filter(Boolean).join(" · ");
   if(D&&D.journey&&typeof paintTodoSum==="function"){const cur=(D.journey.find(j=>j.current)||{}).key; paintTodoSum(VIEW||cur,cur);}
 }
 async function guard(action,own){
@@ -1228,7 +1258,7 @@ function paintLook(){
   const L=D.look; if(!L) return;
   const sec=document.getElementById("lookSec"), atTheme=D.status.human_gate==="theme_confirm";
   sec.classList.toggle("cur",atTheme); if(atTheme) sec.open=true;
-  const cur=L.current||{}; document.getElementById("lookNow").textContent="— 지금: "+(cur.key?cur.key+(cur.from?" ("+cur.from+"에서)":""):cur.skin?("테마 "+cur.skin):cur.kind==="neutral"?"중립":"안 정함(중립 회색)")+(L.frozen?(themePassed()?" · 테마 확정됨(바꾸면 다시 확정)":" · 테마에 반영됨(바꾸면 견본을 다시 찍음)"):"");
+  const cur=L.current||{}; document.getElementById("lookNow").textContent="— 지금: "+(cur.key?cur.key+(cur.from?" ("+cur.from+"에서)":""):cur.skin?("테마 "+cur.skin):cur.kind==="neutral"?"중립":L.applied?L.applied.hex+" (AI 추천 — 아직 저장 전)":"안 정함(중립 회색)")+(L.frozen?(themePassed()?" · 테마 확정됨(바꾸면 다시 확정)":" · 테마에 반영됨(바꾸면 견본을 다시 찍음)"):"");
   paintRefTable(); paintReview();   // 1.46 레퍼런스 표 하나 · 「확인 필요」
   const CV=L.cover||{}, rec=(CV.recommend||{}).tone;   // 표지 밝기 — 추천이 기본 선택
   if(COVER===null) COVER=CV.tone||rec||"dark";
@@ -1242,7 +1272,8 @@ function paintLook(){
   const chips=[...src.map(c=>({...c,label:c.label+(c.rec?" (추천)":"")})),
     ...(L.skins||[]).map(s=>({kind:"skin",group:"skin",skin:s.name,hex:s.hex,label:s.label,from:"테마 목록"})),
     {kind:"neutral",group:"neutral",hex:"#6B7280",label:"중립(회색)",from:""}];
-  if(!LOOK) LOOK=cur.kind?{kind:cur.kind,hex:cur.key,skin:cur.skin}:null;
+  if(!LOOK){const r=src.find(c=>L.applied&&c.hex===L.applied.hex&&c.kind===L.applied.kind)||src.find(c=>c.rec);
+    LOOK=cur.kind?{kind:cur.kind,hex:cur.key,skin:cur.skin}:L.applied?{...L.applied}:r?{...r}:null;}
   const same=c=>LOOK&&LOOK.kind===c.kind&&(c.kind==="skin"?LOOK.skin===c.skin:c.kind==="neutral"||LOOK.hex===c.hex);
   const GROUPS=[["ref","레퍼런스에서"],["client","발주처 조사에서"],["company","회사(우리) 고유색상"],["skin","다른 테마"],["neutral",""]];
   const chipHtml=c=>{const i=chips.indexOf(c);return `<span class="chip ${same(c)?"on":""} ${c.rec?"rec":""}" data-i="${i}" title="${esc(c.from||"")}${c.why?" · 추천: "+esc(c.why):""}"><i style="background:${esc(c.hex)}"></i>${esc(c.label)}${(c.short||c.from)&&c.group!=="skin"?` <small class="muted">${esc(c.short||c.from)}</small>`:""}</span>`;};
@@ -1373,6 +1404,9 @@ function paintRefTable(){
     if(r.cells[c.use]==="rec"&&!RT_PICK._seen[k]){RT_PICK._seen[k]=1; if(!(T.confirmed||{})[c.use]) RT_PICK[k]=true;}}));
   const ask=`“${D.run} ${T.ask}”`;
   let h=T.unsuggested.length?`<div class="rtblbar"><span>새로 올린 파일은 AI가 쓰임새를 추천합니다 — 다 올렸으면 ${D.status&&D.status.human_gate==="refs_in"?"「다 정했어요」 버튼":"채팅에 "+esc(ask)}</span><span style="flex:1"></span><button id="rtAsk">말 복사</button></div>`:"";
+  const HID=T.hidden||[], cl=u=>"「"+((cols.find(c=>c.use===u)||{}).label||u)+"」";   // 쓰임 때문에 가려진 추천
+  const hidLine=x=>`${x.name}: ${x.auto?"04에 올린 자료라 「구조용」만 켜져 있어":x.off.map(k=>`「${(T.kinds||{})[k]||k}」이 꺼져 있어`).join("·")} AI 추천 ${x.n}개(${x.uses.map(cl).join("·")})를 숨겼습니다`;
+  if(open.length) HID.forEach((x,i)=>{h+=`<div class="rtblbar"><span>${esc(hidLine(x))}</span><span style="flex:1"></span><button data-rkon="${i}">${esc(x.off.map(k=>(T.kinds||{})[k]||k).join("·"))}도 켜기</button></div>`;});
   h+=`<table class="rtbl"><thead><tr><th style="width:30%">쪽</th>`+cols.map(c=>`<th class="c-${c.state}">${esc(c.stage)} 「${esc(c.label)}」<small>${c.state==="open"?((T.confirmed||{})[c.use]?"확정함 · 바꿔서 다시 확정 가능":"지금 고르는 칸"):c.state==="done"?"확정":esc(c.stage)+"에서 열림"}${c.region?" · 영역":""}</small></th>`).join("")+`<th></th></tr></thead><tbody>`;
   const seen=new Set(), BIG=[];   // 1.51: 쪽을 누르면 크게 — 표 순서대로 앞뒤 넘기기
   const bigOpen=(it,inner)=>{BIG.push(it);return `<span class="pbopen" data-big="${BIG.length-1}" title="눌러서 크게 보기">${inner}</span>`;};
@@ -1412,6 +1446,8 @@ function paintRefTable(){
   box.querySelectorAll("[data-rkind]").forEach(i=>i.onchange=async()=>{   // 1.60: 쓰임 바꾸기(둘 다 끌 수는 없다)
     const name=i.dataset.rkind.split("|")[0], ks=[...box.querySelectorAll(`[data-rkind^="${CSS.escape(name)}|"]`)].filter(x=>x.checked).map(x=>x.dataset.rkind.split("|")[1]);
     const r=await post("/api/ref-kinds",{run_id:RUN,name,kinds:ks}); if(r.error){i.checked=!i.checked;} await load(); say(r);});
+  box.querySelectorAll("[data-rkon]").forEach(b=>b.onclick=async()=>{b.disabled=true;
+    const r=await post("/api/ref-kinds",{run_id:RUN,name:HID[+b.dataset.rkon].name,kinds:Object.keys(T.kinds||{})}); if(!r.error) await load(); say(r);});
   fitRegions(box);
   box.querySelectorAll("[data-big]").forEach(el=>el.onclick=()=>openPageBig(BIG,+el.dataset.big));
   box.querySelectorAll("[data-reg]").forEach(el=>el.onclick=()=>{const x=row(el.dataset.reg); if(x.r) openRegion(x.r,x.use);});
@@ -1431,7 +1467,9 @@ function paintRefTable(){
   const cb=document.getElementById("rtConfirm"); if(cb) cb.onclick=async()=>{
     const picks=Object.keys(RT_PICK).filter(k=>k!=="_stage"&&k!=="_seen"&&RT_PICK[k]).map(k=>{const x=row(k);return {name:x.name,page:x.page,use:x.use};});
     const empty=open.filter(c=>!picks.some(p=>p.use===c.use)&&!T.rows.some(r=>r.cells[c.use]==="added")&&!T.legacy.some(x=>x.use===c.use));
-    if(empty.length&&!(await confirmBox(`${empty.map(c=>"「"+c.label+"」").join("·")} 칸에 넣은 레퍼런스도, 체크한 것도 없습니다 — 그 칸은 레퍼런스 없이 확정합니다.`,{ok:"레퍼런스 없이 확정",cancel:"돌아가서 고르기"}))) return;
+    const hid=HID.filter(x=>x.uses.some(u=>empty.some(c=>c.use===u)));
+    if(hid.length&&!(await confirmBox(`${hid.map(hidLine).join("\n")}\n\n추천을 쓰려면 돌아가서 표 위의 켜기 버튼을 누르세요. 이대로 확정하면 ${empty.map(c=>"「"+c.label+"」").join("·")} 칸은 레퍼런스 없이 갑니다.`,{ok:"레퍼런스 없이 확정",cancel:"돌아가서 추천 보기"}))) return;
+    if(!hid.length&&empty.length&&!(await confirmBox(`${empty.map(c=>"「"+c.label+"」").join("·")} 칸에 넣은 레퍼런스도, 체크한 것도 없습니다 — 그 칸은 레퍼런스 없이 확정합니다.`,{ok:"레퍼런스 없이 확정",cancel:"돌아가서 고르기"}))) return;
     cb.disabled=true; const r=await post("/api/ref-table-confirm",{run_id:RUN,picks}); cb.disabled=false;
     if(!r.error){UNSAVED.delete("lookSec"); paintUnsaved(); RT_PICK=null; await load();}
     say(r);};   // 표를 다시 그린 뒤에 안내를 쓴다(먼저 쓰면 다시 그리며 사라진다)
@@ -1451,7 +1489,7 @@ function makeDrop(dz,onFiles){
   paint(false);
   dz.addEventListener("click",()=>dz.focus());
   dz.addEventListener("focus",()=>paint(true)); dz.addEventListener("blur",()=>paint(false));
-  dz.addEventListener("paste",e=>{const items=[...(e.clipboardData||{}).items||[]].filter(it=>it.kind==="file");
+  dz.addEventListener("paste",e=>{if(dz.closest(".turn-hold")) return; const items=[...(e.clipboardData||{}).items||[]].filter(it=>it.kind==="file");
     if(!items.length) return; e.preventDefault();
     const files=items.map((it,i)=>{const f=it.getAsFile(); return (!f.name||/^image\.(png|jpe?g)$/i.test(f.name))?new File([f],pastedName(f,i),{type:f.type}):f;});
     onFiles(files);});
@@ -1538,9 +1576,9 @@ async function ack(decision){
   const m=document.getElementById("ackMsg"), label=D.status.human_label||D.status.human_gate||"이 확인";
   if(!OUR_ACK[D.status.human_gate]&&!(await guard(decision==="skip"?"건너뛰기":"검토 완료"))) return;
   if(decision==="confirm"&&D.status.human_gate==="theme_confirm"
-     &&D.look&&!D.look.current){
-    const ncand=(D.look.sources||[]).length;
-    if(!(await confirmBox(`「키 컬러」를 고르지 않았습니다 — 테마가 중립 회색으로 확정됩니다.${ncand?`\n(색 후보 ${ncand}개가 이 칸 위 「키 컬러」에 있습니다.)`:""}`,{ok:"회색 그대로 진행",cancel:"돌아가서 「키 컬러」 고르기"}))){
+     &&D.look&&!(D.look.current||{}).kind){
+    const ncand=(D.look.sources||[]).length, A=D.look.applied;
+    if(!(await confirmBox(A?`「키 컬러」를 따로 저장하지 않았습니다 — 견본에 보이는 AI 추천색 ${A.hex}${A.from?`(${A.from}에서)`:""}로 확정합니다.\n\n${ackMoveText()}`:`「키 컬러」를 고르지 않았습니다 — 테마가 중립 회색으로 확정됩니다.${ncand?`\n(색 후보 ${ncand}개가 이 칸 위 「키 컬러」에 있습니다.)`:""}`,{ok:A?"추천색으로 확정":"회색 그대로 진행",cancel:"돌아가서 「키 컬러」 고르기"}))){
       const s=document.getElementById("themeSec"); s.open=true; s.scrollIntoView({behavior:"smooth"}); return;}
     asked=true;
   }
@@ -1588,7 +1626,7 @@ function turnOf(){
   if(g.can) return "go";
   return "";
 }
-const AWAIT_NAME={ref_table:"레퍼런스 표 확정",structure:"「쪽 구조」 고르기",ref_board:"「② 배치」 고르기",theme_plan:"「테마 구성」 정하기"};   // 1.68: 지금 기다리는 칸의 이름
+const AWAIT_NAME={ref_table:"레퍼런스 표 확정",structure:"「쪽 구조」 고르기",ref_board:"「② 배치」 고르기",theme_plan:"「테마 구성」 정하기",key_message:"「핵심 문장 모양」 고르기",ref_check_07:"「레퍼런스와 다른 것」 정하기",ref_check_11:"「레퍼런스와 다른 것」 정하기"};   // 1.68: 지금 기다리는 칸의 이름
 function turnShort(){return {pick:`「사람 차례」(${AWAIT_NAME[(D.status||{}).awaiting_human]||"고르기"})`,human:"「사람 차례」(이 화면)",session:"「에이전트 차례」(채팅)",go:"「진행 차례」(아래 버튼)",ship:"PPTX만 남음(선택)",done:"끝"}[turnOf()]||((D.status||{}).label||"");}
 function paintTurn(){
   const t=turnOf(), el=document.getElementById("turn"), g=D.go||{};
@@ -1596,6 +1634,8 @@ function paintTurn(){
   el.className="turn "+t; el.style.display="block";
   if(t==="pick"&&(D.status||{}).awaiting_human==="ref_table"){ el.className="turn human";   // 1.68: 종전엔 아래 「제작 방식」 표로 가라고 했다
     el.innerHTML='「사람 차례」입니다 — 아래 「레퍼런스와 디자인」의 레퍼런스 표에서 쪽마다 쓰임새를 보고(AI 추천이 체크돼 있음) 확정하세요. <button id="turnJump">레퍼런스 표로 가기</button>'; document.getElementById("turnJump").onclick=()=>jumpTo("lookSec"); return; }
+  {const aw=(D.status||{}).awaiting_human, sec={key_message:"themeSec",ref_check_07:"themeSec",ref_check_11:"slidesSec"}[aw];   // 
+   if(t==="pick"&&sec){ el.className="turn human"; el.innerHTML="「사람 차례」입니다 — "+esc(String(g.why||"").replace(/^「사람 차례」입니다 - /,""))+` <button id="turnJump">그 칸으로 가기</button>`; document.getElementById("turnJump").onclick=()=>jumpTo(sec); return; }}
   if(t==="pick"&&D.theme_plan&&!D.theme_plan.pending&&!D.theme_plan.picked&&!(D.theme_plan.errors||[]).length){ el.className="turn human";   // 1.59
     el.innerHTML='「사람 차례」입니다 — 07 「테마 구성」에서 테마 종류와 장을 보고(AI 추천이 미리 들어가 있음) 저장하세요. <button id="turnJump">「테마 구성」으로 가기</button> 저장한 뒤 채팅에 “go”.'; document.getElementById("turnJump").onclick=()=>{jumpTo("themeSec");}; return; }
   if(t==="pick"&&D.structure&&!D.structure.pending&&!D.structure.pick&&!(D.structure.errors||[]).length){ el.className="turn human";   // 1.57
@@ -1607,7 +1647,10 @@ function paintTurn(){
   if(t==="human") el.innerHTML=`「사람 차례」입니다 — 이 화면에서 보고 아래 검토 완료 버튼${(D.status||{}).human_skippable?"(또는 건너뛰기)":""}을 누르세요. 채팅은 필요 없습니다.`;
   else if(t==="session"){
     const say=(g.say||"").replace(/^「|」$/g,"");
-    el.innerHTML=`「에이전트 차례」입니다 — 채팅창에 <span class="say">${esc(say)}</span>라고 치세요.<button id="turnCopy">복사</button> 이 화면의 버튼은 에이전트가 끝날 때까지 잠깁니다.`;
+    el.innerHTML=`「에이전트 차례」입니다 — 채팅창에 <span class="say">${esc(say)}</span>라고 치세요.<button id="turnCopy">복사</button> `+(UNHOLD===holdKey()
+      ?`잠금을 풀어 두었습니다 — 바꾼 것이 있으면 저장한 뒤 채팅에 알려 주세요(에이전트가 이미 읽은 선택일 수 있습니다). <button id="holdBtn">다시 잠그기</button>`
+      :`끝날 때까지 이 단계의 고르기·저장은 잠깁니다(보기는 됩니다). <button id="holdBtn">고칠 것이 있어요 — 잠금 풀기</button>`);
+    document.getElementById("holdBtn").onclick=()=>{UNHOLD=UNHOLD===holdKey()?null:holdKey(); paintTurn(); applyStage();};
     document.getElementById("turnCopy").onclick=async()=>{try{await navigator.clipboard.writeText(say);document.getElementById("turnCopy").textContent="복사했습니다";}catch(e){}};
   }
   else if(t==="go") el.innerHTML=`「진행 차례」입니다 — 아래 <b>${esc(g.label||"다음 단계 진행")}</b> 버튼을 누르세요(정해진 순서대로 도는 일이라 채팅 필요 없음. 누르면 이 일부터 차례로 하고, 사람·에이전트 차례가 오면 멈춥니다 — 단계를 건너뛰지 않습니다).`;
@@ -1651,6 +1694,7 @@ document.getElementById("goBtn").onclick=async()=>{
   b.disabled=true; b.textContent="진행 중…"; why.className="who"; why.textContent="";
   const r=await post("/api/go",{run_id:RUN});
   if(r.error){why.className="who err";why.textContent=r.error;b.disabled=false;b.textContent="다음 단계 진행";return;}
+  D.go.running=true; applyStage();   // 
   pollGo();
 };
 function gateHere(){
@@ -1837,6 +1881,51 @@ document.getElementById("tplanSave").onclick=async()=>{
   const r=await post("/api/theme-plan",{run_id:RUN,themes});
   m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next; if(!r.error){UNSAVED.delete("themeSec");paintUnsaved();load();}
 };
+let KMF=null;
+function kmSketch(k){const m=`<div class="m ${k}">장마다 한 줄 요지</div>`, cs='<div class="cs"><div class="c"><i></i></div><div class="c"><i></i></div></div>';
+  const c=(D.look||{}), hx=(c.current||{}).key||(c.applied||{}).hex||"#6B7280";
+  return `<div class="kmsl" style="--k:${esc(hx)}"><div class="b"></div>${k==="below"?cs+m:m+cs}</div>`;}
+function paintKeyForms(){
+  const X=D.key_forms, card=document.getElementById("kmsgCard"); card.style.display=X?"block":"none"; if(!X) return;
+  const cur=KMF||X.now;
+  document.getElementById("kmOpts").innerHTML=X.forms.map(f=>`<button type="button" class="kmopt ${f.key===cur?"on":""}" data-km="${f.key}" aria-pressed="${f.key===cur}">${kmSketch(f.key)}<b>${esc(f.label)}</b>${f.rec?' <span class="tag">AI 추천</span>':""}<div class="muted">${esc(f.why)}</div></button>`).join("");
+  document.querySelectorAll("#kmOpts .kmopt").forEach(b=>b.onclick=()=>{KMF=b.dataset.km;markDirty(b);paintKeyForms();});
+}
+document.getElementById("kmSave").onclick=async()=>{
+  if(!(await guard("저장","themeSec"))) return;
+  const m=document.getElementById("kmMsg"); m.className="msg"; m.textContent="정하는 중…(견본을 다시 찍습니다)";
+  const r=await post("/api/key-message",{run_id:RUN,form:KMF||D.key_forms.now});
+  m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next; if(!r.error){KMF=null;UNSAVED.delete("themeSec");paintUnsaved();load();}
+};
+const RCP={"07":{},"11":{}};
+function rcSummary(X){ const o=X.items.filter(i=>i.differs).length;
+  return X.status==="check"&&X.items.length?"다시 대조할 차례(에이전트)":X.status==="fix"?"에이전트가 고칠 차례":!X.items.length?"에이전트가 대조할 차례":`살핀 것 ${X.seen}개 · 다른 것 ${o}개`+(X.judge==="other"?" · 만들지 않은 쪽이 그림만 보고 판정":X.judge==="self"?" · 만든 에이전트가 스스로 판정":"");}
+function paintRefCheck(rnd){
+  const X=(D.ref_check||{})[rnd], card=document.getElementById(rnd==="07"?"rchkCard":"rchk11Card"), box=document.getElementById("rchk"+rnd);
+  card.style.display=X&&(rnd==="07"||X.items.length||X.status)?"block":"none"; if(!X) return;
+  if(rnd==="11") document.getElementById("rchk11Now").textContent=rcSummary(X);
+  if(!X.items.length){box.innerHTML='<div class="muted">에이전트가 결과를 레퍼런스와 나란히 보고 다른 점을 찾습니다. 다른 것이 남으면 여기서 고릅니다.</div>';return;}
+  const P=RCP[rnd], ask=X.status==="pick"||X.status==="fix", imgs=[];
+  const pic=(u,label)=>{if(!u) return '<span class="muted">그림 조각 없음</span>'; imgs.push({label,url:u}); return `<img src="${esc(u)}" alt="${esc(label)}" loading="lazy" data-rci="${imgs.length-1}">`;};
+  const row=i=>{const cur=P[i.what]||i.choice||i.default, cls=i.verdict==="비슷함"?"n":i.differs?"x":"o", rl=i.page?`레퍼런스 ${i.page}쪽`:"레퍼런스", ol=i.n?`${rnd==="07"?"견본":"결과"} ${i.n}장`:"결과";
+    return `<div class="rcrow"><div><b>${esc(i.what)}</b>${i.slides?`<div class="muted">${esc(i.slides)}장</div>`:""}</div>
+      <div><div class="cap">${esc(rl)}${i.reference?" — "+esc(i.reference):""}</div>${pic(i.ref_img,rl+" · "+i.what)}</div>
+      <div><div class="cap">${esc(ol)}${i.sample?" — "+esc(i.sample):""}</div>${pic(i.out_img,ol+" · "+i.what)}</div>
+      <div><span class="rcv ${cls}">${esc(i.verdict)}</span>${i.fix?`<div class="muted">${esc(i.fix)}</div>`:""}${i.open&&ask?`<div class="row" style="margin:8px 0 0">${Object.entries(X.choices).map(([k,v])=>`<button type="button" class="rcp ${cur===k?"on":""}" data-rcw="${esc(i.what)}" data-rck="${k}" aria-pressed="${cur===k}">${esc(v)}</button>`).join("")}</div>`
+        :i.differs&&i.choice?`<div class="muted">${i.choice==="keep"?"이대로 두기로 했습니다":"고치기로 했습니다"}</div>`:""}</div></div>`;};
+  const diff=X.items.filter(i=>i.differs), same=X.items.filter(i=>!i.differs), nOpen=X.items.filter(i=>i.open).length;
+  box.innerHTML=(X.summary?`<div class="muted">${esc(X.summary)}</div>`:"")
+    +(diff.length?diff.map(row).join(""):'<div class="muted" style="margin-top:6px">레퍼런스와 다른 것이 없습니다.</div>')
+    +(same.length?`<details style="border-top:1px solid var(--line);padding-top:8px"><summary class="muted">같거나 고친 것 ${same.length}개 보기</summary>${same.map(row).join("")}</details>`:"")
+    +(ask&&nOpen?`<div class="row actbar sub"><span class="msg" id="rcMsg${rnd}"></span><span class="muted">고치기로 한 것은 에이전트가 고치고 다시 대조합니다. 판정은 참고입니다 — 확인은 지금처럼 직접 하세요.</span><button class="primary" id="rcSave${rnd}">이렇게 정하기</button></div>`:"");
+  box.querySelectorAll("[data-rci]").forEach(m=>m.onclick=()=>openPageBig(imgs,+m.dataset.rci));
+  box.querySelectorAll(".rcp").forEach(b=>b.onclick=()=>{P[b.dataset.rcw]=b.dataset.rck;markDirty(b);paintRefCheck(rnd);});
+  const sv=document.getElementById("rcSave"+rnd); if(sv) sv.onclick=async()=>{
+    const sec=rnd==="07"?"themeSec":"slidesSec"; if(!(await guard("저장",sec))) return;
+    const picks={}; X.items.filter(i=>i.open).forEach(i=>{picks[i.what]=P[i.what]||i.choice||i.default;});
+    const r=await post("/api/ref-check",{run_id:RUN,round:rnd,picks}), m=document.getElementById("rcMsg"+rnd);
+    m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next; if(!r.error){RCP[rnd]={};UNSAVED.delete(sec);paintUnsaved();load();}};
+}
 function paintThemeRef(){
   const X=D.theme_ref, card=document.getElementById("trefCard"), wrap=document.getElementById("themeRefWrap");
   card.style.display=X?"block":"none"; wrap.style.display=X&&X.refs.length?"block":"none"; if(!X) return;
@@ -1856,6 +1945,10 @@ function paintThemeRef(){
   document.querySelectorAll("[data-tbg]").forEach(a=>a.onclick=e=>{e.preventDefault();openPageBig(X.backgrounds.map(b=>({label:"새로 그린 배경 그림 · "+b.name,url:b.url})),+a.dataset.tbg);});
   document.getElementById("themeRefs").innerHTML=X.refs.map((r,i)=>`<figure><a href="${esc(r.url)}" data-tref="${i}"><img src="${esc(r.url)}" alt="${esc(r.name)}" loading="lazy"></a><figcaption>${esc(r.name)}</figcaption></figure>`).join("");
   document.querySelectorAll("[data-tref]").forEach(a=>a.onclick=e=>{e.preventDefault();openPageBig(X.refs.map(r=>({label:"레퍼런스 · "+r.name,url:r.url})),+a.dataset.tref);});
+  const KM=X.key_message, kn=document.getElementById("keyMsgNote"); kn.style.display=KM||X.key_spot?"block":"none";   // 
+  kn.innerHTML=KM?`AI가 적은 핵심 문장 줄(고르기는 위 「핵심 문장 모양」): <b>${esc(KM.where)}</b>${KM.shape?" · "+esc(KM.shape):""} — ${KM.from==="reference"?`레퍼런스 ${esc(KM.pages)}쪽의 모양`:`<b>레퍼런스에 없는 모양(AI가 새로 정함)</b>: ${esc(KM.reason)}`}`
+      +(X.key_spot&&X.key_spot!==KM.where?`<div class="muted">06에서 읽은 자리는 「${esc(X.key_spot)}」였습니다 — 자리는 「핵심 문장 모양」에서 고른 대로 만듭니다.</div>`:"")
+    :X.key_spot?`핵심 문장 줄: 06에서 읽은 자리는 「${esc(X.key_spot)}」 <span class="muted">— 모양이 레퍼런스에서 온 것인지는 적히지 않았습니다. 견본에서 확인하세요.</span>`:"";
   const cc=X.chrome_choice;
   document.getElementById("chromeChoice").innerHTML=cc?`제목줄·바닥줄: <b>${cc.use==="custom"?"맞춤 틀(레퍼런스 구조로 새로 짬)":"엔진 구조 + 꾸밈"}</b> — ${esc(cc.reason)}${(X.chrome_probs||[]).length?`<div class="warnline">맞춤 틀 문제: ${X.chrome_probs.map(esc).join(" · ")} — 그 부분은 엔진 기본으로 그렸습니다</div>`:""}`
     :((X.chrome_probs||[]).length?`<div class="warnline">맞춤 틀 문제: ${X.chrome_probs.map(esc).join(" · ")}</div>`:"");
@@ -1879,9 +1972,6 @@ function paintThemeRef(){
   const so=document.getElementById("selfOn"); so.checked=!!X.self_on;
   so.onchange=async()=>{const m=document.getElementById("selfMsg");m.className="msg";m.textContent="정하는 중…";
     const r=await post("/api/theme-check",{run_id:RUN,on:so.checked});m.className="msg"+(r.error?" err":"");m.textContent=r.error||r.next;if(!r.error)load();else so.checked=!so.checked;};
-  const SC=X.self, sw=document.getElementById("selfWrap"); sw.style.display=X.self_on&&SC?"block":"none";
-  if(SC){document.getElementById("selfRows").innerHTML=SC.items.map(i=>`<tr><td>${esc(i.what)}</td><td>${esc(i.reference)}</td><td>${esc(i.sample)}</td><td class="dec-${i.verdict==="다름"?"뺌":"옮김"}">${esc(i.verdict)}</td><td>${esc(i.fix)}</td></tr>`).join("");
-    document.getElementById("selfSum").textContent=(SC.pages?`대조한 레퍼런스 쪽: ${SC.pages} · `:"")+SC.summary;}
   if(X.self_on&&X.self_pending) document.getElementById("selfMsg").textContent="대조할 차례 — 에이전트에게 go";
 }
 document.getElementById("trefSave").onclick=async()=>{
@@ -1898,6 +1988,7 @@ function paintReading(){
   const R=D.reading||{}, gate=D.status.human_gate;
   const T=R.theme, ts=document.getElementById("themeSec");
   paintThemeRef(); paintThemePlan();   // 1.59
+  paintKeyForms(); paintRefCheck("07"); paintRefCheck("11");   // 1.71
   ts.style.display="block";   // 1.49: 「키 컬러」·표지 밝기가 이 칸에 산다 — 견본이 아직 없어도 07이면 보인다(단계 밖은 stage-off)
   if(!T){document.getElementById("themeThumbs").innerHTML='<div class="muted">견본은 테마를 확정하면 여기 찍힙니다.</div>';}
   if(T){
@@ -1934,7 +2025,7 @@ function paintReading(){
         <td>${esc(r.background)}</td>
         <td>${[...r.missing.map(x=>"빠진 칸: "+x),...r.flags.map(x=>"딱지: "+x),...r.knowledge_missing.map(x=>"지식 없음: "+x)].map(esc).join("<br>")||'<span class="muted">-</span>'}</td>
         <td>${link(r.prompt_url,"열기")}</td></tr>`).join("");
-    document.getElementById("promptLinks").innerHTML=link(P.indicator_url,"디자인 지표 읽기");
+    document.getElementById("promptLinks").innerHTML=(P.model_note?`<span class="muted">${esc(P.model_note)}</span> `:"")+link(P.indicator_url,"디자인 지표 읽기");
     document.querySelectorAll("[data-pref]").forEach(a=>a.onclick=e=>{e.preventDefault();   // 1.52: 그 장에 붙는 그림을 크게 — ←/→로 그 장 안에서
       const [n,i]=a.dataset.pref.split("|"), row=P.rows.find(x=>String(x.n)===n)||{refs:[]};
       const list=row.refs.filter(x=>x.url).map(x=>({label:`${n}장 · ${(x.roles||[]).map(z=>REF_ROLE[z]||z).join("·")||"레퍼런스"} · ${x.file}`,url:x.url}));
@@ -1997,7 +2088,7 @@ let SIG=null;
 function sig(d){return JSON.stringify([d.status&&d.status.label,d.status&&d.status.human_gate,d.status&&d.status.human_acked,
   d.go&&d.go.can,d.go&&d.go.who,d.go&&d.go.why,d.go&&d.go.running,d.deck_mtime,
   d.reading&&d.reading.slides&&d.reading.slides.rows&&d.reading.slides.rows.length,
-  !!d.ref_board,!!d.style,JSON.stringify([d.theme_saved,d.substeps&&d.substeps.current]),d.look&&JSON.stringify([d.look.current,d.look.refs,d.look.frozen]),d.preview&&(d.preview.url+"|"+d.preview.mtime),d.slide_form&&d.slide_form.decided_at,!!d.slide_form,!!(d.reading&&d.reading.theme),!!(d.reading&&d.reading.prompts),
+  !!d.ref_board,!!d.style,JSON.stringify([d.key_forms,d.ref_check,d.status&&d.status.awaiting_human]),JSON.stringify([d.theme_saved,d.substeps&&d.substeps.current]),d.look&&JSON.stringify([d.look.current,d.look.applied,d.look.refs,d.look.frozen]),d.preview&&(d.preview.url+"|"+d.preview.mtime),d.slide_form&&d.slide_form.decided_at,!!d.slide_form,!!(d.reading&&d.reading.theme),!!(d.reading&&d.reading.prompts),
   d.ref_table&&JSON.stringify([d.ref_table.rows,d.ref_table.unsuggested,d.ref_table.confirmed,d.ref_table.stage]),d.review&&JSON.stringify(d.review)]);}   // 1.46: 레퍼런스 표·「확인 필요」도 바뀌면 다시 그린다
 function markTurn(){
   const g=D.go||{}, mine=!!D.status.human_gate&&!D.status.human_acked;
@@ -2103,7 +2194,12 @@ function placeKeyCard(view,cur){
   if(at11){ if(k.parentElement!==host) host.appendChild(k); }
   else if(k.previousElementSibling!==host) host.after(k);
 }
+let UNHOLD=null;
+function holdKey(){return [(D.journey.find(j=>j.current)||{}).key,(D.substeps||{}).current,!!(D.go||{}).running].join("|");}
+function holding(){return !!D&&(turnOf()==="session"||!!(D.go||{}).running);}
+const HOLD_FREE=".reopenBtn,.foldBtn,.secFold,.navok,.cand,#rtAsk,#quickSave,.secstate button";
 function applyStage(){
+  const HOLD=holding()&&UNHOLD!==holdKey();
   const cur=(D.journey.find(j=>j.current)||{}).key, view=VIEW||cur;
   placeKeyCard(view,cur);
   const keys=D.journey.map(j=>j.key), vi=keys.indexOf(view), ci=keys.indexOf(cur);
@@ -2113,11 +2209,15 @@ function applyStage(){
   document.querySelectorAll(".pane > section, .pane > details").forEach(el=>{
     if(el.id==="statusSec") { el.classList.toggle("stage-off", view!==cur); return; }
     el.classList.toggle("stage-off", !ids.has(el.id));
-    const lock=ids.has(el.id) && vi<ci;
+    const lock=ids.has(el.id) && vi<ci, hold=HOLD&&view===cur&&ids.has(el.id);
     el.classList.toggle("stage-locked", lock);
+    el.classList.toggle("turn-hold", hold);
+    {const head=el.querySelector(":scope > h2, :scope > summary"); let c=head&&head.querySelector(".holdchip");
+     if(hold&&head&&!c){c=document.createElement("span");c.className="holdchip";c.textContent="AI 차례 — 끝나면 열립니다";secState(head).appendChild(c);} else if(!hold&&c) c.remove();}
     el.querySelectorAll("button,input,select,textarea").forEach(c=>{
       if(c.classList.contains("reopenBtn")||c.classList.contains("foldBtn")||c.classList.contains("secFold")||c.classList.contains("navok")||c.id==="quickSave") return;   // 1.60: 간이덱은 05가 지나도 다시 저장할 수 있다
-      if(lock){ if(!c.disabled){c.disabled=true;c.dataset.lockdis="1";} }
+      if(hold&&c.matches(HOLD_FREE)&&!c.dataset.lockdis) return;
+      if(lock||hold){ if(!c.disabled){c.disabled=true;c.dataset.lockdis="1";} }
       else if(c.dataset.lockdis){c.disabled=false;delete c.dataset.lockdis;}
     });
     paintLock(el, lock, view, cur);   // 1.45: 머리줄 오른쪽 — 🔒 확정됨 · 🔓 다시 열기
@@ -2168,18 +2268,20 @@ function paintStates(view,cur,vi,ci,ids){   // 칸마다 할 일·읽을거리·
 const BLK_OPEN={};
 function themeBlockVal(k){
   const L=D.look||{}, C=L.current||{}, X=D.theme_ref, P=D.theme_plan, T=(D.reading||{}).theme;
-  if(k==="key") return C.key?C.key+(C.from?" · "+C.from+"에서":""):C.skin?"테마 "+C.skin:C.kind==="neutral"?"중립(회색)":"안 정함 — 그대로 두면 중립 회색";
+  if(k==="key") return C.key?C.key+(C.from?" · "+C.from+"에서":""):C.skin?"테마 "+C.skin:C.kind==="neutral"?"중립(회색)":L.applied?`AI 추천 ${L.applied.hex}${L.applied.from?" · "+L.applied.from+"에서":""} — 아직 저장 전`:"안 정함 — 그대로 두면 중립 회색";
   if(k==="cover"){const V=L.cover||{}; return ((V.options||{})[V.tone]||"")+(V.by==="human"?"":" · 추천대로");}
   if(k==="tplan") return !P||P.pending?"에이전트가 장 내용을 보고 제안할 차례":P.picked?`테마 ${P.themes.filter(t=>t.on).length}종 — ${P.themes.filter(t=>t.on).map(t=>t.name).join(" · ")}`:"AI 추천이 미리 들어가 있습니다";
-  if(k==="tref"){ if(!X) return ""; const TY=X.typo, bad=X.self_on&&X.self?X.self.items.filter(i=>i.verdict==="다름").length:0;   // 접혀 있어도 살필 것은 줄에 남긴다
-    return [X.modes[X.mode]||X.mode, X.redo?"에이전트가 다시 짜야 함":"", TY&&TY.installed===false&&!TY.picked_fallback?"글꼴 확인 필요":"", bad?`자기 대조에서 못 맞춘 것 ${bad}개`:"", (X.chrome_probs||[]).length?"맞춤 틀 문제 있음":""].filter(Boolean).join(" · "); }
+  if(k==="kmsg"){const F=D.key_forms; if(!F) return ""; const f=F.forms.find(x=>x.key===F.now); return (f?f.label:"")+(F.pick?"":F.rec?" · AI 추천 — 아직 저장 전":" — 아직 저장 전");}
+  if(k==="rchk"){const X=(D.ref_check||{})["07"]; return X?rcSummary(X):"";}
+  if(k==="tref"){ if(!X) return ""; const TY=X.typo;   // 접혀 있어도 살필 것은 줄에 남긴다
+    return [X.modes[X.mode]||X.mode, X.redo?"에이전트가 다시 짜야 함":"", TY&&TY.installed===false&&!TY.picked_fallback?"글꼴 확인 필요":"", (X.chrome_probs||[]).length?"맞춤 틀 문제 있음":""].filter(Boolean).join(" · "); }
   const atGate=(D.substeps||{}).current==="theme_confirm";
   return T?`견본 ${T.items.length}장`:atGate?"견본이 아직 없습니다 — 채팅에 “go”를 치면 찍습니다":"에이전트가 테마를 만든 뒤 견본이 나오면 차례가 옵니다";
 }
 function paintThemeBlocks(view,cur,vi,ci){
   const sec=document.getElementById("themeSec"), S=D.substeps, acked=(D.status||{}).human_acked, saved=D.theme_saved||{};
   const now=view==="07"&&cur==="07"&&S?S.items.find(x=>x.state==="now"):null, past=vi<ci;
-  const nowBlk=now&&now.who==="human"&&!acked?({theme_plan_pick:"tplan",theme_confirm:"shots"})[now.key]:null;
+  const nowBlk=now&&now.who==="human"&&!acked?({theme_plan_pick:"tplan",key_message:"kmsg",ref_check:"rchk",theme_confirm:"shots"})[now.key]:null;
   let n=0, nowName="", nSaved=0;
   document.querySelectorAll(".tblk").forEach(el=>{
     const k=el.dataset.blk, on=view==="07"&&sec.contains(el);   // 11의 「키 컬러」 바꾸기 칸으로 옮겨 간 덩어리는 종전 모양
@@ -2187,9 +2289,9 @@ function paintThemeBlocks(view,cur,vi,ci){
     const h=el.querySelector("h3"), name=h.dataset.name||(h.dataset.name=h.textContent);
     if(!on){h.textContent=name;return;}
     if(el.style.display==="none") return;
-    const num="①②③④⑤"[n++], sv=k==="tplan"&&!(D.theme_plan||{}).picked?"":saved[k];
+    const num="①②③④⑤⑥⑦"[n++], sv=k==="tplan"&&!(D.theme_plan||{}).picked?"":saved[k];
     h.textContent=num+" "+name;
-    const st=k===nowBlk?"now":past?"ok":k==="shots"?(acked&&now&&now.key==="theme_confirm"?"ok":"later"):sv?"ok":k==="tplan"?"later":"opt";
+    const st=k===nowBlk?"now":past?"ok":k==="shots"?(acked&&now&&now.key==="theme_confirm"?"ok":"later"):k==="rchk"?(((D.ref_check||{})["07"]||{}).status==="done"?"ok":"later"):sv?"ok":k==="tplan"||k==="kmsg"?"later":"opt";
     if(st==="now") nowName=num+" "+name; if(sv) nSaved++;
     el.classList.add("b-"+st);
     el.querySelector(".btag").textContent=st==="now"?"지금 할 일":st==="ok"?(sv?"✓ 저장함 "+sv:"✓ 끝남"):st==="opt"?"안 골라도 됨":"나중";
@@ -2207,17 +2309,20 @@ function paintThemeBlocks(view,cur,vi,ci){
   const cnt=nSaved?`저장함 ${nSaved}`:"", tag=sm.querySelector(".stag"), agent=now&&now.who==="agent";
   if(agent&&tag){tag.className="stag read";tag.textContent="에이전트 차례";}
   h2.innerHTML=!now?"":acked&&now.who==="human"?"확인을 기록했습니다 — 이어서 진행합니다"
-    :nowName?`<b>지금: ${esc(nowName)}</b>${cnt?" · "+cnt:""}${nowBlk==="tplan"?" · 이 하나만 저장하면 다음으로 넘어갑니다":""}`
+    :nowName?`<b>지금: ${esc(nowName)}</b>${cnt?" · "+cnt:""}${["tplan","kmsg","rchk"].includes(nowBlk)?" · 이 하나만 저장하면 다음으로 넘어갑니다":""}`
     :agent?`${cnt?cnt+" · ":""}<b>다음: 에이전트 차례 — ${esc(now.label)}(채팅에 “go”)</b>`:cnt;
+}
+function todoLeft(){   // 이 단계에서 남은 사람 일 — now = 지금 차례, later = 아직 차례가 아님(누른 관문은 뺀다)
+  const acked=(D.status||{}).human_acked, xs=D.substeps.items.filter(x=>x.who==="human"&&x.state!=="done"&&!(acked&&x.state==="now"));
+  return {now:xs.find(x=>x.state==="now")||null,later:xs.filter(x=>x.state!=="now"),all:xs};
 }
 function paintTodoSum(view,cur){   // 이 단계에서 사람이 고르고 저장·확정할 것이 몇 개 남았나 — 바로가기와 함께
   const el=document.getElementById("todoSum"), S=D.substeps;
   if(!S||view!==cur){el.innerHTML="";return;}
-  const acked=(D.status||{}).human_acked;
-  const left=S.items.filter(x=>x.who==="human"&&x.state!=="done"&&!(acked&&x.state==="now"));
+  const T=todoLeft(), left=T.all;
   const unsaved=[...UNSAVED].map(id=>SEC_NAMES[id]||id);
   if(!left.length&&!unsaved.length){el.innerHTML=`<span class="muted">이 단계에서 사람이 할 일은 남지 않았습니다</span>`;return;}
-  el.innerHTML=(left.length?`<b>이 단계에서 사람이 할 일 ${left.length}개 남음</b> — `+left.map((x,i)=>`<a href="#" data-tj="${esc(x.sec)}" class="${x.state==="now"?"nowi":""}">${"①②③④⑤⑥⑦⑧⑨"[i]||(i+1)+"."} ${esc(x.label)}${x.state==="now"?"(지금)":""}</a>`).join(""):"")
+  el.innerHTML=(left.length?`<b>${T.now?"지금 할 일 1개":"지금 할 일은 없음"}${T.later.length?` · 이 단계에서 뒤에 ${T.later.length}개${T.now?" 더":""}`:""}</b> — `+left.map((x,i)=>`<a href="#" data-tj="${esc(x.sec)}" class="${x.state==="now"?"nowi":""}">${"①②③④⑤⑥⑦⑧⑨"[i]||(i+1)+"."} ${esc(x.label)}${x.state==="now"?"(지금)":""}</a>`).join(""):"")
     +(unsaved.length?` <span class="muted">· 저장 안 한 칸: ${esc(unsaved.join(", "))}</span>`:"");
   el.querySelectorAll("[data-tj]").forEach(a=>a.onclick=e=>{e.preventDefault();jumpTo(a.dataset.tj);});
 }

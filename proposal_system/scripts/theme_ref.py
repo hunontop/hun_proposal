@@ -169,7 +169,43 @@ def validate_features(doc: dict, run: Path) -> tuple[list[str], list[str]]:
                 errors.append(f"{tag}: 사람이 「전부 반영」을 골랐다 — 뺄 수 없다. 옮기는 방법(how)을 정해 다시 짜라")
     if mode == "all_image":
         errors += image_mode_errors(doc, run)
+    errors += key_message_errors(doc, run)
     return errors, warnings
+
+
+def _msg_dropped(run: Path) -> bool:
+    try:
+        import page_structure
+        return page_structure.drop(Path(run))
+    except Exception:
+        return False
+
+
+def key_message_errors(doc: dict, run: Path) -> list[str]:
+    if not (has_refs(run) and _msg_dropped(run)):
+        return []
+    k = doc.get("key_message")
+    if not isinstance(k, dict):
+        return ["key_message 없음 — 06에서 부제 줄을 빼 요지가 본문의 핵심 문장 줄로 갔다. 그 줄의 자리(where)·모양(shape)·"
+                "출처(from: reference 또는 new)를 적어라(프롬프트 「핵심 문장 줄」)"]
+    errs = [f"key_message.{x} 없음" for x in ("where", "shape") if not str(k.get(x) or "").strip()]
+    import key_message as _km
+    if k.get("form") not in _km.FORMS:
+        errs.append("key_message.form은 " + " · ".join(f"{a}({b['label']})" for a, b in _km.FORMS.items()) + " 중 레퍼런스에 가장 가까운 것")
+    if k.get("from") not in ("reference", "new"):
+        errs.append("key_message.from은 reference(레퍼런스에 있는 모양) 또는 new(새로 정한 모양)")
+    elif k["from"] == "reference" and not str(k.get("pages") or "").strip():
+        errs.append("key_message.pages 없음 — 레퍼런스 몇 쪽의 모양인지")
+    elif k["from"] == "new" and not str(k.get("reason") or "").strip():
+        errs.append("key_message.reason 없음 — 레퍼런스 모양을 쓰지 않고 새로 정한 이유")
+    return errs
+
+
+def key_message(run: Path) -> "dict | None":
+    k = (_master(Path(run)) or {}).get("key_message")
+    if not isinstance(k, dict) or not _msg_dropped(run) or not str(k.get("where") or "").strip():
+        return None
+    return {x: str(k.get(x) or "").strip() for x in ("form", "where", "shape", "from", "pages", "reason")}
 
 
 def feature_rows(run: Path) -> list[dict]:
@@ -344,6 +380,14 @@ def prompt_block(run: Path) -> str:
     else:
         head += ("\n반영 방식: **추천** — 옮길 것은 에이전트가 고른다. 다만 뺀 것은 이유와 함께 남긴다"
                  "(사람이 보고 「전부 반영」으로 바꾸면 다시 짠다).\n")
+    if _msg_dropped(run):
+        head += ("\n### 핵심 문장 줄 — 반드시 적는다(1.71)\n"
+                 "06에서 부제 줄을 빼 장마다 한 줄 요지가 본문의 「핵심 문장 줄」로 갔다. 레퍼런스가 요지를 두는 **자리와 모양**을 보고 정한다. "
+                 "여기 적은 자리·모양이 견본과 「맞춤 슬라이드」 프롬프트의 유일한 기준이고, `.slide__msg` CSS는 이 모양과 같아야 한다.\n"
+                 '`"key_message": {"form": "below", "where": "카드 아래", "shape": "연한 바탕 위 큰 결론 글", "from": "reference", "pages": "4, 12"}` — '
+                 "form은 셋 중 가장 가까운 것: `below`(카드 아래 결론) · `band`(본문 위 띠) · `big`(본문 위 큰 글자). **추천이다 — 사람이 07에서 고른다**. "
+                 "레퍼런스에 그런 줄이 없어 새로 정했으면 `\"from\": \"new\"`와 `\"reason\"`(왜). 없는 모양을 옮겼다고 적지 않는다.\n"
+                 "엔진이 form대로 「템플릿 슬라이드」와 그림 장의 자리(맨 위·맨 아래)를 잡는다 — CSS로 자리를 옮기지 않는다.\n")
     head += CSS_NAMES_BLOCK
     head += chrome_tpl.prompt_block()
     try:
@@ -365,7 +409,7 @@ def prompt_block(run: Path) -> str:
 
 CHECK_FILE = "theme_check.json"
 SELF_FILE = "theme/self_check.json"
-VERDICTS = ("같음", "고침", "다름")
+VERDICTS = ("같음", "고침", "비슷함", "다름", "레퍼런스에 없음")
 
 
 def self_check_on(run: Path) -> bool:
@@ -396,35 +440,40 @@ def preview_fresh(run: Path) -> bool:
     return bool(meta) and meta >= max(_mtime(x) for x in srcs)
 
 
-def self_check_needed(run: Path) -> bool:
-    run = Path(run)
-    if not self_check_on(run) or not has_refs(run) or not preview_fresh(run):
-        return False
-    done = _mtime(run / SELF_FILE)
-    return done < max(_mtime(run / CHECK_FILE), _mtime(mode_path(run)))
-
-
 def self_check_rows(run: Path) -> "dict | None":
     try:
         doc = json.loads((Path(run) / SELF_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     items = [i for i in (doc.get("items") or []) if isinstance(i, dict)] if isinstance(doc, dict) else []
+    if not isinstance(doc, dict):
+        return None
     return {"pages": str(doc.get("reference_pages") or ""), "summary": str(doc.get("summary") or ""),
+            "judge": doc.get("judge") if doc.get("judge") in ("other", "self") else "",
             "items": [{"what": str(i.get("what") or ""), "reference": str(i.get("reference") or ""),
                        "sample": str(i.get("sample") or ""),
                        "verdict": i.get("verdict") if i.get("verdict") in VERDICTS else "다름",
                        "fix": str(i.get("fix") or i.get("reason") or "")} for i in items]}
 
 
-SELF_CHECK_WHY = ("「에이전트 차례」 사람이 07에서 「에이전트 자기 대조」를 켰다 — 사람에게 보이기 전에, 고른 「전체 디자인」 쪽"
+SELF_CHECK_WHY = ("「에이전트 차례」 07 「에이전트 자기 대조」(기본 켜짐) — 사람에게 보이기 전에, 고른 「전체 디자인」 쪽"
                   "(imagedeck_refs/global/)과 07 견본(theme_preview/theme_*.png)을 **나란히 보고** 다른 점을 찾는다: "
-                  "제목줄 구조(이름표·번호·제목·부제의 배치와 모양) · 띠/바탕 · 상자(카드·칸 제목) · 바닥줄 · 색 자리. "
+                  "제목줄 구조(이름표·번호·제목·부제의 배치와 모양) · 띠/바탕 · 상자(카드·칸 제목) · 바닥줄 · 색 자리 · "
+                  "**핵심 문장 줄**(06에서 부제 줄을 뺐으면 반드시 — 견본의 「핵심 문장 줄」 표시가 있는 줄). "
+                  "master_design.json에 「옮김」으로 적은 장식은 하나씩 확인한다 — 레퍼런스에 그 모양이 정말 있는가, 견본에 그렇게 나왔는가. "
+                  "레퍼런스에 없는데 옮겼다고 적은 것은 「레퍼런스에 없음」이다. "
+                  "판정은 **만든 쪽이 아닌 눈**이 한다: 하위 에이전트나 새 세션을 열 수 있으면 레퍼런스 그림과 견본 그림만 주고(만든 이의 설명·"
+                  "master_design.json은 주지 않는다) 판정을 받아 judge를 other로, 열 수 없으면 스스로 보고 self로 적는다. "
+                  "사람이 일부러 바꾼 것(키 컬러·표지 밝기·부제 줄 빼기)은 다름으로 세지 않는다. "
+                  "핵심 문장의 자리와 모양은 사람이 07에서 골랐다 — 레퍼런스와 다르다고 바꾸지 말고, 고른 모양이 견본에 제대로 나왔는지만 본다. "
                   "다른 것은 theme/theme.css·theme/chrome.html·master_design.json을 고쳐 맞춘다(여러 쪽 모양을 섞지 말고 고른 쪽 기준). "
                   "결과를 theme/self_check.json에 적고 go — "
-                  '{"reference_pages": "9", "items": [{"what": "단락 이름표", "reference": "굵은 글자 + 작은 원 번호", '
+                  '{"reference_pages": "9", "judge": "other", "items": [{"what": "단락 이름표", "reference": "굵은 글자 + 작은 원 번호", '
                   '"sample": "긴 둥근 알약", "verdict": "고침", "fix": "chrome.html에 번호 원을 따로 두고 알약을 뺐다"}], '
-                  '"summary": "한 줄 요약"} — verdict는 같음·고침·다름(못 고친 것은 다름 + 이유). go가 견본을 다시 찍는다. 대조는 한 번만 한다.')
+                  '"summary": "한 줄 요약"} — verdict는 같음·고침·비슷함·다름·레퍼런스에 없음(못 고친 것은 이유와 함께 — 사람이 「고치기 / 이대로 두기」를 고른다). '
+                  "다른 것이든 같은 것이든 항목마다 조각의 자리를 적는다(사람 화면이 나란히 보인다): "
+                  '"ref": {"page": 12, "box": [왼쪽, 위, 너비, 높이]}, "out": {"n": 4, "box": [...]} — box는 그 그림에 대한 비율(0~1), 조금 넉넉히, '
+                  'n은 견본의 장 번호. 레퍼런스 파일이 여럿이면 ref에 "file"도. go가 견본을 다시 찍는다.')
 
 
 def chrome_choice(run: Path) -> "dict | None":
