@@ -15,7 +15,7 @@ SLOTS_HEADER = {
     "section": "단락 이름표 전체(예: 「2-3. 청년가게 운영계획」)",
     "section_no": "단락 번호만(예: 「2-3」 — 없으면 빈칸)",
     "section_name": "단락 이름만(번호 뺀 것)",
-    "para_no": "단락 순번(1, 2, 3… — 띠 숫자 상자처럼 쓸 때)",
+    "para_no": "단락 번호(목차 번호의 앞자리, 번호 없는 덱은 순서 — 제목이 번호로 시작하면 비어서 숨는다)",
     "title": "제목(제목 강조 단어 꾸밈 포함 — 엔진이 넣는다)",
     "subtitle": "부제(한 줄 요지 — 없으면 빈칸)",
     "proposer": "제안사 이름 또는 로고",
@@ -48,6 +48,14 @@ class ChromeTplError(ValueError):
 
 def path(run: Path) -> Path:
     return Path(run) / FILE
+
+
+_TITLE_NO = re.compile(r"^\s*(\d+(?:[-.]\d+)+|\d+(?=[.)]))[.)]?\s")
+
+
+def title_no(title: Any) -> str:
+    m = _TITLE_NO.match(str(title or ""))
+    return m.group(1) if m else ""
 
 
 def split_section(section: Any) -> tuple[str, str]:
@@ -113,8 +121,10 @@ EMPTY_CSS = ".ck-custom [data-empty], .toc-custom [data-empty] { display: none !
 
 def header_html(tpl: str, slide: dict, title_html: str, proposer: str) -> str:
     no, name = split_section(slide.get("section"))
+
+    para = "" if title_no(slide.get("title")) else str(slide.get("_para_no") or "")
     vals = {"section": html.escape(str(slide.get("section") or "")), "section_no": html.escape(no),
-            "section_name": html.escape(name), "para_no": html.escape(str(slide.get("_para_no") or "")),
+            "section_name": html.escape(name), "para_no": html.escape(para),
             "title": title_html, "subtitle": html.escape(str(slide.get("message") or "")), "proposer": proposer}
     return _fill(tpl, vals)
 

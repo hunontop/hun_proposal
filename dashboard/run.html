@@ -23,6 +23,7 @@
   .turn.human{background:#fff1e6;border:2px solid #e8590c;color:#8a3200}
   .turn.session{background:#e8f0fe;border:2px solid #1a56b8;color:#123f86}
   .turn.go{background:#e6f4ea;border:2px solid #1e7b34;color:#135c25}
+  .turn.ship{background:#e6f4ea;border:2px solid #1e7b34;color:#135c25}
   .turn.done{background:#f1f1f1;border:2px solid #999;color:#444}
   .turn .say{font-family:inherit;background:#fff;border:1px solid #9bb5e3;border-radius:6px;padding:1px 8px;margin:0 4px}
   .turn button{margin-left:6px}
@@ -41,6 +42,24 @@
   .todosum b{color:#712B13}.todosum a{margin-right:10px}.todosum .nowi{font-weight:600}
   .stag{font-size:11px;font-weight:500;padding:2px 8px;border-radius:6px;white-space:nowrap}
   .stag.todo{background:#F5C4B3;color:#712B13}.stag.read{background:#EFEFEF;color:#5E5E5E}.stag.done{background:#C0DD97;color:#27500A}
+  
+  .tblk .btag,.tblk .bval,.tblk .foldBtn,.tblk .bnow{display:none}
+  .tblk.blk-on .btag,.tblk.blk-on .foldBtn{display:inline-block}
+  .tblk.blk-on .bval{display:block;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tblk.blk-on .subhead{flex-wrap:nowrap}.tblk.blk-on .subhead h3{white-space:nowrap}
+  .tblk.blk-on .subhead .bold{display:none}
+  .tblk.fold>:not(.subhead){display:none!important}.tblk.fold .subhead{margin-bottom:0}
+  .tblk{margin:8px 0}
+  #themeCssWarn details>summary{font-size:13px;font-weight:400;color:#666}
+  .stage-locked .tblk .foldBtn{pointer-events:auto!important;opacity:1!important}   
+  .btag{font-size:12px;font-weight:600;border-radius:10px;padding:2px 9px;min-width:86px;text-align:center;white-space:nowrap;background:#EFEFEF;color:#5E5E5E}
+  .foldBtn{font-size:12px;padding:3px 10px;white-space:nowrap}
+  .tblk.b-now{border:2px solid #D85A30}.tblk.b-now .btag{background:#F5C4B3;color:#712B13}
+  .tblk.b-now .bnow{display:inline;font-size:13px;font-weight:600;color:#712B13}
+  .tblk.b-ok{border-left:4px solid #639922}.tblk.b-ok .btag{background:#C0DD97;color:#27500A}
+  .tblk.b-opt,.tblk.b-later{border-style:dashed}.tblk.b-later h3{color:#777}
+  .tblk .bdirty{font-size:12px;font-weight:600;color:#b3261e;white-space:nowrap}
+  .shead2{font-size:13px;font-weight:400;color:#444;margin-left:8px}.shead2 b{color:#712B13}.shead2:empty{display:none}
   
   .subs{list-style:none;margin:6px 0 2px;padding:0 0 0 8px;border-left:2px solid #F0997B}
   .subs li{display:flex!important;align-items:center;gap:6px;border:0!important;background:none!important;padding:2px 0!important;font-size:12px;box-shadow:none!important}
@@ -202,9 +221,11 @@
   .pvz{display:none;gap:2px;align-items:center}
   .pvbar.zoom .pvz{display:inline-flex}
   .pvwrap{border:1px solid var(--line);border-radius:8px;background:#fff;overflow:hidden}
-  .pvwrap iframe{display:block;border:0;width:100%;aspect-ratio:16/9}
+  
+  .pvsize{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden}
+  .pvsize iframe{position:absolute;left:0;top:0;border:0;width:1920px;height:1080px;transform-origin:0 0}
   .pvwrap.zoom{overflow:auto;max-height:80vh}
-  .pvwrap.zoom iframe{width:var(--pvw,150%);max-width:none}
+  .pvwrap.zoom .pvsize{width:var(--pvw,150%);max-width:none}
   
   #viewer{position:fixed;inset:0;background:rgba(20,35,60,.55);display:none;z-index:50;padding:3vh 3vw}
   #viewer.on{display:flex;flex-direction:column}
@@ -274,6 +295,61 @@
   @media (max-width:980px){.layout{grid-template-columns:1fr}
     #journeySec{position:static;max-height:none}
     #journeySec ol.journey{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+  
+  .dkview{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}
+  .dkside{border-left:1px solid var(--line);padding-left:14px;font-size:13px;max-height:min(72vh,620px);overflow:auto}
+  .dkside h3{font-size:14px;margin:0 0 3px}.dkside h4{font-size:12px;margin:12px 0 4px;color:#555}
+  .dkside img{display:block;width:100%;border:1px solid var(--line);border-radius:4px;margin-top:6px}
+  .dkside .bth{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--line);border-radius:4px;margin-top:6px;background:#fff}
+  .dkside .bth iframe{position:absolute;left:0;top:0;width:1920px;height:1080px;border:0;transform-origin:0 0;pointer-events:none}
+  .dkside .bth img{width:auto;max-width:100%;max-height:100%;margin:0;border:0}
+  #deckSec .gateHere{justify-content:flex-start}#deckSec .gateHere .msg{order:3;margin:0}
+  .dkgap{border:1px solid #f0b9a4;background:#fff;border-radius:8px;padding:8px 10px;margin-bottom:6px}
+  .dkgap input{width:100%;padding:6px;border:1px solid var(--line);border-radius:8px;margin:5px 0;font:inherit}
+  .dkbad{border:1px solid #e5a29c;background:#fff4f3;color:#8f1a11;border-radius:8px;padding:8px 10px;margin-bottom:6px}
+  .dkstrip{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 8px;position:relative}
+  .dkth{flex:0 0 108px;position:relative;border:2px solid transparent;border-radius:6px;padding:2px;background:none;font-size:11px;text-align:center;color:#555;cursor:pointer}
+  .dkth .tb{display:block;position:relative;aspect-ratio:16/9;overflow:hidden;border:1px solid #d5dae0;background:#fff}
+  .dkth .tb iframe{position:absolute;left:0;top:0;width:1920px;height:1080px;border:0;transform-origin:0 0;pointer-events:none}
+  .dkth.on{border-color:var(--accent);background:#fff1e6;color:#8a3200;font-weight:700}
+  .dkth .tt,.dkth .tw{display:none}
+  .dkfl{position:absolute;top:4px;right:4px;z-index:2;background:#c7281b;color:#fff;border-radius:9px;font-size:10.5px;font-weight:700;padding:1px 6px}
+  .dkfl.gap{background:#b85c00}
+  #deckSec.wall .dkview,#deckSec.wall .pager,#deckSec.wall .pvone,#deckSec.wall .pvz{display:none!important}
+  #deckSec.wall .dkstrip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;overflow:visible}
+  #deckSec.wall .dkth .tn{display:none}
+  #deckSec.wall .dkth{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;border:1px solid var(--line);background:#fff;padding:6px;text-align:left;font-size:12.5px;font-weight:400;color:#1d2430}
+  #deckSec.wall .dkth.flag{border:2px solid #b85c00}
+  #deckSec.wall .dkth .tt{display:block;margin-top:5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #deckSec.wall .dkth .tw{display:block;color:#8a3200;font-size:12px;margin-top:2px}
+  .stage-locked .navok{pointer-events:auto!important;opacity:1!important}
+  .stage-locked .dkview,.stage-locked .dkstrip,.stage-locked .pvbar,.stage-locked .pager{position:relative;z-index:6}
+  .sfold > :not(h2):not(summary){display:none!important}
+  .pane > section.sfold,.pane > details.sfold{padding-top:10px;padding-bottom:10px}
+  .pane > .sfold > h2,.pane > .sfold > summary{margin:0;flex-wrap:nowrap;font-size:14px}
+  .sfold > h2 > .muted:not([id]),.sfold > summary > .muted:not([id]){display:none}
+  .foldable > h2,.foldable > summary{cursor:pointer}
+  .fval{display:none}.sfold .fval{display:inline;font-size:13px;font-weight:400;color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sfold .stag,.sfold .secstate{flex:none}
+  button.secFold{font-size:12px;padding:3px 10px;font-weight:400}
+  .stage-locked .secFold{pointer-events:auto!important;opacity:1!important}
+  #statusMore{display:none;font-size:12px;padding:3px 10px;font-weight:400}
+  #statusSec.canfold #statusMore{display:inline-block;margin-left:auto}
+  #statusSec.canfold > h2{display:flex;align-items:center;gap:8px}
+  #statusSec.compact{position:relative;padding:12px 14px 8px}#statusSec.compact > h2{position:absolute;right:26px;top:19px;margin:0;font-size:0;z-index:2}#statusSec.compact .turn{padding-right:170px;margin-bottom:4px}
+  #statusSec.compact .rule,#statusSec.compact #now,#statusSec.compact #seeLinks,#statusSec.compact #gateRow,#statusSec.compact #checkHint,#statusSec.compact #goBox,#statusSec.compact #cli,#statusSec.compact #deckLinks,#statusSec.compact .live{display:none!important}
+  .sfnav{display:flex;gap:8px;align-items:center;margin:4px 0;flex-wrap:wrap}
+  .sfstrip{display:flex;gap:5px;overflow-x:auto;padding:2px 0 8px;position:relative}
+  .sfstrip button{flex:0 0 96px;font-size:11px;padding:4px 5px;line-height:1.35;color:#555}
+  .sfstrip button b{display:block;color:#1d2430}
+  .sfstrip button.on{border:2px solid var(--accent);background:#fff1e6;color:#8a3200}
+  #sfTbl.sfone thead,#sfTbl.sfone tr.sfhide{display:none}
+  #sfTbl.sfone tr,#sfTbl.sfone td{display:block;border:0;padding:2px 0}
+  #sfTbl.sfone td:first-child{display:none}
+  #sfTbl.sfone td:nth-child(2){font-size:15px;font-weight:700}#sfTbl.sfone td:nth-child(2) .muted{font-weight:400}
+  #sfTbl.sfone button.cand.bc{flex:1 1 320px;max-width:560px}
+  .subs .skip .dot{border:1.5px dashed #878787}.subs .skip{color:var(--muted)}
+  @media (max-width:980px){.dkview{grid-template-columns:minmax(0,1fr)}.dkside{border-left:0;padding-left:0;max-height:none}#deckSec.wall .dkstrip{grid-template-columns:repeat(2,minmax(0,1fr))}}
   .ourList{margin:4px 0 8px;padding-left:20px} .ourList li{margin:2px 0}
   .ourQ{border:1px solid #e3e6ec;border-radius:8px;padding:8px 10px;margin:6px 0}
   .ourQ .ask{font-weight:700} .ourQ .why{font-size:12px;color:#667}
@@ -302,7 +378,7 @@
   <div class="changed" id="changed">진행 상황이 바뀌었습니다(고치던 칸이 있어 자동으로 다시 읽지 않았습니다).<button id="changedLoad">새로 보기</button></div>
 
   <section id="statusSec">
-    <h2>지금 위치 <span class="live" id="live">이 화면은 스스로 갱신됩니다 - 에이전트나 go가 끝나면 다음 할 일이 여기 바로 뜹니다</span></h2>
+    <h2>지금 위치 <span class="live" id="live">이 화면은 스스로 갱신됩니다 - 에이전트나 go가 끝나면 다음 할 일이 여기 바로 뜹니다</span><button type="button" id="statusMore"></button></h2>
     <div class="turn" id="turn" style="display:none"></div>
     <div class="rule">규칙 한 줄: <b>「사람 차례」</b>는 이 화면에서 누르고, <b>「에이전트 차례」</b>는 채팅창에 “go”라고 칩니다. 웹에서 누르신 것은 에이전트가 go 때 읽습니다.</div>
     <div class="now" id="now">불러오는 중…</div>
@@ -390,17 +466,25 @@
     <div class="row actbar" id="skelBtns"><span class="msg" id="skelMsg"></span><button id="skelAdd">슬라이드 추가</button>
       <button class="primary" id="skelSave">저장하고 미리보기 다시 그리기</button></div>
     </div>
-    <div class="subcard">
-    <div class="pvbar" id="pvBar">덱 미리보기
-      <button type="button" data-pv="fit" title="미리보기 한 슬라이드가 칸 너비에 꼭 맞는다">화면에 맞춤</button>
-      <button type="button" data-pv="zoom" title="슬라이드를 크게 — 칸 안에서 위아래·좌우로 움직여 본다">크게 보기</button>
-      <span class="pvz"><button type="button" data-pz="-1">−</button><span id="pvPct">150%</span><button type="button" data-pz="1">+</button></span></div>
-    <div class="muted" id="pvWhat" style="margin:-2px 0 4px"></div>
-    <div class="pager" id="pager"><button type="button" id="pvPrev" title="이전 슬라이드(←)">◀ 이전</button>
-      <span id="pvNum">-</span><button type="button" id="pvNext" title="다음 슬라이드(→)">다음 ▶</button>
-      <span class="pt" id="pvTitle"></span><span class="muted">· 「슬라이드 구성」 표의 슬라이드를 누르면 그 슬라이드로 · 키보드 ← →</span></div>
-    <div class="pvwrap" id="pvWrap"><iframe id="skelPreview" title="「슬라이드 구성」 미리보기"></iframe></div>
-    </div>
+  </section>
+
+  
+  <section id="deckSec" style="display:none">
+    <h2><span id="deckTitle">덱 보기</span> <span class="muted" id="deckNote"></span></h2>
+    <div class="pvbar" id="pvBar"><button type="button" class="navok" id="pvWall" title="모든 슬라이드를 한 화면에 늘어놓는다">한눈에 보기</button>
+      <span class="pvone"><button type="button" class="navok" data-pv="fit" title="미리보기 한 슬라이드가 칸 너비에 꼭 맞는다">화면에 맞춤</button>
+      <button type="button" class="navok" data-pv="zoom" title="슬라이드를 크게 — 칸 안에서 위아래·좌우로 움직여 본다">크게 보기</button></span>
+      <span class="pvz"><button type="button" class="navok" data-pz="-1">−</button><span id="pvPct">150%</span><button type="button" class="navok" data-pz="1">+</button></span>
+      <span style="flex:1"></span><span class="muted" id="pvWhat"></span></div>
+    <div class="dkview"><div class="pvwrap" id="pvWrap"><div class="pvsize"><iframe id="skelPreview" title="덱 미리보기"></iframe></div></div>
+      <div class="dkside" id="dkSide"></div></div>
+    <div class="pager" id="pager"><button type="button" class="navok" id="pvPrev" title="이전 슬라이드(←)">◀ 이전</button>
+      <span id="pvNum">-</span><button type="button" class="navok" id="pvNext" title="다음 슬라이드(→)">다음 ▶</button>
+      <button type="button" class="navok" id="pvNextFlag" style="display:none"></button>
+      <span class="pt" id="pvTitle"></span><span class="muted">· 키보드 ← →</span></div>
+    <div id="pvThumbs" class="dkstrip"></div>
+    <div class="row actbar gateHere" data-gate="decision wireframe_review design"></div>
+    <details id="reviewAll" class="muted" style="display:none"><summary id="reviewAllSum"></summary><div id="reviewAllBox"></div></details>
   </section>
 
   <section id="structSec" style="display:none">
@@ -416,40 +500,40 @@
     <div class="row" id="sfAllow"></div>
     <details class="muted"><summary>방식 설명</summary><div id="sfHelp"></div></details>
     <div class="subcard"><div class="subhead"><h3>슬라이드 목록</h3><span class="muted">장마다 ① 무엇으로 완성할지 · ② 배치는 무엇을 따를지 · 「AI 추천」이 미리 골라져 있습니다</span><span class="sp"></span><span id="sfAll"></span><button id="sfRec">전부 AI 추천대로</button></div>
-    <table><thead><tr><th style="width:34px">번호</th><th style="width:22%">제목</th><th>① 무엇으로 완성 · ② 배치는 무엇을 따르나(누르면 고름)</th></tr></thead><tbody id="sfRows"></tbody></table>
+    <div class="sfnav"><span class="sfsteps"><button type="button" class="navok" id="sfPrev">◀ 이전</button> <b id="sfNum"></b> <button type="button" class="navok" id="sfNext">다음 ▶</button></span><span style="flex:1"></span><button type="button" class="navok" id="sfMode"></button></div>
+    <div class="sfstrip" id="sfStrip"></div>
+    <table id="sfTbl"><thead><tr><th style="width:34px">번호</th><th style="width:22%">제목</th><th>① 무엇으로 완성 · ② 배치는 무엇을 따르나(누르면 고름)</th></tr></thead><tbody id="sfRows"></tbody></table>
     <div class="row actbar"><span class="msg" id="sfMsg"></span><button class="primary" id="sfSave">고른 대로 정하기(①·② 한 번에)</button></div>
     </div>
   </section>
 
   <details class="read" id="themeSec" style="display:none">
     <summary>07 테마확정 — 대표 슬라이드 이미지 <span class="muted" id="themeNote"></span></summary>
-    <div class="muted">이 run의 실제 제목으로 표지·간지·본문을 그린 견본입니다. 색과 틀이 맞는지 봅니다.</div>
     <div class="stagehint" id="themeRefHint" style="display:none"></div>
-    <div class="subcard" id="tplanCard" style="display:none">
-      <div class="subhead"><h3>테마 구성</h3><span class="muted" id="tplanNow"></span></div>
+    <div class="subcard tblk" id="tplanCard" data-blk="tplan" style="display:none">
+      <div class="subhead"><span class="btag"></span><h3>테마 구성</h3><span class="muted bold" id="tplanNow"></span><span class="bval muted"></span><span class="sp bold"></span><button type="button" class="foldBtn"></button></div>
       <div class="muted">장 내용에 따라 테마를 몇 종류로 나눌지와, 종류마다 쓸 장·기준 레퍼런스 쪽입니다(AI 추천이 미리 들어가 있음). 빼거나 장·쪽을 고쳐 저장하면 테마 적용안이 이 구성을 따릅니다.</div>
       <div id="tplanBody"></div>
-      <div class="row actbar sub"><span class="msg" id="tplanMsg"></span><button class="primary" id="tplanSave">이 구성으로 정하기</button></div>
+      <div class="row actbar sub"><span class="msg" id="tplanMsg"></span><span class="bnow">이것만 저장하면 됩니다</span><button class="primary" id="tplanSave">이 구성으로 정하기</button></div>
     </div>
-    <div id="themeCssWarn" style="display:none"></div>
     <div id="keyCard">
-    <div class="subcard">
-      <div class="subhead"><h3>「키 컬러」</h3><span class="muted" id="lookNow"></span></div>
+    <div class="subcard tblk" data-blk="key">
+      <div class="subhead"><span class="btag"></span><h3>「키 컬러」</h3><span class="muted bold" id="lookNow"></span><span class="bval muted"></span><span class="sp bold"></span><button type="button" class="foldBtn"></button></div>
       <div class="muted">후보마다 어디서 온 색인지 적혀 있습니다(레퍼런스 n 추천색 · 발주처 색 · 회사 고유색상). 고르거나 직접 골라 이렇게 정하기 버튼을 누르면 테마가 그 색으로 다시 확정되고 07 대표 슬라이드 이미지가 다시 찍힙니다 — 이미지 슬라이드·「맞춤 슬라이드」·「템플릿 슬라이드」가 모두 같은 색을 씁니다.</div>
       <div class="row" id="lookChips"></div>
       <div class="warnline" id="lookConflict" style="display:none"></div>
       <div class="row actbar sub"><span class="msg" id="lookMsg"></span><span class="muted">직접 고르기</span><input type="color" id="lookPick" value="#2563EB" title="눌러서 색 고르기" style="width:42px;height:34px;padding:2px;border:1px solid var(--line);border-radius:8px;cursor:pointer"><input id="lookHex" placeholder="#RRGGBB" style="width:100px;padding:7px;border:1px solid var(--line);border-radius:8px">
         <button class="primary" id="lookSave">이렇게 정하기</button></div>
     </div>
-    <div class="subcard">
-      <div class="subhead"><h3>표지 밝기</h3><span class="muted" id="coverNow"></span></div>
+    <div class="subcard tblk" data-blk="cover">
+      <div class="subhead"><span class="btag"></span><h3>표지 밝기</h3><span class="muted bold" id="coverNow"></span><span class="bval muted"></span><span class="sp bold"></span><button type="button" class="foldBtn"></button></div>
       <div class="muted">「키 컬러」가 표지 바탕(어둡게) 또는 표지 왼쪽 띠(밝게)가 됩니다. 표지에 테마 이미지를 깔면 그 위에 같은 톤의 덧칠이 얹힙니다.</div>
       <div class="row" id="coverChips"></div>
       <div class="row actbar sub"><span class="msg" id="coverMsg"></span><button class="primary" id="coverSave">표지 정하기</button></div>
     </div>
     </div>
-    <div class="subcard" id="trefCard" style="display:none">
-      <div class="subhead"><h3>레퍼런스 반영</h3><span class="muted" id="trefNow"></span></div>
+    <div class="subcard tblk" id="trefCard" data-blk="tref" style="display:none">
+      <div class="subhead"><span class="btag"></span><h3>레퍼런스 반영</h3><span class="muted bold" id="trefNow"></span><span class="bval muted"></span><span class="sp bold"></span><button type="button" class="foldBtn"></button></div>
       <div class="muted">에이전트가 「전체 디자인」·「상자 디자인」 레퍼런스에서 본 장식과, 그걸 테마에 옮겼는지(뺐으면 이유)입니다. 아래 견본과 레퍼런스를 나란히 보고 고르세요 — 「추천」은 에이전트가 옮길 것을 고르고, 「전부 반영」은 목록의 장식을 하나도 빼지 않게 다시 짜게 합니다.</div>
       <table class="treftbl" style="margin-top:8px"><thead><tr><th>장식</th><th style="width:70px">쪽</th><th style="width:70px">결정</th><th>방법 · 뺀 이유</th></tr></thead><tbody id="trefRows"></tbody></table>
       <div class="row" id="trefChips" style="margin-top:8px"></div>
@@ -461,7 +545,10 @@
         <span class="msg" id="selfMsg"></span></div>
       <div id="selfWrap" style="display:none"><table class="treftbl" style="margin-top:6px"><thead><tr><th>살핀 것</th><th>레퍼런스</th><th>견본</th><th style="width:60px">결과</th><th>고친 것 · 못 고친 이유</th></tr></thead><tbody id="selfRows"></tbody></table><div class="muted" id="selfSum"></div></div>
     </div>
-    <div class="subcard"><div class="subhead"><h3>대표 슬라이드 이미지</h3><span class="sp"></span><span class="muted" id="themeLinks"></span></div>
+    <div id="themeCssWarn" style="display:none"></div>
+    <div class="subcard tblk" id="themeShots" data-blk="shots"><div class="subhead"><span class="btag"></span><h3>견본 보고 테마 확정</h3><span class="bval muted"></span><span class="sp bold"></span><button type="button" class="foldBtn"></button></div>
+    <div class="muted" id="themeLinks" style="text-align:right"></div>
+    <div class="muted">이 run의 실제 제목으로 표지·간지·본문을 그린 견본입니다. 색과 틀이 맞는지 봅니다.</div>
     <div id="themeRefWrap" style="display:none"><div class="muted" style="margin-top:6px">「전체 디자인」 레퍼런스 — 견본과 비교해 보세요(누르면 크게)</div><div class="thumbs" id="themeRefs"></div>
       </div>
     <div id="themeBgWrap" style="display:none"><div class="muted" style="margin-top:12px">새로 그린 배경 그림 — 글자 없이 레퍼런스의 배경만 그린 것(엔진이 이 위에 제목·번호·본문을 얹습니다)</div><div class="thumbs" id="themeBgs"></div></div>
@@ -638,7 +725,8 @@ const SEC_NAMES={revSec:"「검토 의견」",volSec:"「분량 기준」",ourSe
 const UNSAVED=new Set();
 const SAVE_HINT={keySec11:"● 반영 안 됨 — 「키 컬러」는 이렇게 정하기 버튼, 표지는 표지 정하기 버튼을 눌러야 반영됩니다",lookSec:"● 반영 안 됨 — 레퍼런스는 표의 확정 버튼을 눌러야 반영됩니다",themeSec:"● 반영 안 됨 — 「키 컬러」·레퍼런스 반영은 이렇게 정하기 버튼, 표지는 표지 정하기 버튼을 눌러야 반영됩니다"};
 const SEC_SEL="#"+Object.keys(SEC_NAMES).join(",#");
-function markDirty(el){const s=el&&el.closest?el.closest(SEC_SEL):null;if(s&&!UNSAVED.has(s.id)){UNSAVED.add(s.id);paintUnsaved();}}
+function markDirty(el){const bk=el&&el.closest?el.closest(".tblk"):null; if(bk&&bk.dataset.dirty!=="1"){bk.dataset.dirty="1";if(!bk.querySelector(".bdirty")){const d=document.createElement("span");d.className="bdirty";d.textContent="● 저장 안 됨";const v=bk.querySelector(".bval");if(v)v.after(d);}}
+  const s=el&&el.closest?el.closest(SEC_SEL):null;if(s&&!UNSAVED.has(s.id)){UNSAVED.add(s.id);paintUnsaved();}}
 Object.defineProperty(window,"DIRTY",{get(){return UNSAVED.size>0;},set(v){if(!v){UNSAVED.clear();paintUnsaved();}}});
 document.addEventListener("input",e=>markDirty(e.target));
 document.addEventListener("click",e=>{const t=e.target.closest(".cand,.chip,[data-allow],[data-m],#skel [data-up],#skel [data-down],#skel [data-del],#skelAdd,#sfRec");
@@ -762,14 +850,15 @@ function render(){
     SK=k.slides.map(x=>({...x}));
     document.getElementById("skelNote").textContent=k.planned
       ?"— 브리프의 슬라이드 목록. 「슬라이드 구성」 단계가 되면 이 구성으로 짜고, 그때부터 여기서 고칠 수 있다"
+      :k.from_deck?"— 지금 덱의 구성입니다(보기만)"
       :(k.editable?`— 빼기·순서·제목·핵심을 여기서 고친다(시나리오: ${k.scenario||"-"})`
                   :"— 내용이 이미 만들어져 「슬라이드 구성」은 보기만 한다");
     paintSkel();
+  }
+  {
     const pv=document.getElementById("skelPreview");
     const P=D.preview||{url:D.deck_url,mtime:D.deck_mtime,label:"검토 덱"};
-    document.getElementById("pvWrap").style.display=P.url?"block":"none";
-    document.getElementById("pvBar").style.display=P.url?"flex":"none";
-    document.getElementById("pager").style.display=P.url?"flex":"none";
+    document.getElementById("deckSec").style.display=P.url?"block":"none";
     document.getElementById("pvWhat").textContent=P.label?("— "+P.label+(P.kind==="assembled"?"(「슬라이드 프레임」과 본문을 조립한 모습)":"")):"";
     const key=(P.url||"")+"|"+P.mtime;
     if(P.url&&key!==PV.mtime){PV.mtime=key; pv.src=P.url+(P.url.includes("?")?"&":"?")+"t="+(P.mtime||Date.now());}
@@ -802,6 +891,7 @@ function render(){
   if(y) document.getElementById("style").innerHTML=y.items.map(i=>`<tr><td>${i.no}</td><td>${esc(i.before)}</td><td>${esc(i.after)}</td><td class="muted">${esc(i.reason)}</td></tr>`).join("");
   paintFree();   // 
   bringCurrent();   // 
+  paintDeck();   // 1.69
 }
 (function(){
   const KEY="hun_proposal.previewMode", ZKEY="hun_proposal.previewZoom", STEPS=[1.25,1.5,2,2.5,3];
@@ -814,7 +904,7 @@ function render(){
     wrap.style.setProperty("--pvw",Math.round(STEPS[zi]*100)+"%");
     bar.querySelectorAll("[data-pv]").forEach(b=>b.classList.toggle("on",b.dataset.pv===mode));
     document.getElementById("pvPct").textContent=Math.round(STEPS[zi]*100)+"%";
-    localStorage.setItem(KEY,mode); localStorage.setItem(ZKEY,zi);
+    localStorage.setItem(KEY,mode); localStorage.setItem(ZKEY,zi); requestAnimationFrame(fitThumbs);
   }
   bar.querySelectorAll("[data-pv]").forEach(b=>b.onclick=()=>{mode=b.dataset.pv;apply();});
   bar.querySelectorAll("[data-pz]").forEach(b=>b.onclick=()=>{zi=Math.max(0,Math.min(STEPS.length-1,zi+(+b.dataset.pz)));apply();});
@@ -833,6 +923,7 @@ function pvShow(){
   document.getElementById("pvTitle").textContent=t?t.textContent.trim():"";
   document.getElementById("pvPrev").disabled=PV.n<=1; document.getElementById("pvNext").disabled=!PV.total||PV.n>=PV.total;
   document.querySelectorAll("#skel tr").forEach((tr,i)=>tr.classList.toggle("here",i+1===PV.n));
+  paintDeckSide();
 }
 function pvGo(n,smooth){
   const S=pvSlides(); if(!S.length) return;
@@ -848,6 +939,8 @@ document.getElementById("pvNext").onclick=()=>pvGo(PV.n+1,true);
 document.getElementById("skelPreview").addEventListener("load",()=>{
   const d=pvDoc(); if(!d) return;
   const st=pvStage();
+  if(st) st.setAttribute("no-rail","");   // 1.69: 아래 슬라이드 줄이 있으니 덱 안의 줄은 숨긴다
+  buildThumbs();
   if(st){   // 조립 덱: 정의가 끝나면 보던 슬라이드로, 안에서 넘기면 슬라이드 번호를 따라간다
     d.defaultView.customElements.whenDefined("deck-stage").then(()=>{pvGo(PV.n,false);
       st.addEventListener("slidechange",e=>{const i=(e.detail&&e.detail.index)||0;if(i+1!==PV.n){PV.n=i+1;pvShow();}});});
@@ -856,6 +949,7 @@ document.getElementById("skelPreview").addEventListener("load",()=>{
   pvGo(PV.n,false);   // 다시 그려져도 보던 슬라이드에 머문다
   let tm=null;
   d.addEventListener("scroll",()=>{clearTimeout(tm);tm=setTimeout(()=>{
+    if(!document.getElementById("skelPreview").clientHeight) return;   // 접혀 있을 때의 0을 첫 장으로 읽지 않는다
     const S=pvSlides(); let best=1,bd=1e9;
     S.forEach((s,i)=>{const dd=Math.abs(s.getBoundingClientRect().top);if(dd<bd){bd=dd;best=i+1;}});
     if(best!==PV.n){PV.n=best;pvShow();}
@@ -864,10 +958,142 @@ document.getElementById("skelPreview").addEventListener("load",()=>{
 document.addEventListener("keydown",e=>{
   if(e.key==="Escape"){closeViewer();return;}
   if(e.target.closest("input,textarea,select")||document.getElementById("viewer").classList.contains("on")) return;
-  if(document.getElementById("pager").style.display==="none") return;
-  if(e.key==="ArrowRight"){e.preventDefault();pvGo(PV.n+1,true);}
-  if(e.key==="ArrowLeft"){e.preventDefault();pvGo(PV.n-1,true);}
+  const step=e.key==="ArrowRight"?1:e.key==="ArrowLeft"?-1:0; if(!step) return;
+  if(document.getElementById("pager").offsetParent!==null){e.preventDefault();pvGo(PV.n+step,true);}
+  else if(SF_ONE&&document.getElementById("sfTbl").offsetParent!==null){e.preventDefault();sfGo(SFI+step);}
 });
+
+const DECK_GATES=["decision","wireframe_review","design"];
+const DECK_TITLE={decision:"05 내용 확인",wireframe_review:"06 「슬라이드 배치」 확인",design:"12 완성 덱 승인"};
+const DECK_TURN={decision:"아래 덱을 넘겨 보며 비어 있는 곳을 채우고, 맞으면 덱 아래 검토 완료 버튼을 누르세요. 채팅은 필요 없습니다.",
+  wireframe_review:"아래에서 배치된 덱을 보고, 맞으면 덱 아래 검토 완료 버튼(또는 건너뛰기)을 누르세요. 채팅은 필요 없습니다.",
+  design:"아래 완성 덱을 보고, 맞으면 덱 아래 검토 완료 버튼을 누르세요. 고칠 장이 있으면 채팅에 말하세요."};
+let PV_WALL=localStorage.getItem("hun_proposal.deckWall")==="1", STATUS_OPEN=false; const RV_DRAFT={}, SEC_OPEN={}; let FOLD_ARGS=null;
+function curKey(){return (D.journey.find(j=>j.current)||{}).key;}
+function deckMeta(n){const s=(D.deck_slides||[])[n-1]; if(s) return s; const el=pvSlides()[n-1], q=x=>{const e=el&&el.querySelector(x);return e?e.textContent.trim():"";}; return {n,id:String(n),title:q("h1,h2,.slide__title,.title,.cv-title"),key:q(".slide__msg")};}
+function deckGaps(n){const R=D.review; if(!R||R.where!=="05"||(VIEW||curKey())!=="05") return []; const id=String(deckMeta(n).id||n); return R.open.filter(x=>String(x.slide_id)===id);}
+function warnText(t){   // 엔진이 장 안에 찍은 「검토요망」을 쉬운 말로
+  t=t.replace(/^\s*🔴?\s*검토요망:\s*/,"").trim();
+  if(/모든 슬롯이 비어/.test(t)) return "들어간 내용이 없습니다 — 모든 칸이 비어 있습니다.";
+  if(/필수 필드 누락/.test(t)) return "틀에 넣을 내용이 비어 있습니다.";
+  const m=t.match(/pillar_card 기둥 (\d+)개/); if(m) return `기둥 카드 한 칸에 내용이 ${m[1]}개입니다(이 틀은 2~4개용).`;
+  return t;}
+function deckWarns(n){const v=VIEW||curKey(); if((v!=="06"&&v!=="12")||(v===curKey()&&nowSec()!=="deckSec")) return []; const s=pvSlides()[n-1], id=String(deckMeta(n).id||n);
+  const gaps=v==="12"?(D.final_gaps||[]).filter(x=>x.n===id).map(x=>(x.how==="waived"?"05에서 비운 채 넘긴 자료입니다: ":"아직 확인하지 못한 자료입니다: ")+x.tag):[];   // 
+  return s?[...new Set([...[...s.querySelectorAll(".review")].map(x=>warnText(x.textContent)),...gaps])]:[];}
+function deckFlag(n){const g=deckGaps(n); if(g.length) return {cls:"gap",label:"빈 곳 "+g.length,lines:g.map(x=>x.tag)}; const w=deckWarns(n); return w.length?{cls:"",label:"살필 것",lines:w}:null;}
+function deckFlagged(){const N=pvSlides().length, out=[]; for(let i=1;i<=N;i++) if(deckFlag(i)) out.push(i); return out;}
+function fitThumbs(){document.querySelectorAll("#pvThumbs iframe,#dkSide .bth iframe,.pvsize iframe").forEach(f=>{const w=f.parentElement.clientWidth;if(w)f.style.transform=`scale(${w/1920})`;});}
+function buildThumbs(){   // 덱의 장 하나씩을 작은 틀에 — 따로 찍은 그림이 아니라 지금 덱 그대로라 낡지 않는다
+  const d=pvDoc(), S=pvSlides(), box=document.getElementById("pvThumbs"); if(!d){box.innerHTML="";return;}
+  const css=[...d.querySelectorAll("style,link[rel=stylesheet]")].filter(x=>!x.closest("section")).map(x=>x.outerHTML).join("");
+  box.innerHTML=S.map((s,i)=>`<button type="button" class="dkth navok" data-tn="${i+1}"><span class="tb"><iframe sandbox="allow-same-origin" loading="lazy" tabindex="-1" aria-hidden="true"></iframe></span><span class="tn">${i+1}</span><span class="tt"></span><span class="tw"></span></button>`).join("");
+  box.querySelectorAll(".dkth").forEach((b,i)=>{
+    b.querySelector("iframe").srcdoc=`<!doctype html><html lang="ko"><head><meta charset="utf-8"><base href="${esc(d.baseURI)}">${css}<style>html,body{margin:0!important;width:1920px;height:1080px;overflow:hidden!important}.navhint{display:none!important}</style></head><body>${S[i].outerHTML}</body></html>`;
+    b.onclick=()=>{if(PV_WALL) setWall(false); pvGo(i+1,!PV_WALL);};});
+  paintDeck();
+}
+function setWall(on){PV_WALL=on;localStorage.setItem("hun_proposal.deckWall",on?"1":"0");paintDeck();if(!on)pvGo(PV.n,false);}
+document.getElementById("pvWall").onclick=()=>setWall(!PV_WALL);
+document.getElementById("pvNextFlag").onclick=()=>{const F=deckFlagged(); if(F.length) pvGo(F.find(n=>n>PV.n)||F[0],true);};
+function paintDeck(){
+  if(!D) return;
+  const sec=document.getElementById("deckSec"), gate=(D.status||{}).human_gate, view=VIEW||curKey(), F=deckFlagged(), gaps=F.reduce((a,n)=>a+deckGaps(n).length,0);
+  document.getElementById("deckTitle").textContent=view===curKey()&&DECK_TITLE[gate]||"덱 보기";
+  document.getElementById("deckNote").textContent=F.length?(gaps?`— 빈 곳 ${gaps}건 · ${F.length}장`:`— 살필 것 ${F.length}장`):"";
+  sec.classList.toggle("wall",PV_WALL); document.getElementById("pvWall").textContent=PV_WALL?"한 장씩 보기":"한눈에 보기";
+  const nf=document.getElementById("pvNextFlag"); nf.style.display=F.length?"":"none"; nf.textContent=gaps?"다음 빈 곳 ▶▶":"다음 살필 장 ▶▶";
+  document.querySelectorAll("#pvThumbs .dkth").forEach((b,i)=>{const f=deckFlag(i+1); b.classList.toggle("flag",!!f);
+    let x=b.querySelector(".dkfl"); if(x) x.remove();
+    if(f){x=document.createElement("span");x.className="dkfl "+f.cls;x.textContent=f.label;b.prepend(x);}
+    b.querySelector(".tt").textContent=`${i+1}. ${deckMeta(i+1).title||""}`; b.querySelector(".tw").textContent=f?f.lines.join(" · "):""; b.title=deckMeta(i+1).title||"";});
+  paintDeckSide(); requestAnimationFrame(fitThumbs);
+}
+function reviewFilled(x){   // 채운 항목은 바로 목록에서 빠진다(저장은 이미 됐다)
+  delete RV_DRAFT[x.slide_id+"|"+x.tag]; D.review.open=D.review.open.filter(y=>y!==x);
+  paintDeck(); document.getElementById("reviewAllSum").textContent=`「확인 필요」 ${D.review.open.length}건 한꺼번에 보기`;
+}
+function paintDeckSide(){
+  const box=document.getElementById("dkSide"); if(!D||!box) return; const n=PV.n, m=deckMeta(n), view=VIEW||curKey(), now=view===curKey();
+  document.querySelectorAll("#pvThumbs .dkth").forEach((b,i)=>{const on=i+1===n; b.classList.toggle("on",on);
+    if(on&&!PV_WALL){const st=b.parentElement; if(b.offsetLeft<st.scrollLeft||b.offsetLeft+b.offsetWidth>st.scrollLeft+st.clientWidth) st.scrollLeft=b.offsetLeft-st.clientWidth/2;}});
+  let h=`<h3>${n}. ${esc(m.title||"")}</h3><div class="muted">${esc(m.key||"")}</div>`;
+  const G=deckGaps(n), W=deckWarns(n), row=D.slide_form&&D.slide_form.rows.find(x=>x.n===String(m.id||n)), dl=row&&D.slide_form.draws[(row.chosen||row.recommended||{}).draw];
+  if(view==="05"&&now&&D.review&&D.review.where==="05") h+=`<h4>이 장에서 비어 있는 것</h4>`+(G.length?G.map((x,i)=>`<div class="dkgap">${esc(x.tag)}<input data-dg="${i}" value="${esc(RV_DRAFT[x.slide_id+"|"+x.tag]||"")}" placeholder="알면 적기"><button type="button" data-df="${i}">채우기</button></div>`).join("")+`<div class="muted">모르면 비워 두고 넘어가도 됩니다.</div>`:`<div class="muted">✓ 없음</div>`)+`<div class="msg" id="dkMsg"></div>`;
+  if(W.length||(view==="06"&&now&&DECK_GATES.includes(D.status.human_gate))) h+=`<h4>살필 것</h4>`+(W.length?W.map(x=>`<div class="dkbad">${esc(x)}</div>`).join("")+(row&&view==="06"&&(row.chosen||row.recommended||{}).draw==="drawn"?`<div class="muted">이 장은 ${esc(dl)}로 새로 짜므로 지금 보이는 것은 배치만 보는 그림입니다.</div>`:""):`<div class="muted">✓ 엔진이 잡은 문제 없음</div>`);
+  if(view==="06"&&row){const e=boardEnt(row.n), c=e&&e.candidates.find(x=>x.key===(e.chosen||e.recommended));
+    h+=`<h4>고른 것</h4><div>${esc(dl||"")}${c?" · "+esc(c.approach):""}</div>${c?`<div class="muted">${esc(c.why||"")}</div>${bcThumb(c)}`:""}${now?`<div style="margin-top:8px"><button type="button" id="dkRepick">이 장 다시 고르기</button></div>`:""}`;}
+  if(view==="12"){h+=(dl?`<h4>만든 방식</h4><div>${esc(dl)}</div>`:"")+(now?`<h4>고치고 싶으면</h4><div class="dkgap">채팅에 이렇게 시작해 말하세요: “${esc(D.run)} ${n}장을 …”<br><button type="button" id="dkSay" style="margin-top:6px">앞부분 복사</button></div><div class="muted">원본은 그대로 남고, 고친 장은 아래 「자유 수정」에서 전후를 보고 되돌릴 수 있습니다.</div>`:"");}
+  box.innerHTML=h;
+  box.querySelectorAll("[data-dg]").forEach(i=>i.oninput=()=>{const x=G[+i.dataset.dg];RV_DRAFT[x.slide_id+"|"+x.tag]=i.value;});
+  box.querySelectorAll("[data-df]").forEach(b=>b.onclick=async()=>{const x=G[+b.dataset.df], v=box.querySelector(`[data-dg="${b.dataset.df}"]`).value; b.disabled=true;
+    const r=await post("/api/review-fill",{run_id:RUN,slide_id:x.slide_id,tag:x.tag,fact:v}); if(!r.error){reviewFilled(x);paintReview();}
+    const mm=document.getElementById("dkMsg"); if(mm){mm.className="msg"+(r.error?" err":"");mm.textContent=r.error||r.next;} if(r.error) b.disabled=false;});
+  const rp=document.getElementById("dkRepick"); if(rp) rp.onclick=()=>{SFI=D.slide_form.rows.indexOf(row);paintSfOne();jumpTo("sfSec");};
+  const sy=document.getElementById("dkSay"); if(sy) sy.onclick=async()=>{try{await navigator.clipboard.writeText(`${D.run} ${n}장을 `);sy.textContent="복사했습니다";}catch(e){sy.textContent="복사 못 함 - 직접 적어 주세요";}};
+  requestAnimationFrame(()=>box.querySelectorAll(".bth iframe").forEach(f=>{const w=f.parentElement.clientWidth;if(w)f.style.transform=`scale(${w/1920})`;}));
+}
+function showDeck(n){const s=document.getElementById("deckSec"); if(s.classList.contains("sfold")) openSec("deckSec"); if(PV_WALL) setWall(false); pvGo(n,true); s.scrollIntoView({behavior:"smooth",block:"nearest"});}
+let SF_ONE=localStorage.getItem("hun_proposal.sfOne")!=="0", SFI=0;
+function sfGo(i){SFI=Math.max(0,Math.min(D.slide_form.rows.length-1,i));paintSfOne();}
+function paintSfOne(){
+  const V=D&&D.slide_form; if(!V) return; const R=V.rows; SFI=Math.max(0,Math.min(R.length-1,SFI));
+  document.getElementById("sfTbl").classList.toggle("sfone",SF_ONE);
+  document.querySelectorAll("#sfRows > tr").forEach((tr,i)=>tr.classList.toggle("sfhide",SF_ONE&&i!==SFI));
+  document.querySelector(".sfsteps").style.display=SF_ONE?"":"none"; document.getElementById("sfMode").textContent=SF_ONE?"모두 펼쳐 보기":"한 장씩 보기";
+  document.getElementById("sfNum").textContent=`${SFI+1} / ${R.length}`; document.getElementById("sfPrev").disabled=SFI<=0; document.getElementById("sfNext").disabled=SFI>=R.length-1;
+  const st=document.getElementById("sfStrip"), x=st.scrollLeft; st.style.display=SF_ONE?"":"none";
+  st.innerHTML=R.map((r,i)=>{const p=sfPick(r), e=boardEnt(r.n); return `<button type="button" class="navok ${i===SFI?"on":""}" data-si="${i}" title="${esc(r.title)}"><b>${esc(r.n)}</b>${esc(V.draws[p.draw]||"")}${e?"<br>배치 "+esc(r.n+(PICK[r.n]||"")):""}</button>`;}).join("");
+  st.scrollLeft=x; st.querySelectorAll("[data-si]").forEach(b=>b.onclick=()=>sfGo(+b.dataset.si));
+  const on=st.querySelector(".on"); if(on&&(on.offsetLeft<st.scrollLeft||on.offsetLeft+on.offsetWidth>st.scrollLeft+st.clientWidth)) st.scrollLeft=on.offsetLeft-st.clientWidth/2;
+  requestAnimationFrame(()=>fitSketches(document.getElementById("sfRows")));
+}
+document.getElementById("sfPrev").onclick=()=>sfGo(SFI-1); document.getElementById("sfNext").onclick=()=>sfGo(SFI+1);
+document.getElementById("sfMode").onclick=()=>{SF_ONE=!SF_ONE;localStorage.setItem("hun_proposal.sfOne",SF_ONE?"1":"0");paintSfOne();};
+const FOLD_STAGES=["05","06","12"];
+function nowSec(){const g=(D.status||{}).human_gate; if(DECK_GATES.includes(g)) return "deckSec"; const x=((D.substeps||{}).items||[]).find(i=>i.state==="now"); return x&&x.sec!=="statusSec"?x.sec:null;}
+function stageIds(view,cur){
+  let ids=(STAGE_SECS[view]||"").split(",").filter(Boolean); const f=view===cur&&FOLD_STAGES.includes(view)?nowSec():null;
+  return f&&ids.includes(f)?[f,...ids.filter(x=>x!==f)]:ids;
+}
+function secVal(id){
+  if(id==="formSec") return D.deck_form.text||"";
+  if(id==="structSec"){const X=D.structure; return X&&X.pick?(X.choices||{})[X.pick]||"":"";}
+  if(id==="sfSec"&&D.slide_form){const c={}; D.slide_form.rows.forEach(r=>{const p=r.chosen||(D.slide_form.decided?r.recommended:null); if(p){const l=D.slide_form.draws[p.draw];c[l]=(c[l]||0)+1;}}); return Object.entries(c).map(([k,v])=>`${k} ${v}장`).join(" · ");}
+  return "";
+}
+function openSec(id){const o=SEC_OPEN[id]||{}; SEC_OPEN[id]={st:o.st,open:true}; if(FOLD_ARGS) paintFolds(...FOLD_ARGS);}
+function paintFolds(view,cur,vi,ci,ids){
+  FOLD_ARGS=[view,cur,vi,ci,ids]; const on=FOLD_STAGES.includes(view)&&vi<=ci, S=((D.substeps||{}).items||[]), ns=nowSec();
+  document.querySelectorAll(".pane > section, .pane > details").forEach(el=>{
+    if(el.id==="statusSec") return; const head=el.querySelector(":scope > h2, :scope > summary"); if(!head) return;
+    let b=head.querySelector(".secFold"), v=head.querySelector(".fval");
+    if(!on||!ids.has(el.id)||el.style.display==="none"){el.classList.remove("sfold","foldable"); if(b)b.remove(); if(v)v.remove(); head.onclick=null; return;}
+    const past=vi<ci, st=past?"past":el.classList.contains("s-todo")?"todo":el.id===ns?"now":el.classList.contains("s-done")?"done":"read";
+    const o=SEC_OPEN[el.id]; if(!o||o.st!==st) SEC_OPEN[el.id]={st,open:o&&o.st===undefined&&o.open||st==="todo"||st==="now"||(past&&el.id==="deckSec")};
+    const open=SEC_OPEN[el.id].open, was=el.classList.contains("sfold"), tag=head.querySelector(".stag");
+    if(tag&&st==="read"&&!(D.saved||{})[el.id]){const xs=S.filter(x=>x.sec===el.id&&x.who==="human");
+      if(xs.length&&xs.every(x=>x.state==="later")) tag.textContent="나중 차례"; else if(el.id==="revSec"&&!(D.review05||{}).choice) tag.textContent="안 골라도 됨";}
+    if(tag&&past&&el.id==="revSec"&&!(D.review05||{}).choice) tag.textContent="안 고름";
+    if(el.tagName==="DETAILS") el.open=true;
+    el.classList.add("foldable"); el.classList.toggle("sfold",!open);
+    if(!v){v=document.createElement("span");v.className="fval";} v.textContent=secVal(el.id);
+    if(!b){b=document.createElement("button");b.type="button";b.className="secFold";}
+    const ss=secState(head); ss.appendChild(b); head.append(...[tag,v,ss].filter(Boolean));   // 상태 딱지 · 고른 값 · (오른쪽) 버튼
+    b.textContent=open?"접기":st==="done"?"열어서 바꾸기":"열기"; b.setAttribute("aria-expanded",String(open));
+    const flip=()=>{SEC_OPEN[el.id]={st,open:!open};paintFolds(...FOLD_ARGS);};
+    b.onclick=e=>{e.preventDefault();e.stopPropagation();flip();};
+    head.onclick=e=>{if(e.target.closest("button,a,input,select")) return; e.preventDefault(); flip();};
+    if(was&&open){ if(el.id==="deckSec"){fitThumbs();pvGo(PV.n,false);} if(el.id==="sfSec") paintSfOne(); }
+  });
+}
+function paintCompact(view,cur){   // 할 일이 아래 칸 하나로 정해져 있으면 「지금 위치」는 한 줄만 — 진행 버튼·명령은 눌러서 편다
+  const s=D.status||{}, el=document.getElementById("statusSec"), b=document.getElementById("statusMore");
+  const on=view===cur&&!(D.go&&D.go.running)&&((DECK_GATES.includes(s.human_gate)&&!s.human_acked)||(cur==="06"&&["ref_table","structure","ref_board"].includes(s.awaiting_human)));
+  el.classList.toggle("canfold",on); el.classList.toggle("compact",on&&!STATUS_OPEN); b.textContent=STATUS_OPEN?"접기":"진행 버튼·명령 보기";
+}
+document.getElementById("statusMore").onclick=()=>{STATUS_OPEN=!STATUS_OPEN;const c=curKey();paintCompact(VIEW||c,c);};
+new MutationObserver(()=>{const m=document.getElementById("ackMsg");document.querySelectorAll(".gateHere .msg").forEach(x=>{x.className=m.className;x.textContent=m.textContent;});}).observe(document.getElementById("ackMsg"),{childList:true,characterData:true,subtree:true,attributes:true});
 let STRUCT=null;
 function paintStruct(){
   const X=D.structure, sec=document.getElementById("structSec");
@@ -935,7 +1161,7 @@ function paintSF(){
   document.getElementById("sfNote").textContent=V.decided?"— 정해 둔 것이 있습니다(바꾸면 다시 고른 대로 정하기 버튼)":"— 아직 안 정함. 추천이 미리 골라져 있습니다";
   const on=[["image","이미지"],["html","「템플릿 슬라이드」"],["drawn","「맞춤 슬라이드」"],["motion","움직임"]].filter(([k])=>A[k]).map(([,l])=>l).join(" · ")||"없음";
   document.getElementById("sfAllow").innerHTML=`<span class="muted">쓸 수 있는 방식(04 「덱 제작 방식」에서 정함): ${esc(on)}</span> <button type="button" id="sfFormOpen">${SHOW_FORM?"접기":"바꾸기"}</button>`;
-  document.getElementById("sfFormOpen").onclick=()=>{SHOW_FORM=!SHOW_FORM;applyStage();paintSF();if(SHOW_FORM)document.getElementById("formSec").scrollIntoView({behavior:"smooth",block:"start"});};
+  document.getElementById("sfFormOpen").onclick=()=>{SHOW_FORM=!SHOW_FORM;applyStage();paintSF();if(SHOW_FORM){openSec("formSec");document.getElementById("formSec").scrollIntoView({behavior:"smooth",block:"start"});}};
   document.getElementById("sfAll").innerHTML=B&&B.view_url?link(B.view_url,"배치 후보 전체를 한 장에"):"";
   document.getElementById("sfHelp").innerHTML=Object.keys(C).map(k=>`<b>${esc(C[k])}</b>${A[k]?"":" (꺼 둠)"}: ${esc(H[k])}`).join("<br>")
     +`<br><b>움직임</b>${A.motion?"":" (꺼 둠)"}: ${esc(V.motion_help)}`
@@ -975,21 +1201,21 @@ function paintSF(){
       ...(b.dataset.k==="image"&&cur.draw!=="image"&&rr.draw==="image"&&rr.via?{via:rr.via}:{})};DIRTY=true;paintSF();});
   document.querySelectorAll("#sfRows .cand[data-m]").forEach(b=>b.onclick=e=>{e.stopPropagation();const cur=SF[b.dataset.n]||(D.slide_form.rows.find(x=>x.n===b.dataset.n)||{}).recommended;
     SF[b.dataset.n]={draw:cur.draw,motion:!cur.motion};DIRTY=true;paintSF();});
-  document.querySelectorAll("#sfRows tr.go-n").forEach(tr=>tr.onclick=e=>{if(e.target.closest("button"))return;
-    pvGo(+tr.dataset.n,true);document.getElementById("pvWrap").scrollIntoView({behavior:"smooth",block:"nearest"});});
+  document.querySelectorAll("#sfRows tr.go-n").forEach(tr=>tr.onclick=e=>{if(e.target.closest("button")||SF_ONE)return; showDeck(+tr.dataset.n);});
+  paintSfOne();
 }
-window.addEventListener("resize",()=>fitSketches());
+window.addEventListener("resize",()=>{fitSketches();fitThumbs();});
 document.getElementById("sfRec").onclick=()=>{D.slide_form.rows.forEach(r=>{SF[r.n]={...r.recommended};});
   if(D.ref_board) D.ref_board.slides.forEach(x=>{PICK[x.n]=x.recommended||(x.candidates[0]||{}).key;});DIRTY=true;paintSF();};
 document.getElementById("sfSave").onclick=async()=>{
   if(!(await guard("저장","sfSec"))) return;
   const m=document.getElementById("sfMsg"), out=[];
   const picks={}; D.slide_form.rows.forEach(r=>{const p=sfPick(r);picks[r.n]={draw:p.draw,motion:!!p.motion,...(p.via?{via:p.via}:{})};});
-  const r1=await post("/api/slide-form",{run_id:RUN,picks});
+  const spec=D.ref_board?Object.entries(PICK).filter(([,k])=>k).map(([n,k])=>n+"="+k).join(","):"";
+  const r1=await post("/api/slide-form",{run_id:RUN,picks,more:!!spec});   // 1.68: ②가 이어지면 자동 진행은 ②까지 저장한 뒤에
   if(r1.error){m.className="msg err";m.textContent=r1.error;return;}
   out.push(r1.next);
   if(D.ref_board){   // ② 그다음 배치 — 서버가 「새로 짜기」를 고른 조판 장을 「맞춤 슬라이드」로 맞춘다(1.32)
-    const spec=Object.entries(PICK).filter(([,k])=>k).map(([n,k])=>n+"="+k).join(",");
     if(spec){const r2=await post("/api/ref-board-pick",{run_id:RUN,spec});
       if(r2.error){m.className="msg err";m.textContent="① 완성 방식은 저장했습니다. ② 배치 저장 실패: "+r2.error;load();return;}
       out.push("배치: "+(r2.next||"정했습니다"));}
@@ -997,11 +1223,12 @@ document.getElementById("sfSave").onclick=async()=>{
   m.className="msg"; m.textContent=out.join(" · "); DIRTY=false; load();
 };
 let LOOK=null;
+function themePassed(){const ks=D.journey.map(j=>j.key); return ks.indexOf((D.journey.find(j=>j.current)||{}).key)>ks.indexOf("07");}
 function paintLook(){
   const L=D.look; if(!L) return;
   const sec=document.getElementById("lookSec"), atTheme=D.status.human_gate==="theme_confirm";
   sec.classList.toggle("cur",atTheme); if(atTheme) sec.open=true;
-  const cur=L.current||{}; document.getElementById("lookNow").textContent="— 지금: "+(cur.key?cur.key+(cur.from?" ("+cur.from+"에서)":""):cur.skin?("테마 "+cur.skin):cur.kind==="neutral"?"중립":"안 정함(중립 회색)")+(L.frozen?" · 테마 확정됨(바꾸면 다시 확정)":"");
+  const cur=L.current||{}; document.getElementById("lookNow").textContent="— 지금: "+(cur.key?cur.key+(cur.from?" ("+cur.from+"에서)":""):cur.skin?("테마 "+cur.skin):cur.kind==="neutral"?"중립":"안 정함(중립 회색)")+(L.frozen?(themePassed()?" · 테마 확정됨(바꾸면 다시 확정)":" · 테마에 반영됨(바꾸면 견본을 다시 찍음)"):"");
   paintRefTable(); paintReview();   // 1.46 레퍼런스 표 하나 · 「확인 필요」
   const CV=L.cover||{}, rec=(CV.recommend||{}).tone;   // 표지 밝기 — 추천이 기본 선택
   if(COVER===null) COVER=CV.tone||rec||"dark";
@@ -1114,7 +1341,9 @@ function fitRegions(root){
   });
 }
 function paintReview(){   // 1.46: 「확인 필요」 — 05 관문·출하 직전에만 보인다(슬라이드 위 딱지 대신)
-  const R=D.review, box=document.getElementById("reviewBox"); if(!box) return;
+  const R=D.review, at05=!!R&&R.where==="05", box=document.getElementById(at05?"reviewAllBox":"reviewBox"), all=document.getElementById("reviewAll"); if(!box) return;
+  document.getElementById(at05?"reviewBox":"reviewAllBox").innerHTML="";   // 1.69: 05에서는 덱 옆에서 장마다 채우고, 모아 보기는 덱 아래 접어 둔다
+  all.style.display=at05&&R.open.length?"block":"none"; document.getElementById("reviewAllSum").textContent=at05?`「확인 필요」 ${R.open.length}건 한꺼번에 보기`:"";
   if(!R||!R.where||!R.open.length){box.innerHTML="";return;}
   const fill=R.mode==="resolve";
   let h=`<div class="subcard"><div class="subhead"><h3>「확인 필요」 ${R.open.length}건</h3><span class="muted">${R.where==="05"?"내용을 굳히기 전에 채우거나, 이대로 넘어갈 수 있습니다":"출하 전 마지막 확인 — 이대로 확정하면 다시 묻지 않습니다"}</span></div>
@@ -1126,7 +1355,7 @@ function paintReview(){   // 1.46: 「확인 필요」 — 05 관문·출하 직
   box.innerHTML=h;
   const say=r=>{const m=document.getElementById("reviewMsg"); m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next;};
   box.querySelectorAll("[data-rvf]").forEach(b=>b.onclick=async()=>{const x=R.open[+b.dataset.rvf], v=box.querySelector(`[data-rvi="${b.dataset.rvf}"]`).value;
-    const r=await post("/api/review-fill",{run_id:RUN,slide_id:x.slide_id,tag:x.tag,fact:v}); say(r); if(!r.error) b.disabled=true;});
+    const r=await post("/api/review-fill",{run_id:RUN,slide_id:x.slide_id,tag:x.tag,fact:v}); say(r); if(!r.error){b.disabled=true; reviewFilled(x);}});
   document.getElementById("reviewWaive").onclick=async()=>{
     if(!(await confirmBox(R.where==="05"?"남은 「확인 필요」를 이대로 넘깁니다 — 목록에서 빼고 본문의 「(「확인 필요」)」 자리 줄도 뺍니다.":"남은 「확인 필요」를 이대로 확정합니다(덱은 그대로, 다시 묻지 않음).",
       {ok:R.where==="05"?"이대로 넘어가기":"이대로 확정",cancel:"돌아가서 채우기"}))) return;
@@ -1276,8 +1505,7 @@ function paintSkel(){
   document.querySelectorAll("#skel [data-del]").forEach(b=>b.onclick=()=>{SK.splice(+b.dataset.del,1);paintSkel();});
   document.querySelectorAll("#skel tr.go-n").forEach(tr=>tr.onclick=e=>{
     if(e.target.closest("input,button")) return;
-    pvGo(+tr.dataset.n,true);
-    document.getElementById("pvWrap").scrollIntoView({behavior:"smooth",block:"nearest"});
+    showDeck(+tr.dataset.n);
   });
   pvShow();
 }
@@ -1300,7 +1528,13 @@ document.getElementById("formSave").onclick=async()=>{
   const r=await post("/api/deck-form",{run_id:RUN,allow:ALLOW});
   m.className="msg"+(r.error?" err":""); m.textContent=r.error||("정했습니다: "+r.text); if(!r.error) load();
 };
+function ackMoveText(){   // 「검토 완료」가 다음 단계로 넘어갈 때 무엇이 정해지고 어디로 가는지
+  const J=D.journey, i=J.findIndex(j=>j.current), cur=J[i], nx=J[i+1], gate=D.status.human_gate, F=gate==="design"?deckFlagged():[];
+  return `${cur?cur.key+" "+cur.name:"이 단계"}의 확인을 마칩니다.`+(nx?` 확인하면 기록하고 바로 다음 단계(${nx.key} ${nx.name})로 넘어갑니다.`:"")
+    +(F.length?`\n\n「살필 것」이 있는 장: ${F.join(", ")}장 — 고치지 않으면 이대로 완성 덱에 남습니다.`:"")
+    +(gate==="design"?"\n\nPPTX는 아직 만들지 않습니다 — 넘어간 뒤 채팅에서 따로 만듭니다.":"");}
 async function ack(decision){
+  let asked=false;   // 이미 다른 확인 창에 답했으면 또 묻지 않는다
   const m=document.getElementById("ackMsg"), label=D.status.human_label||D.status.human_gate||"이 확인";
   if(!OUR_ACK[D.status.human_gate]&&!(await guard(decision==="skip"?"건너뛰기":"검토 완료"))) return;
   if(decision==="confirm"&&D.status.human_gate==="theme_confirm"
@@ -1308,21 +1542,25 @@ async function ack(decision){
     const ncand=(D.look.sources||[]).length;
     if(!(await confirmBox(`「키 컬러」를 고르지 않았습니다 — 테마가 중립 회색으로 확정됩니다.${ncand?`\n(색 후보 ${ncand}개가 이 칸 위 「키 컬러」에 있습니다.)`:""}`,{ok:"회색 그대로 진행",cancel:"돌아가서 「키 컬러」 고르기"}))){
       const s=document.getElementById("themeSec"); s.open=true; s.scrollIntoView({behavior:"smooth"}); return;}
+    asked=true;
   }
   if(decision==="confirm"&&D.status.human_gate==="imagedeck_ack"&&D.reading&&D.reading.slides){
     const S=D.reading.slides, total=S.rows.length, unseen=total-S.seen;
-    if((unseen>0||S.fix>0)&&!(await confirmBox(`슬라이드 정독이 끝나지 않았습니다 — ${unseen>0?`판정 안 한 슬라이드 ${unseen}장`:""}${unseen>0&&S.fix>0?", ":""}${S.fix>0?`「고칠 곳 있음」 ${S.fix}장`:""}.\n\n이대로 승인하면 그 장들이 그대로 완성 덱에 들어갑니다.`,{ok:"그래도 승인",cancel:"돌아가서 슬라이드마다 판정하기"}))){
+    asked=unseen>0||S.fix>0;
+    if(asked&&!(await confirmBox(`슬라이드 정독이 끝나지 않았습니다 — ${unseen>0?`판정 안 한 슬라이드 ${unseen}장`:""}${unseen>0&&S.fix>0?", ":""}${S.fix>0?`「고칠 곳 있음」 ${S.fix}장`:""}.\n\n이대로 승인하면 그 장들이 그대로 완성 덱에 들어갑니다.`,{ok:"그래도 승인",cancel:"돌아가서 슬라이드마다 판정하기"}))){
       const s=document.getElementById("slidesSec"); s.open=true; s.scrollIntoView({behavior:"smooth"}); return;}
   }
   if(decision==="confirm"&&D.status.human_gate==="decision"&&D.review&&D.review.open.length){
-    const R=D.review.open, list=R.map(x=>`· ${x.slide_id}장: ${x.tag}`).join("\n");   // 1.51: 상자 안에서 스크롤되니 전부 보인다
+    const R=D.review.open, un=Object.values(RV_DRAFT).filter(v=>v.trim()).length, list=R.map(x=>`· ${x.slide_id}장: ${x.tag}`).join("\n")+(un?`\n\n적었지만 「채우기」를 누르지 않은 것이 ${un}개 있습니다.`:"");   // 1.51: 상자 안에서 스크롤되니 전부 보인다
     if(!(await confirmBox(`「확인 필요」 ${R.length}건이 남았습니다:\n${list}\n\n이대로 넘어가면 목록에서 빼고, 본문의 「(「확인 필요」)」 자리 줄도 뺍니다(지어내지 않습니다).`,{ok:"이대로 넘어가기",cancel:"돌아가서 채우기"}))){
-      document.getElementById("reviewBox").scrollIntoView({behavior:"smooth",block:"center"}); return;}
+      const f=deckFlagged()[0]; showDeck(f||1); return;}
+    asked=true;
     const w=await post("/api/review-waive",{run_id:RUN});
     if(w.error){m.className="msg err";m.textContent=w.error;return;}
   }
   if(OUR_ACK[D.status.human_gate]){ if(!(await ourBeforeAck(decision))) return; }
   else if(decision==="skip"&&!(await confirmBox(`「${label}」을(를) 건너뜁니다.\n\n이 확인 단계를 보지 않고 다음으로 넘어갑니다. 저장한 선택은 그대로 반영되고, 나중에 공정이 다시 이 자리에 오면 다시 묻습니다.`,{ok:"건너뛰기",cancel:"돌아가기"}))) return;
+  else if(decision==="confirm"&&!asked&&!(await confirmBox(ackMoveText(),{ok:"검토 완료하고 넘어가기",cancel:"이 화면에 남기"}))) return;
   const r=await post("/api/ack",{run_id:RUN,gate:D.status.human_gate,decision});
   m.className="msg"+(r.error?" err":"");
   m.textContent=r.error||(r.go==="running"?"기록했습니다 — 이어서 진행합니다(따로 누를 것 없음)":"기록했습니다");   // 한 번에
@@ -1345,30 +1583,40 @@ function turnOf(){
   if(s.human_gate) return "human";
   if(g.who==="pick") return "pick";   // 「② 배치」(레퍼런스 배정표)를 고를 차례 — 「에이전트 차례」가 아니다
   if(g.who==="session") return "session";
+  if(g.who==="ship") return "ship";   // 
   if(g.who==="done"||s.kind==="done") return "done";
   if(g.can) return "go";
   return "";
 }
-function turnShort(){return {pick:"「사람 차례」(「② 배치」 고르기)",human:"「사람 차례」(이 화면)",session:"「에이전트 차례」(채팅)",go:"「진행 차례」(아래 버튼)",done:"끝"}[turnOf()]||((D.status||{}).label||"");}
+const AWAIT_NAME={ref_table:"레퍼런스 표 확정",structure:"「쪽 구조」 고르기",ref_board:"「② 배치」 고르기",theme_plan:"「테마 구성」 정하기"};   // 1.68: 지금 기다리는 칸의 이름
+function turnShort(){return {pick:`「사람 차례」(${AWAIT_NAME[(D.status||{}).awaiting_human]||"고르기"})`,human:"「사람 차례」(이 화면)",session:"「에이전트 차례」(채팅)",go:"「진행 차례」(아래 버튼)",ship:"PPTX만 남음(선택)",done:"끝"}[turnOf()]||((D.status||{}).label||"");}
 function paintTurn(){
   const t=turnOf(), el=document.getElementById("turn"), g=D.go||{};
   if(!t){el.style.display="none";return;}
   el.className="turn "+t; el.style.display="block";
+  if(t==="pick"&&(D.status||{}).awaiting_human==="ref_table"){ el.className="turn human";   // 1.68: 종전엔 아래 「제작 방식」 표로 가라고 했다
+    el.innerHTML='「사람 차례」입니다 — 아래 「레퍼런스와 디자인」의 레퍼런스 표에서 쪽마다 쓰임새를 보고(AI 추천이 체크돼 있음) 확정하세요. <button id="turnJump">레퍼런스 표로 가기</button>'; document.getElementById("turnJump").onclick=()=>jumpTo("lookSec"); return; }
   if(t==="pick"&&D.theme_plan&&!D.theme_plan.pending&&!D.theme_plan.picked&&!(D.theme_plan.errors||[]).length){ el.className="turn human";   // 1.59
-    el.innerHTML='「사람 차례」입니다 — 07 「테마 구성」에서 테마 종류와 장을 보고(AI 추천이 미리 들어가 있음) 저장하세요. <button id="turnJump">「테마 구성」으로 가기</button> 저장한 뒤 채팅에 “go”.'; document.getElementById("turnJump").onclick=()=>{const s=document.getElementById("themeSec");s.open=true;document.getElementById("tplanCard").scrollIntoView({behavior:"smooth",block:"start"});}; return; }
+    el.innerHTML='「사람 차례」입니다 — 07 「테마 구성」에서 테마 종류와 장을 보고(AI 추천이 미리 들어가 있음) 저장하세요. <button id="turnJump">「테마 구성」으로 가기</button> 저장한 뒤 채팅에 “go”.'; document.getElementById("turnJump").onclick=()=>{jumpTo("themeSec");}; return; }
   if(t==="pick"&&D.structure&&!D.structure.pending&&!D.structure.pick&&!(D.structure.errors||[]).length){ el.className="turn human";   // 1.57
     el.innerHTML='「사람 차례」입니다 — 아래 「쪽 구조」에서 부제 줄 빼기/남기기를 고르고(AI 추천이 미리 골라져 있음) 저장하세요. <button id="turnJump">「쪽 구조」로 가기</button> 저장한 뒤 채팅에 “go”.'; document.getElementById("turnJump").onclick=()=>jumpTo("structSec"); return; }
   if(t==="pick"){ el.className="turn human"; el.innerHTML='「사람 차례」입니다 — 아래 「슬라이드별 제작 방식」 표에서 슬라이드마다 「② 배치」를 고르고(AI 추천이 미리 골라져 있음) 저장하세요. <button id="turnJump">표로 가기</button> 저장한 뒤 채팅에 “go”.'; document.getElementById("turnJump").onclick=()=>jumpTo("sfSec"); return; }
   if(t==="human"&&OUR_TURN[(D.status||{}).human_gate]){ const J=TURN_JUMP[D.status.human_gate]||["ourSec","우리 쪽 정보로 가기"];
     el.innerHTML=OUR_TURN[D.status.human_gate]+` <button id="turnJump">${J[1]}</button>`; document.getElementById("turnJump").onclick=()=>{const l=document.getElementById(J[0]); if(l&&l.tagName==="DETAILS") l.open=true; jumpTo(J[0]);}; return; }
-  if(t==="human") el.innerHTML="「사람 차례」입니다 — 이 화면에서 보고 아래 검토 완료 버튼(또는 건너뛰기)를 누르세요. 채팅은 필요 없습니다.";
+  if(t==="human"&&DECK_TURN[(D.status||{}).human_gate]&&!D.status.human_acked){ el.innerHTML="「사람 차례」입니다 — "+DECK_TURN[D.status.human_gate]; return; }   // 1.69
+  if(t==="human") el.innerHTML=`「사람 차례」입니다 — 이 화면에서 보고 아래 검토 완료 버튼${(D.status||{}).human_skippable?"(또는 건너뛰기)":""}을 누르세요. 채팅은 필요 없습니다.`;
   else if(t==="session"){
     const say=(g.say||"").replace(/^「|」$/g,"");
     el.innerHTML=`「에이전트 차례」입니다 — 채팅창에 <span class="say">${esc(say)}</span>라고 치세요.<button id="turnCopy">복사</button> 이 화면의 버튼은 에이전트가 끝날 때까지 잠깁니다.`;
     document.getElementById("turnCopy").onclick=async()=>{try{await navigator.clipboard.writeText(say);document.getElementById("turnCopy").textContent="복사했습니다";}catch(e){}};
   }
   else if(t==="go") el.innerHTML=`「진행 차례」입니다 — 아래 <b>${esc(g.label||"다음 단계 진행")}</b> 버튼을 누르세요(정해진 순서대로 도는 일이라 채팅 필요 없음. 누르면 이 일부터 차례로 하고, 사람·에이전트 차례가 오면 멈춥니다 — 단계를 건너뛰지 않습니다).`;
-  else el.innerHTML="공정이 끝났습니다 — 출하(ship)만 남았습니다.";
+  else if(t==="ship"){
+    const say=(g.say||"").replace(/^「|」$/g,"");
+    el.innerHTML=`12 확인은 끝났습니다. <b>PPTX는 아직 만들지 않았습니다.</b> 만들려면 채팅창에 <span class="say">${esc(say)}</span>라고 치세요.<button id="turnCopy">복사</button> 웹 덱만 쓴다면 더 할 일이 없습니다.`;
+    document.getElementById("turnCopy").onclick=async()=>{try{await navigator.clipboard.writeText(say);document.getElementById("turnCopy").textContent="복사했습니다";}catch(e){}};
+  }
+  else el.textContent=g.why||"끝났습니다.";
 }
 function paintGo(g){
   paintTurn();
@@ -1378,7 +1626,7 @@ function paintGo(g){
   b.disabled=!g.can; b.textContent=g.label||"다음 단계 진행";
   why.className="who"+(g.who==="error"?" err":""); why.textContent=g.why||"";
   const sayRow=document.getElementById("goSayRow"), text=g.say||(g.command?g.command:"");
-  sayRow.style.display=((!g.can||g.say)&&text&&g.who!=="session")?"flex":"none";   // 1.46: 발주처 조사(넘기기도 되고 조사도 되는 선택 관문)   // 1.28: 「에이전트 차례」는 위 띠가 말한다
+  sayRow.style.display=((!g.can||g.say)&&text&&g.who!=="session"&&g.who!=="ship")?"flex":"none";   // 1.46: 발주처 조사(넘기기도 되고 조사도 되는 선택 관문)   // 1.28: 「에이전트 차례」는 위 띠가 말한다
   document.getElementById("goSay").textContent=g.say?("채팅에: "+g.say):("명령: "+(g.command||""));
   document.getElementById("goCopy").onclick=async()=>{
     try{await navigator.clipboard.writeText(g.say?g.say.replace(/^「|」$/g,""):g.command);document.getElementById("goCopied").textContent="복사했습니다";}
@@ -1407,7 +1655,7 @@ document.getElementById("goBtn").onclick=async()=>{
 };
 function gateHere(){
   document.querySelectorAll(".gateHere").forEach(el=>{
-    const here=D.status.human_gate===el.dataset.gate;
+    const here=VIEW===null&&!D.status.human_acked&&el.dataset.gate.split(" ").includes(D.status.human_gate);
     el.innerHTML=here?`<span class="msg"></span><span class="muted">여기까지 봤으면</span>${D.status.human_skippable?'<button data-ack="skip">건너뛰기</button>':""}<button class="primary" data-ack="confirm">검토 완료</button>`:"";
     el.querySelectorAll("button[data-ack]").forEach(b=>b.onclick=()=>ack(b.dataset.ack));
   });
@@ -1711,7 +1959,8 @@ function paintSlides(S){
     <div class="canon">
       <div style="font-size:15px;font-weight:700">${esc(r.key)}장 · ${esc(r.title)} <button class="seeAsm" data-n="${esc(r.n)}" title="위 미리보기에서 이 슬라이드를 「슬라이드 프레임」과 함께 조립된 모습으로">조립 모습 보기</button></div>
       <div class="muted">왼쪽은 판정할 본문 이미지 — 「슬라이드 프레임」(이름표·제목·부제·로고·쪽 번호)은 조립 때 얹힙니다</div>
-      ${r.message?(r.key_in_body?`<div class="warnline"><b>본문에 있어야 할 핵심 문장</b>${esc(r.message)} — 06에서 부제 줄을 뺐습니다. 이 문장이 이미지 안에 글자 그대로 들어갔는지 보세요</div>`:`<div><b>메시지</b>${esc(r.message)}</div>`):""}
+      ${r.text_only?`<div class="warnline">이 끝장은 조립 때 글자로 짭니다 — 왼쪽 이미지는 쓰지 않으니 조립 모습 보기 버튼으로 판정하세요</div>`:""}
+      ${r.message?(r.key_in_body?`<div class="warnline"><b>본문에 있어야 할 핵심 문장</b>${esc(r.message)} — 06에서 부제 줄을 뺐습니다. 이 문장이 이미지 안에 글자 그대로 들어갔는지 보세요</div>`:r.key_over?`<div><b>메시지</b>${esc(r.message)} <span class="muted">— 이 문장은 조립 때 위에 얹습니다. 이미지 안에 없는 것이 맞습니다 — 조립 모습 보기 버튼으로 보세요</span></div>`:`<div><b>메시지</b>${esc(r.message)}</div>`):""}
       ${r.fields.map(f=>`<div><b>${esc(f.key)}</b>${esc(f.text)}</div>`).join("")}
       ${r.flags.length?`<div><b>이미지에 그대로 있어야 할 딱지</b>${r.flags.map(esc).join(", ")}</div>`:""}
       ${r.missing.length?`<div class="err"><b>빠진 칸</b>${r.missing.map(esc).join(", ")}</div>`:""}
@@ -1727,7 +1976,7 @@ function paintSlides(S){
       ${r.color_stale?`<div class="warnline">${esc(r.color_stale)}</div>`:""}
       ${r.session&&r.session.verdict?`<div class="sess">에이전트 대조 의견(참고): ${esc(r.session.verdict)}${r.session.note?" — "+esc(r.session.note):""}</div>`:""}
     </div></div>`).join("");
-  document.querySelectorAll(".seeAsm").forEach(b=>b.onclick=()=>{pvGo(+b.dataset.n,true);document.getElementById("pvWrap").scrollIntoView({behavior:"smooth",block:"center"});});
+  document.querySelectorAll(".seeAsm").forEach(b=>b.onclick=()=>showDeck(+b.dataset.n));
   document.querySelectorAll(".slide11 textarea").forEach(ta=>ta.oninput=()=>{NOTE_DRAFT[ta.closest(".slide11").dataset.key]=ta.value;});
   document.querySelectorAll(".slide11").forEach(el=>el.querySelectorAll("button[data-v]").forEach(b=>b.onclick=async()=>{
     const m=el.querySelector(".msg");
@@ -1748,7 +1997,7 @@ let SIG=null;
 function sig(d){return JSON.stringify([d.status&&d.status.label,d.status&&d.status.human_gate,d.status&&d.status.human_acked,
   d.go&&d.go.can,d.go&&d.go.who,d.go&&d.go.why,d.go&&d.go.running,d.deck_mtime,
   d.reading&&d.reading.slides&&d.reading.slides.rows&&d.reading.slides.rows.length,
-  !!d.ref_board,!!d.style,d.look&&JSON.stringify([d.look.current,d.look.refs,d.look.frozen]),d.preview&&(d.preview.url+"|"+d.preview.mtime),d.slide_form&&d.slide_form.decided_at,!!d.slide_form,!!(d.reading&&d.reading.theme),!!(d.reading&&d.reading.prompts),
+  !!d.ref_board,!!d.style,JSON.stringify([d.theme_saved,d.substeps&&d.substeps.current]),d.look&&JSON.stringify([d.look.current,d.look.refs,d.look.frozen]),d.preview&&(d.preview.url+"|"+d.preview.mtime),d.slide_form&&d.slide_form.decided_at,!!d.slide_form,!!(d.reading&&d.reading.theme),!!(d.reading&&d.reading.prompts),
   d.ref_table&&JSON.stringify([d.ref_table.rows,d.ref_table.unsuggested,d.ref_table.confirmed,d.ref_table.stage]),d.review&&JSON.stringify(d.review)]);}   // 1.46: 레퍼런스 표·「확인 필요」도 바뀌면 다시 그린다
 function markTurn(){
   const g=D.go||{}, mine=!!D.status.human_gate&&!D.status.human_acked;
@@ -1785,14 +2034,14 @@ async function poll(){
   }catch(e){}
   setTimeout(poll,4000);
 }
-const STAGE_SECS={"12":"freeSec","04":"ourSec,skelSec,volSec","05":"volSec,revSec,styleSec,quickSec,skelSec","06":"lookSec,formSec,stSec,structSec,sfSec,skelSec",
-  "07":"themeSec,lookSec","08":"promptSec,lookSec","11":"slidesSec,lookSec,keySec11"};
+const STAGE_SECS={"12":"deckSec,freeSec","04":"ourSec,skelSec,deckSec,volSec","05":"deckSec,volSec,revSec,styleSec,quickSec,skelSec","06":"lookSec,formSec,stSec,structSec,sfSec,deckSec,skelSec",
+  "07":"themeSec,lookSec","08":"promptSec,lookSec","11":"slidesSec,deckSec,lookSec,keySec11"};
 const STAGE_LOOK_HINT={"06":"06에서 레퍼런스 표의 칸을 한 번에 확정합니다 — 구조용 파일은 「배치」, 디자인용 파일은 「전체 디자인」·「상자 디자인」·「이미지 화풍」·「맞춤 슬라이드 참고」. 07·08은 확정한 것을 가져다 씁니다. 「키 컬러」·표지 밝기는 07 테마 칸에서 정합니다.",
   "07":"지금(07 테마확정)은 레퍼런스 표의 「전체 디자인」·「상자 디자인」 칸을 확정합니다 — 「키 컬러」·표지 밝기는 아래 07 테마 칸에서 견본과 함께 정합니다. 「상자 디자인」은 덱 전체의 카드·「칸 제목」 모양이라 테마와 함께 정합니다.",
   "08":"지금(08 이미지프롬프트확인)은 레퍼런스 표의 「이미지 화풍」·「맞춤 슬라이드 참고」 칸을 확정하고, 프롬프트에 어떻게 실렸는지 봅니다(더 넣으면 다시 묶습니다).",
   "11":"지금(11 슬라이드정독)은 「이미지 화풍」을 더 넣고 그 슬라이드만 다시 그릴 수 있습니다 — 넣은 뒤 채팅에 어느 슬라이드를 다시 그릴지 말하세요(「이미지 화풍」은 삽화가 큰 쪽이 잘 먹힙니다)."};
 let VIEW=null;   // null = 지금 단계 화면
-const SEE_NAMES={structSec:"「쪽 구조」",revSec:"「검토 의견」",volSec:"「분량 기준」",ourSec:"우리 쪽 정보",skelSec:"「슬라이드 구성」",styleSec:"문체 교정",lookSec:"레퍼런스와 디자인",sfSec:"「슬라이드별 제작 방식」",themeSec:"테마 미리보기",keySec11:"「키 컬러」 바꾸기",promptSec:"이미지 프롬프트",slidesSec:"슬라이드 판정",formSec:"「덱 제작 방식」",freeSec:"완성 뒤 자유 수정",quickSec:"간이덱",stSec:"핵심 메시지 전면장"};
+const SEE_NAMES={deckSec:"덱 보기",structSec:"「쪽 구조」",revSec:"「검토 의견」",volSec:"「분량 기준」",ourSec:"우리 쪽 정보",skelSec:"「슬라이드 구성」",styleSec:"문체 교정",lookSec:"레퍼런스와 디자인",sfSec:"「슬라이드별 제작 방식」",themeSec:"테마 미리보기",keySec11:"「키 컬러」 바꾸기",promptSec:"이미지 프롬프트",slidesSec:"슬라이드 판정",formSec:"「덱 제작 방식」",freeSec:"완성 뒤 자유 수정",quickSec:"간이덱",stSec:"핵심 메시지 전면장"};
 function seeName(id){ if(SEE_NAMES[id]) return SEE_NAMES[id]; const el=document.getElementById(id); const h=el&&el.querySelector("h2,h3,summary"); return h?h.textContent.trim().slice(0,24):"이 칸"; }
 function paintFree(){
   const F=D.free_edit||[]; document.getElementById("freeNote").textContent=F.length?`— 고친 슬라이드 ${F.length}`:"— 아직 없음";
@@ -1817,7 +2066,7 @@ function paintFree(){
 }
 const FOLDER_GATES={"04":["our_files","our_answers","skeleton_review"],"05":["decision"],"06":["refs_in","wireframe_review"],
   "07":["theme_confirm"],"08":["imagedeck_prompt_ack"],"11":["imagedeck_ack"],"12":["design"]};
-const SEC_GATE={ourSec:["our_answers","our_files"],skelSec:["skeleton_review"],styleSec:["decision"],sfSec:["wireframe_review"],lookSec:["refs_in"],stSec:["refs_in"],formSec:["refs_in"],
+const SEC_GATE={deckSec:["decision","wireframe_review","design"],ourSec:["our_answers","our_files"],skelSec:["skeleton_review"],styleSec:["decision"],sfSec:["wireframe_review"],lookSec:["refs_in"],stSec:["refs_in"],formSec:["refs_in"],
   themeSec:["theme_confirm"],promptSec:["imagedeck_prompt_ack"],slidesSec:["imagedeck_ack"],freeSec:["design"]};
 function secState(head){let s=head.querySelector(".secstate");if(!s){s=document.createElement("span");s.className="secstate";head.appendChild(s);}return s;}
 function reopenGate(secId, view){
@@ -1867,7 +2116,7 @@ function applyStage(){
     const lock=ids.has(el.id) && vi<ci;
     el.classList.toggle("stage-locked", lock);
     el.querySelectorAll("button,input,select,textarea").forEach(c=>{
-      if(c.classList.contains("reopenBtn")||c.id==="quickSave") return;   // 1.60: 간이덱은 05가 지나도 다시 저장할 수 있다
+      if(c.classList.contains("reopenBtn")||c.classList.contains("foldBtn")||c.classList.contains("secFold")||c.classList.contains("navok")||c.id==="quickSave") return;   // 1.60: 간이덱은 05가 지나도 다시 저장할 수 있다
       if(lock){ if(!c.disabled){c.disabled=true;c.dataset.lockdis="1";} }
       else if(c.dataset.lockdis){c.disabled=false;delete c.dataset.lockdis;}
     });
@@ -1889,7 +2138,7 @@ function applyStage(){
 function subsHtml(){   // 지금 단계의 하위 단계 — 점 색 = 끝남·지금·아직, 오른쪽 = 누구 차례
   const S=D.substeps; if(!S||!S.items.length) return "";
   const acked=(D.status||{}).human_acked;   // 1.62: 관문을 눌렀으면 지금 칸은 끝남으로(진행이 그 기록을 읽는 중)
-  return `<ul class="subs">${S.items.map(x=>{x={...x,state:acked&&x.state==="now"&&x.who==="human"?"done":x.state};return x;}).map(x=>`<li class="${x.state} ${x.who}" title="${x.state==="now"?"지금":x.state==="done"?"끝남":"아직"} · ${esc(x.who_label)} 차례"><span class="dot"></span><span>${esc(x.label)}</span><span class="who">${esc(x.who_label)}</span></li>`).join("")}</ul>`;
+  return `<ul class="subs">${S.items.map(x=>{x={...x,state:acked&&x.state==="now"&&x.who==="human"?"done":x.state};return x;}).map(x=>`<li class="${x.state} ${x.who}" title="${x.state==="now"?"지금":x.state==="done"?"끝남":x.state==="skip"?"안 고름":"아직"} · ${esc(x.who_label)} 차례"><span class="dot"></span><span>${esc(x.label)}</span><span class="who">${esc(x.who_label)}</span></li>`).join("")}</ul>`;
 }
 function paintStates(view,cur,vi,ci,ids){   // 칸마다 할 일·읽을거리·끝남
   const S=D.substeps, gate=(D.status||{}).human_gate, by={};
@@ -1905,7 +2154,7 @@ function paintStates(view,cur,vi,ci,ids){   // 칸마다 할 일·읽을거리·
       const xs=by[el.id]||[];
       const acked=(D.status||{}).human_acked&&(SEC_GATE[el.id]||[]).includes(gate);   // 1.62: 눌렀으면 진행이 끝나기 전에도 끝남
       if(acked) st="done";
-      else if((SEC_GATE[el.id]||[]).includes(gate)||xs.some(x=>x.state==="now"&&x.who==="human")) st="todo";
+      else if((SEC_GATE[el.id]||[]).includes(gate)&&!(DECK_GATES.includes(gate)&&(el.id==="sfSec"||el.id==="freeSec"))||xs.some(x=>x.state==="now"&&x.who==="human")) st="todo";
       else if(xs.some(x=>x.who==="human"&&x.state==="later")) st="read";   // 뒤에 사람이 다시 고를 차례가 남았으면 저장했어도 끝남이 아니다
       else if(xs.some(x=>x.who==="human")&&xs.every(x=>x.state==="done")) st="done";   // AI 단계만 끝난 칸은 끝남으로 치지 않는다
       else if((D.saved||{})[el.id]) st="done";   // 저장한 칸은 끝남(다시 고칠 수 있다)
@@ -1915,6 +2164,51 @@ function paintStates(view,cur,vi,ci,ids){   // 칸마다 할 일·읽을거리·
       const sv=(D.saved||{})[el.id];
       tag.className="stag "+st; tag.textContent=st==="todo"?"할 일":st==="done"?(sv&&view===cur?`✓ 저장함 ${sv}`:"✓ 끝남"):(sv&&view===cur?`저장함 ${sv} · 뒤에 다시 고름`:"읽기"); }
   });
+}
+const BLK_OPEN={};
+function themeBlockVal(k){
+  const L=D.look||{}, C=L.current||{}, X=D.theme_ref, P=D.theme_plan, T=(D.reading||{}).theme;
+  if(k==="key") return C.key?C.key+(C.from?" · "+C.from+"에서":""):C.skin?"테마 "+C.skin:C.kind==="neutral"?"중립(회색)":"안 정함 — 그대로 두면 중립 회색";
+  if(k==="cover"){const V=L.cover||{}; return ((V.options||{})[V.tone]||"")+(V.by==="human"?"":" · 추천대로");}
+  if(k==="tplan") return !P||P.pending?"에이전트가 장 내용을 보고 제안할 차례":P.picked?`테마 ${P.themes.filter(t=>t.on).length}종 — ${P.themes.filter(t=>t.on).map(t=>t.name).join(" · ")}`:"AI 추천이 미리 들어가 있습니다";
+  if(k==="tref"){ if(!X) return ""; const TY=X.typo, bad=X.self_on&&X.self?X.self.items.filter(i=>i.verdict==="다름").length:0;   // 접혀 있어도 살필 것은 줄에 남긴다
+    return [X.modes[X.mode]||X.mode, X.redo?"에이전트가 다시 짜야 함":"", TY&&TY.installed===false&&!TY.picked_fallback?"글꼴 확인 필요":"", bad?`자기 대조에서 못 맞춘 것 ${bad}개`:"", (X.chrome_probs||[]).length?"맞춤 틀 문제 있음":""].filter(Boolean).join(" · "); }
+  const atGate=(D.substeps||{}).current==="theme_confirm";
+  return T?`견본 ${T.items.length}장`:atGate?"견본이 아직 없습니다 — 채팅에 “go”를 치면 찍습니다":"에이전트가 테마를 만든 뒤 견본이 나오면 차례가 옵니다";
+}
+function paintThemeBlocks(view,cur,vi,ci){
+  const sec=document.getElementById("themeSec"), S=D.substeps, acked=(D.status||{}).human_acked, saved=D.theme_saved||{};
+  const now=view==="07"&&cur==="07"&&S?S.items.find(x=>x.state==="now"):null, past=vi<ci;
+  const nowBlk=now&&now.who==="human"&&!acked?({theme_plan_pick:"tplan",theme_confirm:"shots"})[now.key]:null;
+  let n=0, nowName="", nSaved=0;
+  document.querySelectorAll(".tblk").forEach(el=>{
+    const k=el.dataset.blk, on=view==="07"&&sec.contains(el);   // 11의 「키 컬러」 바꾸기 칸으로 옮겨 간 덩어리는 종전 모양
+    el.classList.remove("b-now","b-ok","b-opt","b-later","fold"); el.classList.toggle("blk-on",on);
+    const h=el.querySelector("h3"), name=h.dataset.name||(h.dataset.name=h.textContent);
+    if(!on){h.textContent=name;return;}
+    if(el.style.display==="none") return;
+    const num="①②③④⑤"[n++], sv=k==="tplan"&&!(D.theme_plan||{}).picked?"":saved[k];
+    h.textContent=num+" "+name;
+    const st=k===nowBlk?"now":past?"ok":k==="shots"?(acked&&now&&now.key==="theme_confirm"?"ok":"later"):sv?"ok":k==="tplan"?"later":"opt";
+    if(st==="now") nowName=num+" "+name; if(sv) nSaved++;
+    el.classList.add("b-"+st);
+    el.querySelector(".btag").textContent=st==="now"?"지금 할 일":st==="ok"?(sv?"✓ 저장함 "+sv:"✓ 끝남"):st==="opt"?"안 골라도 됨":"나중";
+    const v=el.querySelector(".bval"); v.textContent=themeBlockVal(k); v.title=v.textContent;
+    const dirty=UNSAVED.has("themeSec")&&el.dataset.dirty; let dt=el.querySelector(".bdirty");
+    if(!dirty){delete el.dataset.dirty; if(dt) dt.remove();}
+    else if(!dt){dt=document.createElement("span");dt.className="bdirty";dt.textContent="● 저장 안 됨";v.after(dt);}
+    const O=BLK_OPEN[k]&&BLK_OPEN[k].st===st?BLK_OPEN[k].open:st==="now"||(past&&k==="shots"), btn=el.querySelector(".foldBtn");
+    el.classList.toggle("fold",!O);
+    btn.textContent=O?"접기":st==="ok"&&!past&&k!=="shots"?"열어서 바꾸기":"열기"; btn.setAttribute("aria-expanded",String(O));
+    btn.onclick=()=>{BLK_OPEN[k]={st,open:!O}; paintThemeBlocks(view,cur,vi,ci);};
+  });
+  const sm=sec.querySelector(":scope > summary"); let h2=sm.querySelector(".shead2");
+  if(!h2){h2=document.createElement("span");h2.className="shead2";sm.appendChild(h2);}
+  const cnt=nSaved?`저장함 ${nSaved}`:"", tag=sm.querySelector(".stag"), agent=now&&now.who==="agent";
+  if(agent&&tag){tag.className="stag read";tag.textContent="에이전트 차례";}
+  h2.innerHTML=!now?"":acked&&now.who==="human"?"확인을 기록했습니다 — 이어서 진행합니다"
+    :nowName?`<b>지금: ${esc(nowName)}</b>${cnt?" · "+cnt:""}${nowBlk==="tplan"?" · 이 하나만 저장하면 다음으로 넘어갑니다":""}`
+    :agent?`${cnt?cnt+" · ":""}<b>다음: 에이전트 차례 — ${esc(now.label)}(채팅에 “go”)</b>`:cnt;
 }
 function paintTodoSum(view,cur){   // 이 단계에서 사람이 고르고 저장·확정할 것이 몇 개 남았나 — 바로가기와 함께
   const el=document.getElementById("todoSum"), S=D.substeps;
@@ -1937,7 +2231,7 @@ function followSub(){
 }
 function bringCurrent(){
   applyStage();   // 
-  const cur=(D.journey.find(j=>j.current)||{}).key, ids=(STAGE_SECS[VIEW||cur]||"").split(",").filter(Boolean);
+  const cur=(D.journey.find(j=>j.current)||{}).key, ids=stageIds(VIEW||cur,cur);
   let anchor=document.getElementById("statusSec"); const shown=[];
   ids.forEach(id=>{const el=document.getElementById(id); if(!el||el.style.display==="none") return;
     if(anchor.nextElementSibling!==el) anchor.after(el); anchor=el; shown.push(id);
@@ -1945,7 +2239,7 @@ function bringCurrent(){
   const sl=document.getElementById("seeLinks");
   sl.innerHTML=shown.length?"이 단계에서 볼 것: "+shown.map(id=>`<a href="#" data-see="${id}">${esc(seeName(id))} ▸</a>`).join(""):"";
   sl.querySelectorAll("[data-see]").forEach(a=>a.onclick=e=>{e.preventDefault();jumpTo(a.dataset.see);});
-  {const keys=D.journey.map(j=>j.key); paintStates(VIEW||cur,cur,keys.indexOf(VIEW||cur),keys.indexOf(cur),new Set(ids)); paintTodoSum(VIEW||cur,cur); followSub();}
+  {const keys=D.journey.map(j=>j.key); paintStates(VIEW||cur,cur,keys.indexOf(VIEW||cur),keys.indexOf(cur),new Set(ids)); paintThemeBlocks(VIEW||cur,cur,keys.indexOf(VIEW||cur),keys.indexOf(cur)); paintTodoSum(VIEW||cur,cur); paintFolds(VIEW||cur,cur,keys.indexOf(VIEW||cur),keys.indexOf(cur),new Set(ids)); paintCompact(VIEW||cur,cur); followSub();}
   const sh=document.getElementById("lookStageHint");
   sh.style.display=STAGE_LOOK_HINT[cur]?"block":"none";
   sh.textContent=STAGE_LOOK_HINT[cur]||"";
@@ -1963,7 +2257,8 @@ function jumpSec(k){
 function jumpTo(ids){
   const el=ids.split(",").map(i=>document.getElementById(i)).find(e=>e&&e.style.display!=="none")||document.getElementById("statusSec");
   if(el.tagName==="DETAILS") el.open=true;
-  el.scrollIntoView({behavior:"smooth",block:"start"});
+  if(el.classList.contains("sfold")) openSec(el.id);
+  ((el.id==="themeSec"&&el.querySelector(".tblk.b-now"))||el).scrollIntoView({behavior:"smooth",block:"start"});
 }
 function paintFab(){
   if(!D) return;

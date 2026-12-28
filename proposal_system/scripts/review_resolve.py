@@ -56,6 +56,19 @@ def _key(slide_id: Any, tag: str) -> str:
     return f"{slide_id}::{tag}"
 
 
+def _base_title(title: Any) -> str:
+    return re.sub(r"\s*\(\d+/\d+\).*$", "", str(title or "")).strip()
+
+
+def locate(item: dict[str, Any], rows: list[tuple[Any, Any, list]]) -> Any:
+    tag = str(item.get("tag") or "")
+    if any(str(n) == str(item.get("slide_id")) and tag in [str(t) for t in tags] for n, _t, tags in rows):
+        return item.get("slide_id")
+    hit = [n for n, title, tags in rows if tag in [str(t) for t in tags]
+           and _base_title(title) == _base_title(item.get("slide_title"))]
+    return hit[0] if len(hit) == 1 else None
+
+
 def _target_for(tag: str) -> dict[str, Any]:
     for rx in _FIELD_TAG_RES:
         m = rx.match(tag.strip())
@@ -99,12 +112,21 @@ def build_skeleton(run: Path, deck: dict, existing: dict[str, Any] | None = None
         if isinstance(i, dict)
     }
     live = {_key(s.get("slide_id"), t) for s, t in tags_of(deck)}
+    rows = [(s.get("slide_id"), s.get("title"), s.get("review_needed") or []) for s in deck.get("slides") or [] if isinstance(s, dict)]
+    moved: dict[str, str] = {}
+    for old, i in sorted(by_key.items(), key=lambda x: str(x[1].get("decided_at") or "")):
+        if old not in live and i.get("decision") in DECISIONS:
+            n = locate(i, rows)
+            if n is not None:
+                moved[_key(n, str(i.get("tag") or ""))] = old
 
     items: list[dict[str, Any]] = []
     added = 0
     for slide, tag in tags_of(deck):
         k = _key(slide.get("slide_id"), tag)
         found = by_key.pop(k, None)
+        if k in moved and not (found or {}).get("decision"):
+            found = {**by_key.pop(moved[k]), "slide_id": slide.get("slide_id")}
         if found is not None:
             found.pop("stale", None)
             items.append(found)
@@ -275,18 +297,49 @@ def accepted(run: Path) -> set[str]:
         return set()
 
 
-def open_items(run: Path) -> list[dict[str, Any]]:
+def open_items(run: Path, undecided: bool = False) -> list[dict[str, Any]]:
     try:
         deck = json.loads((Path(run) / "deck.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     acc = accepted(run)
+    if undecided:
+        rows = [(s.get("slide_id"), s.get("title"), s.get("review_needed") or []) for s in deck.get("slides") or [] if isinstance(s, dict)]
+        for i in (load(run) or {}).get("items") or []:
+            n = locate(i, rows) if i.get("decision") in _RESOLVING else None
+            if n is not None:
+                acc = acc | {_key(n, str(i.get("tag") or ""))}
     out = []
     for slide, tag in tags_of(deck):
         k = _key(slide.get("slide_id"), tag)
         if k in acc:
             continue
         out.append({"slide_id": slide.get("slide_id"), "slide_title": slide.get("title") or "", "tag": tag, "key": k})
+    return out
+
+
+def final_gaps(run: Path) -> list[dict[str, Any]]:
+    run = Path(run)
+    try:
+        story = json.loads((run / "storyline.json").read_text(encoding="utf-8")).get("slides") or []
+    except (OSError, ValueError, AttributeError):
+        return []
+    rows = []
+    for s in story:
+        fl = s.get("flag") if isinstance(s, dict) else None
+        if fl:
+            rows.append((str(s.get("n")), s.get("title"), [str(t) for t in (fl if isinstance(fl, list) else [fl]) if t]))
+    how: dict[str, str] = {}
+    for i in sorted((load(run) or {}).get("items") or [], key=lambda x: str(x.get("decided_at") or "")):
+        n = locate(i, rows) if i.get("decision") in _RESOLVING else None
+        if n is not None:
+            how[_key(n, str(i.get("tag") or ""))] = i["decision"]
+    out = []
+    for n, _title, tags in rows:
+        for t in tags:
+            h = how.get(_key(n, t), "open")
+            if h in ("open", "waived"):
+                out.append({"n": n, "tag": t, "how": h})
     return out
 
 
@@ -341,6 +394,7 @@ def apply(deck: dict, doc: dict[str, Any] | None, *, binders: dict | None = None
     slides = {s.get("slide_id"): s for s in (deck.get("slides") or []) if isinstance(s, dict)}
 
 
+    rows = [(k, s.get("title"), list(s.get("review_needed") or [])) for k, s in slides.items()]
     for item in items:
         if not isinstance(item, dict):
             counts["invalid"] += 1
@@ -357,7 +411,7 @@ def apply(deck: dict, doc: dict[str, Any] | None, *, binders: dict | None = None
         if bucket not in _RESOLVING:
             continue
 
-        slide = slides.get(item.get("slide_id"))
+        slide = slides.get(locate(item, rows))
         tag = str(item.get("tag") or "")
         if slide is None or tag not in (slide.get("review_needed") or []):
             unmatched.append(f"slide {item.get('slide_id')}: {tag[:30]}")

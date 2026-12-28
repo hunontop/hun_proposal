@@ -204,9 +204,13 @@ BODY_MSG_CSS = (".slide .slide__msg{display:block!important;order:-1;margin:0 0 
                 "background:rgba(0,0,0,.035)}")
 
 
-OVERLAY_CSS = (".km-wrap .km-over{position:absolute;left:0;right:0;top:0;min-height:" + str(OVERLAY_H) + "px;box-sizing:border-box;"
-               "display:flex!important;align-items:center;margin:0!important;font-weight:800;font-size:30px;line-height:1.3;padding:10px 24px;"
-               "border-left:8px solid var(--accent,#1B7A88);background:rgba(255,255,255,.94);color:#1a1a1a;word-break:keep-all}")
+OVERLAY_CSS = (".km-wrap .km-over{position:absolute;left:0;right:0;top:0;height:" + str(OVERLAY_H) + "px;box-sizing:border-box;"
+               "display:flex;align-items:center;justify-content:center}"
+               ".slide .km-wrap .km-over .slide__msg{margin-top:0!important;margin-bottom:0!important}"
+               ".km-over:not(.km-own){background:rgba(255,255,255,.94)}"
+               ".km-over:not(.km-own) .slide__msg{flex:1;align-self:stretch;display:flex;align-items:center;box-sizing:border-box;"
+               "font-weight:800;font-size:30px;line-height:1.3;padding:10px 24px;"
+               "border-left:8px solid var(--accent,#1B7A88);color:#1a1a1a;word-break:keep-all}")
 
 
 def body_msg_css(run: "Path | None") -> str:

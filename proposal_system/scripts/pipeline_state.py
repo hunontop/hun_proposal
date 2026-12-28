@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import re
+import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -144,6 +147,18 @@ def _parse(stamp: str | None) -> dt.datetime | None:
         return None
 
 
+def _read_state(path: Path) -> "dict[str, Any] | None":
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _backup_path(run: Path) -> Path:
+    return Path(run) / (STATE_NAME + ".bak")
+
+
 def _blank(run: Path) -> dict[str, Any]:
     return {
         "schema_version": SCHEMA_VERSION,
@@ -163,10 +178,13 @@ def load(run: Path) -> dict[str, Any]:
     path = state_path(Path(run))
     if not path.is_file():
         return _blank(Path(run))
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return _blank(Path(run))
+    data = _read_state(path)
+    if data is None:
+        data = _read_state(_backup_path(Path(run)))
+        print(f"[WARN] {path.name}을 읽지 못했다 — " + ("바로 앞 기록(.bak)으로 이어 간다." if data is not None
+              else "앞 기록도 없어 산출물에서 단계를 추정한다."), file=sys.stderr)
+        if data is None:
+            return _blank(Path(run))
     base = _blank(Path(run))
     base.update(data)
 
@@ -182,8 +200,31 @@ def save(run: Path, state: dict[str, Any]) -> Path:
     run.mkdir(parents=True, exist_ok=True)
     state["updated_at"] = now()
     path = state_path(run)
-    path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    if path.is_file():
+        if _read_state(path) is not None:
+            _replace(path, _backup_path(run), copy=True)
+        else:
+            _replace(path, run / f"{STATE_NAME}.broken-{dt.datetime.now():%Y%m%d%H%M%S}")
+    tmp = run / f"{STATE_NAME}.{os.getpid()}.tmp"
+    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    _replace(tmp, path)
     return path
+
+
+def _replace(src: Path, dst: Path, copy: bool = False) -> None:
+    if copy:
+        side = dst.with_name(f"{dst.name}.{os.getpid()}.tmp")
+        side.write_bytes(src.read_bytes())
+        src = side
+    for i in range(10):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if i == 9:
+                raise
+            time.sleep(0.05 * (i + 1))
 
 
 def init(
@@ -457,6 +498,34 @@ def file_sha(path: Path) -> "str | None":
         return hashlib.sha256(Path(path).read_bytes()).hexdigest()[:16]
     except OSError:
         return None
+
+
+def wireframe_picks_sha(run: Path) -> "str | None":
+    try:
+        import hashlib
+        import body_refs, deck_form, ref_board, slide_form
+        run = Path(run)
+        doc = [deck_form.wireframe_block(run), slide_form.wireframe_block(run), ref_board.layout_notes(run),
+               {n: body_refs.skeleton_block(r) for n, r in body_refs.layout_refs(run).items()}]
+        return hashlib.sha256(json.dumps(doc, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
+    except Exception:
+        return None
+
+
+def wireframe_prompt_stale(run: Path, stage: "dict[str, Any] | None") -> bool:
+    run = Path(run)
+    deck, prompt = run / "deck.json", run / "wireframe_prompt" / "prompt.md"
+    if not deck.is_file():
+        return False
+    if not prompt.is_file():
+        return True
+    picks = (stage or {}).get("picks_sha")
+    if picks and picks != wireframe_picks_sha(run):
+        return True
+    sha = (stage or {}).get("deck_sha")
+    if sha:
+        return file_sha(deck) != sha
+    return deck.stat().st_mtime > prompt.stat().st_mtime
 
 
 def is_stale(run: Path, name: str, cleared_at: str | None) -> str | None:
@@ -908,7 +977,7 @@ def resolve(run: Path, *, render_input: Path | None = None) -> dict[str, Any]:
     position = progress_position(merged, checkpoints)
 
 
-    gates_view: dict[str, Any] = {"profile": "standard", "overrides": {}}
+    gates_view: dict[str, Any] = {"profile": "full", "overrides": {}}
     try:
         import gates
         gates_view = gates.load_config(run)
@@ -1404,6 +1473,14 @@ def _next_step(
                         "handoff": handoff,
                         "command": f"run 화면 /run/{rid} 의 「슬라이드별 제작 방식」 표 「② 배치」에서 고르기 (실행 명령 아님)",
                     }
+
+                if wireframe_prompt_stale(run, stages.get("wireframe_bundle")):
+                    return {
+                        "kind": "command",
+                        "why": "프롬프트를 묶은 뒤 덱이나 고른 것(제작 방식·배치·레퍼런스)이 바뀌었다 — 지금 내용으로 「슬라이드 배치」 프롬프트를 다시 묶는다.",
+                        "command": f"{_py()} go --run {rid}",
+                        "stage": "wireframe_bundle",
+                    }
                 return {
                     "kind": "llm",
                     "for_stage": "wireframe_apply",
@@ -1509,7 +1586,7 @@ def _next_step(
                 msg = ""
             return {
                 "kind": "llm", "for_stage": "design_contract", "handoff": "secure" if mode == "secure" else "direct",
-                "why": f"「에이전트 차례」 테마 적용안(master_design.json)의 배경 계획을 엔진이 받지 못했다 — {msg[:300]}. "
+                "why": f"「에이전트 차례」 테마 적용안(master_design.json)의 배경 계획을 엔진이 받지 못했다 — {msg[:1200]}. "
                        "고쳐 저장하고 go(07 견본은 지금 계획이 빠진 모습이라 사람에게 확정을 넘기지 않는다).",
                 "command": f"{run / 'master_design.json'} 고쳐 저장 → go --run {rid}",
             }
@@ -1911,7 +1988,10 @@ def _next_step(
         }
 
     if "approve" not in stages:
-        return {"kind": "command", "why": "승인만 남았다.", "command": f"{_py()} ship --run {rid}", "stage": "approve"}
+        return {"kind": "command", "stage": "approve",
+                "why": ("12 확인은 끝났다 — PPTX는 아직 만들지 않았다. 출하는 사람이 정한다: 사용자가 PPTX를 원한다고 말하면 만든다"
+                        + (" (「확인 필요」가 남아 있으면 ship이 목록을 보인다)." if review_needed_total(run) else ".")),
+                "command": f"{_py()} ship --run {rid} --pptx"}
 
 
     remaining = []
@@ -2020,11 +2100,11 @@ def format_status(view: dict[str, Any]) -> str:
 
     gv = view.get("gates") or {}
     lines.append("\n## 관문 프로파일 ")
-    profile_line = f"- 프로파일: {gv.get('profile', 'standard')}"
+    profile_line = f"- 프로파일: {gv.get('profile', 'full')}"
     if gv.get("overrides"):
         profile_line += f"  (개별 조정: {gv['overrides']})"
     lines.append(profile_line)
-    lines.append("  full=전 관문 정지 · standard(기본)=회의 관문만 정지 · express=비스킵 2종도 조건부(신호 나쁘면 정지)")
+    lines.append("  full(기본)=전 관문 정지 · standard=회의 관문만 정지 · express=비스킵 2종도 조건부(신호 나쁘면 정지)")
 
 
     mm = view.get("message_map")
@@ -2089,6 +2169,9 @@ def format_status(view: dict[str, Any]) -> str:
             )
     lines.append(f"- 왜: {step['why']}")
     lines.append(f"- 다음 커맨드: {step['command']}")
+    if step.get("kind") == "checkpoint" and is_human(step.get("checkpoint", "")):
+        lines.append("- 사용자에게 안내할 말: 버튼을 누르면 웹이 다음 사람 차례나 에이전트 차례까지 알아서 이어 간다. "
+                     "「마치면 알려 달라」·「마쳤나요」라고 하지 말고, 화면에 「에이전트 차례」가 뜨면 불러 달라고 한다.")
     for path in step.get("review", []):
         if Path(path).exists():
             lines.append(f"- 검토: {path}")

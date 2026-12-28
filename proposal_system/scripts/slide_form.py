@@ -335,6 +335,9 @@ def drawn_missing(run: Path) -> list[str]:
     return [n for n in drawn_slides(run) if not (Path(run) / DRAWN_DIR / drawn_name(n)).is_file()]
 
 
+DRAWN_VARS = {"--accent", "--accent-strong", "--accent-soft", "--accent-line", "--on-accent"}
+
+
 def check_drawn(text: str) -> list[str]:
     probs = []
     low = text.lower()
@@ -346,6 +349,11 @@ def check_drawn(text: str) -> list[str]:
         if f'src="{bad}' in low or f"url({bad}" in low or f"href=\"{bad}" in low:
             probs.append("바깥 주소를 불러온다 — 그림·글꼴·스크립트는 파일 안에 넣는다")
             break
+    import re
+    known = DRAWN_VARS | set(re.findall(r"(--[\w-]+)\s*:", text)) | set(re.findall(r"setProperty\(\s*['\"](--[\w-]+)", text))
+    lost = sorted(set(re.findall(r"var\(\s*(--[\w-]+)\s*\)", text)) - known)
+    if lost:
+        probs.append(f"정해지지 않은 색 변수를 쓴다({', '.join(lost)}) — 그대로 찍으면 검게 나온다. 색 가족 변수를 쓰거나 <style>에 값을 정한다")
     return probs
 
 

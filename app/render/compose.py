@@ -610,8 +610,18 @@ def _slot_data(slot: dict, slide: dict) -> "dict | None":
         if isinstance(val, dict) and val:
             return val
         if val not in (None, "", [], {}):
-            return {"body": val}
+
+            req = (_contracts()["pieces"].get(slot.get("piece") or "") or {}).get("requires") or []
+            return {binds: val} if binds in req else {"body": val}
+        if binds == "key_message" and str(slide.get("key_message") or "").strip():
+            return {"body": slide["key_message"]}
     return None
+
+
+def _slots_show_message(slide: dict) -> bool:
+    return (not (slide.get("fields") or {}).get("key_message")
+            and any(isinstance(s, dict) and s.get("binds") == "key_message" and not s.get("data")
+                    for s in slide.get("slots") or []))
 
 
 def _render_slot(slot: dict, data: dict, warnings: list, sid: Any) -> str:
@@ -699,7 +709,7 @@ def render_slide(slide: dict, warnings: list) -> str:
             f'<div class="compose compose--{_esc(frame_id)} cols-{n} rend-{_esc(rendition)}"{group_attr}{var_attr}>'
             + "".join(rendered) + "".join(footers) + "</div>"
         )
-    out = _head(slide) + body
+    out = _head({**slide, "key_message": ""} if _slots_show_message(slide) else slide) + body
 
     for msg in dict.fromkeys(_coerced):
         warnings.append(f"slide {sid}: fields shape 불일치 — {msg}")

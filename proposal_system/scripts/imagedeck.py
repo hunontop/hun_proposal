@@ -305,16 +305,20 @@ def _flag_texts(value: Any) -> list[str]:
     return [str(x).strip() for x in items if x not in (None, "") and str(x).strip()]
 
 
-def _resolved_tags(run: Path) -> dict[str, set]:
+def _resolved_tags(run: Path, slides: "list[dict] | None" = None) -> dict[str, set]:
     try:
         import review_resolve
         doc = review_resolve.load(Path(run)) or {}
     except Exception:
         return {}
     out: dict[str, set] = {}
+    rows = [(str(s.get("n")), s.get("title"), _flag_texts(s.get("flag")) if s.get("flag") else []) for s in slides or []]
     for it in doc.get("items") or []:
         if isinstance(it, dict) and it.get("decision") in review_resolve._RESOLVING and it.get("tag"):
             out.setdefault(str(it.get("slide_id")), set()).add(str(it["tag"]).strip())
+            moved = review_resolve.locate(it, rows)
+            if moved is not None:
+                out.setdefault(str(moved), set()).add(str(it["tag"]).strip())
     return out
 
 
@@ -1700,7 +1704,7 @@ def bundle(run: Path, skin_path: "Path | None" = None, wireframe_mode: str = "au
 
 
     slides, deck_overrides = _apply_deck_overrides(slides, run)
-    slides = _drop_resolved(slides, _resolved_tags(run))
+    slides = _drop_resolved(slides, _resolved_tags(run, slides))
 
     wf_path = run / "wireframe.json"
     wireframe = _load_json(wf_path) if wf_path.exists() else None
@@ -2980,6 +2984,26 @@ def compose_preview(run: Path) -> "dict | None":
         return None
 
 
+def para_numbers(slides: list[dict], classes: dict[str, str]) -> dict[str, int]:
+    body = [s for s in slides if classes.get(str(s.get("n"))) not in ("cover", "toc")
+            and not (s.get("fields") or {}).get("statement")]
+    own = {}
+    for s in body:
+        no = chrome_tpl.title_no(s.get("section")) or chrome_tpl.title_no(s.get("title"))
+        m = re.match(r"\d+", no)
+        if m:
+            own[str(s.get("n"))] = int(m.group(0))
+    if own:
+        return own
+    return {str(n): i for i, p in enumerate(background_plan.paragraphs(body, classes), 1) for n in p["ns"]}
+
+
+def _closing_text_only(entry: dict, slide: dict) -> bool:
+    return (entry.get("render") == "html_form" and entry.get("form_choice") == "html"
+            and str(slide.get("template_id") or "") in ("closing_thanks", "closing")
+            and not slide.get("bullets") and not slide.get("fields"))
+
+
 def compose(run: Path, out: "Path | None" = None) -> dict:
     run = Path(run)
     manifest_path = run / MANIFEST_NAME
@@ -3456,14 +3480,14 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
 
 
     all_slides, deck_overrides = _apply_deck_overrides(all_slides, run)
-    all_slides = _drop_resolved(all_slides, _resolved_tags(run))
+    all_slides = _drop_resolved(all_slides, _resolved_tags(run, all_slides))
     all_slides = background_plan.attach(all_slides, skin)
     try:
-        _paras = background_plan.paragraphs(all_slides, background_plan.classes_of(all_slides, lambda s: slide_class(s, skin)))
-        _pno = {str(n): i for i, p in enumerate(_paras, 1) for n in p["ns"]}
+        _pno = para_numbers(all_slides, background_plan.classes_of(all_slides, lambda s: slide_class(s, skin)))
         all_slides = [{**s, "_para_no": _pno.get(str(s.get("n")))} for s in all_slides]
     except Exception:
         pass
+    _own_msg = ".slide__msg" in theme_css(run)
     _te = theme_ref.load_title_emphasis(run)
     if _te:
         all_slides = [{**s, "_title_em": _te} for s in all_slides]
@@ -3617,11 +3641,15 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
         elif img.exists():
             used += 1
             img_html = f'<img class="content" src="{img.resolve().as_uri()}" alt="slide {s["n"]}">'
-            _kmo = page_structure.overlay_msg(run, slide)
+
+            _kmo = "" if s.get("render") == "html_form" else page_structure.overlay_msg(run, slide)
             if _kmo:
                 img_html = (f'<div class="content km-wrap" style="position:relative;padding:0">'
                             f'<img src="{img.resolve().as_uri()}" alt="slide {s["n"]}" style="width:100%;height:100%;display:block">'
-                            f'<div class="slide__msg km-over">{_esc(_kmo)}</div></div>')
+                            f'<div class="km-over{" km-own" if _own_msg else ""}"><div class="slide__msg">{_esc(_kmo)}</div></div></div>')
+            if _closing_text_only(s, slide) and not _fe:
+                _km = str(slide.get("message") or "") if page_structure.drop(run) else ""
+                img_html = '<div class="km-end">' + (f'<div class="slide__msg">{_esc(_km)}</div>' if _km else "") + "</div>"
         else:
             missing.append(s["out_name"])
             img_html = (f'<div class="content missing">이미지 없음: {SLIDES_DIR}/{_esc(s["out_name"])}'
@@ -3670,6 +3698,8 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
         except Exception:
             pass
     _scss += chrome_tpl.EMPTY_CSS
+    _scss += (".km-end{width:100%;height:100%;display:flex;align-items:center;justify-content:center}"
+              ".km-end .slide__msg{font-size:34px;font-weight:800;line-height:1.4;text-align:center;color:var(--ink);word-break:keep-all}")
     if page_structure.drop(run):
         _scss += page_structure.OVERLAY_CSS
     _scss += typoset.css(run, skin.get("_structure_title_px"))
@@ -3879,6 +3909,35 @@ def _draw_html_forms(run: Path, pairs: list, slides: list[dict]) -> list[str]:
     return notes
 
 
+DRAWN_COLORS = "imagedeck/drawn_colors.json"
+
+
+def _drawn_accent(run: Path) -> str:
+    try:
+        key = look.key_color(run)
+        if not key:
+            key = (((design_contract.load(run) or {}).get("chrome_contract") or {}).get("colors") or {}).get("accent")
+        return look.family(str(key or "")).get("--accent", "")
+    except Exception:
+        return ""
+
+
+def _open_drawn(page: Any, src: Path, accent: str) -> None:
+    page.goto(src.resolve().as_uri())
+    if accent:
+        page.evaluate("css => { const s = document.createElement('style'); s.textContent = css; document.head.prepend(s); }",
+                      ":root{--accent:" + accent + ";" + look.family_decls(accent) + "}")
+    page.wait_for_load_state("networkidle")
+
+
+def _drawn_color_changed(run: Path, n: Any) -> bool:
+    try:
+        was = (_load_json(run / DRAWN_COLORS) or {}).get(str(n))
+    except (OSError, ValueError):
+        return False
+    return bool(was) and was != _drawn_accent(run)
+
+
 def shoot_drawn(run: Path, entries: "list[dict] | None" = None) -> dict:
     run = Path(run)
     entries_given = entries
@@ -3899,7 +3958,7 @@ def shoot_drawn(run: Path, entries: "list[dict] | None" = None) -> dict:
             rep["bad"][str(e["n"])] = probs
             rep["notes"].append(f"「맞춤 슬라이드」 {e['n']}장: " + " · ".join(probs))
             continue
-        if out.is_file() and out.stat().st_mtime >= src.stat().st_mtime:
+        if out.is_file() and out.stat().st_mtime >= src.stat().st_mtime and not _drawn_color_changed(run, e["n"]):
             continue
         todo.append((e, src, out))
     if entries_given is None:
@@ -3917,19 +3976,25 @@ def shoot_drawn(run: Path, entries: "list[dict] | None" = None) -> dict:
     if not rz.available():
         rep["notes"].append(f"「맞춤 슬라이드」 찍기: {rz.unavailable_reason() or 'playwright 미설치'}")
         return rep
+    accent = _drawn_accent(run)
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for e, src, out in todo:
             w, h = int(e["expected_px"]["w"]), int(e["expected_px"]["h"])
             page = browser.new_page(viewport={"width": w, "height": h})
-            page.goto(src.resolve().as_uri())
-            page.wait_for_load_state("networkidle")
+            _open_drawn(page, src, accent)
             out.parent.mkdir(parents=True, exist_ok=True)
             page.screenshot(path=str(out), clip={"x": 0, "y": 0, "width": w, "height": h})
             page.close()
             rep["shot"].append(str(e["n"]))
         browser.close()
+    try:
+        old = _load_json(run / DRAWN_COLORS) if (run / DRAWN_COLORS).is_file() else {}
+    except (OSError, ValueError):
+        old = {}
+    (run / DRAWN_COLORS).parent.mkdir(parents=True, exist_ok=True)
+    (run / DRAWN_COLORS).write_text(json.dumps({**old, **{str(e["n"]): accent for e, _s, _o in todo}}, indent=1), encoding="utf-8")
     return rep
 
 
@@ -3983,8 +4048,7 @@ def shoot_underlays(run: Path, only_via: "str | None" = None) -> dict:
             for e, src, out in todo_d:
                 w, h = int(e["expected_px"]["w"]), int(e["expected_px"]["h"])
                 page = browser.new_page(viewport={"width": w, "height": h})
-                page.goto(src.resolve().as_uri())
-                page.wait_for_load_state("networkidle")
+                _open_drawn(page, src, _drawn_accent(run))
                 out.parent.mkdir(parents=True, exist_ok=True)
                 page.screenshot(path=str(out), clip={"x": 0, "y": 0, "width": w, "height": h})
                 page.close()
@@ -4025,7 +4089,8 @@ def drawn_stale(run: Path) -> "list[str]":
             continue
         src = run / (e.get("drawn_file") or f"{slide_form.DRAWN_DIR}/{slide_form.drawn_name(e['n'])}")
         png = run / SLIDES_DIR / e["out_name"]
-        if src.is_file() and (not png.is_file() or png.stat().st_mtime < src.stat().st_mtime):
+        if src.is_file() and (not png.is_file() or png.stat().st_mtime < src.stat().st_mtime
+                              or _drawn_color_changed(run, e["n"])):
             out.append(str(e["n"]))
     return out
 
@@ -4933,7 +4998,7 @@ def compose_pptx(run: Path) -> dict:
 
 
     all_slides, deck_overrides = _apply_deck_overrides(all_slides, run)
-    all_slides = _drop_resolved(all_slides, _resolved_tags(run))
+    all_slides = _drop_resolved(all_slides, _resolved_tags(run, all_slides))
     all_slides = background_plan.attach(all_slides, skin)
     lost_bg = background_plan.unassigned(all_slides, skin)
     by_n = {str(s.get("n")): s for s in all_slides}

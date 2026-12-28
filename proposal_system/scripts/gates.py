@@ -12,7 +12,7 @@ SCHEMA_VERSION = 1
 GATES_NAME = "gates.json"
 
 PROFILES = ("full", "standard", "express")
-DEFAULT_PROFILE = "standard"
+DEFAULT_PROFILE = "full"
 
 
 SKIPPABLE_GATE_IDS = ("design_refs", "skeleton_review", "wireframe_review", "theme_confirm")

@@ -483,7 +483,7 @@ def _run_status_summary(run: Path) -> "dict | None":
     human_skippable = False
     reopen = None
     if kind == "done":
-        label = "완료 · ship 단계"
+        label = "완료 · PPTX까지 만들었습니다" if (run / "deck.pptx").is_file() else "12 확인 끝 · PPTX는 아직 안 만들었습니다"
     elif kind == "checkpoint":
         cp = nxt.get("checkpoint")
         human = pipeline_state.is_human(cp)
@@ -522,7 +522,8 @@ def _run_status_summary(run: Path) -> "dict | None":
         label = "「에이전트 차례」 · 에이전트가 글·이미지를 만듭니다"
     elif kind == "command":
         stg = nxt.get("stage")
-        label = "진행 중 · 다음: " + pipeline_state.STAGE_LABEL.get(stg, stg or "다음 단계")
+        label = ("12 확인 끝 · PPTX는 아직 안 만들었습니다" if stg == "approve"
+                 else "진행 중 · 다음: " + pipeline_state.STAGE_LABEL.get(stg, stg or "다음 단계"))
     else:
         label = "상태 미상"
     workorder = _image_workorder(run) if human_gate == "design_refs" else None
@@ -1224,7 +1225,10 @@ def _slides_view(run: Path) -> "dict | None":
                   for k, v in (slide.get("fields") or {}).items()]
         rows.append({"key": key, "n": s.get("n"), "title": slide.get("title") or "",
                      "message": slide.get("message") or "", "fields": fields,
-                     "key_in_body": page_structure.drop(run),
+
+                     "key_in_body": page_structure.drop(run) and s.get("render") == "html_form" and not imagedeck._closing_text_only(s, slide),
+                     "key_over": page_structure.drop(run) and s.get("render") != "html_form",
+                     "text_only": imagedeck._closing_text_only(s, slide),
                      "flags": list(s.get("flags") or []), "missing": list(s.get("missing_binds") or []),
                      "image_url": _rel_url(run, img), "verdict": verdict, "note": h.get("note") or "",
                      "redrawn": redrawn, "session": session.get(key) or {},
@@ -1269,6 +1273,24 @@ def set_slide_verdict(run_id, key, verdict, note) -> dict:
     p.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     after = _slides_view(run) or {}
     return {"ok": True, "seen": after.get("seen"), "fix": after.get("fix"), "redo_cli": after.get("redo_cli")}
+
+
+def _deck_slides(run: Path) -> list:
+    try:
+        doc = json.loads((run / "deck.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [{"n": i, "id": str(s.get("slide_id") or i), "title": s.get("title") or "", "key": s.get("key_message") or "",
+             "role": s.get("role") or "", "template_id": s.get("template_id") or "", "body": len(s.get("body") or [])}
+            for i, s in enumerate((doc.get("slides") or []) if isinstance(doc, dict) else [], 1) if isinstance(s, dict)]
+
+
+def _substeps_view(run: Path, key, nxt: dict) -> "dict | None":
+    v = substeps.view(key, nxt)
+    for it in (v or {}).get("items") or []:
+        if it["key"] == "review" and it["state"] == "done" and not review.load_choice(run):
+            it["state"], it["label"] = "skip", "검토 의견 — 안 고름"
+    return v
 
 
 def _preview_view(run: Path) -> dict:
@@ -1359,8 +1381,10 @@ def run_summary(run_id: str) -> dict:
         "theme_plan": theme_plan.view(run),
         "structure": _structure_view(run),
         "ref_table": ref_table.view(run, current_key),
-        "substeps": substeps.view(current_key, nxt),
+        "substeps": _substeps_view(run, current_key, nxt),
         "saved": _saved_marks(run),
+        "theme_saved": _theme_saved(run),
+        "final_gaps": review_resolve.final_gaps(run) if gate == "design" else [],
         "review": _review_view(run, gate, nxt),
         "look": {**look.view(run, SKINS_DIR), "refs": look.list_refs(run),
                  "frozen": design_contract.path(run).is_file()},
@@ -1377,6 +1401,7 @@ def run_summary(run_id: str) -> dict:
         "preview": _preview_view(run),
         "images_url": _rel_url(run, run / "deck.images.html"),
         "final_url": _rel_url(run, run / "deck.final.html"),
+        "deck_slides": _deck_slides(run),
         "ref_board": board, "style": style, "skeleton": _skeleton_view(run),
         "rewind": {g: {**pt, "label": pipeline_state.CHECKPOINT_LABEL.get(g, g)}
                    for g, pt in rewind.points(run).items()},
@@ -1445,8 +1470,8 @@ def _review_mode(run: Path) -> str:
 
 
 def _review_view(run: Path, gate, nxt: dict) -> dict:
-    where = "05" if gate == "decision" else ("ship" if nxt.get("kind") == "done" else None)
-    items = review_resolve.open_items(run) if where else []
+    where = "05" if gate == "decision" else ("ship" if nxt.get("kind") == "done" or nxt.get("stage") == "approve" else None)
+    items = review_resolve.open_items(run, undecided=where == "ship") if where else []
     return {"where": where, "open": items, "mode": _review_mode(run)}
 
 
@@ -1667,7 +1692,9 @@ def set_slide_form(run_id, picks) -> dict:
     route = {"image_infographic": "이미지 슬라이드가 있어 이미지 경로로 만든다(나머지 슬라이드는 검토 덱에서 찍어 섞는다)",
              "html_editable": "이미지 슬라이드가 없어 HTML 경로로 만든다"}.get(got["route"], "")
     return {"ok": True, "saved": got["saved"], "route": got["route"],
-            "next": f"{got['saved']}장을 정했습니다. {route}".strip()}
+            "next": f"{got['saved']}장을 정했습니다. {route}".strip()
+                    + (" 「슬라이드 배치」는 이미 있어 그대로입니다 — 바꾼 슬라이드의 배치를 다시 정하려면 에이전트에게 알려 주세요."
+                       if (run / "wireframe.json").is_file() and not (run / "ref_board.json").is_file() else "")}
 
 
 def set_deck_form(run_id, draw, motion, allow=None) -> dict:
@@ -1737,6 +1764,17 @@ def _saved_marks(run: Path) -> dict:
     return out
 
 
+def _theme_saved(run: Path) -> dict:
+    def hm(doc) -> str:
+        at = str(doc.get("at") or "") if isinstance(doc, dict) else ""
+        return at[11:16] if len(at) >= 16 else ""
+    lk = _json_or(run / "look.json", {})
+    lk = lk if isinstance(lk, dict) else {}
+    out = {"key": hm(lk) if lk.get("kind") else "", "cover": hm(lk.get("cover")),
+           "tplan": hm(_json_or(run / "theme_plan_pick.json", {})), "tref": hm(_json_or(run / "theme_mode.json", {}))}
+    return {k: v for k, v in out.items() if v}
+
+
 def _after_save(run_id, res: dict) -> dict:
     try:
         run = _validated_run_dir(run_id)
@@ -1762,6 +1800,14 @@ def _after_save(run_id, res: dict) -> dict:
     return res
 
 
+def _ship_turn(run: Path, cmd: str) -> dict:
+    if (run / "deck.pptx").is_file():
+        return {"can": False, "who": "done", "pptx": True, "command": "",
+                "why": "PPTX까지 만들었습니다 - 더 할 일이 없습니다. 12 확인을 다시 한 뒤라면 채팅에서 PPTX를 다시 만들어 달라고 하세요."}
+    return {"can": False, "who": "ship", "command": cmd, "say": f"「{run.name} PPTX 만들어줘」",
+            "why": "12 확인은 끝났고, PPTX는 아직 만들지 않았습니다."}
+
+
 def _go_next(run: Path) -> dict:
     lk = run / ".go.lock"
     try:
@@ -1778,7 +1824,7 @@ def _go_next(run: Path) -> dict:
     cmd = str(nxt.get("command") or "")
     say = f"「{run.name} run go」"
     if kind == "done":
-        return {"can": False, "who": "done", "why": "공정이 끝났습니다 - 출하(ship)만 남았습니다.", "command": cmd}
+        return _ship_turn(run, cmd)
     if kind == "llm" and str(nxt.get("why") or "").startswith("「에이전트 차례」 「전체 디자인」 레퍼런스"):
         return {"can": False, "who": "session", "say": say,
                 "why": "「에이전트 차례」입니다 - 에이전트가 레퍼런스에서 테마 적용안(배경 모양·제목 띠·색)을 읽어 올 차례입니다 - 채팅에 go라고 치세요."}
@@ -1806,9 +1852,9 @@ def _go_next(run: Path) -> dict:
                 return {"can": True, "confirm": False, "label": "▶ 확인한 대로 이어 가기",
                         "why": "확인이 기록됐습니다 - 이어 갈 수 있습니다."}
             btn = {"our_files": "다 올렸어요 버튼(또는 자료 없이 진행 버튼)",
-                   "our_answers": "답 다 했어요 버튼(또는 답 없이 진행 버튼)"}.get(cp, "검토 완료 버튼(또는 건너뛰기)")
+                   "our_answers": "답 다 했어요 버튼(또는 답 없이 진행 버튼)"}.get(cp, "검토 완료 버튼" + ("(또는 건너뛰기)" if summ.get("human_skippable") else ""))
             return {"can": False, "who": "human",
-                    "why": f"사람 확인 차례입니다 - 위 {btn}를 먼저 눌러 주세요."}
+                    "why": f"사람 확인 차례입니다 - 위 {btn}을 먼저 눌러 주세요."}
         if cp == "research":
             inst = pipeline_state.notice_institution(run)
             who = f"「{inst}」" if inst else "발주처"
@@ -1819,7 +1865,9 @@ def _go_next(run: Path) -> dict:
         return {"can": True, "confirm": True, "label": "이 관문 넘기고 진행",
                 "why": f"건너뛸 수 있는 「확인 관문」({label})에서 멈춰 있습니다 - 넘기고 이어 갑니다."}
     if kind == "command" and any(k in cmd for k in _NOT_BY_GO):
-        who = _produce_who() if "--produce" in cmd else "출하는 사람이 정합니다"
+        if "--produce" not in cmd:
+            return _ship_turn(run, cmd)
+        who = _produce_who()
         return {"can": False, "who": "session", "why": f"{who} - 에이전트에게 맡기거나 터미널에서 돌려 주세요.",
                 "command": cmd, "say": say}
 
@@ -2038,6 +2086,11 @@ def _skeleton_view(run: Path) -> "dict | None":
     except (OSError, ValueError):
         return None
     slides = [s for s in doc.get("slides") or [] if isinstance(s, dict)]
+    deck = _deck_slides(run) if (run / "storyline.json").is_file() else []
+    if deck:
+        return {"scenario": (doc.get("meta") or {}).get("scenario"), "editable": False, "from_deck": True,
+                "slides": [{"src": s["n"], "section": s["role"], "title": s["title"], "message": s["key"],
+                            "template_id": s["template_id"], "example": False, "bullets": s["body"]} for s in deck]}
     return {"scenario": (doc.get("meta") or {}).get("scenario"),
             "editable": not (run / "storyline.json").is_file(),
             "slides": [{"src": s.get("n"), "section": s.get("section") or "", "title": s.get("title") or "",
@@ -2381,7 +2434,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in run_actions:
             try:
                 res = run_actions[self.path]()
-                if self.path in AFTER_SAVE and isinstance(res, dict) and res.get("ok"):
+                if self.path in AFTER_SAVE and isinstance(res, dict) and res.get("ok") and not payload.get("more"):
                     res = _after_save(payload.get("run_id"), res)
                 self._json(200, res)
             except RequestError as e:

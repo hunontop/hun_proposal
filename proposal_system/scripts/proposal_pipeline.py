@@ -2102,8 +2102,12 @@ def _produce_todo(run: Path) -> list[dict]:
 def _produce_plan(run: Path, model: str) -> int:
     cu = imagedeck.codex_usage
     todo = _produce_todo(run)
-    ai = [s for s in todo if s.get("render") != "capture" or imagedeck.capture_slides.mode(run, s["n"]) == "ai"]
-    print(f"[생산 계획] 만들 슬라이드 {len(todo)}개(그중 AI가 그리는 슬라이드 {len(ai)}개) · 모델 {model}")
+
+    ai = [s for s in todo if s.get("render") != "html_form"
+          and (s.get("render") != "capture" or imagedeck.capture_slides.mode(run, s["n"]) == "ai")]
+    rest = len(todo) - len(ai)
+    print(f"[생산 계획] AI가 그리는 슬라이드 {len(ai)}개 · 모델 {model}"
+          + (f" (그 밖에 {rest}개는 AI 그림이 아니다 — HTML을 찍거나 실제 캡처를 조립)" if rest else ""))
     _model_plan_report(run, model)
     for jobs in (1, 2, cu.MAX_JOBS):
         print(f"  {'한 장씩' if jobs == 1 else f'동시에 {jobs}장'}: 약 {-(-cu.estimate(len(ai), jobs) // 60)}분")
@@ -2275,7 +2279,9 @@ def wireframe_cmd(args: argparse.Namespace) -> int:
         out_dir = run / "wireframe_prompt"
         out_dir.mkdir(exist_ok=True)
         write_text(out_dir / "prompt.md", prompt)
-        _record_state(run, "wireframe_bundle", artifacts={"prompt": str(out_dir / "prompt.md")})
+        _record_state(run, "wireframe_bundle", artifacts={"prompt": str(out_dir / "prompt.md")},
+                      deck_sha=pipeline_state.file_sha(deck_path),
+                      picks_sha=pipeline_state.wireframe_picks_sha(run))
         print(f"[WIREFRAME BUNDLE] {display_path(out_dir / 'prompt.md')} "
               f"(slides={len(deck.get('slides', []))}) — 결정기(LLM)에 주고 wireframe.json을 run 루트에 수거")
         if not getattr(args, "wf_apply", False):
@@ -4205,6 +4211,13 @@ def _go_cmd_locked(run: Path, args: argparse.Namespace) -> int:
 
             if gate in gates.GATE_IDS:
                 gd = gates.decide(run, gate)
+                if gd["action"] == "auto_pass" and gate == "theme_confirm":
+
+
+                    _go_background_plan(run)
+                    _go_theme_preview(run)
+                    if _run_state_view(run)["next"].get("checkpoint") != gate:
+                        continue
                 if gd["action"] == "auto_pass":
                     gates.write_auto_ack(run, gate, gd)
                     pipeline_state.clear_checkpoint(run, gate)
@@ -4236,6 +4249,10 @@ def _go_cmd_locked(run: Path, args: argparse.Namespace) -> int:
             (step["kind"] == "llm" and step.get("for_stage") == "design_contract"):
         _go_background_plan(run)
         _go_theme_preview(run)
+
+
+        view = _run_state_view(run)
+        step = view["next"]
 
 
     try:
@@ -4327,7 +4344,7 @@ def ship_cmd(args: argparse.Namespace) -> int:
     _require_human_ack(run, "design")
 
 
-    _open = review_resolve.open_items(run)
+    _open = review_resolve.open_items(run, undecided=True)
     if _open:
         print(f"[SHIP 경고] 「확인 필요」 {len(_open)}건이 남은 채 승인한다 — 사람에게 목록을 보이고 물어라"
               f"(run 화면 「확인 필요」에서 채우거나 「이대로 확정」하면 다시 묻지 않는다):", file=sys.stderr)
@@ -4457,9 +4474,10 @@ def _master_apply_cmd(run: Path, args: argparse.Namespace) -> int:
     for w in validation["warnings"]:
         print(f"[SURFACE] {w}")
     if validation["errors"]:
-        for e in validation["errors"]:
-            print(f"[INVALID] {e}", file=sys.stderr)
-        raise PipelineInputError(f"master_design 검증 실패({len(validation['errors'])}건) — 적용 중단(SSOT 안전)")
+
+        raise PipelineInputError(
+            f"master_design 검증 실패({len(validation['errors'])}건) — 적용 중단(SSOT 안전)"
+            + "".join(f"\n  [INVALID] {e}" for e in validation["errors"]))
 
     k_errors, k_warnings = knowledge_ledger.validate_knowledge_used(doc, "master_design")
     if k_errors:
@@ -5028,8 +5046,8 @@ def main() -> int:
                          help="공고 선택 출처(결정 8). 미지정 시 --bid는 dashboard/feedback.json Go 기록과 대조해 "
                               "자동 실측(없으면 unspecified) / --brief는 user 기본. 사람 선별이 아니면 agent로 명시.")
     p_start.add_argument("--gates", choices=list(gates.PROFILES), default=None,
-                         help="W31 리허설 관문 프로파일(full=전 관문 정지 · standard(기본)=회의 관문만 "
-                              "정지 · express=비스킵 2종도 조건부). 미지정 시 gates.json 없음(=standard 취급).")
+                         help="W31 리허설 관문 프로파일(full(기본)=전 관문 정지 · standard=회의 관문만 "
+                              "정지 · express=비스킵 2종도 조건부). 미지정 시 gates.json 없음(=full 취급).")
     p_start.add_argument("--company", default=None,
                          help="W31 리허설(선택): 제안사 프로필 창고(proposal_system/companies/<id>)에서 "
                               "이 run에 쓸 회사를 선택(run/company_selection.json에 기록). 미지정 시 현행 동작 불변 "

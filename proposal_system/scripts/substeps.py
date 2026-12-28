@@ -16,7 +16,7 @@ STEPS: dict[str, list[tuple[str, str, str, str, list[tuple[str, str]]]]] = {
     "05": [
         ("volume", "분량 조정", "agent", "volSec", [("stage", "volume_adjust"), ("in", "분량 조정")]),
         ("review", "검토 의견", "agent", "revSec", [("stage", "review_run"), ("in", "review_result"), ("in", "검토 의견")]),
-        ("decision", "내용 확인", "human", "statusSec", [("cp", "decision"), ("stage", "review_resolve")]),
+        ("decision", "내용 확인", "human", "deckSec", [("cp", "decision"), ("stage", "review_resolve")]),
     ],
     "06": [
         ("refs_in", "06 시작 정하기", "human", "lookSec", [("cp", "refs_in")]),
@@ -27,7 +27,7 @@ STEPS: dict[str, list[tuple[str, str, str, str, list[tuple[str, str]]]]] = {
         ("structure_pick", "부제 줄·쪽 역할 고르기", "human", "structSec", [("await", "structure")]),
         ("ref_board", "「슬라이드별 제작 방식」 고르기", "human", "sfSec", [("await", "ref_board")]),
         ("wireframe", "「슬라이드 배치」 짜기", "agent", "sfSec", [("in", "wireframe.json"), ("stage", "wireframe_apply")]),
-        ("wireframe_review", "「슬라이드 배치」 확인", "human", "sfSec", [("cp", "wireframe_review")]),
+        ("wireframe_review", "「슬라이드 배치」 확인", "human", "deckSec", [("cp", "wireframe_review")]),
     ],
     "07": [
         ("theme_plan_read", "테마 구성 제안", "agent", "themeSec", [("in", "theme_plan.json")]),
@@ -38,7 +38,8 @@ STEPS: dict[str, list[tuple[str, str, str, str, list[tuple[str, str]]]]] = {
         ("theme_confirm", "테마 확정", "human", "themeSec", [("cp", "theme_confirm")]),
     ],
     "08": [
-        ("prompts", "이미지 프롬프트 묶기", "engine", "promptSec", [("stage", "imagedeck_bundle"), ("stage", "imagedeck_drawn")]),
+        ("prompts", "이미지 프롬프트 묶기", "engine", "promptSec", [("stage", "imagedeck_bundle")]),
+        ("underlay", "「배치 가안」 짜기", "agent", "promptSec", [("stage", "imagedeck_drawn"), ("in", "drawn_prompts")]),
         ("prompt_ack", "프롬프트·레퍼런스 확인", "human", "promptSec", [("cp", "imagedeck_prompt_ack")]),
     ],
     "11": [
@@ -46,7 +47,7 @@ STEPS: dict[str, list[tuple[str, str, str, str, list[tuple[str, str]]]]] = {
     ],
     "12": [
         ("compose", "완성 덱 조립", "engine", "statusSec", [("stage", "imagedeck_compose"), ("stage", "stage9_apply")]),
-        ("design", "완성 덱 승인", "human", "freeSec", [("cp", "design")]),
+        ("design", "완성 덱 승인", "human", "deckSec", [("cp", "design")]),
     ],
 }
 WHO = {"human": "사람", "agent": "AI", "engine": "진행 버튼"}

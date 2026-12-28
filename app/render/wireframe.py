@@ -93,7 +93,10 @@ def _slot_resolves(slot: dict, slide: dict) -> "dict | None":
         if isinstance(val, dict) and val:
             return val
         if val not in (None, "", [], {}):
-            return {"body": val}
+            req = (_compose()._contracts()["pieces"].get(slot.get("piece") or "") or {}).get("requires") or []
+            return {binds: val} if binds in req else {"body": val}
+        if binds == "key_message" and str(slide.get("key_message") or "").strip():
+            return {"body": slide["key_message"]}
     return None
 
 

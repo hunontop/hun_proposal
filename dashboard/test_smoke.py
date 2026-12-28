@@ -7137,6 +7137,7 @@ class GatesProfileSmoke(unittest.TestCase):
         run.mkdir(parents=True)
         pipeline_state.init(run, mode="direct", input_kind="bid", input_ref="T")
         pipeline_state.clear_checkpoint(run, "decision")
+        gates.save_config(run, profile="standard")
         st = pipeline_state.load(run)
         st["stages"].update({
             "render": self._stg(2), "review_resolve": self._stg(2),
@@ -7168,11 +7169,11 @@ class GatesProfileSmoke(unittest.TestCase):
         for gid in gates.GATE_IDS:
             self.assertEqual("auto", gates.PROFILE_DEFAULTS["express"][gid])
 
-    def test_no_gates_json_defaults_to_standard(self):
+    def test_no_gates_json_defaults_to_full(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
             cfg = gates.load_config(run)
-        self.assertEqual("standard", cfg["profile"])
+        self.assertEqual("full", cfg["profile"])
         self.assertEqual("default", cfg["source"])
         self.assertEqual({}, cfg["overrides"])
 
@@ -7204,6 +7205,7 @@ class GatesProfileSmoke(unittest.TestCase):
     def test_missing_signal_permissive_for_skippable_gate(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
+            gates.save_config(run, profile="standard")
             d = gates.decide(run, "skeleton_review")
         self.assertFalse(d["signal"]["available"])
         self.assertEqual("auto_pass", d["action"])
@@ -9008,6 +9010,7 @@ class KCPacketSmoke(unittest.TestCase):
     def test_review_scaffold_includes_knowledge_check_by_default(self):
         with tempfile.TemporaryDirectory() as td:
             run = self._bundled_run(td)
+            gates.save_config(run, profile="standard")
             imagedeck.review_scaffold(run)
             text = (run / "imagedeck_review.md").read_text(encoding="utf-8")
         self.assertIn("지식 대조", text)
@@ -9144,6 +9147,7 @@ class EpsilonPacketSmoke(unittest.TestCase):
     def test_web_usage_forces_conditional_gate_stop(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
+            gates.save_config(run, profile="standard")
             knowledge_ledger.record(run, "wireframe", {"cards": [], "web": [
                 {"url": "https://example.com/ref", "purpose": "레퍼런스 무드보드"}
             ]})
@@ -9155,6 +9159,7 @@ class EpsilonPacketSmoke(unittest.TestCase):
     def test_no_web_usage_does_not_force_stop(self):
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
+            gates.save_config(run, profile="standard")
             knowledge_ledger.record(run, "wireframe", {"cards": ["카드A"], "web": []})
             decision = gates.decide(run, "wireframe_review")
         self.assertNotEqual("stop", decision["action"])
@@ -12156,10 +12161,10 @@ class LookAndRefsSmoke(unittest.TestCase):
         self.assertIn('id="keyHost11"', k11)
         for k in ("이미 그린 이미지 슬라이드", "07로 되돌아가기", "보관 폴더", "사용량"):
             self.assertIn(k, k11)
-        self.assertIn('"11":"slidesSec,lookSec,keySec11"', page)
+        self.assertIn('"11":"slidesSec,deckSec,lookSec,keySec11"', page)
         self.assertIn("function placeKeyCard", page)
 
-        self.assertIn('"05":"volSec,revSec,styleSec,quickSec,skelSec","06":"lookSec,formSec,stSec,structSec,sfSec,skelSec"', page)
+        self.assertIn('"05":"deckSec,volSec,revSec,styleSec,quickSec,skelSec","06":"lookSec,formSec,stSec,structSec,sfSec,deckSec,skelSec"', page)
         self.assertIn('if(view==="05"&&D.skip_06){ids.add("formSec");ids.add("sfSec");}', page)
         sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
         self.assertIn('"skip_06": pipeline_state.render_route(run) == ("image_infographic", "off")', sv)
@@ -12819,7 +12824,7 @@ class FreeEditSmoke(unittest.TestCase):
         self.assertIn('"/api/free-revert"', sv)
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
         self.assertIn('id="freeSec"', page)
-        self.assertIn('"12":"freeSec"', page)
+        self.assertIn('"12":"deckSec,freeSec"', page)
 
 
 class RunPageSplitLayoutSmoke(unittest.TestCase):
@@ -14729,7 +14734,7 @@ class PageStructureSmoke(unittest.TestCase):
 
     def test_screens(self):
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
-        for k in ('id="structSec"', "function paintStruct(", "/api/structure-pick", '"06":"lookSec,formSec,stSec,structSec,sfSec,skelSec"',
+        for k in ('id="structSec"', "function paintStruct(", "/api/structure-pick", '"06":"lookSec,formSec,stSec,structSec,sfSec,deckSec,skelSec"',
                   "본문에 있어야 할 핵심 문장"):
             self.assertIn(k, page)
         sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
@@ -15205,7 +15210,7 @@ class SubstepsAndStatesSmoke(unittest.TestCase):
                   '"할 일"', "✓ 끝남", "j.current?subsHtml()"):
             self.assertIn(k, page)
         sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
-        self.assertIn('"substeps": substeps.view(current_key, nxt)', sv)
+        self.assertIn('"substeps": _substeps_view(run, current_key, nxt)', sv)
 
 
 class OneClickAckSmoke(unittest.TestCase):
@@ -15325,7 +15330,7 @@ class Rehearsal11FrictionsSmoke(unittest.TestCase):
         for k in ("function paintTodoSum(", 'id="todoSum"', "뒤에 다시 고름", 'x.who==="human"&&x.state==="later"', "할 일 ${left}개 남음"):
             self.assertIn(k, page)
         self.assertNotIn('id="refPickS"', page)
-        self.assertEqual("statusSec", next(x[3] for x in substeps.STEPS["05"] if x[0] == "decision"))
+        self.assertEqual("deckSec", next(x[3] for x in substeps.STEPS["05"] if x[0] == "decision"))
         pp = (REPO_ROOT / "proposal_system" / "scripts" / "proposal_pipeline.py").read_text(encoding="utf-8")
         self.assertIn("[GO 정지] 사람 결정 필요 — {_what}", pp)
         self.assertIn("결과 JSON은 **run 루트**의", pp)
@@ -15333,6 +15338,315 @@ class Rehearsal11FrictionsSmoke(unittest.TestCase):
         hg = (REPO_ROOT / "app" / "render" / "htmlgen.py").read_text(encoding="utf-8")
         self.assertIn("align-self: stretch", hg)
         self.assertIn("any(not d or len(l) > 18 for l, d in pairs)", hg)
+
+
+class Rehearsal11FollowupSmoke(unittest.TestCase):
+
+    def test_212_prompt_stale_by_deck_content(self):
+        stale = pipeline_state.wireframe_prompt_stale
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            self.assertFalse(stale(run, {}))
+            deck = run / "deck.json"
+            deck.write_text('{"slides": [1]}', encoding="utf-8")
+            self.assertTrue(stale(run, {}))
+            (run / "wireframe_prompt").mkdir()
+            prompt = run / "wireframe_prompt" / "prompt.md"
+            prompt.write_text("x", encoding="utf-8")
+            entry = {"deck_sha": pipeline_state.file_sha(deck)}
+            os.utime(prompt, (1000, 1000))
+            self.assertFalse(stale(run, entry))
+            self.assertTrue(stale(run, {}))
+            deck.write_text('{"slides": [1, 2]}', encoding="utf-8")
+            os.utime(prompt, None)
+            self.assertTrue(stale(run, entry))
+
+    def test_212_next_step_rebundles_until_layout_is_written(self):
+        with tempfile.TemporaryDirectory() as td:
+            run = WireframeGateSmoke._at_wireframe_boundary(self, td, decision_cleared=True)
+            (run / "deck.json").write_text('{"slides": []}', encoding="utf-8")
+            (run / "wireframe_prompt").mkdir(exist_ok=True)
+            (run / "wireframe_prompt" / "prompt.md").write_text("x", encoding="utf-8")
+            pipeline_state.record(run, "wireframe_bundle", deck_sha="old")
+            self.assertEqual("wireframe_bundle", pipeline_state.resolve(run)["next"].get("stage"))
+            pipeline_state.record(run, "wireframe_bundle", deck_sha=pipeline_state.file_sha(run / "deck.json"))
+            self.assertNotEqual("wireframe_bundle", pipeline_state.resolve(run)["next"].get("stage"))
+            pipeline_state.record(run, "wireframe_bundle", deck_sha="old")
+            (run / "wireframe.json").write_text("{}", encoding="utf-8")
+            self.assertEqual("wireframe_apply", pipeline_state.resolve(run)["next"].get("stage"))
+
+    def test_215_go_reads_turn_again_after_preview(self):
+        pp = (REPO_ROOT / "proposal_system" / "scripts" / "proposal_pipeline.py").read_text(encoding="utf-8")
+        i = pp.index("        _go_background_plan(run)\n        _go_theme_preview(run)\n")
+        j = pp.index("view = _run_state_view(run)", i)
+        self.assertLess(j, pp.index("journey_folders.sync(run)", i))
+        self.assertIn('step = view["next"]', pp[j:j + 120])
+
+    def test_216_reject_reason_is_in_the_error(self):
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            (run / imagedeck.MASTER_DESIGN_NAME).write_text("{}", encoding="utf-8")
+            with mock.patch.object(imagedeck, "validate_master_design",
+                                   return_value={"errors": ["제목 띠 높이가 모자람"], "warnings": []}):
+                with self.assertRaises(proposal_pipeline.PipelineInputError) as cm:
+                    proposal_pipeline._master_apply_cmd(run, SimpleNamespace(master_file=None))
+        self.assertIn("[INVALID] 제목 띠 높이가 모자람", str(cm.exception))
+
+
+class ThemeBlocksSmoke(unittest.TestCase):
+
+    def test_saved_time_per_block(self):
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            self.assertEqual({}, server._theme_saved(run))
+            (run / "look.json").write_text(json.dumps({"cover": {"tone": "dark", "at": "2026-12-27T23:00:38"}}), encoding="utf-8")
+            self.assertEqual({"cover": "23:00"}, server._theme_saved(run))
+            (run / "look.json").write_text(json.dumps({"kind": "ref", "at": "2026-12-27T22:59:14",
+                                                       "cover": {"tone": "dark", "at": "2026-12-27T23:00:38"}}), encoding="utf-8")
+            (run / "theme_mode.json").write_text(json.dumps({"mode": "all", "at": "2026-12-27T23:03:25"}), encoding="utf-8")
+            self.assertEqual({"key": "22:59", "cover": "23:00", "tref": "23:03"}, server._theme_saved(run))
+            (run / "look.json").write_text("[]", encoding="utf-8")
+            self.assertEqual({"tref": "23:03"}, server._theme_saved(run))
+
+    def test_screen(self):
+        import substeps
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        for k in ("key", "cover", "tplan", "tref", "shots"):
+            self.assertEqual(1, page.count(f'data-blk="{k}"'))
+        keys = {x[0] for x in substeps.STEPS["07"] if x[2] == "human"}
+        self.assertEqual({"theme_plan_pick", "theme_confirm"}, keys)
+        self.assertIn('({theme_plan_pick:"tplan",theme_confirm:"shots"})[now.key]', page)
+        self.assertIn('L.frozen?(themePassed()?" · 테마 확정됨', page)
+        self.assertIn('c.classList.contains("foldBtn")', page)
+
+
+class DeckReviewScreenSmoke(unittest.TestCase):
+
+    def setUp(self):
+        self.page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+
+    def test_deck_sits_at_the_gate(self):
+        import substeps
+        sec = {k: s for st in ("05", "06", "12") for k, _l, _w, s, _r in substeps.STEPS[st]}
+        for k in ("decision", "wireframe_review", "design"):
+            self.assertEqual("deckSec", sec[k])
+        self.assertIn('<div class="row actbar gateHere" data-gate="decision wireframe_review design"></div>', self.page)
+        i, j = self.page.index('<section id="deckSec"'), self.page.index('<section id="structSec"')
+        self.assertIn('id="skelPreview"', self.page[i:j])
+        self.assertEqual(1, self.page.count('id="skelPreview"'))
+        for k in ('id="pvWall"', 'id="pvNextFlag"', "function paintFolds(", "function paintSfOne(", 'id="sfMode"', "function deckWarns("):
+            self.assertIn(k, self.page)
+
+    def test_review_not_chosen_is_not_done_and_skeleton_shows_deck(self):
+        import server
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            nxt = {"kind": "checkpoint", "checkpoint": "decision"}
+            st = {x["key"]: x for x in server._substeps_view(run, "05", nxt)["items"]}
+            self.assertEqual("skip", st["review"]["state"]); self.assertIn("안 고름", st["review"]["label"])
+            with mock.patch.object(server.review, "load_choice", lambda r: "session"):
+                self.assertEqual("done", server._substeps_view(run, "05", nxt)["items"][1]["state"])
+            (run / "skeleton.json").write_text(json.dumps({"slides": [{"n": 1, "title": "[예시] 표지", "example": True}]}), encoding="utf-8")
+            self.assertEqual("[예시] 표지", server._skeleton_view(run)["slides"][0]["title"])
+            (run / "storyline.json").write_text("{}", encoding="utf-8")
+            (run / "deck.json").write_text(json.dumps({"slides": [{"slide_id": 1, "title": "가"}, {"slide_id": 2, "title": "나", "key_message": "요지"}]}), encoding="utf-8")
+            v = server._skeleton_view(run)
+            self.assertEqual(["가", "나"], [s["title"] for s in v["slides"]]); self.assertFalse(v["editable"])
+
+    def test_key_message_slot_and_named_binds_render(self):
+        from render import compose, wireframe
+        end = {"slide_id": 16, "title": "감사합니다", "key_message": "매일 여는 가게", "frame": "full", "fields": {},
+               "slots": [{"piece": "text_block", "size": "full", "binds": "key_message"}]}
+        html = compose.render_slide(end, [])
+        self.assertNotIn("검토요망", html); self.assertEqual(1, html.count("매일 여는 가게"))
+        toc = {"slide_id": 2, "title": "목차", "key_message": "순서", "frame": "full", "fields": {"items": [{"title": "가"}, {"title": "나"}]},
+               "slots": [{"piece": "agenda", "size": "full", "binds": "items"}]}
+        html = compose.render_slide(toc, [])
+        self.assertNotIn("검토요망", html); self.assertIn("나", html); self.assertIn("순서", html)
+        for s in (end, toc):
+            self.assertEqual(compose._slot_data(s["slots"][0], s), wireframe._slot_resolves(s["slots"][0], s))
+        plain = {"slide_id": 3, "title": "가", "frame": "full", "fields": {"note": "글"}, "slots": [{"piece": "text_block", "binds": "note"}]}
+        self.assertEqual({"body": "글"}, compose._slot_data(plain["slots"][0], plain))
+
+    def test_message_not_overlaid_twice_on_captured_body(self):
+        src = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
+        self.assertIn('_kmo = "" if s.get("render") == "html_form" else page_structure.overlay_msg(run, slide)', src)
+        import imagedeck
+        e = {"render": "html_form", "form_choice": "html"}
+        self.assertTrue(imagedeck._closing_text_only(e, {"template_id": "closing_thanks", "message": "요지"}))
+        self.assertFalse(imagedeck._closing_text_only(e, {"template_id": "closing_thanks", "bullets": ["연락처"]}))
+        self.assertFalse(imagedeck._closing_text_only({**e, "form_choice": "drawn"}, {"template_id": "closing_thanks"}))
+
+
+class AdvancedModeSmoke(unittest.TestCase):
+
+    def test_picks_after_bundle_make_prompt_stale(self):
+        import slide_form
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            (run / "storyline.json").write_text(json.dumps({"slides": [
+                {"n": 1, "title": "가", "template_id": "cover_slide"}, {"n": 2, "title": "나", "message": "요지"}]},
+                ensure_ascii=False), encoding="utf-8")
+            (run / "deck.json").write_text("{}", encoding="utf-8")
+            (run / "wireframe_prompt").mkdir()
+            (run / "wireframe_prompt" / "prompt.md").write_text("x", encoding="utf-8")
+            slide_form.record(run, {"2": {"draw": "image", "motion": False}})
+            entry = {"deck_sha": pipeline_state.file_sha(run / "deck.json"), "picks_sha": pipeline_state.wireframe_picks_sha(run)}
+            self.assertTrue(entry["picks_sha"])
+            slide_form.record(run, {"2": {"draw": "image", "motion": False}})
+            self.assertFalse(pipeline_state.wireframe_prompt_stale(run, entry))
+            slide_form.record(run, {"2": {"draw": "html", "motion": False}})
+            self.assertTrue(pipeline_state.wireframe_prompt_stale(run, entry))
+
+    def test_broken_state_keeps_progress(self):
+        with tempfile.TemporaryDirectory() as td, mock.patch("sys.stderr", new=io.StringIO()):
+            run = Path(td)
+            pipeline_state.init(run, mode="direct", input_kind="brief", input_ref="x")
+            pipeline_state.clear_checkpoint(run, "decision")
+            pipeline_state.record(run, "render")
+            pipeline_state.record(run, "review_resolve")
+            p = pipeline_state.state_path(run)
+            p.write_bytes(p.read_bytes()[:80])
+            pipeline_state.record(run, "wireframe_bundle")
+            st = pipeline_state.load(run)
+            self.assertEqual("direct", st["mode"])
+            self.assertTrue(st["checkpoints"]["decision"]["cleared_at"])
+            self.assertIn("render", st["stages"])
+            self.assertIn("wireframe_bundle", st["stages"])
+            self.assertEqual(1, len(list(run.glob("pipeline_state.json.broken-*"))))
+            self.assertEqual([], list(run.glob("*.tmp")))
+            with mock.patch.object(pipeline_state.os, "replace", side_effect=[PermissionError(), None]) as rep:
+                pipeline_state._replace(p, p)
+            self.assertEqual(2, rep.call_count)
+
+    def test_screen_points_at_the_waiting_place(self):
+        import substeps
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        i = page.index('awaiting_human==="ref_table"){ el.className')
+        self.assertLess(i, page.index('t==="pick"&&D.theme_plan&&'))
+        self.assertIn('jumpTo("lookSec")', page[i:i + 420])
+        llm = {"kind": "llm", "for_stage": "imagedeck_bundle", "command": "runs/x/drawn_prompts 의 프롬프트대로 …"}
+        self.assertEqual("underlay", substeps.find("08", llm))
+        self.assertEqual("prompts", substeps.find("08", {"kind": "command", "stage": "imagedeck_bundle"}))
+
+    def test_two_part_save_waits_for_second(self):
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        self.assertIn('{run_id:RUN,picks,more:!!spec}', page)
+        sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
+        self.assertIn('and not payload.get("more")', sv)
+
+    def test_auto_theme_pass_draws_preview_first(self):
+        pp = (REPO_ROOT / "proposal_system" / "scripts" / "proposal_pipeline.py").read_text(encoding="utf-8")
+        i = pp.index('if gd["action"] == "auto_pass" and gate == "theme_confirm":')
+        self.assertLess(pp.index("_go_theme_preview(run)", i), pp.index("gates.write_auto_ack(run, gate, gd)", i))
+
+
+class Rehearsal11SecondHalfSmoke(unittest.TestCase):
+
+    def setUp(self):
+        self.page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+
+    def test_plan_counts_only_ai_slides(self):
+        import proposal_pipeline as pp
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            (run / imagedeck.MANIFEST_NAME).write_text(json.dumps({"slides": [
+                {"n": "1", "render": "html", "out_name": "1.png"}, {"n": "2", "out_name": "2.png"},
+                {"n": "3", "render": "html_form", "form_choice": "drawn", "out_name": "3.png"}]}), encoding="utf-8")
+            out = io.StringIO()
+            with mock.patch("sys.stdout", new=out), mock.patch.object(pp.imagedeck.codex_usage, "probe",
+                                                                      side_effect=pp.imagedeck.codex_usage.UsageStop("x")):
+                pp._produce_plan(run, "m")
+            self.assertIn("AI가 그리는 슬라이드 1개", out.getvalue())
+            self.assertIn("그 밖에 1개", out.getvalue())
+
+    def test_drawn_vars_are_laid_and_checked(self):
+        import slide_form
+        ok = '<section class="slide drawn"><style>.a{--g:#111;color:var(--g);background:var(--accent-soft);top:var(--zz,1px)}</style></section>'
+        self.assertEqual([], slide_form.check_drawn(ok))
+        self.assertIn("--nope", " ".join(slide_form.check_drawn(ok.replace("var(--g)", "var(--nope)"))))
+        import look
+        self.assertEqual(slide_form.DRAWN_VARS, set(look.family("#0F1851")))
+        if not imagedeck._rasterize().available():
+            self.skipTest("playwright 없음")
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            (run / "drawn").mkdir()
+            (run / imagedeck.MANIFEST_NAME).write_text(json.dumps({"slides": [
+                {"n": "3", "render": "html_form", "form_choice": "drawn", "out_name": "3.png", "expected_px": {"w": 64, "h": 48}}]}), encoding="utf-8")
+            (run / "drawn" / "03.html").write_text('<body style="margin:0"><section class="slide drawn">'
+                                                   '<div style="height:48px;background:var(--accent)"></div></section></body>', encoding="utf-8")
+            for color, rgb in (("#E8590C", (232, 89, 12)), ("#0F1851", (15, 24, 81))):
+                with mock.patch.object(imagedeck.look, "key_color", lambda r, c=color: c):
+                    self.assertEqual(["3"], imagedeck.drawn_stale(run))
+                    self.assertEqual(["3"], imagedeck.shoot_drawn(run)["shot"])
+                    self.assertEqual([], imagedeck.drawn_stale(run))
+                self.assertEqual(rgb, Image.open(run / imagedeck.SLIDES_DIR / "3.png").convert("RGB").getpixel((30, 20)))
+
+    def test_paragraph_number_follows_the_toc(self):
+        import chrome_tpl
+        cls = {"1": "cover", "4": "divider"}
+        S = [{"n": "1", "title": "표지"}, {"n": "2", "section": "1. 소개", "title": "1. 소개"},
+             {"n": "3", "section": "2-1. 운영", "title": "하루 일과"}, {"n": "4", "title": "문장", "fields": {"statement": True}},
+             {"n": "5", "section": "전략", "title": "전략 1 · 상근"}, {"n": "6", "section": "4. 공헌", "title": "4. 공헌"}]
+        self.assertEqual({"2": 1, "3": 2, "6": 4}, imagedeck.para_numbers(S, cls))
+        plain = [{"n": "1"}, {"n": "2", "section": "가"}, {"n": "3", "section": "가"}, {"n": "4", "fields": {"statement": True}}, {"n": "5", "section": "나"}]
+        self.assertEqual({"2": 1, "3": 1, "5": 2}, imagedeck.para_numbers(plain, cls))
+        tpl = "<b>{{para_no}}</b>"
+        self.assertIn("data-empty", chrome_tpl.header_html(tpl, {"title": "2-1. 운영", "_para_no": 2}, "", ""))
+        self.assertIn(">2<", chrome_tpl.header_html(tpl, {"title": "하루 일과", "_para_no": 2}, "", ""))
+        self.assertEqual("", chrome_tpl.title_no("2026 계획"))
+
+    def test_decision_follows_a_moved_slide(self):
+        import review_resolve as rr
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            old = {"slides": [{"slide_id": 12, "title": "3. 사례", "review_needed": ["사례 확인 필요"]}]}
+            new = {"slides": [{"slide_id": 12, "title": "2-3. 수익성", "review_needed": ["원가"]},
+                              {"slide_id": 14, "title": "3. 사례 (1/2) — 가", "review_needed": ["사례 확인 필요"]}]}
+            (run / "deck.json").write_text(json.dumps(old), encoding="utf-8")
+            self.assertEqual(1, rr.waive_all(run))
+            doc = rr.load(run)
+            (run / "storyline.json").write_text(json.dumps({"slides": [
+                {"n": "12", "title": "2-3. 수익성", "flag": ["원가"]}, {"n": "14", "title": "3. 사례", "flag": "사례 확인 필요"}]}), encoding="utf-8")
+            self.assertEqual([("12", "open"), ("14", "waived")], [(g["n"], g["how"]) for g in rr.final_gaps(run)])
+            deck = json.loads(json.dumps(new))
+            self.assertEqual(1, rr.apply(deck, doc)["tags_removed"])
+            self.assertEqual([["원가"], []], [s["review_needed"] for s in deck["slides"]])
+            built, _ = rr.build_skeleton(run, new, doc)
+            self.assertEqual({12: "", 14: "waived"}, {i["slide_id"]: i["decision"] for i in built["items"]})
+            (run / "deck.json").write_text(json.dumps(new), encoding="utf-8")
+            self.assertEqual((2, 1), (len(rr.open_items(run)), len(rr.open_items(run, undecided=True))))
+            twin = {"slides": [dict(new["slides"][1], slide_id=k) for k in (14, 15)]}
+            self.assertEqual(0, rr.apply(twin, doc)["tags_removed"])
+
+    def test_after_12_says_one_thing(self):
+        import server
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            g = server._ship_turn(run, "x ship")
+            self.assertEqual("ship", g["who"]); self.assertFalse(g["can"]); self.assertIn("PPTX", g["say"])
+            (run / "deck.pptx").write_bytes(b"x")
+            self.assertEqual("done", server._ship_turn(run, "x ship")["who"])
+            with mock.patch.object(server.pipeline_state, "resolve", lambda r: {"next": {"kind": "command", "stage": "approve", "command": "p ship --run x --pptx"}}):
+                self.assertNotIn("다음: 승인", server._run_status_summary(run)["label"])
+        self.assertIn('if(g.who==="ship") return "ship"', self.page)
+
+    def test_confirm_asks_once_before_moving_on(self):
+        i, j = self.page.index("async function ack(decision){"), self.page.index('const r=await post("/api/ack"')
+        body = self.page[i:j]
+        self.assertIn('else if(decision==="confirm"&&!asked&&!(await confirmBox(ackMoveText()', body)
+        self.assertEqual(3, body.count("asked=") - body.count("let asked="))
+
+    def test_judging_text_matches_how_the_slide_is_made(self):
+        sv = (REPO_ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
+        self.assertIn('"key_over": page_structure.drop(run) and s.get("render") != "html_form"', sv)
+        self.assertIn("r.key_over?", self.page)
+
+    def test_status_tells_agent_the_web_moves_on(self):
+        text = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
+        self.assertIn("웹이 다음 사람 차례나 에이전트 차례까지 알아서 이어 간다", text)
 
 
 if __name__ == "__main__":
