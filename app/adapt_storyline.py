@@ -226,6 +226,7 @@ def _infer_template_id(
     key_message: str,
     body: list[str],
     catalog: dict[str, dict],
+    fields: dict | None = None,
 ) -> str | None:
     if not catalog:
         return None
@@ -254,7 +255,18 @@ def _infer_template_id(
         candidate = (score, -priority, template_id)
         if best is None or candidate > best:
             best = candidate
+    if best and best[2] in _ORG_TEMPLATES and not _org_ready(fields, body):
+        return None
     return best[2] if best else None
+
+
+_ORG_TEMPLATES = ("org_roles", "team_chart", "project_team_circles", "org_chart")
+
+
+def _org_ready(fields: dict | None, body: list[str]) -> bool:
+    if any((fields or {}).get(k) for k in ("teams", "lead", "roles")) or not body:
+        return True
+    return all(len(b) <= 40 or (":" in b[:20] or "：" in b[:20]) for b in body)
 
 
 def _existing_template_id(record: dict) -> str | None:
@@ -306,6 +318,7 @@ def adapt_storyline(
                 key_message=key_message,
                 body=body,
                 catalog=catalog,
+                fields=record.get("fields") if isinstance(record.get("fields"), dict) else None,
             )
             if template_id:
                 auto_assigned.append(sid)

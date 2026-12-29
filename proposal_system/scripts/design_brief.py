@@ -71,7 +71,7 @@ def _density(badge: dict, slide: dict) -> tuple[str, str]:
     bullets = int((badge.get("signals") or {}).get("bullets") or 0)
     if bullets >= _DENSE_BULLETS:
         return "dense", f"불릿 {bullets}개 — 정보 밀도가 높다."
-    return "normal", "기본값(스토리 피크가 아니면 normal — 결정 1)."
+    return "normal", "기본값(스토리 피크가 아니면 normal)."
 
 
 def _hero_haystack(slide: dict) -> str:
@@ -98,7 +98,7 @@ def _hero_candidate(slide_id: Any, category: str) -> dict:
         "suggested_layer": "background",
         "suggested_format": "jpg",
         "suggested_treatment": "사진풍 풀블리드 배경 + 하단 그라디언트 오버레이 55% (배경 위 한 문장 가독성)",
-        "why": (f"스토리 피크({category}) — 배경 이미지+한 문장(결정 1). 넣으려면 이 슬라이드에 "
+        "why": (f"스토리 피크({category}) — 배경 이미지+한 문장. 넣으려면 이 슬라이드에 "
                 f"프롬프트(주제)를 채운 배경 슬롯을 image_slots로 선언하라(빈 프롬프트는 생성 안 함)."),
     }
 
@@ -144,7 +144,7 @@ def build_default(
         slide = slides.get(sid, {})
         if sid in heroes:
             density = "hero"
-            why = f"스토리 피크({heroes[sid]}) — 배경 이미지+한 문장(결정 1). 상한 {_HERO_CAP}장."
+            why = f"스토리 피크({heroes[sid]}) — 배경 이미지+한 문장. 상한 {_HERO_CAP}장."
         else:
             density, why = _density(b, slide)
         rhythm.append({
@@ -189,7 +189,7 @@ def build_default(
         },
         "design_guides": {
             "selected": guide_ids,
-            "rationale": "가이드는 규칙층 SSOT — 브리핑은 id로 참조만 한다(규칙 텍스트 복제 금지).",
+            "rationale": "가이드가 규칙의 정본 — 브리핑은 id로 참조만 한다(규칙 텍스트 복제 금지).",
         },
         "skin": {
 
@@ -208,7 +208,7 @@ def build_default(
             "client_name": None, "client_logo": None,
             "proposer_name": None, "proposer_logo": None,
             "placement": {"client": "cover", "proposer": "all"},
-            "policy": "로고=실자산 필수(자동 생성 금지, 결정 5·6 대칭). 경로=절대 또는 repo/run 상대. 값을 채우면 디자인 적용(stage9/wireframe --apply)이 캐스케이드 최후승으로 반영한다.",
+            "policy": "로고=실자산 필수(자동 생성 금지). 경로=절대 또는 repo/run 상대. 값을 채우면 디자인 적용(stage9/wireframe --apply)이 캐스케이드 최후승으로 반영한다.",
         },
         "page_rhythm": {
             "default": "normal",
@@ -219,9 +219,9 @@ def build_default(
             "policy": {
                 "generatable": ["mood", "conceptual"],
                 "evidence": "자동 생성 금지 — 실자산만(사람이 slot.path로 지정). DESIGN_DIRECTOR_PASS §7 불변.",
-                "format": "내용이 정한다(결정 5): 아이콘·도형=svg / 투명=png / 사진풍·풀블리드 배경=jpg 우선(용량).",
-                "layer": "background 선언 시 가독성 treatment(오버레이·그라디언트·반투명 패널) 필수 — probe가 실측(결정 6).",
-                "auto_background": "off(결정 2026-07-15) — 스토리 피크라도 배경을 자동 주입하지 않는다. background_candidates 제안을 보고 사람/디렉터가 프롬프트를 채워 명시 선언한다. 빈 프롬프트 슬롯은 생성하지 않고 경고한다(제네릭·덮어쓰기 방지).",
+                "format": "내용이 정한다: 아이콘·도형=svg / 투명=png / 사진풍·풀블리드 배경=jpg 우선(용량).",
+                "layer": "background 선언 시 가독성 treatment(오버레이·그라디언트·반투명 패널) 필수 — probe가 실측.",
+                "auto_background": "off(07-15) — 스토리 피크라도 배경을 자동 주입하지 않는다. background_candidates 제안을 보고 사람/디렉터가 프롬프트를 채워 명시 선언한다. 빈 프롬프트 슬롯은 생성하지 않고 경고한다(제네릭·덮어쓰기 방지).",
             },
             "slots": slots,
             "background_candidates": background_candidates,

@@ -145,7 +145,7 @@
     "primary_line": "line",
     "secondary_line": "line",
     "forbidden_colors": [
-      "second_emphasis_color — 브라운 한 계열 외 새 강조색 금지(말벗ON 코랄 포함 — 삽입 스크린샷 안에만 존재)",
+      "second_emphasis_color — 브라운 한 계열 외 새 강조색 금지(제품 화면의 코랄 포함 — 삽입 스크린샷 안에만 존재)",
       "pure_black_canvas — 간지도 순검 대신 딥브라운(#2B241F 계열)",
       "colored_emoji — 모노 배지·글리프만"
     ],

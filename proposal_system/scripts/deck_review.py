@@ -144,7 +144,7 @@ def build_prompt(
     run = Path(run)
     parts = [header, contract, f"\n\n# 대상 run: {run.name}\n"]
 
-    parts.append("\n# 입력 ①: deck.json (내용 SSOT — 참조만, 변경 금지)\n")
+    parts.append("\n# 입력 ①: deck.json (내용의 정본 — 참조만, 변경 금지)\n")
     parts.append(deck_json_text)
 
     parts.append("\n\n# 입력 ②: deck.html 슬라이드 실측 (마크업 파싱 — 자기보고 아님)\n")
@@ -160,7 +160,7 @@ def build_prompt(
     else:
         parts.append("\n\n# 입력 ④: 디자인 브리핑 — **없음**. 리듬·슬롯 계획 대조는 생략한다(미측정).\n")
 
-    parts.append("\n\n# 입력 ⑤: 규칙층 디자인 가이드 (무엇이 좋은 디자인인가 — SSOT)\n")
+    parts.append("\n\n# 입력 ⑤: 규칙층 디자인 가이드 (무엇이 좋은 디자인인가)\n")
     if not guide_blocks:
         parts.append("(등록된 가이드 없음 — 위계·그리드 판단은 일반 원칙으로.)\n")
     for gid, text, n_examples in guide_blocks:

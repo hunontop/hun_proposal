@@ -395,7 +395,7 @@ def build_bundle_prompt(company_id: str) -> str:
     parts.append("## 규칙")
     parts.append("1. 이미 있는 항목과 같은 내용은 중복으로 넣지 말고, 새 사실만 추가하거나 바뀐 값만 갱신하라.")
     parts.append("2. 회사가 비공개를 원하는 고객명은 client_safe_names 관례대로 익명 표기(예: 'A기관')하고 그 사실을 source에 남겨라.")
-    parts.append("3. 이 회사가 리허설/예시용 가상 회사라면 fictional을 true로 유지하라(임의로 false로 바꾸지 말 것).")
+    parts.append("3. 예시로 만든 가상 회사라면 fictional을 true로 둔다.")
     parts.append("")
     parts.append("## 출력 스키마 (profile.json 병합 패치 — 있는 섹션만 채워도 된다)")
     parts.append("```json")

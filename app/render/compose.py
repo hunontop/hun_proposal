@@ -689,7 +689,7 @@ def render_slide(slide: dict, warnings: list) -> str:
     n = len(rendered)
     if n == 0 and not footers:
         warnings.append(f"slide {sid}: frame '{frame_id}' 유효 슬롯 0 → 표면화")
-        return _head(slide) + _review("모든 슬롯이 비어 있음(R2) — 내용 배정 필요")
+        return _head(slide) + _review("모든 슬롯이 비어 있음 — 내용 배정 필요")
 
     variation = slide.get("variation_reason")
     var_attr = f' data-variation-reason="{_esc(variation)}"' if variation else ""
@@ -869,7 +869,7 @@ CSS = """
 .cp-agenda__badge--none { border-style: dashed; color: var(--muted, #595959); }
 .cp-agenda__badge--none::before { content: "⚠ "; }
 /* pillar_card: 병렬 하위 주장 라벨+한 줄 기둥 2~4(원전 P2.3). 면(카드)으로 구획(선+면 중복 없음),
-   좌측 정렬축·동일 폭·간격, 한 줄 요지 margin-top:auto로 동류 하단선 정렬(R6). 색=토큰만. */
+   좌측 정렬축·동일 폭·간격, 한 줄 요지 margin-top:auto로 동류 하단선 정렬. 색=토큰만. */
 .cp-pillar { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .cp-pillar__claim { font-weight: 800; font-size: calc(var(--type-body, 16px) * 1.2); margin-bottom: .5em; }
 .cp-pillar__row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 14px; flex: 1; align-items: stretch; }

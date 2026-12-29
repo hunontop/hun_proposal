@@ -23,7 +23,7 @@ _EXCERPT_MARKERS = ("**조작적 정의**", "**교정 규칙**")
 CARD_EXCERPT_LIMIT = 600
 IMAGE_LIMIT_PER_SLIDE = 4
 
-CARRY_HEADER = "## 장 구조 지식(뼈대 결정기 선택 - 운반)"
+CARRY_HEADER = "## 참고할 지식 카드"
 
 
 def _load_pipeline_config() -> dict:
@@ -36,7 +36,9 @@ def _load_pipeline_config() -> dict:
 def _vault_dir() -> "Path | None":
     raw = (_load_pipeline_config().get("design_knowledge") or {}).get("vault_dir")
     if not raw:
-        return None
+        import knowledge_ledger
+        base = knowledge_ledger.local_dir()
+        return base / "디자인지식" if base and (base / "디자인지식").is_dir() else None
     p = Path(raw)
     if not p.is_absolute():
         p = ROOT / p
@@ -258,29 +260,18 @@ def carry_knowledge(names: "list[str] | None") -> dict:
     return result
 
 
-def structure_reference_role(img: dict) -> str:
-    return f"구조 레퍼런스 - 디자인지식 카드 '{img.get('card')}'(layer={img.get('layer')})"
-
-
-def render_prompt_block(carry: dict) -> "str | None":
-    if not carry.get("requested"):
-        return None
+def reference_block(carry: dict) -> str:
+    cards = [c for c in carry.get("cards", []) if c.get("found")]
+    if not cards:
+        return ""
     lines = [
         CARRY_HEADER,
-        "",
-        "와이어프레임 결정기(A6)가 이 장에 적용을 선택한 디자인지식 카드다 - 기계가 무차별로",
-        "주입한 것이 아니라 LLM이 pull로 고른 카드를 결정론으로 운반(본문+실물 이미지 동봉)할",
-        "뿐이다. 아래 조작적 정의를 실제로 적용하라.",
+        "배치를 정할 때 고른 카드다. **선택지일 뿐이다** — 이 슬라이드에 도움이 되는 부분만 쓰고, 맞지 않으면 쓰지 않는다. "
+        "이 지시문의 규칙, 이 장의 내용, 사람이 고른 배치·레퍼런스와 다르면 카드를 따르지 않는다. 카드 문장을 화면에 옮겨 적지 않는다.",
         "",
     ]
-    for card in carry.get("cards", []):
-        if not card.get("found"):
-            lines.append(f"- **{card['name']}** [카드 미발견]")
-            continue
-        claim = card.get("claim") or "(claim 없음)"
-        lines.append(f"- **{card['name']}** (layer={card.get('layer')}): {claim}")
-        excerpt = card.get("excerpt")
-        if excerpt:
-            for exline in excerpt.splitlines():
-                lines.append(f"    {exline}")
+    for card in cards:
+        lines.append(f"- **{card['name']}**: {card.get('claim') or ''}")
+        lines += [f"    {x}" for x in (card.get("excerpt") or "").splitlines()]
+    lines += [f"- 카드에 딸린 그림(참고): `{img['path']}`" for img in carry.get("images") or []]
     return "\n".join(lines)

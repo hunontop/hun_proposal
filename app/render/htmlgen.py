@@ -411,6 +411,9 @@ def r_funnel(slide, f):
     n = len(stages)
     W, H, gap, tip = 1000.0, 260.0, 12.0, 26.0
     seg_w = (W - gap * (n - 1)) / n
+    if any(_em(_as_text(s.get(k, ""))) * px > seg_w - 2 * tip for s in stages for k, px in (("label", 26), ("metric", 15))):
+        return r_content({**slide, "body": _body(slide) or [": ".join(x for x in (_as_text(s.get("label", "")), _as_text(s.get("detail", ""))) if x)
+                                                            for s in stages]}, f)
     h_max, h_min = 210.0, 120.0
     parts = []
     for i, st in enumerate(stages):
@@ -447,18 +450,35 @@ def _split_label(s) -> tuple[str, str]:
     return (head.strip(" ·-—"), rest.strip()) if sep else (s.strip(), "")
 
 
+def _em(s: str) -> float:
+    return sum(1.0 if ord(c) > 0x2E7F else 0.58 for c in s)
+
+
+def _org_pairs(slide, f) -> list[tuple[str, str]]:
+    def one(v):
+        if isinstance(v, dict):
+            rs = v.get("roles")
+            det = v.get("description") or (", ".join(_as_text(r) for r in rs) if isinstance(rs, list) else rs) or ""
+            return _as_text(v.get("name") or v.get("title") or v.get("label") or "").strip(), _as_text(det)
+        return _split_label(v)
+    lead, teams = f.get("lead"), f.get("teams")
+    if lead and isinstance(teams, list) and teams:
+        return [one(lead)] + [one(t) for t in teams]
+    return [one(r) for r in (f.get("roles") or _body(slide))]
+
+
 def r_org(slide, f):
-    pairs = [_split_label(r) for r in (f.get("roles") or _body(slide))]
-    pairs = [p for p in pairs if p[0]]
+    pairs = [p for p in _org_pairs(slide, f) if p[0]]
+    W, H, bh = 1000.0, 240.0, 64.0
+    bw = min(260.0, W / max(1, len(pairs) - 1) - 16)
 
 
-    if not pairs or (not f.get("roles") and any(not d or len(l) > 18 for l, d in pairs)):
+    if not pairs or any(_em(l) * (24 if i == 0 else 22) > (260.0 if i == 0 else bw) - 16 for i, (l, _d) in enumerate(pairs)):
         return r_content(slide, f)
     top, kids = pairs[0], pairs[1:]
-    W, H, bw, bh = 1000.0, 240.0, 260.0, 64.0
     ty, ky = 12.0, 150.0
     parts = [f'<svg class="org-svg" viewBox="0 0 {int(W)} {int(H)}" role="img" aria-label="조직도">',
-             f'<rect x="{(W-bw)/2:.0f}" y="{ty:.0f}" width="{bw:.0f}" height="{bh:.0f}" rx="10" class="org-top"></rect>',
+             f'<rect x="{(W-260)/2:.0f}" y="{ty:.0f}" width="260" height="{bh:.0f}" rx="10" class="org-top"></rect>',
              f'<text x="{W/2:.0f}" y="{ty+bh/2+7:.0f}" text-anchor="middle" class="org-lab org-lab--top">{_esc(top[0])}</text>']
     if kids:
         n = len(kids)

@@ -435,6 +435,16 @@ def write_prompt(run: Path) -> "Path | None":
     return f
 
 
+def started(run: Path) -> bool:
+    run = Path(run)
+    try:
+        t = (run / DIR / "prompt.md").stat().st_mtime
+    except OSError:
+        return False
+    src = [run / PICK, run / REVIEW] + [Path(e["image"]) for e in targets(run) if state(run, e) == "agent"]
+    return all(t >= f.stat().st_mtime for f in src if f.is_file())
+
+
 def view(run: Path) -> "dict | None":
     run = Path(run)
     st = status(run)
@@ -458,5 +468,5 @@ def view(run: Path) -> "dict | None":
         rows.append(r)
     made = _json(run / DIR / "made.json") or {}
     fonts = sorted({f for r in rows if r["state"] == "ok" for f in (r.get("result") or {}).get("fonts") or []})
-    return {"status": st, "rows": rows, "native": native_slides(run), "picked": ps is not None, "choices": CHOICES, "verdicts": VERDICTS, "fonts": fonts,
+    return {"status": st, "started": st == "agent" and started(run), "rows": rows, "native": native_slides(run), "picked": ps is not None, "choices": CHOICES, "verdicts": VERDICTS, "fonts": fonts,
             "pptx": (run / "deck.pptx").is_file(), "made": made.get("editable") or [], "made_at": str(made.get("at") or "")[:16].replace("T", " ")}

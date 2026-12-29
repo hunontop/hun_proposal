@@ -331,10 +331,10 @@ def theme_block(run: Path) -> str:
     if doc is None or validate(doc):
         return ""
     hd = chrome_use(run) or {}
-    lines = ["\n### 쪽 구조는 06에서 정했다(바꾸지 않는다, 1.57)"]
+    lines = ["\n### 쪽 구조는 06에서 정했다(바꾸지 않는다)"]
     rs = roles(run)
     if rs:
-        lines.append("- 장 종류별 기준 쪽(1.58 — 그 장은 그 쪽을 보고 짠다, 여러 쪽 모양을 섞지 않는다): "
+        lines.append("- 장 종류별 기준 쪽(그 장은 그 쪽을 보고 짠다, 여러 쪽 모양을 섞지 않는다): "
                      + " · ".join(f"{ROLES[k]} = 레퍼런스 {v}쪽" for k, v in rs.items())
                      + ". 우리 덱의 목차는 목차(개요) 쪽, 표지는 표지 쪽, 간지는 간지 쪽, 제목줄·상자는 본문 쪽 기준.")
     if hd:
@@ -359,7 +359,7 @@ def build_prompt(run: Path) -> str:
         sug = "\n".join(rows)
     except Exception:
         pass
-    return f"""# 쪽 구조 읽기 — 06 「슬라이드 배치」보다 먼저 (1.57)
+    return f"""# 쪽 구조 읽기 — 06 「슬라이드 배치」보다 먼저
 
 레퍼런스에서 **꾸밈이 아니라 구조**를 읽는다 — 쪽마다 반복되는 제목줄 구성, 장의 요지를 어디에 어떤 모양으로 두는지,
 고정 자리. 이 판단이 06 배치(레퍼런스 배정표·스케치)에 먼저 들어가고, 07은 그 위에 색·모양만 입힌다.

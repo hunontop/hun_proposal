@@ -14,13 +14,14 @@ STEPS: dict[str, list[tuple[str, str, str, str, list[tuple[str, str]]]]] = {
         ("storyline", "슬라이드마다 글", "agent", "statusSec", [("stage", "storyline_bundle"), ("in", "storyline.json"), ("stage", "render")]),
     ],
     "05": [
+        ("slide_text", "슬라이드 구조로 바꾸기", "agent", "volSec", [("stage", "slide_text_bundle"), ("stage", "slide_text"), ("stage", "slide_text_check"), ("in", "slide_text")]),
         ("volume", "분량 조정", "agent", "volSec", [("stage", "volume_adjust"), ("in", "분량 조정")]),
         ("review", "검토 의견", "agent", "revSec", [("stage", "review_run"), ("in", "review_result"), ("in", "검토 의견")]),
         ("decision", "내용 확인", "human", "deckSec", [("cp", "decision"), ("stage", "review_resolve")]),
     ],
     "06": [
         ("refs_in", "06 시작 정하기", "human", "lookSec", [("cp", "refs_in")]),
-        ("statement", "전면장 넣기", "engine", "stSec", [("stage", "statement_insert")]),
+        ("statement", "키 메시지 슬라이드 넣기", "engine", "stSec", [("stage", "statement_insert")]),
         ("ref_suggest", "레퍼런스 쓰임새 추천", "agent", "lookSec", [("in", "ref_suggest.json"), ("stage", "wireframe_bundle")]),
         ("ref_table", "레퍼런스 표 확정", "human", "lookSec", [("await", "ref_table")]),
         ("structure_read", "쪽 구조 읽기", "agent", "structSec", [("in", "page_structure.json")]),
@@ -41,6 +42,8 @@ STEPS: dict[str, list[tuple[str, str, str, str, list[tuple[str, str]]]]] = {
     ],
     "08": [
         ("prompts", "이미지 프롬프트 묶기", "engine", "promptSec", [("stage", "imagedeck_bundle")]),
+        ("trial_make", "한 장 먼저 그리기", "agent", "trialSec", []),
+        ("trial", "먼저 그린 한 장 보기", "human", "trialSec", [("await", "trial")]),
         ("underlay", "「배치 가안」 짜기", "agent", "promptSec", [("stage", "imagedeck_drawn"), ("in", "drawn_prompts")]),
         ("prompt_ack", "프롬프트·레퍼런스 확인", "human", "promptSec", [("cp", "imagedeck_prompt_ack")]),
     ],

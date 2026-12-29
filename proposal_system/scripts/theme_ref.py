@@ -281,7 +281,7 @@ def title_html(title: str, n: Any, te: dict | None) -> str:
 
 
 CSS_NAMES = [
-    ("맞춤 제목줄·바닥줄(1.57)", ".ck-h.ck-custom · .ck-f.ck-custom — theme/chrome.html 틀 안의 이름은 에이전트가 지은 것(그 이름도 걸린다)"),
+    ("맞춤 제목줄·바닥줄", ".ck-h.ck-custom · .ck-f.ck-custom — theme/chrome.html 틀 안의 이름은 에이전트가 지은 것(그 이름도 걸린다)"),
     ("제목줄", ".ck-h(제목 영역) · .ck-h .badge(단락 이름표) · .ck-h .title(제목) · .ck-h .subtitle(부제) · "
               ".ck-h .t-em(제목 강조 단어) · .ck-h .logo · 띠 위 제목줄 = .ck-h.on-band .bd-label · .bd-num · .bd-title · .bd-sub"),
     ("바닥줄", ".ck-f · .ck-f .proj(덱 이름) · .ck-f .page(쪽 번호)"),
@@ -292,7 +292,7 @@ CSS_NAMES = [
     ("상자(「템플릿·맞춤 슬라이드」의 칸)", ".compose(칸 묶음) · .cslot(칸 하나) · .cslot__tab(칸 제목) · .cp-text(칸 글) · "
      ".cp-pillar__col · .cp-pillar__n · .cp-pillar__label · .cp-pillar__line · .compose table th · td"),
 ]
-CSS_NAMES_BLOCK = ("\n### 맞춤 테마 CSS의 칸 이름 — 이 이름만 걸린다(1.56)\n"
+CSS_NAMES_BLOCK = ("\n### 맞춤 테마 CSS의 칸 이름 — 이 이름만 걸린다\n"
                    "엔진 화면의 실제 이름이다. 여기 없는 이름(예: `.sec`·`.kicker`·`.sub`)으로 쓰면 아무 데도 걸리지 않고 조용히 무시된다. "
                    "07 견본을 찍은 뒤 엔진이 줄마다 실제로 걸렸는지 검사해 화면에 알린다.\n"
                    + "".join(f"- {k}: {v}\n" for k, v in CSS_NAMES))
@@ -360,7 +360,7 @@ def css_report(run: Path) -> "dict | None":
 
 def prompt_block(run: Path) -> str:
     mode = load_mode(run)
-    head = ("\n\n### 레퍼런스 장식 목록 — 반드시 적는다(1.52)\n"
+    head = ("\n\n### 레퍼런스 장식 목록 — 반드시 적는다\n"
             "레퍼런스(「전체 디자인」 쪽·「상자 디자인」 영역)에서 본 장식을 **하나씩** `reference_features`에 적는다. "
             "띠 모양·띠와 본문 판의 연결(곧은 선인지 곡선·둥근 판인지)·띠 왼쪽 숫자 상자·제목 글자 꾸밈(단어 색·굵기·크기)·"
             "소제목 띠(알약 모양 등)·상자 모양·바탕 장식·표지 배치를 빠짐없이 본다. 항목마다:\n"
@@ -385,7 +385,7 @@ def prompt_block(run: Path) -> str:
     import box_look
     head += box_look.prompt_block(run)
     if _msg_dropped(run):
-        head += ("\n### 핵심 문장 줄 — 반드시 적는다(1.71)\n"
+        head += ("\n### 핵심 문장 줄 — 반드시 적는다\n"
                  "06에서 부제 줄을 빼 장마다 한 줄 요지가 본문의 「핵심 문장 줄」로 갔다. 레퍼런스가 요지를 두는 **자리와 모양**을 보고 정한다. "
                  "여기 적은 자리·모양이 견본과 「맞춤 슬라이드」 프롬프트의 유일한 기준이고, `.slide__msg` CSS는 이 모양과 같아야 한다.\n"
                  '`"key_message": {"form": "below", "where": "카드 아래", "shape": "연한 바탕 위 큰 결론 글", "from": "reference", "pages": "4, 12"}` — '
@@ -403,7 +403,7 @@ def prompt_block(run: Path) -> str:
         head += typo.prompt_block(run)
     except Exception:
         pass
-    head += ("\n### 제목 단어 강조(선택, 1.52) — 레퍼런스 제목이 핵심 단어만 다른 색·굵기·크기로 쓰면\n"
+    head += ("\n### 제목 단어 강조(선택) — 레퍼런스 제목이 핵심 단어만 다른 색·굵기·크기로 쓰면\n"
              '`"title_emphasis": {"color": "5EE6C0", "bold": true, "scale": 1.1, "words": {"6": ["청년", "지역"]}}` — '
              f"color(RRGGBB 또는 null)·bold·scale({SCALE_MIN}~{SCALE_MAX}) 중 필요한 것만 켠다. words는 장 번호마다 "
              "그 장 제목에 실제로 있는 단어(제목 글은 바꾸지 않는다 — 엔진이 띠 제목에서 그 단어만 꾸민다). "

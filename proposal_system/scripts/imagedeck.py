@@ -21,6 +21,9 @@ import key_message
 import look
 import slide_form
 import free_edit
+import diagram
+import volume
+import recolor
 import background_plan
 import theme_ref
 import chrome_tpl
@@ -29,6 +32,7 @@ import typo as typoset
 import design_contract
 import gates
 import design_knowledge_cards
+import drawing_note
 import knowledge_ledger
 
 SCHEMA_VERSION = 1
@@ -112,7 +116,7 @@ def canvas_dims(skin: dict) -> dict:
             "원인: 부분 스킨(colors/brand뿐인 기관 스킨 등)을 design_contract 없이 --skin으로 "
             "직접 지정했을 가능성이 높다. 조치: (a) design_contract.json이 있으면 그걸 쓰게 "
             "--skin을 빼거나, (b) `go`로 계약을 동결(중립 위 딥머지)한 뒤 다시 시도하거나, "
-            "(c) design_contract.json이 낡았다면 `go --refreeze-contract`로 재동결하라 ."
+            "(c) design_contract.json이 낡았다면 `go --refreeze-contract`로 재동결하라."
         )
     chrome = skin.get("chrome") or {}
     header_h = int(chrome.get("header_h") or 0)
@@ -256,8 +260,9 @@ def _speaker_note(slide: dict, entry: dict, mode: str) -> tuple[str, int]:
     if lines:
         head = "화면에 없는 본문" if mode == "missing" else "본문"
         parts.append(head + "\n" + "\n".join(f"- {b}" for b in lines))
-    if str(slide.get("note") or "").strip():
-        parts.append("메모\n" + str(slide["note"]).strip())
+    memo = [str(slide.get("note") or "").strip(), volume.memo(slide)]
+    if any(memo):
+        parts.append("메모\n" + "\n".join(x for x in memo if x))
     return "\n\n".join(parts), len(missing)
 
 
@@ -568,13 +573,13 @@ def _emphasis_signal_block(slide: dict) -> str | None:
     if slide.get("emphasis") != _EMPHASIS_VALUE:
         return None
     return (
-        "\n\n## 디자인 지표 — 강조 축B (A5 확정, R9)\n\n"
+        "\n\n## 디자인 지표 — 강조 축B (A5 확정)\n\n"
         "- 이 장은 A5(내용 동결) 회의에서 **디자인 강조(hero) 장으로 확정**됐다(review_badges "
         "채점과 무관 — 의도된 저밀도이므로 thin 판정 대상이 아니다).\n"
-        "- 의도적 저밀도를 유지하라(메시지를 한 줄로) — 공유뇌 디자인지식 `챕터-간지-여백` 카드의 "
+        "- 의도적 저밀도를 유지하라(메시지를 한 줄로) — 디자인지식 `챕터-간지-여백` 카드의 "
         "조작적 정의: \"여백=전환 신호, 채우지 말 것\".\n"
         "- 무드/풀블리드 배경 이미지 생성을 권장한다. 텍스트 존은 한 모서리에만 배치하라.\n"
-        "- 배경은 \"있는 듯 없는 듯\" 하게 하라 — 공유뇌 디자인지식 `강조색-하나-나머지-무채색` "
+        "- 배경은 \"있는 듯 없는 듯\" 하게 하라 — 디자인지식 `강조색-하나-나머지-무채색` "
         "카드의 조작적 정의: 배경은 절제하고 본문 가독을 최우선하라.\n"
     )
 
@@ -591,14 +596,14 @@ _PROMPT_WORKING_KEYS = frozenset({
 
 _WF_WORKING_KEYS = frozenset({
     "flow", "layout_ref", "notes", "catalog_gap", "variation_reason", "knowledge_cards", "principles",
-    "layout_group", "selected_by",
+    "layout_group", "selected_by", "diagram", "drawing_note",
 })
 
 _PROMPT_TEMPLATE = """\
 # 이미지 프롬프트 - {label} (장 {n}{variant_tag})
 
 > 결정론 조립(imagedeck bundle). 이 파일 = 이미지 생성 입력.
-> 생성 캔버스: **{gen_w} x {gen_h} px** (최종 {exp_w} x {exp_h}에서 「슬라이드 프레임」 header {header_h}/footer {footer_h} 역산 - D12).
+> 생성 캔버스: **{gen_w} x {gen_h} px** (최종 {exp_w} x {exp_h}에서 「슬라이드 프레임」 header {header_h}/footer {footer_h} 역산).
 > wireframe 모드: **{wf_mode}** (판정: {wf_res}).
 
 ```text
@@ -821,36 +826,6 @@ _REF_ROLE_LABELS = (
 )
 
 
-def _extend_with_knowledge_images(lines: list[str], refs: list[str], knowledge_images: list[dict]) -> None:
-    base = len(refs)
-    for i, img in enumerate(knowledge_images or []):
-        role = design_knowledge_cards.structure_reference_role(img)
-        lines.append(f"- Image {base + i + 1} ({role}): {img['path']}")
-
-
-def _reference_block(refs: list[str], source: str, knowledge_images: "list[dict] | None" = None) -> str:
-    knowledge_images = knowledge_images or []
-    if not refs and not knowledge_images:
-        return ("자립 지시(레퍼런스 없음): 위 art direction(「슬라이드 프레임」 브리핑)이 시각 언어의 기준이다.")
-    if source == "deck_preview":
-        lines = ["Reference roles:"]
-        for i, r in enumerate(refs):
-            lines.append(
-                f"- Image {i + 1} (deck preview - 이 이미지가 끼워질 완성 틀): 「슬라이드 프레임」(헤더/푸터)·배경·"
-                f"장식까지 다 그려진 실제 슬라이드다. 본문 자리만 비어 있다(placeholder) - 그 색·타이포·"
-                f"분위기를 기준 삼아, 그 틀 안에 자연스럽게 어울리는 본문을 그려라: {r}"
-            )
-        _extend_with_knowledge_images(lines, refs, knowledge_images)
-        return "\n".join(lines)
-    lines = ["Reference roles:"]
-    tag = " (기본값 - 교체 가능)" if source == "seed" else ""
-    for i, r in enumerate(refs):
-        role = _REF_ROLE_LABELS[i] if i < len(_REF_ROLE_LABELS) else f"Image {i + 1}: additional reference"
-        lines.append(f"- {role}: {r}{tag}")
-    _extend_with_knowledge_images(lines, refs, knowledge_images)
-    return "\n".join(lines)
-
-
 _ILLUS_DEFAULT = ("If an art note above names a style, follow it.\n"
                   "Otherwise use the default style: clean flat illustrations with simple, even lines and soft multiple "
                   "colors that sit well with the deck's accent color, objects in their natural colors, on a bright background.")
@@ -866,14 +841,13 @@ def _illustration_line(ref_set: "dict | None") -> str:
     return _ILLUS_REF if (human_design or human_style) else _ILLUS_DEFAULT
 
 
-def _reference_block_set(ref_set: dict, knowledge_images: "list[dict] | None" = None) -> str:
+def _reference_block_set(ref_set: dict) -> str:
     frame = ref_set.get("frame") or []
     design = ref_set.get("design") or []
     dsrc = ref_set.get("design_source")
     body = ref_set.get("body") or []
     draft = ref_set.get("draft") or []
-    knowledge_images = knowledge_images or []
-    if not draft and not ref_set.get("underlay") and not frame and not body and not design and not knowledge_images:
+    if not draft and not ref_set.get("underlay") and not frame and not body and not design:
         return ("자립 지시(레퍼런스 없음): 위 art direction(「슬라이드 프레임」 브리핑)이 시각 언어의 기준이다.")
     lines = ["Reference roles:"]
     idx = 0
@@ -928,7 +902,6 @@ def _reference_block_set(ref_set: dict, knowledge_images: "list[dict] | None" = 
     for r in ref_set.get("underlay") or []:
         idx += 1
         lines.append(_sketch_line(r))
-    _extend_with_knowledge_images(lines, draft + frame + body + design + (ref_set.get("underlay") or []), knowledge_images)
     return "\n".join(lines)
 
 
@@ -1088,15 +1061,15 @@ def _master_box_block(run: Path) -> str:
 
 
 _MASTER_KNOWLEDGE_BLOCK = """### (5) 디자인지식 pull — 능동 조회(자동 주입 아님)
-공유뇌 `ref/디자인지식/`을 능동 조회하라(wireframe·디자인 고도화 루프와 같은 기존 pull
+`pull-knowledge/디자인지식/`을 능동 조회하라(wireframe·디자인 고도화 루프와 같은 기존 pull
 프로토콜 — 필드가 요구할 때 세션이 직접 검색해 인용한다, 자동 배선 아님). 특히 배경·여백·
 강조색 판단의 근거 카드(예: `챕터-간지-여백`·`강조색-하나-나머지-무채색`)를 찾아 무드·배경
 방향을 정하는 근거로 삼아라. 카드가 없으면 지어내지 말고 없다고 명시하라(catalog_gap과 같은
-정직화 원칙). 필요하면 Claude 디자인 스킬(예: design-critique)을 활용해 시안을 스스로
+정직화 원칙). 디자인을 점검하는 스킬이 있으면 활용해 시안을 스스로
 비평·정련하라."""
 
 
-_MASTER_PROMPT_TEMPLATE = """# 마스터 디자인 시안 프롬프트 (imagedeck --master-bundle, W31 R10 v2)
+_MASTER_PROMPT_TEMPLATE = """# 마스터 디자인 시안 프롬프트 (imagedeck --master-bundle)
 
 > 자기완결 브리핑 — 이 파일 하나만으로 마스터 시안(공통 배경 + 「슬라이드 프레임」 조립 + 대표 장 1~2개 실물)을
 > 만들 수 있어야 한다. **내용(storyline) 유무와 무관하게 동작한다** — storyline이 아직 없으면
@@ -1145,7 +1118,7 @@ _MASTER_PROMPT_TEMPLATE = """# 마스터 디자인 시안 프롬프트 (imagedec
 
 ```json
 {{
-  "look": "무드·색·배경 방향을 문장으로 서술 (예: '따뜻한 아이보리 바탕에 손그림풍 플랫 선화, 강조색 하나만 채도 높게'). **상자 모양(모서리·테두리·칸 머리·결론 띠)은 여기 적지 않는다** — 「상자 디자인」 레퍼런스가 있으면 box_look에 따로 적는다 (1.72)",
+  "look": "무드·색·배경 방향을 문장으로 서술 (예: '따뜻한 아이보리 바탕에 손그림풍 플랫 선화, 강조색 하나만 채도 높게'). **상자 모양(모서리·테두리·칸 머리·결론 띠)은 여기 적지 않는다** — 「상자 디자인」 레퍼런스가 있으면 box_look에 따로 적는다",
   "density": "standard | spacious | dense",
   "assets": ["대표 장 시안 이미지 경로(run 상대 또는 절대), ..."],
   "background": "전 장 공유 배경 PNG 경로(선택 — run 상대 또는 절대, 캔버스 전체 크기)",
@@ -1208,7 +1181,9 @@ def _background_sections(run: Path) -> str:
 def build_master_prompt(run: Path, *, skins_dir: Path) -> str:
     run = Path(run)
     profile = gates.load_config(run)["profile"]
-    knowledge_block = _MASTER_KNOWLEDGE_BLOCK + "\n\n" + knowledge_ledger.handoff_block(
+    _kb = (_MASTER_KNOWLEDGE_BLOCK if knowledge_ledger.local_dir() is None
+           else "### (5) 디자인지식\n배경·여백·강조색을 정한 근거를 아래 카드에서 찾는다. 맞는 카드가 없으면 지어내지 말고 없다고 적는다.")
+    knowledge_block = _kb + "\n\n" + knowledge_ledger.handoff_block(
         run, "master_design", profile
     )
     text = _MASTER_PROMPT_TEMPLATE.format(
@@ -1518,6 +1493,8 @@ def _one_prompt(slide: dict, wf_slide: dict | None, wf_mode: str, wf_res: str,
     if art_look and any("style" in r["roles"] for r in (ref_set or {}).get("body") or []):
         art_look = (f"{art_look} - 이 장에는 본문 「이미지 화풍」 레퍼런스가 있다: 선·아이콘·삽화를 그리는 방식은 그 레퍼런스가 "
                     "먼저이고, 이 룩에서는 색과 분위기만 참고한다")
+    if art_look and run is not None:
+        art_look += recolor.note(Path(run), art_look)
     run_rules = None
     if run is not None:
         meta_c = (design_contract.load(Path(run)) or {}).get("meta") or {}
@@ -1596,17 +1573,17 @@ def _one_prompt(slide: dict, wf_slide: dict | None, wf_mode: str, wf_res: str,
         wireframe_json=(json.dumps({k: v for k, v in wf_slide.items() if k not in _WF_WORKING_KEYS},
                                    ensure_ascii=False, indent=2) if wf_slide else "none"),
         design_section=design_section,
-        reference_block=_reference_block_set(ref_set, knowledge_images=knowledge_carry.get("images")),
+        reference_block=_reference_block_set(ref_set),
         flags=(", ".join(flags) if flags else "(없음)"),
         class_note=_class_note(layout),
-        layout_instruction=_layout_instruction(wf_slide, slide),
+        layout_instruction=_layout_instruction(wf_slide, slide) + (
+            "\n\n" + _dg if (_dg := diagram.image_block(diagram.for_slide(Path(run), n), bool((ref_set or {}).get("underlay"))) if run is not None else "") else ""),
         constraints_block=constraints_block,
         binds_block=binds_block,
         slides_dir=SLIDES_DIR, out_name=out_name,
     )
-    knowledge_block = design_knowledge_cards.render_prompt_block(knowledge_carry)
-    if knowledge_block:
-        body += "\n\n" + knowledge_block + "\n"
+    d_note = drawing_note.load(run, n, wf_slide, ref_set.get("underlay_via"))
+    body = drawing_note.put(body, d_note)
     if run is not None:
         _kc = look.prompt_block(run, kind="image")
         if _kc:
@@ -1640,6 +1617,7 @@ def _one_prompt(slide: dict, wf_slide: dict | None, wf_mode: str, wf_res: str,
             "images": len(knowledge_carry["images"]),
             "missing": knowledge_carry["missing"],
         },
+        "drawing_note": drawing_note.meta(d_note),
     }
     if km_meta:
         meta["km"] = km_meta
@@ -1822,7 +1800,7 @@ def bundle(run: Path, skin_path: "Path | None" = None, wireframe_mode: str = "au
             fname = f"{int(n):02d}.md" if str(n).isdigit() else f"{n}.md"
             if slide["form_choice"] == "drawn":
 
-                body = _drawn_prompt_body(run, slide, n, exp_px, chrome_skin)
+                body = _drawn_prompt_body(run, slide, n, exp_px, chrome_skin, wf_slide=resolve_wireframe(wf_by_id, n, wireframe_mode)[0])
                 dp = run / slide_form.DRAWN_PROMPTS
                 dp.mkdir(parents=True, exist_ok=True)
                 (dp / fname).write_text(body, encoding="utf-8")
@@ -1944,7 +1922,7 @@ def bundle(run: Path, skin_path: "Path | None" = None, wireframe_mode: str = "au
                     _dp = run / slide_form.DRAWN_PROMPTS
                     _dp.mkdir(parents=True, exist_ok=True)
                     _dfn = f"{int(n):02d}.md" if str(n).isdigit() else f"{n}.md"
-                    _dbody = slide_form.UNDERLAY_NOTE + "\n" + _drawn_prompt_body(run, slide, n, meta["expected_px"], chrome_skin, box=False)
+                    _dbody = slide_form.UNDERLAY_NOTE + "\n" + _drawn_prompt_body(run, slide, n, meta["expected_px"], chrome_skin, box=False, wf_slide=wf_raw, note=True)
                     (_dp / _dfn).write_text(_dbody, encoding="utf-8")
                     meta["underlay"]["prompt_file"] = f"{slide_form.DRAWN_PROMPTS}/{_dfn}"
             fname = f"{int(n):02d}{variant or ''}.md" if str(n).isdigit() else f"{n}{variant or ''}.md"
@@ -1970,7 +1948,7 @@ def bundle(run: Path, skin_path: "Path | None" = None, wireframe_mode: str = "au
 
                 other = "B" if variant == "A" else "A"
                 body += (
-                    f"\n\n## 사전 분할 안내 \n\n"
+                    f"\n\n## 사전 분할 안내(bundle 결정론 분할)\n\n"
                     f"이 장은 분량 초과({split_notes})로 2장(A/B)으로 사전 분할됐다. 이 프롬프트는 "
                     f"{variant}편(전체 2장 중 1장)이다 - 나머지 절반은 별도 프롬프트({other}편)에서 "
                     "생성한다. 여기 담긴 콘텐츠만 그려라(나머지를 추측해 채우지 말 것).\n"
@@ -2057,7 +2035,7 @@ _PRODUCE_INSTRUCTION = """
 
 ## 실행 지시 (Codex 단발 위임)
 - **이미지 생성 능력으로 그려라.** 코드 드로잉 금지 - SVG/HTML/CSS/PIL/matplotlib로 도형을
-  조립해 래스터하는 방식은 평면적인 벡터 룩이 되어 불합격이다(W30 파일럿 실측).
+  조립해 래스터하는 방식은 평면적인 벡터 룩이 되어 불합격이다.
 - 레퍼런스 이미지는 **이 프롬프트에 첨부돼 있다**(첨부 순서 = Reference roles의 Image 번호).
   각 그림의 역할(틀/디자인/엄격)대로 따르고, 그 디자인 언어(일러스트 질감·
   아이콘 디테일·카드 구성·색 시리즈)를 따르라. 아이콘·일러스트는 단순 기호가 아니라
@@ -2364,6 +2342,8 @@ def _produce_one(run: Path, s: dict, runner, out_rel: str, slides_dir: Path, rep
              "images": [r for r in (s.get("references") or []) if Path(r).is_file()], "reserve": reserve, **(s.get("_meta_extra") or {})}
         runner(text, m)
         why = str(m.get("error") or "")
+        if out.exists() and _same_ratio_resize(out, exp):
+            notify(f"[크기] 장 {s['n']} 비율이 같아 {exp['w']}x{exp['h']}로 맞췄다")
         return png_dims(out) if out.exists() else None
 
     dims = draw(prompt, {} if km else page_structure.overlay_reserve(run, slide))
@@ -2405,6 +2385,20 @@ def _produce_one(run: Path, s: dict, runner, out_rel: str, slides_dir: Path, rep
         report.setdefault("why", {})[s["out_name"]] = why
         tail = f" - 불량본 보존: {rejected.name} (재실행하면 이 장을 다시 위임한다)" if rejected else ""
         notify(f"[FAIL] 장 {s['n']} {why} · 실측={dims} (기대 {exp['w']}x{exp['h']}){tail}")
+
+
+def _same_ratio_resize(path: Path, exp: dict) -> bool:
+    d = png_dims(path)
+    if not d or d == (exp["w"], exp["h"]) or d[0] < exp["w"] * .75 or abs(d[0] * exp["h"] / (d[1] * exp["w"]) - 1) > .005:
+        return False
+    try:
+        from PIL import Image
+        with Image.open(path) as im:
+            fit = im.convert("RGB").resize((exp["w"], exp["h"]), Image.LANCZOS)
+        fit.save(path)
+        return True
+    except Exception:
+        return False
 
 
 def is_rejected(path: Path) -> bool:
@@ -3513,7 +3507,7 @@ def _structure_sample() -> str:
         ftr = _chrome_footer(80, None, "덱 이름", "", "09 / 13")
     except Exception:
         return ""
-    return ("\n### 엔진이 실제로 그리는 구조(1.58) — CSS는 이 구조에 맞춰 쓴다\n"
+    return ("\n### 엔진이 실제로 그리는 구조 — CSS는 이 구조에 맞춰 쓴다\n"
             "기본 CSS 요점: `.ck-h` 세로로 쌓기(padding 24px 64px 0, 제목 44px·부제 21px) · `.toc-grid` 2열 격자"
             "(gap 34px 56px, padding 56px 110px, 세로 가운데) · `.toc-item` 가로(번호 상자 56px + 글, 세로 가운데) · "
             "`.ck-f` 가로(덱 이름 왼쪽 · 쪽 번호 오른쪽). 구조 자체가 레퍼런스와 다르면 CSS로 비틀지 말고 "
@@ -3902,7 +3896,7 @@ _HYBRID_SHELL = """<!doctype html>
   .toc-item .ts {{ font-size:19px; color:var(--gray); margin-top:6px; }}
   /* divider(간지): 대형 숫자 워터마크 + 좌하단 섹션, 푸터만 */
   .slide.divider .inner {{ display:block; }}
-  /* 1.59 핵심 메시지 전면장 — 기본은 짙은 바탕 한 문장(맞춤 테마 .slide.statement가 이긴다) */
+  /* 1.59 키 메시지 슬라이드 — 기본은 짙은 바탕 한 문장(맞춤 테마 .slide.statement가 이긴다) */
   .slide.statement .inner {{ background: radial-gradient(ellipse 70% 60% at 50% 110%, rgba(80,140,230,.35), rgba(0,0,0,0) 70%),
     linear-gradient(160deg, var(--ink-deep), var(--ink)) !important; display:flex !important; align-items:center; justify-content:center; }}
   .slide.statement .st-inner {{ width:78%; text-align:center; color:#fff; }}
@@ -3947,7 +3941,9 @@ def _stage_wrap(width: int, height: int, *, enabled: bool = True) -> "tuple[str,
     return (viewer.stage_open(width, height), viewer.stage_close(), viewer.STAGE_CSS)
 
 
-def _drawn_prompt_body(run: Path, slide: dict, n: Any, exp_px: dict, chrome_skin: dict, box: bool = True) -> str:
+def _drawn_prompt_body(run: Path, slide: dict, n: Any, exp_px: dict, chrome_skin: dict, box: bool = True,
+                       wf_slide: "dict | None" = None, note: bool = False) -> str:
+    early = drawing_note.parse(str((wf_slide or {}).get("drawing_note") or ""))["text"]
     return slide_form.drawn_prompt(
         slide, n=n, w=int(exp_px["w"]), h=int(exp_px["h"]),
 
@@ -3960,7 +3956,9 @@ def _drawn_prompt_body(run: Path, slide: dict, n: Any, exp_px: dict, chrome_skin
         motion=bool(slide.get("form_motion")),
         key_msg=page_structure.body_line(run, slide),
         refs=look.drawn_refs_for(run, n),
-        color_block=look.prompt_block(run) + (
+        cards_block=design_knowledge_cards.reference_block(design_knowledge_cards.carry_knowledge((wf_slide or {}).get("knowledge_cards"))),
+        note_block=drawing_note.ask(n, early) if note else "",
+        color_block=diagram.drawn_block(diagram.for_slide(run, n)) + ("\n" if diagram.for_slide(run, n) else "") + look.prompt_block(run) + (
             "\n\n## 이 덱의 맞춤 테마(겉모양 — theme/theme.css)\n이 장도 같은 카드·칸 머리·번호 상자·강조 처리를 따른다. "
             "필요한 규칙을 이 장의 <style>에 옮겨 쓴다(선택자 이름은 이 장에 맞게 바꿔도 된다).\n```css\n"
             + theme_css(run).strip() + "\n```" if theme_css(run) else "")
@@ -4012,21 +4010,35 @@ def _draw_html_forms(run: Path, pairs: list, slides: list[dict]) -> list[str]:
 DRAWN_COLORS = "imagedeck/drawn_colors.json"
 
 
+def _drawn_problems(run: Path, n: Any, src: Path) -> list[str]:
+    text, p = src.read_text(encoding="utf-8"), diagram.for_slide(run, n)
+    probs = slide_form.check_drawn(text)
+    if p:
+        try:
+            s = next((x for x in _load_json(run / "storyline.json").get("slides") or [] if str(x.get("n")) == str(n)), {})
+        except (OSError, ValueError, AttributeError):
+            s = {}
+        probs += diagram.html_problems(text, p, str(s.get("message") or ""))
+    return probs
+
+
 def _drawn_accent(run: Path) -> str:
     try:
         key = look.key_color(run)
         if not key:
             key = (((design_contract.load(run) or {}).get("chrome_contract") or {}).get("colors") or {}).get("accent")
-        return look.family(str(key or "")).get("--accent", "")
+        a, p = look.family(str(key or "")).get("--accent", ""), look.point_color(run)
+        return f"{a}|{p}" if a and p else a
     except Exception:
         return ""
 
 
 def _open_drawn(page: Any, src: Path, accent: str) -> None:
     page.goto(src.resolve().as_uri())
+    accent, _, point = accent.partition("|")
     if accent:
         page.evaluate("css => { const s = document.createElement('style'); s.textContent = css; document.head.prepend(s); }",
-                      ":root{--accent:" + accent + ";" + look.family_decls(accent) + "}")
+                      ":root{--accent:" + accent + ";" + look.family_decls(accent) + (";--point:" + point if point else "") + "}")
     page.wait_for_load_state("networkidle")
 
 
@@ -4053,7 +4065,7 @@ def shoot_drawn(run: Path, entries: "list[dict] | None" = None) -> dict:
         if not src.is_file():
             rep["missing"].append(str(e["n"]))
             continue
-        probs = slide_form.check_drawn(src.read_text(encoding="utf-8"))
+        probs = _drawn_problems(run, e["n"], src)
         if probs:
             rep["bad"][str(e["n"])] = probs
             rep["notes"].append(f"「맞춤 슬라이드」 {e['n']}장: " + " · ".join(probs))
@@ -4067,6 +4079,7 @@ def shoot_drawn(run: Path, entries: "list[dict] | None" = None) -> dict:
         rep["missing"] += [x for x in ul["missing"] if x not in rep["missing"]]
         rep["bad"].update(ul["bad"])
         rep["notes"] += [x for x in ul["notes"] if "아직 없다" not in x]
+        rep["notes"] += drawing_note.apply(run)
     if rep["missing"]:
         rep["notes"].append(f"「맞춤 슬라이드」 {', '.join(rep['missing'])}장: drawn/NN.html이 아직 없다 - 에이전트 차례"
                             f"({slide_form.DRAWN_PROMPTS}/의 프롬프트로 짠다)")
@@ -4098,6 +4111,13 @@ def shoot_drawn(run: Path, entries: "list[dict] | None" = None) -> dict:
     return rep
 
 
+def _wf_of(run: Path, n: Any) -> dict:
+    try:
+        return next((s for s in _load_json(run / "wireframe.json").get("slides") or [] if str(s.get("slide_id")) == str(n)), {})
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
 def shoot_underlays(run: Path, only_via: "str | None" = None) -> dict:
     run = Path(run)
     man = _load_json(run / MANIFEST_NAME) or {}
@@ -4118,12 +4138,12 @@ def shoot_underlays(run: Path, only_via: "str | None" = None) -> dict:
             if not src.is_file():
                 rep["missing"].append(n)
                 continue
-            probs = slide_form.check_drawn(src.read_text(encoding="utf-8"))
+            probs = _drawn_problems(run, n, src) + ((drawing_note.load(run, n, _wf_of(run, n), "drawn") or {}).get("problems") or [])
             if probs:
                 rep["bad"][n] = probs
                 rep["notes"].append(f"「배치 가안」(「맞춤 슬라이드」) {n}장: " + " · ".join(probs))
                 continue
-            if not out.is_file() or out.stat().st_mtime < src.stat().st_mtime:
+            if not out.is_file() or out.stat().st_mtime < drawing_note.newest(src, run, n):
                 todo_d.append((e, src, out))
         else:
             deck = run / "deck.html"
@@ -4256,7 +4276,7 @@ THEME_VOCAB = """### 맞춤 테마 — 엔진 테마로 안 나오는 레퍼런�
   「배경 그림 방식」.
 저장하고 go 하면 07 견본에 실제 장으로 보인다(표지·그림 장 자리·HTML 조판 장 한 장). 사람이 채팅으로 고쳐 달라면 고치고 다시 go.
 
-색 가족과 상자 (1.46 — 키 컬러를 바꾸면 상자 전체가 같은 가족으로 따라가게)
+색 가족과 상자 (키 컬러를 바꾸면 상자 전체가 같은 가족으로 따라가게)
 - 강조색에서 나온 색은 **색 코드(#…) 대신 변수만** 쓴다: `var(--accent)` 강조 · `var(--accent-strong)` 진한 톤(칸 머리 바탕·제목 글자)
   · `var(--accent-soft)` 옅은 톤(카드 바탕) · `var(--accent-line)` 선 톤(테두리·구분선) · `var(--on-accent)` 진한 바탕 위 글자.
   무채색(흰·회·검)과 레퍼런스 고유의 장식색(예: 남색 띠처럼 키 컬러와 무관한 색)만 색 코드로 쓴다.
@@ -4271,7 +4291,7 @@ CSS 규칙
   `position:relative; z-index:1`을 줘서 글이 장식 위로 오게 한다.
 - 엔진이 장마다 붙이는 값: `--hh`(제목 줄·띠 높이) · `--fh`(꼬리 높이) · `--para`(단락 번호 문자열 — `content: var(--para)`)
   · `--n`(장 번호 문자열). **단락이 하나뿐인 덱이면 `--para`는 모든 장이 「1」**이다 — 그때 숫자 상자는 `--n`을 쓰거나 숨기고,
-  어느 쪽인지 사람에게 말한다 .
+  어느 쪽인지 사람에게 말한다.
 - 배경 계획 띠(`.slide.planned`)의 띠는 배경 그림으로 깔린다 — `.inner`에 바탕을 칠하면 띠를 덮으니, 띠도 바탕 층에 같이 그린다
   (`linear-gradient(...) top left / 100% var(--hh) no-repeat`).
 - 외부 주소·@import·스크립트 금지. 40KB 이내. 그림 장은 CSS를 못 읽는다(색 값으로만 닮는다).
@@ -4322,7 +4342,9 @@ def theme_css(run: "Path | None") -> str:
         text = p.read_text(encoding="utf-8")
     except OSError:
         return ""
-    return "" if check_theme_css(text) else "\n/* 맞춤 테마(theme/theme.css) */\n" + text + "\n"
+    if check_theme_css(text):
+        return ""
+    return "\n/* 맞춤 테마(theme/theme.css) */\n" + recolor.css_text(text, recolor.for_css(Path(run), text)) + "\n"
 
 
 def _drawn_layout_refs(run: Path, n: Any) -> list[dict]:
@@ -4456,8 +4478,8 @@ def render_deck_preview(run: Path) -> dict:
     contract = design_contract.load(run)
     if contract is None:
         raise ImagedeckError(
-            "design_contract.json 없음 - 계약이 동결되지 않았다(DF4 전제조건). "
-            "먼저 go로 디자인 계약을 동결하라(CONTEXT/DECK_FIRST_DESIGN.md §3 DF4 행)."
+            "design_contract.json 없음 - 계약이 동결되지 않았다. "
+            "먼저 go로 디자인 계약을 동결하라."
         )
     chrome_skin = contract.get("chrome_contract") or {}
     dims = canvas_dims(chrome_skin)
@@ -4465,7 +4487,7 @@ def render_deck_preview(run: Path) -> dict:
     if not classes:
         raise ImagedeckError(
             "chrome_contract.slide_classes 없음 - 장 클래스 선언이 없는 계약이라 덱 프리뷰를 "
-            "만들 클래스가 없다(DF4는 slide_classes 선언 스킨 전용, W29 하이브리드 「슬라이드 프레임」)."
+            "만들 클래스가 없다(slide_classes를 선언한 스킨 전용, 하이브리드 「슬라이드 프레임」)."
         )
     rz = _rasterize()
     if not rz.available():
@@ -5555,14 +5577,20 @@ def _knowledge_check_lines(run: Path) -> list[str]:
     if profile == "express":
         return []
     lines = [
-        "## 지식 대조 (사람 전속 확인 — Claude 대리 금지, 검토_체크.md와 동일 등급)",
-        "완성 렌더를 아래 지식 계열 기준으로 역검사하라(pull 프로토콜 — obsidian_search로 "
+        "## 지식 대조 (사람 전속 확인 — 에이전트 대리 금지, 검토_체크.md와 동일 등급)",
+        "완성 렌더를 아래 지식 계열 기준으로 역검사하라(pull 프로토콜 — 폴더 검색로 "
         "능동 조회, 자동 주입 아님):",
     ]
     folders = knowledge_ledger.pull_folders("imagedeck_review")
-    if folders:
+    root = knowledge_ledger.local_dir()
+    if root is not None:
+        lines[1] = f"완성 렌더를 `{root.name}/` 폴더의 카드에 비춰 다시 본다(필요한 카드만 열어 읽는다):"
+        folders = [f for f in folders if (root / f).is_dir()]
+        lines += [f"- [ ] `{root.name}/{f}/` 기준으로 다시 보기(덱 전체 흐름·강조·위계)" for f in folders] \
+            or ["- [ ] (비춰 볼 카드가 아직 없음)"]
+    elif folders:
         for f in folders:
-            lines.append(f"- [ ] `ref/{f}/` 기준 역검사(덱 전체 흐름·강조·위계가 카드와 정합하는지)")
+            lines.append(f"- [ ] `pull-knowledge/{f}/` 기준 역검사(덱 전체 흐름·강조·위계가 카드와 정합하는지)")
     else:
         lines.append("- [ ] (config knowledge_stages.imagedeck_review에 pull 폴더가 설정되지 않음)")
     if profile == "full":
@@ -5661,14 +5689,14 @@ def review_scaffold(run: Path) -> dict:
         lines.append(f"## 장 {n}{variant} - {_esc(slide.get('title', ''))}")
         lines.append(f"- 이미지: `{SLIDES_DIR}/{s.get('out_name')}`")
         if s.get("content_split"):
-            lines.append(f"- ⚠️ 사전 분할 {s.get('split_reason') or ''} — 나머지 절반은 다른 variant 참고.")
+            lines.append(f"- ⚠️ 사전 분할: {s.get('split_reason') or ''} — 나머지 절반은 다른 variant 참고.")
         px_flags = ((collect_by_key.get((str(n), variant)) or {}).get("pixel_heuristics") or {}).get("flags") or []
         if px_flags:
             lines.append(f"- ⚠️ 픽셀 휴리스틱 경고: {', '.join(px_flags)}(오탐 여지 있음 - 직접 확인 요망).")
         ch = s.get("chrome") or {}
         if s.get("image_scope") == "body" and (int(ch.get("header_h") or 0) > 0
                                                or int(ch.get("footer_h") or 0) > 0):
-            lines.append("- 「슬라이드 프레임」 분리(W29): 섹션배지·제목·부제·페이지·flag 배너가 이미지 안에 "
+            lines.append("- 「슬라이드 프레임」 분리: 섹션배지·제목·부제·페이지·flag 배너가 이미지 안에 "
                          "**없어야** 한다(「슬라이드 프레임」(HTML)이 그림 - 중복이면 fix). 본문 텍스트의 [예시] 접두는 보존.")
         title = slide.get("title")
         message = slide.get("message")

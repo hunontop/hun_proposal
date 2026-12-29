@@ -125,7 +125,7 @@ def compute_design_checks(html: str) -> dict:
         "schema_version": SCHEMA_VERSION,
         "measured_from": "deck.html (마크업 실측 — 자기보고 아님)",
         "method": ("정적 파싱 휴리스틱. 브라우저 레이아웃(픽셀·폰트 메트릭) 미측정 → "
-                   "overflow 는 확정이 아니라 위험 신호다. title_overflow_risk 는 "
+                   "overflow 는 확정이 아니라 위험 신호다. title_overflow_risk는 "
                    "크롬 헤더(제목) 글자수만 별도로 보는 신호 — htmlgen auto-fit 발동점과 같은 값."),
         "thresholds": {
             "max_text_chars": MAX_TEXT_CHARS,

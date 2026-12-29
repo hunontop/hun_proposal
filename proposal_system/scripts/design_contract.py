@@ -129,9 +129,18 @@ def _run_overlay(run: Path, data: dict) -> dict:
         key = look.key_color(run)
     except Exception:
         key = None
-    if not plan and not fam and not key:
+    try:
+        import recolor
+        bg = ch.get("background_plan")
+        c = recolor.choice(run) if isinstance(bg, dict) else {}
+        moved = recolor.apply_plan(bg, c["key"], c["scope"], c["point"]) if c else bg
+    except Exception:
+        moved = bg = None
+    if not plan and not fam and not key and moved is bg:
         return data
     ch = dict(ch)
+    if moved is not bg:
+        ch["background_plan"] = moved
     if key:
         ch["_key_accent"] = key
     if plan:
@@ -181,7 +190,7 @@ def validate_structure(contract: dict[str, Any]) -> None:
         raise DesignContractError(
             f"계약(design_contract.json)에 {'/'.join(missing)}가 없다 — 중립 병합이 누락된 "
             "구 계약인지 확인하라. 조치: design_contract.json을 지우고 `go`로 재생성하거나, "
-            "`go --refreeze-contract`로 재동결하라 ."
+            "`go --refreeze-contract`로 재동결하라."
         )
 
 

@@ -175,6 +175,66 @@ def overlay_prompt_block(run: "str | Path", stage: str) -> str:
     return "\n".join(lines)
 
 
+def local_dir() -> "Path | None":
+    try:
+        cfg = json.loads(_pipeline_config_path().read_text(encoding="utf-8"))
+        raw = str((cfg.get("knowledge") or {}).get("pull_knowledge_dir") or "").strip()
+    except (OSError, ValueError, AttributeError):
+        return None
+    if not raw:
+        return None
+    p = Path(raw).expanduser()
+    p = (p if p.is_absolute() else _pipeline_config_path().parents[1] / p).resolve()
+    return p if p.is_dir() else None
+
+
+def _claim(p: Path) -> str:
+    try:
+        text = p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return ""
+    m = re.search(r"^claim:\s*(.+)$", text, re.M)
+    if not m:
+        body = re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S)
+        m = re.search(r"^#*\s*(\S.+)$", body, re.M)
+    if not m:
+        return ""
+    c = m[1].strip()
+    if len(c) > 1 and c[0] == c[-1] and c[0] in "\"'":
+        c = c[1:-1]
+    return c[:90]
+
+
+def local_cards(folders: list[str], root: Path) -> list[tuple[str, str]]:
+    out: dict[str, str] = {}
+    for f in folders:
+        d = root / f
+        for p in sorted(d.rglob("*.md")) if d.is_dir() else []:
+            if p.name.lower() != "readme.md" and not p.name.startswith("_"):
+                out.setdefault(p.relative_to(root).as_posix(), _claim(p))
+    return list(out.items())
+
+
+_LOCAL_MAX = 60
+
+
+def _local_pull_lines(stage: str, folders: list[str], root: Path) -> list[str]:
+    cards = local_cards(folders, root)
+    lines = [f"[지식 카드 — {STAGE_LABEL.get(stage, stage)} 단계]",
+             f"지식 카드는 이 저장소의 `{root.name}/` 폴더에 있다."]
+    if not cards:
+        lines.append("이 단계에 쓸 카드가 아직 없다 — 찾아다니지 말고 카드 없이 진행하고, `knowledge_used.cards`는 빈 배열로 둔다.")
+        return lines
+    lines.append("아래에서 이번 내용에 맞는 카드만 골라 파일을 열어 읽고 반영한다(전부 읽지 않는다). "
+                 "반영한 카드는 파일 이름(.md 빼고)을 `knowledge_used.cards`에 적는다:")
+    lines += [f"- `{root.name}/{rel}`" + (f" — {c}" if c else "") for rel, c in cards[:_LOCAL_MAX]]
+    if len(cards) > _LOCAL_MAX:
+        lines.append(f"- …외 {len(cards) - _LOCAL_MAX}장 — 같은 폴더에서 파일 이름으로 찾는다")
+    if stage == "wireframe":
+        lines.append("- 배치를 정하는 단계다 — `디자인지식/테마/`(색·글꼴) 카드는 여기서 쓰지 않는다.")
+    return lines
+
+
 def pull_instruction_block(run: "str | Path", stage: str, profile: "str | None",
                             table: dict[str, Any] | None = None) -> "str | None":
     if profile == "express":
@@ -182,18 +242,22 @@ def pull_instruction_block(run: "str | Path", stage: str, profile: "str | None",
     folders = pull_folders(stage, table)
 
 
-    lines = [f"[지식 pull — {STAGE_LABEL.get(stage, stage)} 단계, config 표 소비]",
-             "공유뇌 지식을 능동 조회(obsidian_search)해 반영하라(자동 주입이 아니다 "
+    root = local_dir()
+    if root is not None:
+        lines, folders = _local_pull_lines(stage, folders, root), []
+    else:
+        lines = [f"[지식 pull — {STAGE_LABEL.get(stage, stage)} 단계, config 표 소비]",
+             "지식 카드를 능동 조회(폴더 검색)해 반영하라(자동 주입이 아니다 "
              "— 세션이 직접 검색해 당겨오는 pull 프로토콜, 경로 하드코딩 없음):"]
     if folders:
         lines.append("이 단계의 1차 검색 범위(여기서 시작하라):")
         for f in folders:
-            lines.append(f"- `ref/{f}/`")
-        lines.append("- **열람은 자유다**: 필요하면 vault 전체 검색·카드의 [[관련]] 링크 추적·"
+            lines.append(f"- `pull-knowledge/{f}/`")
+        lines.append("- **열람은 자유다**: 필요하면 지식 폴더 전체 검색·카드의 [[관련]] 링크 추적·"
                      "의미 검색까지 써도 된다. 단 **산출에 반영한 카드는 출처 폴더가 어디든 전부 "
                      "knowledge_used.cards에 기록하라** — 1차 범위 밖 카드는 원장이 표기해 감사된다. "
                      "적용 규율은 별개다(예: 형태 단계 산출물에 색 결정값 금지 — 읽는 건 자유, 새는 건 금지).")
-    else:
+    elif root is None:
         lines.append("(이 단계에는 설정된 pull 폴더가 없다 — config knowledge_stages 참고)")
     if web_allowed(stage, table):
 
@@ -204,7 +268,9 @@ def pull_instruction_block(run: "str | Path", stage: str, profile: "str | None",
                      "출처·용도를 기록하라(웹 사용 시 관문이 자동으로 서서 사람이 출처를 확인한다).")
     else:
         lines.append("- 이 단계는 웹 검색이 허용되지 않는다(config web_search=false) — "
-                      "웹 자료를 썼다면 knowledge_used.web을 채우지 말고 vault 지식으로 대체하라.")
+                      "웹 자료를 썼다면 knowledge_used.web을 채우지 말고 지식 카드로 대체하라.")
+
+    lines.append("- **카드는 참고하는 선택지다** — 이번 내용에 도움이 되는 부분만 쓴다. 사람이 고른 것이나 이 지시문의 규칙과 다르면 카드를 따르지 않는다.")
     overlay = overlay_prompt_block(run, stage)
     if overlay:
         lines.append("")
@@ -215,7 +281,7 @@ def pull_instruction_block(run: "str | Path", stage: str, profile: "str | None",
 def report_instruction_block(stage: str, table: dict[str, Any] | None = None) -> str:
     allowed = web_allowed(stage, table)
     lines = [
-        "[지식 사용 보고 — 안전장치① 완료 조건(2026-07-23 확정, 생략 금지)]",
+        "[지식 사용 보고 — 완료 조건(생략 금지)]",
         "이 산출 JSON에 `knowledge_used` 블록을 반드시 포함하라(최상위 키):",
         '  "knowledge_used": {"cards": ["실제 반영한 카드 슬러그", ...], '
         '"web": [{"url": "https://...", "purpose": "이 URL을 어디에 썼는지 한 줄"}, ...]}',
@@ -225,12 +291,12 @@ def report_instruction_block(stage: str, table: dict[str, Any] | None = None) ->
     if allowed:
         lines.append(
             "이 단계는 web_search=true다 — web을 채우면 다음 사람 관문이 조건부로 재정지된다"
-            "(안전장치②, 출처 확인 목적). 정당한 사용이면 걱정 말고 정직하게 기록하라."
+            "(출처 확인 목적). 정당한 사용이면 걱정 말고 정직하게 기록하라."
         )
     else:
         lines.append(
             "이 단계는 web_search=false다 — web 배열에 항목을 채우면 검증 오류로 수거가 막힌다"
-            "(웹이 필요하면 vault 지식으로 대체하거나, 이 단계에서는 사용하지 마라)."
+            "(웹이 필요하면 지식 카드로 대체하거나, 이 단계에서는 사용하지 마라)."
         )
     return "\n".join(lines)
 
@@ -258,7 +324,7 @@ def validate_knowledge_used(doc: dict[str, Any], stage: str,
     ku = doc.get("knowledge_used")
     if ku is None:
         errors.append(
-            f"{stage}: knowledge_used 블록 없음 — 안전장치①(2026-07-23 확정) 완료 조건 위반. "
+            f"{stage}: knowledge_used 블록 없음 — 완료 조건 위반. "
             "cards/web을 빈 배열로라도 명시하라(조용한 생략 금지)."
         )
         return errors, warnings
@@ -363,6 +429,8 @@ def record(run: "str | Path", stage: str, knowledge_used: dict[str, Any] | None,
 
 
 def _vault_ref_dir() -> "Path | None":
+    if local_dir() is not None:
+        return local_dir()
     try:
         cfg = json.loads(_pipeline_config_path().read_text(encoding="utf-8"))
         vd = ((cfg.get("design_knowledge") or {}).get("vault_dir") or "").strip()
@@ -458,11 +526,11 @@ def render_ledger_view(run: Path, ledger: dict[str, Any]) -> str:
     lines = ["# 지식 사용 (원장 파생 뷰 — 자동 생성, 편집 금지)", "",
               "> 정본은 run 루트의 `knowledge_ledger.json`. 이 파일은 그 파생 뷰다.",
               ">",
-              "> **읽는 법**: 아래 단계별 기록은 **세션이 공유뇌를 조회해 쓰고 신고한 것**(pull)이다."
+              "> **읽는 법**: 아래 단계별 기록은 **세션이 지식 폴더를 조회해 쓰고 신고한 것**(pull)이다."
               " ⚠️ 표시는 그 단계에 지정된 폴더 밖에서 가져왔다는 뜻인데 **열람은 자유이므로 잘못이 아니다**"
-              "(감사 표시일 뿐 — 범위는 config에서 조정한다). ⛔ 표시는 vault에서 실물을 못 찾았다는 뜻이고"
-              " **지식으로 인정하지 않는다**(파일이 없는 유령노트 의심 — vault를 고쳐야 한다)."
-              " ❔ 표시는 이 기기에 공유뇌 폴더 경로가 없어 **확인하지 못했다**는 뜻이다(강등 아님)."
+              "(감사 표시일 뿐 — 범위는 config에서 조정한다). ⛔ 표시는 지식 폴더에서 실물을 못 찾았다는 뜻이고"
+              " **지식으로 인정하지 않는다**(파일이 없는 유령노트 의심 — 지식 폴더를 고쳐야 한다)."
+              " ❔ 표시는 이 기기에 지식 폴더 경로가 없어 **확인하지 못했다**는 뜻이다(강등 아님)."
               " 맨 아래 '구운 지식' 절이 있으면 그건 신고물이 아니라 **조각에 이미 구워진 원칙**을 자동으로"
               " 도출한 것이다. 상세 = `MANUAL.md` 「8. 지식」."]
     stages = ledger.get("stages") or {}
@@ -487,18 +555,18 @@ def render_ledger_view(run: Path, ledger: dict[str, Any]) -> str:
                 mark = f" ({o.get('folder')})"
             elif _origin_unchecked(o):
 
-                mark = (" ❔ 확인 못 함: 이 기기에 공유뇌 폴더 경로가 설정돼 있지 않다"
+                mark = (" ❔ 확인 못 함: 이 기기에 지식 폴더 경로가 설정돼 있지 않다"
                         "(pipeline.config.json design_knowledge.vault_dir · 강등 아님)")
             else:
 
-                mark = " ⛔ 강등: vault 실물 미확인(파일 없음 — 인덱스에만 있는 유령노트 의심)"
+                mark = " ⛔ 강등: 지식 폴더 실물 미확인(파일 없음 — 인덱스에만 있는 유령노트 의심)"
             lines.append(f"  - 카드: {c}{mark}")
         for w in web:
             purpose = f" — {w.get('purpose')}" if w.get("purpose") else ""
             lines.append(f"  - 웹: {w.get('url')}{purpose}")
     carried = _knowledge_carried_summary(run)
     if carried:
-        lines.append("\n## δ 운반분 (imagedeck_manifest.json knowledge_carried 합류)")
+        lines.append("\n## 슬라이드마다 에이전트에게 건넨 카드")
         lines.extend(carried)
     baked = _baked_knowledge_summary(run)
     if baked:
@@ -559,10 +627,10 @@ def surface_lines(run: "str | Path") -> list[str]:
 
         unverified = _unverified_cards(entry)
         if unverified:
-            line += f" · ⛔강등 {len(unverified)}건(vault 실물 미확인: {', '.join(unverified)})"
+            line += f" · ⛔강등 {len(unverified)}건(지식 폴더 실물 미확인: {', '.join(unverified)})"
         unchecked = _unchecked_cards(entry)
         if unchecked:
-            line += (f" · ❔확인 못 함 {len(unchecked)}건(이 기기에 공유뇌 경로 미설정 — 강등 아님:"
+            line += (f" · ❔확인 못 함 {len(unchecked)}건(이 기기에 지식 폴더 경로 미설정 — 강등 아님:"
                      f" {', '.join(unchecked)})")
         lines.append(line)
     return lines

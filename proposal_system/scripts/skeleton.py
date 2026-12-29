@@ -71,7 +71,7 @@ GSERIES_LEVEL1_OVERLAY: list[dict[str, Any]] = [
 
 GSERIES_NOTE_OVERRIDES: dict[str, str] = {
     "제안업체": "제안업체 일반현황(말미에 G8 특장점 3분해). Ⅱ.제안업체 일반 부문.",
-    "마무리": "G6 — 성과관리·효과조사로 닫는 관성(closing_matrix 대체, 결정 9④).",
+    "마무리": "G6 — 성과관리·효과조사로 닫는 관성(closing_matrix 대체).",
 }
 
 

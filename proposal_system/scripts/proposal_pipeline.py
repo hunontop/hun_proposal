@@ -44,9 +44,12 @@ import review_resolve
 import skeleton
 import style_review
 import ref_board
+import auto_mode
 import editable_pptx
 import free_edit
 import deck_form
+import slide_text
+import diagram
 import slide_form
 import storyline_prompt
 import volume
@@ -552,7 +555,7 @@ def bundle_storyline_from_brief(run: Path, args: argparse.Namespace) -> Path:
     message_map_block = None
     if mm_doc is not None:
         message_map_block = (
-            "[message_map — 이 덱의 메시지 계약 (반드시 지킬 것 · 결정 9①④⑤)]\n"
+            "[message_map — 이 덱의 메시지 계약 (반드시 지킬 것)]\n"
             + message_map.render_for_prompt(mm_doc)
 
 
@@ -560,9 +563,9 @@ def bundle_storyline_from_brief(run: Path, args: argparse.Namespace) -> Path:
             "축과 무관한 슬라이드는 만들지 마라 — 슬라이드는 메시지가 요구하는 것만 도출한다. "
             "다만 message 본문에 축 id를 적지 마라(\"(axis1 지지)\" 같은 내부 표기는 청중이 읽는 "
             "슬라이드에 그대로 조판된다) — 축 추적은 아래 supports_axis 필드가 전담한다."
-            "\n※ supports_axis(결정 9①): 각 슬라이드에 그 슬라이드가 지지하는 축 id를 "
+            "\n※ supports_axis: 각 슬라이드에 그 슬라이드가 지지하는 축 id를 "
             "supports_axis 필드로 명시하라 — 스켈레톤이 이미 배정했으면 유지하라(슬라이드→메시지 추적성)."
-            "\n※ 분량 리듬(결정 9⑤): 스토리/전략 슬라이드는 얇게(약 20~70어절), 근거 슬라이드는 두껍게 "
+            "\n※ 분량 리듬: 스토리/전략 슬라이드는 얇게(약 20~70어절), 근거 슬라이드는 두껍게 "
             "(약 80~220어절)로 써서 덱 전체 최대/최소 어절 동적 범위가 ≥3배가 되게 하라 "
             "(균질 분포는 AI티의 내용 측 원인). 스켈레톤이 length_band를 배정했으면 그 밴드를 "
             "목표로 삼아라 — 강제는 아니고 gating_report가 실측·표면화한다."
@@ -1491,7 +1494,7 @@ def bundle_stage9(run: Path, args: argparse.Namespace) -> tuple[Path, list[str],
             "브리핑 없이 진행하므로 리듬·슬롯 계획은 디렉터 재량이다.\n"
         )
 
-    parts.append("\n\n# 입력: 디자인 가이드(스킨 — 규칙층 SSOT. 브리핑이 id로 참조한다)\n")
+    parts.append("\n\n# 입력: 디자인 가이드(스킨 — 규칙의 정본. 브리핑이 id로 참조한다)\n")
     for g in guides:
         p = g["spec_text"]
         if not p.exists():
@@ -1551,7 +1554,7 @@ def apply_stage9(run: Path, args: argparse.Namespace) -> tuple[dict, Path, "list
     if errs:
         for e in errs:
             print(f"[INVALID] {e}", file=sys.stderr)
-        raise PipelineInputError(f"override 검증 실패({len(errs)}건) — 적용 중단(SSOT 안전)")
+        raise PipelineInputError(f"override 검증 실패({len(errs)}건) — 적용 중단")
     for w in ov_mod.image_slot_warnings(ov):
         print(f"[WARN] {w}", file=sys.stderr)
 
@@ -1587,7 +1590,7 @@ def _master_design_block(run: Path) -> "str | None":
     look = (contract.get("art_direction") or {}).get("look")
     if not look:
         return None
-    lines = ["# 입력: 확정 룩(마스터 시안, 07_테마확정 · R10 v2)", f"- look: {look}"]
+    lines = ["# 입력: 확정 룩(마스터 시안, 07_테마확정)", f"- look: {look}"]
     density = contract.get("density") or "standard"
     lines.append(f"- density: {density}")
     if density != "standard":
@@ -1715,7 +1718,7 @@ def _ask_ref_board(run: Path) -> None:
               "(먼저 묶으면 레퍼런스 후보가 빠진 표가 된다).")
     print(f"  한다면: refboard --bundle --run {run.name} → 프롬프트대로 {ref_board.BOARD_FILE} 작성 → "
           f"refboard --apply --run {run.name}(06 폴더에 {ref_board.VIEW_NAME}) → 사람이 run 화면 「레퍼런스 장 표」에서 "
-          f"고르고 저장한다(웹 1급,— 세션은 대신 고르지 않는다. 채팅 답 「추천대로」/「2장은 b」를 받았으면 "
+          f"고르고 저장한다(세션은 대신 고르지 않는다. 채팅 답 「추천대로」/「2장은 b」를 받았으면 "
           f"refboard --pick rec|2=b --run {run.name})")
     print(f"  안 한다면: refboard --none --run {run.name} (종전대로 「슬라이드 배치」가 정한다)")
 
@@ -2024,6 +2027,7 @@ def _write_skeleton_patch_prompt(run: Path) -> "list[str]":
     part = {**deck, "slides": [s for s in deck.get("slides", []) if str(s.get("slide_id")) in nums]}
     base = wf_mod.build_prompt(part, None, run=run, profile=gates.load_config(run)["profile"],
                                layout_notes=_layout_notes(run))
+    base += "\n\n" + diagram.wireframe_block(part) if diagram.asked(run) else ""
     out = run / br.PATCH_PROMPT
     out.parent.mkdir(exist_ok=True)
     write_text(out, br.patch_prompt(base, nums, wf))
@@ -2045,7 +2049,7 @@ def _apply_skeleton_patch(run: Path, args: argparse.Namespace) -> None:
     except br.BodyRefError as exc:
         raise PipelineInputError(str(exc)) from exc
     deck = json.loads(deck_path.read_text(encoding="utf-8"))
-    errors = wf_mod.validate(merged, deck)["errors"]
+    errors = wf_mod.validate(merged, deck)["errors"] + (diagram.check(merged, deck) if diagram.asked(run) else [])
     k_errors, _ = knowledge_ledger.validate_knowledge_used(patch, "wireframe")
     if errors or k_errors:
         raise PipelineInputError(f"{br.PATCH_NAME} 검증 실패 - 적용하지 않았다:\n  - " + "\n  - ".join(errors + k_errors))
@@ -2090,10 +2094,10 @@ def _ask_body_refs(run: Path) -> None:
     print(f"  있으면: imagedeck --body-ref <이미지|PDF> --as 화풍|구성|둘다 --to <장 번호|all> [--pages N] "
           f"[--note \"..\"] --run {run.name} (구성은 장 번호 필수, 「슬라이드 배치」 프롬프트가 저절로 다시 만들어진다)")
     print(f"  없거나 답이 없으면: imagedeck --body-ref-none --run {run.name} 하고 그대로 진행한다.")
-    print(f" 사람이 웹에서 넣는다면: PDF를 쪽마다 보고 쓰임새 추천을 {run / 'ref_suggest.json'}에 적어 두라 — "
+    print(f"  사람이 웹에서 넣는다면: PDF를 쪽마다 보고 쓰임새 추천을 {run / 'ref_suggest.json'}에 적어 두라 — "
           "{\"source\": \"PDF 경로\", \"pages\": {\"1\": [\"look\"], \"4\": [\"layout\"], \"8\": [\"layout\", \"style\"]}, "
           "\"note\": \"한 줄\"} (쓰임새 = look·layout·style·drawn, 쪽은 PDF 실제 쪽). 웹이 그 추천을 미리 골라 보여 주고, "
-          "사람이 「넣기」를 누른다. (1.46) 지금 단계와 상관없이 이 파일을 어디에 쓸지 **쓰임새 전부를 한 번에** 추천하라 — 06(「슬라이드 배치」)은 구성만 쓰지만 「이미지 화풍」·상자·「전체 디자인」·「맞춤 슬라이드 참고」도 지금 넣어 두면 07 테마·08 그림 프롬프트·09 그림이 그대로 가져다 쓴다(06에서 안 쓴다고 빼지 말 것). (1.38) 「이미지 화풍」은 삽화만 잘라야 잘 먹힌다 — 쪽 값을 {\"uses\": [..], \"crops\": "
+          "사람이 「넣기」를 누른다. 지금 단계와 상관없이 이 파일을 어디에 쓸지 **쓰임새 전부를 한 번에** 추천하라 — 06(「슬라이드 배치」)은 구성만 쓰지만 「이미지 화풍」·상자·「전체 디자인」·「맞춤 슬라이드 참고」도 지금 넣어 두면 07 테마·08 그림 프롬프트·09 그림이 그대로 가져다 쓴다(06에서 안 쓴다고 빼지 말 것). 「이미지 화풍」은 삽화만 잘라야 잘 먹힌다 — 쪽 값을 {\"uses\": [..], \"crops\": "
           "[{\"x\": 0.05, \"y\": 0.3, \"w\": 0.4, \"h\": 0.5, \"use\": \"style\"}]}로(쪽 비율 0~1, 조금 넉넉히).")
 
 
@@ -2308,8 +2312,9 @@ def wireframe_cmd(args: argparse.Namespace) -> int:
         prompt = wf_mod.build_prompt(deck, mm, run=run, profile=kc_profile, layout_notes=_layout_notes(run))
         _motion = deck_form.wireframe_block(run)
         _per_slide = slide_form.wireframe_block(run)
-        if _per_slide:
-            _motion = (_motion + "\n\n" + _per_slide) if _motion else _per_slide
+        for _b in (_per_slide, diagram.wireframe_block(deck)):
+            if _b:
+                _motion = (_motion + "\n\n" + _b) if _motion else _b
         if _motion:
             prompt = prompt.replace("## 출력 스키마", _motion + "\n\n## 출력 스키마", 1) \
                 if "## 출력 스키마" in prompt else prompt + "\n\n" + _motion
@@ -2330,12 +2335,14 @@ def wireframe_cmd(args: argparse.Namespace) -> int:
             raise PipelineInputError(f"wireframe.json 없음: {wf_path} (--bundle로 프롬프트를 만들어 결정기에 주고 수거하라)")
         wf = wf_mod.load(wf_path)
         validation = wf_mod.validate(wf, deck)
+        if diagram.asked(run):
+            validation["errors"] += diagram.check(wf, deck)
         for w in validation["warnings"]:
             print(f"[SURFACE] {w}", file=sys.stderr)
         if validation["errors"]:
             for e in validation["errors"]:
                 print(f"[INVALID] {e}", file=sys.stderr)
-            raise PipelineInputError(f"wireframe 검증 실패({len(validation['errors'])}건) — 적용 중단(SSOT 안전)")
+            raise PipelineInputError(f"wireframe 검증 실패({len(validation['errors'])}건) — 적용 중단")
 
         k_errors, k_warnings = knowledge_ledger.validate_knowledge_used(wf, "wireframe")
         if k_errors:
@@ -2450,7 +2457,7 @@ def refine_cmd(args: argparse.Namespace) -> int:
         if validation["errors"]:
             for e in validation["errors"]:
                 print(f"[INVALID] {e}", file=sys.stderr)
-            raise PipelineInputError(f"design_spec 검증 실패({len(validation['errors'])}건) — 적용 중단(SSOT 안전)")
+            raise PipelineInputError(f"design_spec 검증 실패({len(validation['errors'])}건) — 적용 중단")
         for w in validation["warnings"]:
             print(f"[SURFACE] {w}")
         for g in validation["catalog_gap"]:
@@ -2616,7 +2623,7 @@ def _research_apply(run: Path, args: argparse.Namespace) -> dict:
         for e in validation["errors"]:
             print(f"[INVALID] {e}", file=sys.stderr)
         raise PipelineInputError(
-            f"institution_research 검증 실패({len(validation['errors'])}건) — 적용 중단(SSOT 안전)"
+            f"institution_research 검증 실패({len(validation['errors'])}건) — 적용 중단"
         )
 
     k_errors, k_warnings = knowledge_ledger.validate_knowledge_used(res, "research")
@@ -2647,7 +2654,7 @@ def _research_apply(run: Path, args: argparse.Namespace) -> dict:
         if (res.get("_applied_skin") or {}).get("skin_id") != skin_id:
             res["_applied_skin"] = {
                 "skin_id": skin_id,
-                "note": "research --apply가 등록한 브랜드 스킨 ",
+                "note": "research --apply가 등록한 브랜드 스킨(design_brief.skin.value 초안 조회용)",
             }
             ir_mod.save(run, res)
 
@@ -2758,7 +2765,7 @@ def _company_apply_cmd(company_id: str, file_path: str) -> dict:
         for e in validation["errors"]:
             print(f"[INVALID] {e}", file=sys.stderr)
         raise PipelineInputError(
-            f"company profile 검증 실패({len(validation['errors'])}건) — 병합 중단(SSOT 안전)"
+            f"company profile 검증 실패({len(validation['errors'])}건) — 병합 중단"
         )
 
     existing = company.load(company_id)
@@ -2872,7 +2879,7 @@ def fill_images_stage9(run: Path, args: argparse.Namespace) -> dict:
             import codex_runner
             runner = codex_runner.make_codex_runner(cwd=REPO_ROOT)
         else:
-            print("[STAGE9 FILL] codex CLI 미감지 - 생성 없이 placeholder로 degrade한다(W32). "
+            print("[STAGE9 FILL] codex CLI 미감지 - 생성 없이 placeholder로 degrade한다. "
                   "수동 대안: 슬롯 prompt로 이미지를 만들어 "
                   "run/stage9_design/slots/slide<키>_<슬롯id>.png(svg/jpg 가능)에 넣고 --apply 재실행.")
     palette = _skin_palette(getattr(args, "pack", None))
@@ -2962,7 +2969,7 @@ def _image_provenance_ship_warnings(gating: dict) -> list[str]:
     if web_sample_n:
         out.append(
             f"웹 수급 자산 {web_sample_n}건(출처 기록 {prov.get('web_sample_sourced', 0)}건)이 "
-            "포함된 채 승인한다 - 최종 교체 판단 재료로 남긴다(D7)."
+            "포함된 채 승인한다 - 최종 교체 판단 재료로 남긴다."
         )
     return out
 
@@ -3123,7 +3130,7 @@ def approve_cmd(args: argparse.Namespace) -> int:
         removed_n, added_n = len(diff["removed"]), len(diff["added"])
         if removed_n or added_n:
             print(f"[DIFF] manual_layer_diff.md: 삭제 {removed_n}건 · 추가 {added_n}건 "
-                  f"— {diff_path} (freeze는 막지 않는다 · 결정 7)")
+                  f"— {diff_path} (freeze는 막지 않는다)")
         else:
             print(f"[DIFF] manual_layer_diff.md: 변경 0건 — {diff_path}")
 
@@ -3750,9 +3757,23 @@ def _go_design_contract(run: Path, args: argparse.Namespace) -> None:
         print(f"  {_line}")
 
 
+def _go_slide_text(run: Path, *, check: bool) -> None:
+    if not check:
+        print(f"[SLIDE TEXT] 지시문: {slide_text.bundle(run)}")
+        _record_state(run, "slide_text_bundle", artifacts={"prompt": str(run / slide_text.PROMPT)})
+        return
+    bad = slide_text.problems(run)
+    if bad:
+        raise PipelineInputError(f"원고와 견줘 보니 고칠 것이 있다 - storyline.json이나 {slide_text.MAP}을 고치고 다시 go:\n  - " + "\n  - ".join(bad))
+    slide_text.check(run)
+    v = slide_text.view(run) or {}
+    print(f"[SLIDE TEXT] 원고 {v.get('before')}장 → 슬라이드 {v.get('after')}장 · 바뀐 장 {len(v.get('rows') or [])}")
+    _record_state(run, "slide_text_check", artifacts={"map": str(run / slide_text.MAP)})
+
+
 def _go_statement_insert(run: Path, args: argparse.Namespace) -> None:
     res = volume.insert_statements(run)
-    print(f"[전면장] {', '.join(res['added']) or '없음'}장 앞에 넣음 · 이제 {res['slides']}장 — 검토 덱을 다시 찍는다")
+    print(f"[키 메시지 슬라이드] {', '.join(res['added']) or '없음'}장 앞에 넣음 · 이제 {res['slides']}장 — 검토 덱을 다시 찍는다")
     _go_render(run, args)
     volume.record_insert_sha(run)
     _record_state(run, "statement_insert", artifacts={"storyline": str(run / "storyline.json")}, added=res["added"])
@@ -3874,6 +3895,10 @@ def _refreeze_contract(run: Path) -> None:
     old = design_contract.path(run)
     kept = design_contract.load(run) or {}
     if old.is_file():
+        try:
+            kept = json.loads(old.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
         prev = run / "design_contract.prev.json"
         old.replace(prev)
         print(f"[REFREEZE] 기존 계약 보존: {prev.name}")
@@ -3955,7 +3980,7 @@ def _go_review_resolve(run: Path, args: argparse.Namespace) -> None:
         _go_stage9(run, args, apply=True)
         reapplied.append("[4]디자인")
     if reapplied:
-        print(f"[RESOLVE] 재렌더로 벗겨진 {'·'.join(reapplied)} 적용을 다시 입혔다 ")
+        print(f"[RESOLVE] 재렌더로 벗겨진 {'·'.join(reapplied)} 적용을 다시 입혔다")
     gate = _gating(run)
     res = gate.get("review_resolution") or {}
     _record_state(run, "review_resolve", artifacts={"resolutions": str(path)},
@@ -4072,6 +4097,31 @@ def _go_imagedeck_compose(run: Path, args: argparse.Namespace) -> None:
                       skin=None, wireframe_mode="auto", ref=None, ab=None))
 
 
+def _go_auto_decide(run: Path) -> None:
+    key = _run_state_view(run)["next"].get("auto_key")
+    if not key:
+        return
+    if key in rewind.GATE_ORDER:
+        try:
+            rewind.snapshot(run, key)
+        except Exception as exc:
+            print(f"[WARN] 되돌림 지점을 남기지 못함({key}): {exc}", file=sys.stderr)
+    try:
+        print(f"[자동] {auto_mode.WHAT[key][1]}: {auto_mode.decide(run, key)}")
+    except Exception as exc:
+        auto_mode.fail(run, key, str(exc)[:200] or type(exc).__name__)
+        print(f"[자동] {auto_mode.WHAT[key][1]}을(를) 정하지 못했다 — 사람에게 멈춘다: {exc}", file=sys.stderr)
+
+
+def _auto_tail(run: Path, step: dict) -> None:
+    if step.get("auto_try"):
+        auto_mode.mark_try(run, step["auto_try"])
+    if step["kind"] == "llm" and not step.get("awaiting_human"):
+        auto_mode.count_same(run, step)
+        print("\n[자동 모드] 위 일을 끝내면 **사용자에게 묻거나 보고하지 말고 곧바로 go를 다시 친다.** 「사람 차례」나 완료가 나올 때까지 되풀이한다"
+              "(이미지 생성도 이어서 한다). 사람 차례가 나오면 그때 무엇을 볼지 한 번만 알린다.")
+
+
 def _go_editable_pptx(run: Path) -> None:
     rep = editable_pptx.build(run)
     print(f"[EDITABLE] 옮김 {len(rep['done'])}장" + (f" · 못 옮김 {', '.join(rep['failed'])}장" if rep["failed"] else ""))
@@ -4111,7 +4161,15 @@ def go_cmd(args: argparse.Namespace) -> int:
     if lock is None:
         return 0
     try:
-        return _go_cmd_locked(run, args)
+        rc = _go_cmd_locked(run, args)
+        for _ in range(12 if auto_mode.on(run) else 0):
+            step = _run_state_view(run)["next"]
+            if rc != 0 or step["kind"] != "command" or step.get("stage") in (None, "approve"):
+                _auto_tail(run, step)
+                break
+            args.confirm = False
+            rc = _go_cmd_locked(run, args)
+        return rc
     finally:
         lock.unlink(missing_ok=True)
 
@@ -4219,12 +4277,15 @@ def _go_cmd_locked(run: Path, args: argparse.Namespace) -> int:
         "deck_review_bundle": lambda: _go_deck_review_bundle(run, args),
         "deck_review": lambda: _go_deck_review_collect(run, args),
         "review_run": lambda: _go_review_run(run),
+        "slide_text_bundle": lambda: _go_slide_text(run, check=False),
+        "slide_text_check": lambda: _go_slide_text(run, check=True),
         "statement_insert": lambda: _go_statement_insert(run, args),
         "editable_pptx_build": lambda: _go_editable_pptx(run),
+        "auto_decide": lambda: _go_auto_decide(run),
     }
 
     paused_stage: str | None = None
-    for _ in range(len(pipeline_state.STAGE_ORDER) + 2):
+    for _ in range(len(pipeline_state.STAGE_ORDER) + 2 + (len(auto_mode.WHAT) if auto_mode.on(run) else 0)):
         view = _run_state_view(run)
         step = view["next"]
         if step["kind"] == "checkpoint" and pipeline_state.is_human(step["checkpoint"]):
@@ -4305,6 +4366,9 @@ def _go_cmd_locked(run: Path, args: argparse.Namespace) -> int:
 
         for e in _decision_precheck_errors(run):
             print(f"[SURFACE] 체크 전에 고쳐라 - 이대로 체크하면 통과 직후 막힌다: {e}")
+        if volume.statement_missing(run):
+            print("[SURFACE] 키 메시지 슬라이드 추천이 없다 - 사람이 05를 보는 동안 " + str(run / volume.STATEMENT_SUGGEST) + " 에 적어라(storyline은 고치지 않는다): "
+                  '{"items": {"장 번호": "왜 이 장인지 한 줄"}} (최대 ' + str(volume.STATEMENT_MAX) + '장) 또는 {"none": "없는 이유 한 줄"}. 고르는 것은 06에서 사람이 한다.')
 
 
     if (step["kind"] == "checkpoint" and step["checkpoint"] == "theme_confirm") or \
@@ -4380,7 +4444,7 @@ def _go_cmd_locked(run: Path, args: argparse.Namespace) -> int:
         _what = {"structure": "「쪽 구조」 고르기", "ref_board": "「슬라이드별 제작 방식」 고르기", "ref_table": "레퍼런스 표 확정",
                  "theme_plan": "「테마 구성」 정하기", "key_message": "「핵심 문장 모양」 고르기",
                  "ref_check_07": "「레퍼런스와 다른 것」 정하기", "ref_check_11": "「레퍼런스와 다른 것」 정하기",
-                 "editable_review": "PPT로 옮긴 결과 확인"}.get(step["awaiting_human"], "웹에서 고르기")
+                 "editable_review": "PPT로 옮긴 결과 확인", "trial": "먼저 그린 한 장 보고 정하기", "auto_trouble": "자동 진행이 멈춘 이유 보고 정하기"}.get(step["awaiting_human"], "웹에서 고르기")
         print(f"\n[GO 정지] 사람 결정 필요 — {_what} (run 화면에서. 에이전트는 기다린다)")
     elif step["kind"] == "llm":
         print(f"\n[GO 정지] LLM 산출물 필요 ({step['handoff']} 모드)")
@@ -4408,6 +4472,9 @@ def ship_cmd(args: argparse.Namespace) -> int:
     view = _run_state_view(run)
     if "render" not in view["stages"]:
         raise PipelineInputError(f"렌더 산출물이 없다 — 먼저 `go --run {run.name}`")
+    if auto_mode.on(run) and pipeline_state.read_ack(run, "design") is None:
+        raise PipelineInputError("자동 모드로 만든 덱은 사람이 아직 확인하지 않았다 — run 화면 13에서 「제출 전에 볼 것」을 보고 "
+                                 "PPTX 버튼을 누르게 하라(누르는 것이 사람의 확인으로 남는다).")
     _require_human_ack(run, "design")
 
 
@@ -4510,7 +4577,7 @@ def _master_bundle_cmd(run: Path, args: argparse.Namespace) -> int:
     print(f"  발주처 조사={'있음' if rep['institution_present'] else '없음'} · "
           f"자사 프로필={'선택됨' if rep['company_present'] else '없음'} · "
           f"레퍼런스={rep['refs_source']}({rep['refs_count']}장) · "
-          f"내용={'있음' if rep['content_present'] else '없음(디자인 선행 가능 — R10 v2)'}"
+          f"내용={'있음' if rep['content_present'] else '없음(디자인 선행 가능)'}"
           + (" · 배경 계획 지시 포함" if rep["background_plan"] else ""))
     try:
         profile = gates.load_config(run).get("profile")
@@ -4549,7 +4616,7 @@ def _master_apply_cmd(run: Path, args: argparse.Namespace) -> int:
     if validation["errors"]:
 
         raise PipelineInputError(
-            f"master_design 검증 실패({len(validation['errors'])}건) — 적용 중단(SSOT 안전)"
+            f"master_design 검증 실패({len(validation['errors'])}건) — 적용 중단"
             + "".join(f"\n  [INVALID] {e}" for e in validation["errors"]))
 
     k_errors, k_warnings = knowledge_ledger.validate_knowledge_used(doc, "master_design")
@@ -4921,7 +4988,7 @@ def imagedeck_cmd(args: argparse.Namespace) -> int:
             print(f"  [새 버전] {note['newer']} 이 나와 있다. 기본값은 그대로 둔다 - 시험해 보고 정하라:")
             print(f"    imagedeck --run {run.name} --produce --trial --model {note['newer']} --only <대표 슬라이드 3개>")
         if _eff == "low":
-            print("  (effort=low는 W32 실측 기본값: 5.5/high 대비 슬라이드당 시간 절반·px 위반 0)")
+            print("  (effort=low가 기본값: 5.5/high 대비 슬라이드당 시간 절반·px 위반 0)")
         _model_plan_report(run, _mdl.split("(")[0])
         only = {t.strip() for t in str(getattr(args, "only", "") or "").split(",") if t.strip()}
         if trial:
@@ -5119,13 +5186,13 @@ def main() -> int:
     p_start.add_argument("--run-name", dest="run_name")
     p_start.add_argument("--selected-by", dest="selected_by", choices=["user", "dashboard", "agent"],
                          default=None,
-                         help="공고 선택 출처(결정 8). 미지정 시 --bid는 dashboard/feedback.json Go 기록과 대조해 "
+                         help="공고 선택 출처. 미지정 시 --bid는 dashboard/feedback.json Go 기록과 대조해 "
                               "자동 실측(없으면 unspecified) / --brief는 user 기본. 사람 선별이 아니면 agent로 명시.")
     p_start.add_argument("--gates", choices=list(gates.PROFILES), default=None,
-                         help="W31 리허설 관문 프로파일(full(기본)=전 관문 정지 · standard=회의 관문만 "
+                         help="관문 프로파일(full(기본)=전 관문 정지 · standard=회의 관문만 "
                               "정지 · express=비스킵 2종도 조건부). 미지정 시 gates.json 없음(=full 취급).")
     p_start.add_argument("--company", default=None,
-                         help="W31 리허설(선택): 제안사 프로필 창고(proposal_system/companies/<id>)에서 "
+                         help="(선택) 제안사 프로필 창고(proposal_system/companies/<id>)에서 "
                               "이 run에 쓸 회사를 선택(run/company_selection.json에 기록). 미지정 시 현행 동작 불변 "
                               "— `company --list`로 창고 확인.")
 
@@ -5133,21 +5200,21 @@ def main() -> int:
     p_go.add_argument("--run", "--run-dir", dest="run", required=True)
     p_go.add_argument("--confirm", action="store_true", help="대기 중인 체크포인트를 통과 처리하고 계속")
     p_go.add_argument("--gates", choices=list(gates.PROFILES), default=None,
-                      help="W31 리허설 관문 프로파일 중도 변경(gates.json에 지속). 미지정=기존 유지.")
+                      help="관문 프로파일 중도 변경(gates.json에 지속). 미지정=기존 유지.")
     p_go.add_argument("--redo-skeleton", action="store_true",
-                      help="W31: message_map 개정 후 「슬라이드 배치」를 현재 메시지맵으로 재조립"
+                      help="message_map 개정 후 「슬라이드 배치」를 현재 메시지맵으로 재조립"
                            "(기존 skeleton.json·manifest는 .bak_redo로 보존)")
     p_go.add_argument("--refreeze-contract", dest="refreeze_contract", action="store_true",
-                      help="W31 design_brief 수정 후 design_contract.json을 재동결. 기존 계약은 "
+                      help="design_brief 수정 후 design_contract.json을 재동결. 기존 계약은 "
                            "design_contract.prev.json으로 보존하고 브리핑으로 재생성 — theme_confirm 관문이 "
                            "다음 판정에서 재무장된다.")
     p_go.add_argument("--scenario", default=None,
-                      help=f"W10 역제안 스켈레톤 시나리오 id(기본 {skeleton.DEFAULT_SCENARIO}). "
+                      help=f"역제안 스켈레톤 시나리오 id(기본 {skeleton.DEFAULT_SCENARIO}). "
                            "등록=proposal_system/scenarios/<id>.json")
     p_go.add_argument("--house-knowledge", dest="house_knowledge", default=None,
                       help="수주덱 채굴 지식 오버레이(opt-in - 목표조정 2): gseries")
     p_go.add_argument("--pack", default=None,
-                      help="디자인 팩(기본: 지난 렌더의 팩, 처음이면 core - 1.18)")
+                      help="디자인 팩(기본: 지난 렌더의 팩, 처음이면 core)")
     p_go.add_argument("--skins")
     p_go.add_argument("--design-guide", dest="design_guide")
     p_go.add_argument("--analysis")
@@ -5160,7 +5227,7 @@ def main() -> int:
     p_ship.add_argument("--pptx-mode", dest="pptx_mode", default="native", choices=["native", "image", "hybrid"])
     p_ship.add_argument("--source-html", dest="source_html", default="auto",
                         choices=["auto", "deck", "images", "final"],
-                        help="--pptx-mode image가 찍을 HTML deck=HTML 검토 덱 · images=이미지 덱 · "
+                        help="--pptx-mode image가 찍을 HTML: deck=HTML 검토 덱 · images=이미지 덱 · "
                              "final=검토 덱+본문 그림(deck.final.html, 없으면 만든다) · auto=종전 규칙")
     p_ship.add_argument("--ingest", help="표면②: Claude Design 편집본 HTML — 가드 후 manual_layer freeze")
     p_ship.add_argument("--source", help="편집본 출처(Artifact URL 등)")
@@ -5185,7 +5252,7 @@ def main() -> int:
     p_render.add_argument("--anonymize-config")
     p_render.add_argument("--json", action="store_true")
     p_render.add_argument("--skeleton", action="store_true",
-                          help="「슬라이드 구성」 미리보기로 그린다(skeleton 단계로 기록 - render로 세지 않는다). 웹 「슬라이드 구성」 편집 뒤 다시 그리기용(1.16)")
+                          help="「슬라이드 구성」 미리보기로 그린다(skeleton 단계로 기록 - render로 세지 않는다). 웹 「슬라이드 구성」 편집 뒤 다시 그리기용")
 
     p_s9 = sub.add_parser("stage9", help="디자인 디렉터 패스(렌더 후): 프롬프트 번들 또는 --apply(override 검증·병합)")
     p_s9.add_argument("--run", "--run-dir", dest="run_dir", required=True)
@@ -5206,7 +5273,7 @@ def main() -> int:
     p_df.add_argument("--run", required=True)
     p_df.add_argument("--draw", choices=["ai", "hand"], default=None)
     p_df.add_argument("--motion", default=None, help="yes | no")
-    p_df.add_argument("--allow", default=None, help="1.21: 쓸 수 있는 방식 쉼표 목록 - image,html,drawn,motion")
+    p_df.add_argument("--allow", default=None, help="쓸 수 있는 방식 쉼표 목록 - image,html,drawn,motion")
     p_fe = sub.add_parser("freeedit", help="자유 수정 — 완성 덱의 장을 엔진 제약 없이 바꾼다(원본 보존·12가 다시 열림)")
     p_fe.add_argument("--run", required=True)
     p_fe.add_argument("--slide", default=None, help="장 번호")
@@ -5219,11 +5286,11 @@ def main() -> int:
     p_rb = sub.add_parser("refboard", help="레퍼런스 장 표 — 장마다 만드는 방식 추천(그림으로 보고 고른다)")
     p_rb.add_argument("--run", required=True)
     p_rb.add_argument("--bundle", action="store_true", help="추천 프롬프트 → run/ref_board/prompt.md")
-    p_rb.add_argument("--anyway", action="store_true", help="(--bundle과 함께) 웹에서 레퍼런스를 넣기 전이어도 묶는다 ")
+    p_rb.add_argument("--anyway", action="store_true", help="(--bundle과 함께) 웹에서 레퍼런스를 넣기 전이어도 묶는다")
     p_rb.add_argument("--apply", action="store_true", help="ref_board.json 검사 + 06 폴더 레퍼런스_장표.html")
     p_rb.add_argument("--pick", default=None, help="사람 답: rec(추천대로) | 2=b,5=a | all=a")
     p_rb.add_argument("--none", action="store_true", help="안 하기로 기록(다시 묻지 않음)")
-    p_wf = sub.add_parser("wireframe", help="W21 [3] 와이어프레임 루프(go 내부 단계): --bundle(결정기 프롬프트) / --apply(wireframe.json 검증·병합·무채 재렌더·재게이트)")
+    p_wf = sub.add_parser("wireframe", help="[3] 와이어프레임 루프(go 내부 단계): --bundle(결정기 프롬프트) / --apply(wireframe.json 검증·병합·무채 재렌더·재게이트)")
     p_wf.add_argument("--run", "--run-dir", dest="run_dir", required=True)
     p_wf.add_argument("--bundle", action="store_true", help="결정기(LLM) 프롬프트 번들 생성 → run/wireframe_prompt/prompt.md")
     p_wf.add_argument("--apply", dest="wf_apply", action="store_true", help="run/wireframe.json 검증→deck.json 병합→core 무채 재렌더→gating wireframe 블록")
@@ -5233,7 +5300,7 @@ def main() -> int:
 
     p_refine = sub.add_parser(
         "refine",
-        help="[4+] 디자인 고도화(결정 15-17): --bundle(목표 명세 프롬프트) / --collect(명세 검증+형태 레퍼런스 수집+사람 체크포인트) / --handoff(실행자 번들)",
+        help="[4+] 디자인 고도화(17): --bundle(목표 명세 프롬프트) / --collect(명세 검증+형태 레퍼런스 수집+사람 체크포인트) / --handoff(실행자 번들)",
     )
     p_refine.add_argument("--run", "--run-dir", dest="run_dir", required=True)
     p_refine.add_argument("--bundle", action="store_true", help="명세자(LLM) 프롬프트 번들 생성 → run/refine_prompt/prompt.md")
@@ -5241,34 +5308,34 @@ def main() -> int:
     p_refine.add_argument("--handoff", action="store_true", help="실행자(Claude Design 등) 핸드오프 번들 → run/refine_handoff/prompt.md")
     p_refine.add_argument("--file", help="design_spec.json 경로(기본: <run>/design_spec.json)")
 
-    p_edp = sub.add_parser("editable-pptx", help="1.73: 13에서 「고칠 수 있게」를 고른 장을 PPT 글상자·도형으로 바꿔 본다(확인용 — 보통은 go가 한다)")
+    p_edp = sub.add_parser("editable-pptx", help="13에서 「고칠 수 있게」를 고른 장을 PPT 글상자·도형으로 바꿔 본다(확인용 — 보통은 go가 한다)")
     p_edp.add_argument("--run", "--run-dir", dest="run", required=True)
     p_edp.add_argument("--only", default="", help="장 번호 쉼표 목록(예: 4,7)")
 
     p_imgd = sub.add_parser(
         "imagedeck",
-        help="W28 이미지 렌더 트랙: --bundle(장별 프롬프트+manifest·D12 역산) / --collect(PNG px 실측·커버리지) / --compose(「슬라이드 프레임」(HTML) 조합→deck.images.html)",
+        help="이미지 렌더 트랙: --bundle(장별 프롬프트+manifest·크기 역산) / --collect(PNG px 실측·커버리지) / --compose(「슬라이드 프레임」(HTML) 조합→deck.images.html)",
     )
     p_imgd.add_argument("--run", "--run-dir", dest="run", required=True)
     p_imgd.add_argument("--bundle", action="store_true", help="storyline+wireframe+스킨 → run/imagedeck_prompts/NN.md + manifest (정지=Codex 단발 위임)")
-    p_imgd.add_argument("--produce", action="store_true", help="W29: 미생산 이미지 장을 Codex에 순차 단발 위임(장별 px 즉시 실측·재실행 안전)")
+    p_imgd.add_argument("--produce", action="store_true", help="미생산 이미지 장을 Codex에 순차 단발 위임(장별 px 즉시 실측·재실행 안전)")
     p_imgd.add_argument("--by", choices=("codex", "session", "manual"),
-                        help="1.43: 이번 --produce만 이 길로(기본=config image.producer, 없으면 auto)")
+                        help="이번 --produce만 이 길로(기본=config image.producer, 없으면 auto)")
     p_imgd.add_argument("--only", default="", help="produce/adopt: 장 번호 쉼표 목록(예: 3,5) - 지정 장만 처리")
     p_imgd.add_argument("--drawn", action="store_true",
                         help="1.21 「맞춤 슬라이드」: 에이전트가 짠 drawn/NN.html을 찍어 imagedeck/slides/에 싣는다(go가 자동으로 부른다)")
     p_imgd.add_argument("--redo", action="store_true",
                         help="produce: --only로 지정한 장을 다시 그린다 - 지금 그림은 imagedeck/slides_prev/에 보관"
-                             "(1.19, 종전엔 있는 그림을 건너뛰어 국소 재생성이 안 됐다)")
+                             "(종전엔 있는 그림을 건너뛰어 국소 재생성이 안 됐다)")
     p_imgd.add_argument("--timeout", type=int, default=900, help="produce: Codex 장당 타임아웃 초(기본 900)")
     p_imgd.add_argument("--bind-html", dest="bind_html", action="store_true",
-                        help=" 생산한 본문 그림을 HTML 검토 덱 본문 자리에 얹어 deck.final.html을 만든다")
+                        help="생산한 본문 그림을 HTML 검토 덱 본문 자리에 얹어 deck.final.html을 만든다")
     p_imgd.add_argument("--slide-model", action="append", default=None,
-                        help=" 장마다 그림 모델 — 11,47=gpt-6.1-sol · simple=gpt-5.6-sol · rich=gpt-6.1-sol · clear "
+                        help="장마다 그림 모델 — 11,47=gpt-6.1-sol · simple=gpt-5.6-sol · rich=gpt-6.1-sol · clear "
                              "(run에 저장, --produce가 읽는다. simple/rich는 「슬라이드 배치」 message_type으로 정한 장 성격)")
     p_imgd.add_argument("--model", default=None, help="produce: codex 모델 오버라이드(미지정=app/codex_runner.py IMAGE_MODEL)")
     p_imgd.add_argument("--notes-bullets", dest="notes_bullets", choices=["missing", "all"],
-                        help="1.8.1: 발표자 노트에 본문 글을 화면에 없는 줄만(missing, 기본) 또는 전부(all) 싣는다")
+                        help="발표자 노트에 본문 글을 화면에 없는 줄만(missing, 기본) 또는 전부(all) 싣는다")
     p_imgd.add_argument("--jobs", type=int, default=1,
                         help="1.8 produce: 동시에 만드는 장 수(기본 1 = 한 장씩, 최대 4)")
     p_imgd.add_argument("--usage-limit", dest="usage_limit", type=float,
@@ -5276,40 +5343,40 @@ def main() -> int:
     p_imgd.add_argument("--no-usage-check", dest="no_usage_check", action="store_true",
                         help="1.8 produce: codex 사용량을 확인하지 않는다(못 읽어도 만든다)")
     p_imgd.add_argument("--produce-plan", dest="produce_plan", action="store_true",
-                        help="1.8: 생산 전에 남은 장 수·방식별 예상 시간·지금 사용량을 보여 준다")
+                        help="생산 전에 남은 장 수·방식별 예상 시간·지금 사용량을 보여 준다")
     p_imgd.add_argument("--trial", action="store_true",
                         help="produce: 모델 시험 - --model과 --only로 몇 장만 imagedeck_trial/<모델>/에 뽑고 지금 그림과 비교 장을 만든다(본 그림 불변)")
-    p_imgd.add_argument("--effort", default=None, help="produce: codex reasoning effort 오버라이드(미지정=low — W32 A/B/C 실측·사용자 확정 2026-08-02)")
+    p_imgd.add_argument("--effort", default=None, help="produce: codex reasoning effort 오버라이드(미지정=low)")
     p_imgd.add_argument("--adopt", metavar="DIR",
-                        help="W32 수동 루트 수거 헬퍼: DIR의 이미지(파일명=장 번호 시작, png/jpg/webp)를 "
+                        help="수동 루트 수거 헬퍼: DIR의 이미지(파일명=장 번호 시작, png/jpg/webp)를 "
                              "PNG 변환·기대 px 리사이즈(cover-crop)·out_name 개명 후 imagedeck/slides/에 배치(Pillow 필요)")
     p_imgd.add_argument("--manual-guide", dest="manual_guide", action="store_true",
-                        help="W32 수동 루트: 복붙 절차·장별 표(파일명·px·상태 실측) 가이드를 여정 09 폴더에 (재)생성")
+                        help="수동 루트: 복붙 절차·장별 표(파일명·px·상태 실측) 가이드를 여정 09 폴더에 (재)생성")
     p_imgd.add_argument("--collect", action="store_true", help="run/imagedeck/slides/*.png 존재·해상도 px·커버리지·파일명 검증")
     p_imgd.add_argument("--compose", action="store_true", help="승인 이미지 + 「슬라이드 프레임」(HTML)(제목·로고) → run/deck.images.html")
     p_imgd.add_argument("--compose-pptx", dest="compose_pptx", action="store_true",
-                        help="W30: 하이브리드 pptx → run/deck.images.pptx (「슬라이드 프레임」·표지·목차·간지=네이티브 수정 가능, 본문=이미지)")
+                        help="하이브리드 pptx → run/deck.images.pptx (「슬라이드 프레임」·표지·목차·간지=네이티브 수정 가능, 본문=이미지)")
     p_imgd.add_argument("--review-scaffold", dest="review_scaffold", action="store_true",
-                        help="Q2 Claude 검수 계약: 장별 정본 대조표 → run/imagedeck_review.md (선택 - 에이전트가 이미지 Read 후 채움)")
+                        help="에이전트 검수표: 장별 정본 대조표 → run/imagedeck_review.md (선택 - 에이전트가 이미지 Read 후 채움)")
     p_imgd.add_argument("--export", metavar="DEST",
-                        help="W28 run 산출물(slides/*.png·manifest·deck.images.html/pptx)을 워크스페이스 밖 "
+                        help="run 산출물(slides/*.png·manifest·deck.images.html/pptx)을 워크스페이스 밖 "
                              "DEST로 신규/갱신분만 복사(단방향, 원본 불변) - 이식용 로컬 사본의 조용한 stale 방지")
     p_imgd.add_argument("--skin", help="run/design_contract.json이 없을 때만 쓰는 폴백: 스킨 이름(skins/<name>.json) 또는 경로. "
-                                       "미지정=design_brief.skin.value > _neutral(중립 템플릿, W31 R5 — 테마01 자동폴백 폐기)")
+                                       "미지정=design_brief.skin.value > _neutral(중립 템플릿)")
     p_imgd.add_argument("--wireframe-mode", dest="wireframe_mode", default="auto",
                         choices=["on", "off", "auto"], help="D13 wireframe 적용(기본 auto: 있으면 적용)")
-    p_imgd.add_argument("--ref", action="append", help="레퍼런스 이미지 경로(반복, 전 장 최우선). 2종=디자인언어+승인색. 미지정=장별>전체(run/imagedeck_refs/)>시드 조회 ")
+    p_imgd.add_argument("--ref", action="append", help="레퍼런스 이미지 경로(반복, 전 장 최우선). 2종=디자인언어+승인색. 미지정=장별>전체(run/imagedeck_refs/)>시드 조회")
     p_imgd.add_argument("--ab", action="append", help="A/B 승격할 장 번호(반복): on/off 두 벌 생성")
     p_imgd.add_argument("--master-bundle", dest="master_bundle", action="store_true",
-                        help="W31 R10 v2(β2): 복합 입력함(발주처·자사·주제·레퍼런스·디자인지식 pull) 브리핑 → "
+                        help="복합 입력함(발주처·자사·주제·레퍼런스·디자인지식 pull) 브리핑 → "
                              "run/master_design_prompt.md (내용 유무 무관 — 디자인 선행 가능)")
     p_imgd.add_argument("--master-apply", dest="master_apply", action="store_true",
-                        help="W31 R10 v2(β2): master_design.json 검증 → design_contract에 art_direction/density 기록"
+                        help="master_design.json 검증 → design_contract에 art_direction/density 기록"
                              "(재동결 문법 — prev 보존) + 확정 시안을 imagedeck_refs/global/에 시리즈 레퍼런스로 등록")
     p_imgd.add_argument("--file", dest="master_file",
                         help="--master-apply: master_design.json 경로(기본: <run>/master_design.json)")
     p_imgd.add_argument("--frame-refs", dest="frame_refs", action="store_true",
-                        help=" 실제 deck.html의 장마다 본문만 비워 찍어 imagedeck_refs/frames/NN.png로 둔다"
+                        help="실제 deck.html의 장마다 본문만 비워 찍어 imagedeck_refs/frames/NN.png로 둔다"
                              "(+제목·배지 글자 실측 NN.json). --only로 장 지정. 이후 bundle이 장별 '완성 틀'로 자동 동봉")
     p_imgd.add_argument("--frame-attach", dest="frame_attach", metavar="all|none|N,..",
                         help="틀 그림(frames/NN.png·deck_preview)을 이미지 생성에 첨부할 장. 기본=none(색 안내·글자 실측 글로만). "
@@ -5322,14 +5389,14 @@ def main() -> int:
                         help="--ref-pdf: global(전 장 공통, 기본) 또는 장 번호(그 장 전용). "
                              "--body-ref: all 또는 장 번호(예: 3,7-9)")
     p_imgd.add_argument("--body-ref", dest="body_ref", metavar="그림|PDF",
-                        help="1.6: 본문 그림에 참고할 그림을 기록한다(--as 필수, --to, PDF는 --pages, --note)")
+                        help="본문 그림에 참고할 그림을 기록한다(--as 필수, --to, PDF는 --pages, --note)")
     p_imgd.add_argument("--as", dest="body_as",
                         help="--body-ref: 이미지 화풍(그리는 방식) / 배치(장 번호 필수) / 상자 디자인 / 둘다 — 옛 말(「이미지 화풍」·구성·상자)도 받는다")
     p_imgd.add_argument("--note", dest="body_note", help="--body-ref: 사용자가 한 말 한 줄")
     p_imgd.add_argument("--capture-ai", dest="capture_ai", metavar="장|all",
-                        help="1.7: 실제 캡처 장을 AI가 다시 그리게 한다(캡처는 원본 그대로)")
+                        help="실제 캡처 장을 AI가 다시 그리게 한다(캡처는 원본 그대로)")
     p_imgd.add_argument("--capture-engine", dest="capture_engine", metavar="장|all",
-                        help="1.7: 실제 캡처 장을 엔진이 조립한 초안 그대로 쓴다(기본)")
+                        help="실제 캡처 장을 엔진이 조립한 초안 그대로 쓴다(기본)")
     p_imgd.add_argument("--body-ref-none", dest="body_ref_none", action="store_true",
                         help="참고할 본문 그림이 없다는 답을 기록(다시 묻지 않는다)")
     p_imgd.add_argument("--body-ref-drop", dest="body_ref_drop", type=int, metavar="번호", help="기록한 본문 레퍼런스를 뺀다")
@@ -5337,7 +5404,7 @@ def main() -> int:
     p_imgd.add_argument("--strict", action="store_true",
                         help="--ref-pdf: 엄격 모방 레퍼런스로 표시(기본=룩만 빌린다 - 배치·글자는 베끼지 않음)")
     p_imgd.add_argument("--preview", action="store_true",
-                        help="DF4(DECK_FIRST_DESIGN.md §3): 계약 동결 후 틀+배경(본문 비움) 프리뷰 PNG를 "
+                        help="계약 동결 후 틀+배경(본문 비움) 프리뷰 PNG를 "
                              "장 클래스별로 렌더 → imagedeck_refs/deck_preview/<class>.png "
                              "(playwright 필요 — pip install playwright && playwright install chromium). "
                              "이후 --bundle이 4계층 레퍼런스(slide>global>deck_preview>seed)로 자동 동봉")
@@ -5362,7 +5429,7 @@ def main() -> int:
     p_ref.add_argument("--note", help="무엇을 빌릴지 한 줄")
     p_company = sub.add_parser(
         "company",
-        help="제안사(자사) 프로필 창고 --list(창고 표) / --bundle --id(인테이크 프롬프트) / --apply --id --file(검증·병합)",
+        help="제안사(자사) 프로필 창고: --list(창고 표) / --bundle --id(인테이크 프롬프트) / --apply --id --file(검증·병합)",
     )
     p_company.add_argument("--list", dest="company_list", action="store_true", help="창고 회사 표(id·명칭·fictional·실적 수·최근 갱신)")
     p_company.add_argument("--bundle", action="store_true", help="intake/ 원본 목록+기존 profile 요약 동봉 정형화 프롬프트 생성")
@@ -5379,7 +5446,7 @@ def main() -> int:
     p_curate.add_argument("--kind", choices=["skin", "guide"], help="register: id가 스킨·가이드 양쪽에 있을 때 종류 지정")
     p_curate.add_argument("--refs", action="store_true", help="참고자료 반입 통로 열기(design_refs/refs.md) + 현재 넣은 파일·링크 표면화 (--run 필요)")
     p_curate.add_argument("--sync-master", dest="curate_sync_master", action="store_true",
-                          help="DF3: 확정 마스터 배경·장식 자산(design_contract.chrome_contract)을 design-assets/references/로 싱크백 (--run 필요, 선택 사항)")
+                          help="확정 마스터 배경·장식 자산(design_contract.chrome_contract)을 design-assets/references/로 싱크백 (--run 필요, 선택 사항)")
     p_curate.add_argument("--run", "--run-dir", dest="run_dir", help="refs / sync-master: 대상 run")
 
     p_appr = sub.add_parser("approve", help="승인 표면(부착형): 정적 프리뷰 승인 또는 --ingest(Claude Design 편집본 회수·가드·freeze)")
@@ -5400,7 +5467,7 @@ def main() -> int:
 
     p_archive = sub.add_parser(
         "archive",
-        help="W31 리허설run 보관소 왕복: --run(보관 이동) / --restore(복귀) / --list(활성 완료+보관소 표)",
+        help="run 보관소 왕복: --run(보관 이동) / --restore(복귀) / --list(활성 완료+보관소 표)",
     )
     p_archive.add_argument("--run", "--run-dir", dest="run", help="보관할 활성 run(기계명 그대로 지정)")
     p_archive.add_argument("--name", help="보관 한글명(미지정 시 분석카드/last_search/기관조사/brief 순으로 자동 유도)")

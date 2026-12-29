@@ -73,7 +73,7 @@ CHECKPOINT_LABEL = {
     "our_files": "우리 쪽 자료 올리기 (회사소개서·실적·메모 - 내용 만들기 전)",
     "our_answers": "질문에 답하기 (AI가 뽑은 모자란 정보 - 빈 답은 「확인 필요」로)",
 
-    "refs_in": "06 시작 (레퍼런스 올리기 · 덱 제작 방식 · 핵심 메시지 전면장)",
+    "refs_in": "06 시작 (레퍼런스 올리기 · 덱 제작 방식 · 키 메시지 슬라이드)",
 }
 
 
@@ -102,8 +102,10 @@ STAGE_LABEL = {
     "design_brief": "디자인 브리핑 (05 내용확정 산출물)",
 
     "design_contract": "테마 확정 (색·「슬라이드 프레임」 규칙 묶기)",
+    "slide_text_bundle": "원고를 슬라이드 구조로 바꿀 준비", "slide_text": "원고를 슬라이드 구조로 바꾸기 (문단은 단계·항목으로, 넘치면 나누기)",
+    "slide_text_check": "바꾼 슬라이드를 원고와 견주기",
     "volume_adjust": "분량 조정 (05에서 고른 덜어내기·나누기를 글에 반영)",
-    "statement_insert": "핵심 메시지 전면장 넣기 (06에서 고른 장 앞에 — 엔진이 넣는다)",
+    "statement_insert": "키 메시지 슬라이드 넣기 (06에서 고른 장 앞에 — 엔진이 넣는다)",
     "review_run": "검토 의견 받기 (쓴 맥락을 모르는 새 눈으로)",
     "review_apply": "검토 반영 (05에서 고른 의견을 글에 반영)",
     "stage9_bundle": "디자인 입히기 - 프롬프트 묶기",
@@ -120,6 +122,7 @@ STAGE_LABEL = {
     "imagedeck_compose": "조립 (이미지 + 「슬라이드 프레임」)",
     "deck_review_bundle": "덱 평가 프롬프트 묶기 (승인 전)",
     "deck_review": "덱 평가 받아 보기",
+    "auto_decide": "AI 추천대로 정하기 (자동 모드)",
     "editable_pptx_build": "고른 슬라이드를 PPT 글상자·도형으로 바꾸기",
     "approve": "승인",
 }
@@ -436,6 +439,7 @@ def drawn_state(run: Path, only: "str | None" = None) -> "tuple[list[str], list[
         manifest = json.loads(mp.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return [], []
+    import drawing_note
     missing, stale = [], []
     for s in manifest.get("slides") or []:
         ul = s.get("underlay") if isinstance(s.get("underlay"), dict) else None
@@ -445,7 +449,7 @@ def drawn_state(run: Path, only: "str | None" = None) -> "tuple[list[str], list[
             png = run / ul.get("png", "")
             if not src.is_file():
                 missing.append(n) if n not in missing else None
-            elif (not png.is_file() or png.stat().st_mtime < src.stat().st_mtime) and n not in stale:
+            elif (not png.is_file() or png.stat().st_mtime < drawing_note.newest(src, run, n)) and n not in stale:
                 stale.append(n)
             continue
         if only == "underlay" or s.get("render") != "html_form" or s.get("form_choice") != "drawn":
@@ -755,8 +759,8 @@ def _selection_warning(state: dict[str, Any]) -> list[str]:
     if selected_by not in ("agent", "unspecified"):
         return []
     if selected_by == "agent":
-        return ["공고 선택 출처=agent — 입찰 판단은 사람 전속(결정 8), 「확인 필요」."]
-    return ["공고 선택 출처=unspecified — 누가 골랐는지 기록되지 않았다(결정 8). "
+        return ["공고 선택 출처=agent — 입찰 판단은 사람 전속, 「확인 필요」."]
+    return ["공고 선택 출처=unspecified — 누가 골랐는지 기록되지 않았다. "
             "사람 선별이면 다음 run부터 `start --selected-by user`로 명시하라."]
 
 
@@ -770,7 +774,7 @@ def _manual_layer_diff_warning(run: Path) -> list[str]:
         return []
     if "변경 0건" in text:
         return []
-    return [f"Claude Design 편집본 내용 변경 명세 있음 — {p} 를 검토하라(삭제·추가는 차단하지 않는다, 결정 7)."]
+    return [f"Claude Design 편집본 내용 변경 명세 있음 — {p} 를 검토하라(삭제·추가는 차단하지 않는다)."]
 
 
 def _message_map_warnings(run: Path) -> list[str]:
@@ -846,7 +850,7 @@ def _length_rhythm_warnings(run: Path) -> list[str]:
     if isinstance(dyn, (int, float)) and lr.get("slides", 0) >= 3 and dyn < target:
         out.append(
             f"분량 리듬 동적 범위 {dyn}배 < 목표 {target}배 — 슬라이드 분량이 균질하다(AI티의 "
-            f"내용 측 원인, 결정 9⑤). 스토리 슬라이드는 얇게·근거 슬라이드는 두껍게 하라(min={lr.get('min')}"
+            f"내용 측 원인). 스토리 슬라이드는 얇게·근거 슬라이드는 두껍게 하라(min={lr.get('min')}"
             f"/중앙={lr.get('median')}/max={lr.get('max')} 어절)."
         )
     viol = lr.get("band_violations") or []
@@ -874,7 +878,7 @@ def _message_map_view(run: Path) -> dict[str, Any] | None:
     }
 
 
-def resolve(run: Path, *, render_input: Path | None = None) -> dict[str, Any]:
+def resolve(run: Path, *, render_input: Path | None = None, auto: bool = True) -> dict[str, Any]:
     run = Path(run)
     state = load(run)
     inferred = infer(run)
@@ -973,6 +977,9 @@ def resolve(run: Path, *, render_input: Path | None = None) -> dict[str, Any]:
     checkpoints = _effective_checkpoints(state.get("checkpoints", {}), merged)
     route, wf_mode_img = render_route(run)
     step = _next_step(state, merged, checkpoints, run=run, render_input=render_input)
+    if auto:
+        import auto_mode
+        step = auto_mode.wrap(run, step, run.name, _py())
 
 
     position = progress_position(merged, checkpoints)
@@ -1028,7 +1035,7 @@ def _ref_table_next(run: Path, rid: str, handoff: str, stage: str, for_stage: st
             "kind": "llm", "for_stage": for_stage, "handoff": handoff,
             "why": f"「에이전트 차례」 사람이 레퍼런스를 올렸다({files}) — 쪽마다 보고 쓰임새를 추천해 {run / 'ref_suggest.json'} 에 "
                    "쓴 뒤 go. **쓰임새 전부를 한 번에**(구성·「전체 디자인」·「이미지 화풍」·「상자 디자인」·「맞춤 슬라이드」 참고) — "
-                   "사람이 06에서 표 하나로 한 번에 확정한다(1.60). 파일 하나를 구조·디자인에 함께 쓰거나 쪽마다 섞어도 된다 — 쪽마다 가장 맞는 쓰임을 고른다. 다만 사람이 표에서 한쪽을 끈 파일(ref_table.json의 kinds_by_human에 있는 이름)은 지킨다: **구조용만** 파일은 구성(layout)만, "
+                   "사람이 06에서 표 하나로 한 번에 확정한다. 파일 하나를 구조·디자인에 함께 쓰거나 쪽마다 섞어도 된다 — 쪽마다 가장 맞는 쓰임을 고른다. 다만 사람이 표에서 한쪽을 끈 파일(ref_table.json의 kinds_by_human에 있는 이름)은 지킨다: **구조용만** 파일은 구성(layout)만, "
                    "**디자인용** 파일은 전체 디자인·상자·화풍·맞춤장만 추천한다(구조용 파일의 색이 테마로 새지 않게 — 쓰임은 ref_table.json의 kinds). 04 자료라서 저절로 구조용이 된 파일은 디자인 쓰임도 그대로 추천한다 — 켤지는 사람이 표에서 정한다. "
                    "파일이 여럿이면 {\"files\": [{source, pages, note}, …]}. "
                    "형식·잘라 넣기 네모는 status 출력의 「사람이 웹에 올렸지만」 절.",
@@ -1056,6 +1063,7 @@ def start06_applies(run: Path, stages: dict[str, dict[str, Any]]) -> bool:
 
 
 def _start06_next(run: Path, stages: dict[str, dict[str, Any]], rid: str, cleared, checkpoint_why) -> dict[str, Any] | None:
+    import volume
     if not start06_applies(run, stages):
         return None
     if not cleared("refs_in"):
@@ -1069,16 +1077,18 @@ def _start06_next(run: Path, stages: dict[str, dict[str, Any]], rid: str, cleare
             "why": checkpoint_why("refs_in",
                                   "06 시작 — 05까지는 가안이었다(간이덱 저장됨). 여기서부터 디자인이다. run 화면 06에서 ① 레퍼런스를 올리고"
                                   "(쓰임새는 AI가 쪽마다 추천 — 구조만·디자인만 쓸 파일은 표에서 한쪽을 끈다) "
-                                  "② 「덱 제작 방식」을 정하고 ③ 「핵심 메시지 전면장」(AI 추천이 미리 골라짐, 3장까지)을 고른 뒤 다 정했어요 버튼. "
-                                  "레퍼런스가 없으면 레퍼런스 없이 진행 버튼."),
+                                  "② 「덱 제작 방식」을 정하고 ③ 「키 메시지 슬라이드」(AI 추천이 미리 골라짐, 3장까지)를 고른 뒤 다 정했어요 버튼. "
+                                  "레퍼런스가 없으면 레퍼런스 없이 진행 버튼."
+                                  + (f" [에이전트] 키 메시지 슬라이드 추천이 아직 없다 — {run / volume.STATEMENT_SUGGEST}에 "
+                                     '{"items": {"장 번호": "이유 한 줄"}}(최대 3장) 또는 {"none": "이유"}로 적으면 화면에 추천으로 뜬다(고르는 것은 사람).'
+                                     if volume.statement_missing(run) else "")),
             "command": "run 화면 06에서 다 정했어요 버튼 또는 레퍼런스 없이 진행 버튼 (실행 명령 아님)",
             "review": [str(run / "_uploads")],
         }
     try:
-        import volume
         if volume.statement_sync_needed(run):
             return {"kind": "command", "stage": "statement_insert", "command": f"{_py()} go --run {rid}",
-                    "why": "사람이 06에서 고른 핵심 메시지 전면장을 장 앞에 넣는다(엔진이 넣는다 — 그 장의 요지 문장 그대로, 새 글 없음)."}
+                    "why": "사람이 06에서 고른 키 메시지 슬라이드를 장 앞에 넣는다(엔진이 넣는다 — 그 장의 요지 문장 그대로, 새 글 없음)."}
     except Exception:
         pass
     return None
@@ -1363,6 +1373,11 @@ def _next_step(
                 "command": f"{_py()} go --run {rid}",
                 "stage": "render",
             }
+    if not cleared("decision") and first_pass and not read_any_ack(run, "decision"):
+        import slide_text
+        _st = slide_text.next_step(run, "secure" if mode == "secure" else "direct", _py())
+        if _st:
+            return _st
     import volume
     _vol = volume.adjust_pending(run) if not cleared("decision") else []
     if _vol:
@@ -1565,7 +1580,7 @@ def _next_step(
                 "for_stage": "design_contract",
                 "handoff": "secure" if mode == "secure" else "direct",
                 "why": "「에이전트 차례」 07 테마 구성 계획 — 장 내용을 보고 테마 종류(1~4개: 표지·간지 전환 / 본문 / 핵심 메시지 "
-                       "전면장 / 데이터 강조 등)와 종류마다 쓸 장·기준 레퍼런스 쪽을 theme_plan.json에 적고 go. 추천만 한다(사람이 07에서 고친다).",
+                       "키 메시지 슬라이드 / 데이터 강조 등)와 종류마다 쓸 장·기준 레퍼런스 쪽을 theme_plan.json에 적고 go. 추천만 한다(사람이 07에서 고친다).",
                 "command": f"{tp_prompt} 대로 {run / theme_plan.FILE} 저장 → go --run {rid}",
             }
         if not cleared("theme_confirm") and theme_plan.awaiting_pick(run):
@@ -1661,7 +1676,7 @@ def _next_step(
                 "why": checkpoint_why(
                     "theme_confirm",
                     "테마(디자인 계약)를 확정하라 — 「키 컬러」는 run 화면 「레퍼런스와 룩」에서 고른다(레퍼런스에서 뽑은 "
-                    "색 후보·테마·중립 — 고르면 다시 확정된다, 1.23). 대표 슬라이드 이미지와 색 견본은 07_테마확정/산출물.html 에서 "
+                    "색 후보·테마·중립 — 고르면 다시 확정된다). 대표 슬라이드 이미지와 색 견본은 07_테마확정/산출물.html 에서 "
                     "보고, 차용/중립 출처·색·폰트·chrome/image 분리 내역은 "
                     "07_테마확정/design_contract_읽기.md 에서 확인. 기본값(중립 또는 브리프 승계) 그대로 "
                     "진행해도 된다. 검토 완료 또는 건너뛰기는 대시보드의 사람 결정만 허용한다.",
@@ -1717,6 +1732,10 @@ def _next_step(
                 "command": f"{_py()} imagedeck --run {rid} --bundle",
                 "stage": "imagedeck_bundle",
             }
+        import trial
+        tr_step = trial.step(run, rid, "secure" if mode == "secure" else "direct", _py())
+        if tr_step is not None:
+            return tr_step
 
 
         if not cleared("imagedeck_prompt_ack"):
@@ -1726,7 +1745,7 @@ def _next_step(
                     "kind": "llm",
                     "for_stage": "imagedeck_bundle",
                     "why": (f"「배치 가안」 이미지 슬라이드 {len(_um)}장({', '.join(_um)})의 「맞춤 슬라이드」 「배치 가안」을 에이전트가 먼저 짤 차례다 — "
-                            f"슬라이드마다 drawn_prompts/NN.md 프롬프트로 drawn/NN.html을 쓴다. 다 찍히면 08이 「배치 가안」과 함께 열린다."),
+                            f"슬라이드마다 drawn_prompts/NN.md 프롬프트로 drawn/NN.html과 「그리기 설명」 drawn/NN.note.md를 쓴다. 다 찍히면 08이 「배치 가안」과 함께 열린다."),
                     "handoff": "secure" if mode == "secure" else "direct",
                     "command": (f"{run / 'drawn_prompts'} 의 프롬프트대로 {run / 'drawn'}/NN.html 작성 → "
                                 f"`{_py()} go --run {rid}`"),
@@ -1853,7 +1872,7 @@ def _next_step(
                 "why": checkpoint_why(
                     "imagedeck_ack",
                     "생성된 이미지 슬라이드를 정독하고(문구·수치·[예시]·누락 binds·금지 스타일) 판정하라. "
-                    "Claude 검수는 대시보드에서 선택(요청/스킵). 국소 교정은 이미지 재생성 후 재수거."),
+                    "에이전트 검수는 대시보드에서 선택(요청/스킵). 국소 교정은 이미지 재생성 후 재수거."),
                 "command": "run 화면에서 슬라이드마다 판정 후 검토 완료 버튼 (실행 명령 아님)",
                 "review": [str(run / "imagedeck" / "collect_report.md"), str(run / "imagedeck" / "slides")],
             }
@@ -2131,7 +2150,7 @@ def format_status(view: dict[str, Any]) -> str:
 
 
     gv = view.get("gates") or {}
-    lines.append("\n## 관문 프로파일 ")
+    lines.append("\n## 관문 프로파일")
     profile_line = f"- 프로파일: {gv.get('profile', 'full')}"
     if gv.get("overrides"):
         profile_line += f"  (개별 조정: {gv['overrides']})"
@@ -2141,7 +2160,7 @@ def format_status(view: dict[str, Any]) -> str:
 
     mm = view.get("message_map")
     if mm:
-        lines.append("\n## 메시지맵 (의사결정 관문 승인 대상 · 결정 9①)")
+        lines.append("\n## 메시지맵 (의사결정 관문 승인 대상)")
         gov_flag = "" if mm["gating"]["governing_ok"] else "  [!] governing 위반(정확히 1개 아님)"
         lines.append(f"- 핵심 주장: {mm['governing_message'] or '(없음)'}{gov_flag}")
         for a in mm["axes"]:
@@ -2151,7 +2170,7 @@ def format_status(view: dict[str, Any]) -> str:
 
 
     if view.get("knowledge"):
-        lines.append("\n## 지식 사용 (ε패킷 원장 — knowledge_ledger.json)")
+        lines.append("\n## 지식 사용 (knowledge_ledger.json)")
         lines.extend(view["knowledge"])
 
     if view["warnings"]:
@@ -2173,10 +2192,10 @@ def format_status(view: dict[str, Any]) -> str:
         lines.append(f"- 추천은 {Path(run_dir) / 'ref_suggest.json'}에: {{\"source\": \"위 경로\", \"pages\": {{\"1\": [\"look\"], "
                      "\"4\": [\"layout\"]}, \"note\": \"한 줄\"}} (쓰임새 = look·layout·style·drawn·box, 쪽은 PDF 실제 쪽). "
                      "웹이 화면을 열 때 그 추천을 미리 칠해 보여 주고, 넣기는 사람이 누른다. "
-                     "(1.38) 「이미지 화풍」은 쪽째보다 삽화만 잘라야 잘 먹힌다 — 쪽 값에 {\"uses\": [...], \"crops\": [{\"x\": 0.05, \"y\": 0.3, "
+                     " 「이미지 화풍」은 쪽째보다 삽화만 잘라야 잘 먹힌다 — 쪽 값에 {\"uses\": [...], \"crops\": [{\"x\": 0.05, \"y\": 0.3, "
                      "\"w\": 0.4, \"h\": 0.5, \"use\": \"style\", \"note\": \"사람 무리 삽화\"}]}로 네모(쪽 비율 0~1, 조금 넉넉히)를 적으면 "
                      "웹 썸네일에 네모가 그려지고 그 부분만 잘라 넣는다. "
-                     "(1.41) 카드 한 칸·「칸 제목」·하단 띠처럼 상자 모양을 이미지 슬라이드에 빌리고 싶으면 그 부분을 use \"box\"(상자)로 자른다 — "
+                     " 카드 한 칸·「칸 제목」·하단 띠처럼 상자 모양을 이미지 슬라이드에 빌리고 싶으면 그 부분을 use \"box\"(상자)로 자른다 — "
                      "배치는 빌리지 않아 「슬라이드 배치」를 다시 정하지 않는다. 「이미지 화풍」 조각은 슬라이드마다 한 장의 「조각 모음」으로 묶여 붙는다.")
 
     web = web_decisions(run_dir)
@@ -2221,9 +2240,10 @@ _WEB_CHOICE_FILES = {
     "ref_board.json": "「레퍼런스 배정표」 선택",
 
     "volume_mode.json": "「분량 기준」", "volume_picks.json": "분량 조정(덜어내기·나누기)",
-    "statement_picks.json": "핵심 메시지 전면장", "ref_table.json": "레퍼런스 표(쓰임·확정)",
+    "statement_picks.json": "키 메시지 슬라이드", "ref_table.json": "레퍼런스 표(쓰임·확정)",
     "structure_pick.json": "06 「쪽 구조」(부제 줄·쪽 역할)", "theme_plan_pick.json": "07 「테마 구성」",
     "theme_mode.json": "07 레퍼런스 반영 방식", "theme_check.json": "07 에이전트 자기 대조",
+    "run_mode.json": "진행 모드(자동·고급)", "trial.json": "07 한 장 먼저 그려 보기",
     "key_message_pick.json": "07 핵심 문장 모양", "ref_check_07_pick.json": "07 레퍼런스와 다른 것(고치기·이대로)",
     "ref_check_11_pick.json": "11 레퍼런스와 다른 것(고치기·이대로)",
     "editable_pptx_pick.json": "13 고칠 수 있게 할 슬라이드", "editable_pptx_review.json": "13 PPT로 옮긴 결과 확인",

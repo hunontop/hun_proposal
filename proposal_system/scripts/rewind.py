@@ -83,7 +83,7 @@ def rewind(run: Path, gate: str) -> dict[str, Any]:
     run = Path(run)
     pt = points(run).get(str(gate))
     if not pt:
-        raise RewindError("이 자리의 되돌림 지점이 없습니다 — 이 기능(1.45)이 생기기 전에 지나간 단계는 채팅으로 말해 주세요")
+        raise RewindError("이 자리의 되돌림 지점이 없습니다 — 이 기능이 생기기 전에 지나간 단계는 채팅으로 말해 주세요")
     folder = pt["folder"]
     pt = {**pt, "gate": str(gate)}
     src = root(run) / pt["gate"] / "run"

@@ -264,7 +264,7 @@ def prompt_block(run: Path) -> str:
     rows = "\n".join(f"- {k} — 굵기 {'·'.join(str(w) for w in v['weights'])}"
                      + (f" (다른 이름: {', '.join(v['aliases'][:2])})" if v.get("aliases") else "")
                      for k, v in list(fams.items())[:80]) or "- (읽지 못함)"
-    return ("\n### 글자 설계(1.58) — 이 컴퓨터에 설치된 글꼴에서 고른다\n"
+    return ("\n### 글자 설계 — 이 컴퓨터에 설치된 글꼴에서 고른다\n"
             "레퍼런스 글꼴을 보고 아래 **설치 목록에서** 가장 가까운 가족과 굵기를 골라 master_design.json에 적는다(이름은 목록 그대로). "
             "글자 크기는 06에서 정했다 — 본문 최소 크기는 04 분량 기준 그대로.\n"
             '`"typography": {"reference_font": "굵은 기하학 고딕", "family": "Gmarket Sans TTF", "fallback": "Pretendard", '

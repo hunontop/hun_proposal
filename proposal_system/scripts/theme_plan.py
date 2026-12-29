@@ -122,19 +122,28 @@ def view(run: Path) -> "dict | None":
     p = pick(run)
     return {"pending": False, "errors": errs, "why": str(doc.get("why") or ""), "recommended": rec,
             "themes": [t for t in (_clean_theme(x) for x in (p or {}).get("themes") or rec) if t],
-            "picked": p is not None, "cards": CARDS, "max": MAX_THEMES, "page_thumbs": _design_thumbs(run)}
+            "picked": p is not None, "cards": CARDS, "max": MAX_THEMES, "page_thumbs": _design_thumbs(run), "page_source": str(_design_pdf(run) or "")}
 
 
-def _design_thumbs(run: Path) -> list[str]:
+def _design_pdf(run: Path) -> "Path | None":
     try:
         import look, ref_table
         d = Path(run) / look.UPLOAD_DIR
         pdfs = [f for f in sorted(d.iterdir()) if f.suffix.lower() == ".pdf"] if d.is_dir() else []
         if not pdfs:
-            return []
+            return None
         doc = ref_table.load(run)
         pdfs.sort(key=lambda f: "design" not in ref_table.kinds_of(doc, f.name))
-        return look.page_thumbs(Path(run), str(pdfs[0]))["thumbs"]
+        return pdfs[0]
+    except Exception:
+        return None
+
+
+def _design_thumbs(run: Path) -> list[str]:
+    try:
+        import look
+        f = _design_pdf(run)
+        return look.page_thumbs(Path(run), str(f))["thumbs"] if f else []
     except Exception:
         return []
 
@@ -145,9 +154,9 @@ def prompt_block(run: Path) -> str:
         return ""
     rows = "\n".join(f"- 「{t['name']}」: 장 {t['slides']}" + (f" · 레퍼런스 {t['ref_pages']}쪽 기준" if t["ref_pages"] else "")
                      + (f" · {t['look']}" if t["look"] else "") for t in th)
-    return ("\n### 테마 구성 — 사람이 07에서 정했다(1.59, 바꾸지 않는다)\n"
+    return ("\n### 테마 구성 — 사람이 07에서 정했다(바꾸지 않는다)\n"
             "background_plan의 shapes·palettes 묶음을 아래 테마마다 하나씩, 장 번호 그대로 짠다. 테마마다 그 레퍼런스 쪽을 기준으로 "
-            "모양·색을 읽는다(여러 쪽을 섞지 않는다). 핵심 메시지 전면장(06 시작에서 고른 장 — fields.statement)은 `.slide.statement`로 꾸민다.\n"
+            "모양·색을 읽는다(여러 쪽을 섞지 않는다). 키 메시지 슬라이드(06 시작에서 고른 장 — fields.statement)는 `.slide.statement`로 꾸민다.\n"
             + rows + "\n")
 
 
@@ -158,7 +167,7 @@ def build_prompt(run: Path) -> str:
     for s in st.get("slides") or []:
         if not isinstance(s, dict):
             continue
-        kind = "전면장" if isinstance(s.get("fields"), dict) and s["fields"].get("statement") else str(s.get("template_id") or "")
+        kind = "키 메시지 슬라이드" if isinstance(s.get("fields"), dict) and s["fields"].get("statement") else str(s.get("template_id") or "")
         lines.append(f"- {s.get('n')}장 [{kind}] {s.get('section') or ''} · {str(s.get('title') or '')[:60]}")
     roles = ""
     try:
@@ -168,10 +177,10 @@ def build_prompt(run: Path) -> str:
     except Exception:
         pass
     cards = "\n".join(f"- {k}: {v}" for k, v in CARDS.items())
-    return f"""# 테마 구성 계획 — 06에서 07로 넘어가며 내용 기반으로 (1.59)
+    return f"""# 테마 구성 계획 — 06에서 07로 넘어가며 내용 기반으로
 
 이 덱에 **테마 종류가 몇 개 필요한지**(1~{MAX_THEMES}개) 내용을 보고 정하고, 종류마다 쓸 장·기준 레퍼런스 쪽을 적는다.
-예: 「표지·간지(유채색 전환)」 · 「본문(은은한 무채색)」 · 「핵심 메시지 전면장(짙은 바탕 한 문장)」 · 「데이터 강조장」.
+예: 「표지·간지(유채색 전환)」 · 「본문(은은한 무채색)」 · 「키 메시지 슬라이드(짙은 바탕 한 문장)」 · 「데이터 강조장」.
 종류를 늘리는 것은 비용이다 — 내용이 요구할 때만 나눈다(모든 장이 같은 무게인 덱이면 1~2개).
 사람이 07 맨 위 표에서 보고 빼거나 장·쪽을 고친다(이것은 추천이다). 07 적용안의 배경 계획이 이 묶음을 그대로 따른다.
 

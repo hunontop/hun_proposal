@@ -165,7 +165,7 @@ _SCHEMA_BLOCK = """[message_map.json 스키마 — 정확히 이 키만 사용, 
      ]}
   ],
   "audience_note": "심사위원 관점 1줄(선택)",
-  "knowledge_used": {                            // ε패킷 안전장치①(2026-07-23) — 생략 금지
+  "knowledge_used": {                            // 생략 금지
     "cards": ["반영한 지식 카드 슬러그", "..."],  // 없으면 빈 배열 []
     "web": [{"url": "https://...", "purpose": "용도 한 줄"}]  // 없으면 빈 배열 []
   }

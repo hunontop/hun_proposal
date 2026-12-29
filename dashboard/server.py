@@ -28,6 +28,8 @@ sys.path.insert(0, str(HERE.parent / "proposal_system" / "scripts"))
 import pipeline_state
 import deck_form
 import slide_form
+import slide_text
+import recolor
 import look
 import ref_table
 import review_resolve
@@ -35,6 +37,8 @@ import design_contract
 import ref_board
 import page_structure
 import key_message
+import auto_mode
+import trial
 import editable_pptx
 import ref_check
 import theme_plan
@@ -529,7 +533,7 @@ def _run_status_summary(run: Path) -> "dict | None":
         label = "「에이전트 차례」 · 에이전트가 글·이미지를 만듭니다"
     elif kind == "command":
         stg = nxt.get("stage")
-        label = ("12 확인 끝 · PPTX는 아직 안 만들었습니다" if stg == "approve"
+        label = ("웹 덱 완성 · PPTX는 선택" if stg == "approve" and auto_mode.on(run) else "12 확인 끝 · PPTX는 아직 안 만들었습니다" if stg == "approve"
                  else "진행 중 · 다음: " + pipeline_state.STAGE_LABEL.get(stg, stg or "다음 단계"))
     else:
         label = "상태 미상"
@@ -731,6 +735,8 @@ PICK_1_71 = {
     "ref_check_07": "07 「레퍼런스와 다른 것」에서 항목마다 「고치기 / 이대로 두기」를 고르고 저장합니다",
     "ref_check_11": "11 「레퍼런스와 다른 것」에서 항목마다 「고치기 / 이대로 두기」를 고르고 저장합니다",
     "editable_review": "13 「옮긴 결과 확인」에서 슬라이드마다 「이대로 쓰기 / 고치기 / 그림으로 두기」를 정합니다",
+    "trial": "「먼저 그린 한 장」을 보고 「이대로 나머지 그리기 / 테마로 돌아가기」를 정합니다",
+    "auto_trouble": "자동 진행을 멈췄습니다 — 아래 이유를 보고 다시 시도하거나 고급 모드로 바꿉니다",
 }
 
 
@@ -741,6 +747,63 @@ def _past_12(run: Path) -> bool:
 def _idle(run: Path) -> None:
     if (_GO_JOBS.get(run.name) or {}).get("state") == "running":
         raise RequestError("지금 진행 중입니다 - 끝난 뒤에 정해 주세요")
+
+
+def set_run_mode(run_id, mode) -> dict:
+    run = _validated_run_dir(run_id)
+    try:
+        doc = auto_mode.set_mode(run, str(mode or ""), manual=[])
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    return {"ok": True, "next": f"{auto_mode.MODES[doc['mode']]}로 진행합니다"}
+
+
+def auto_retry(run_id) -> dict:
+    run = _validated_run_dir(run_id)
+    if not auto_mode.on(run):
+        raise RequestError("자동 모드가 아닙니다")
+    auto_mode.retry(run)
+    return {"ok": True, "next": "다시 시도합니다"}
+
+
+def auto_change(run_id, key) -> dict:
+    run = _validated_run_dir(run_id)
+    _idle(run)
+    key = str(key or "")
+    gate = auto_mode.BACK.get(key)
+    if not gate or not auto_mode.on(run):
+        raise RequestError("여기서 바꿀 수 있는 것이 아닙니다")
+    mine = {key} | ({"slide_form", "ref_board"} if key in ("slide_form", "ref_board") else set()) if gate != "theme_confirm" else set()
+    keep = set(auto_mode.load(run).get("manual") or [])
+    try:
+        rewind.rewind(run, gate)
+    except rewind.RewindError as exc:
+        raise RequestError(str(exc)) from exc
+    auto_mode.set_mode(run, "auto", manual=sorted(keep | mine))
+    return {"ok": True, "next": f"「{auto_mode.WHAT[key][1]}」 — 직접 고르세요. 나머지는 자동으로 이어 갑니다"}
+
+
+def set_trial(run_id, n=None, decision=None) -> dict:
+    run = _validated_run_dir(run_id)
+    try:
+        if decision == "ok":
+            trial.accept(run)
+            return {"ok": True, "next": "이대로 나머지를 그립니다"}
+        if (run / imagedeck.MANIFEST_NAME).is_file() and any((run / imagedeck.SLIDES_DIR).glob("*.png")):
+            raise RequestError("이미 이미지를 그리기 시작했습니다")
+        trial.pick(run, str(n or "") or None)
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    return {"ok": True, "next": f"{n}장을 먼저 그려 봅니다" if n else "한꺼번에 그립니다"}
+
+
+def _trial_view(run: Path) -> "dict | None":
+    try:
+        v = trial.view(run)
+    except Exception:
+        return None
+    v["image"] = _safe_url(run, v["image"]) if v["image"] else None
+    return v
 
 
 def set_editable_pick(run_id, chosen) -> dict:
@@ -775,6 +838,8 @@ def start_ship(run_id) -> dict:
         raise RequestError("12 완성 덱 승인이 끝난 뒤에 만듭니다")
     if editable_pptx.status(run) not in ("ready", "done"):
         raise RequestError("먼저 13에서 고칠 수 있게 할 슬라이드를 정해 주세요")
+    if auto_mode.on(run) and pipeline_state.read_ack(run, "design") is None:
+        write_checkpoint_ack(run_id, "design", "confirm")
     return _start_job(run, ["ship", "--run", run.name, "--pptx"])
 
 
@@ -862,6 +927,7 @@ def _volume_view(run: Path) -> dict:
     return {"mode": volume.load_mode(run), "modes": volume.MODES, "help": volume.MODE_HELP, "sources": volume.SOURCES,
             "rec": rec, "rec_why": why, "picks_label": volume.PICKS,
             "rows": volume.rows(run, _VOL_CAPACITY) if has_story else [],
+            "slide_text": slide_text.view(run),
             "pending": [x["n"] for x in volume.adjust_pending(run)]}
 
 
@@ -965,19 +1031,30 @@ def set_volume_picks(run_id, picks, statements=None) -> dict:
     return {"ok": True, "next": nxt}
 
 
+def restore_draft(run_id) -> dict:
+    run = _validated_run_dir(run_id)
+    if (_run_status_summary(run) or {}).get("human_gate") != "decision":
+        raise RequestError("05 「내용 확인」에서만 되돌릴 수 있습니다")
+    try:
+        slide_text.restore(run)
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    return {"ok": True, "next": "원고 그대로 되돌렸습니다 — 덱을 다시 그립니다"}
+
+
 def set_statement_picks(run_id, statements) -> dict:
     run = _validated_run_dir(run_id)
     if not isinstance(statements, dict):
         raise RequestError("statements는 {장 번호: true|false}")
     if (run / "wireframe.json").is_file():
-        raise RequestError("「슬라이드 배치」를 짠 뒤에는 전면장을 바꾸지 않습니다(장 번호가 배치에 묶여 있음) — 06 시작으로 되돌아가세요")
+        raise RequestError("「슬라이드 배치」를 짠 뒤에는 키 메시지 슬라이드를 바꾸지 않습니다(장 번호가 배치에 묶여 있음) — 06 시작으로 되돌아가세요")
     try:
         sdoc = volume.save_statements(run, statements)
     except ValueError as exc:
         raise RequestError(str(exc)) from exc
     on = [n for n, v in sdoc["picks"].items() if v]
-    return {"ok": True, "next": (f"전면장 {len(on)}장({', '.join(on)}장 앞)을 골랐습니다 — 06 시작을 마치면 엔진이 넣습니다"
-                                 if on else "전면장 없이 갑니다"), "statements": volume.statement_view(run)}
+    return {"ok": True, "next": (f"키 메시지 슬라이드 {len(on)}장({', '.join(on)}장 앞)을 골랐습니다 — 06 시작을 마치면 엔진이 넣습니다"
+                                 if on else "키 메시지 슬라이드 없이 갑니다"), "statements": volume.statement_view(run)}
 
 
 def set_ref_kinds(run_id, name, kinds) -> dict:
@@ -1220,6 +1297,7 @@ def _prompts_view(run: Path) -> "dict | None":
                                   if isinstance(s.get("underlay"), dict) else None),
                      "missing": list(s.get("missing_binds") or []), "flags": list(s.get("flags") or []),
                      "knowledge_missing": list(((s.get("knowledge_carried") or {}).get("missing")) or []),
+                     "note": s.get("drawing_note"),
                      "px": s.get("expected_px") or {},
                      "prompt_url": _rel_url(run, run / str(s.get("prompt_file") or ""))
                      if s.get("prompt_file") else None})
@@ -1383,7 +1461,7 @@ def set_slide_verdict(run_id, key, verdict, note) -> dict:
     doc = _json_or(p, {})
     if not isinstance(doc, dict):
         doc = {}
-    doc["_note"] = "사람 전속 — 에이전트는 이 판정을 대신 채우지 않는다(1.19, 검토_체크.md와 같은 급)"
+    doc["_note"] = "사람 전속 — 에이전트는 이 판정을 대신 채우지 않는다(검토_체크.md와 같은 급)"
     slides = doc.setdefault("slides", {})
     img = run / imagedeck.SLIDES_DIR / unquote(row["image_url"].split("?", 1)[0].rsplit("/", 1)[-1])
     if verdict:
@@ -1419,6 +1497,13 @@ def _substeps_view(run: Path, key, nxt: dict) -> "dict | None":
         if key == "11" and not ref_check.applies(run, "11"):
             gone.add("ref_check_agent")
         v["items"] = [it for it in v["items"] if it["key"] not in gone or it["state"] == "now"]
+    if v and auto_mode.on(run):
+        mine = {"our_files", "our_answers", "decision", "theme_confirm", "trial", "edit_pick", "edit_review"}
+        for it in v["items"]:
+            if it["who"] == "human" and it["key"] not in mine and not (it["state"] == "now" and (nxt.get("awaiting_human") or nxt.get("kind") == "checkpoint")):
+                it["who"], it["who_label"] = "engine", "자동"
+    if v and key == "08" and not trial.load(run):
+        v["items"] = [it for it in v["items"] if it["key"] not in ("trial_make", "trial")]
     return v
 
 
@@ -1509,6 +1594,7 @@ def run_summary(run_id: str) -> dict:
         "slide_form": slide_form.view(run),
         "key_forms": key_message.view(run),
         "ref_check": {k: _ref_check_view(run, k) for k in ref_check.PICK},
+        "auto": auto_mode.view(run, nxt, current_key), "trial": _trial_view(run),
         "editable": _editable_view(run) if current_key in ("13", "14") else None,
         "theme_plan": theme_plan.view(run),
         "structure": _structure_view(run),
@@ -1519,6 +1605,7 @@ def run_summary(run_id: str) -> dict:
         "final_gaps": review_resolve.final_gaps(run) if gate == "design" else [],
         "review": _review_view(run, gate, nxt),
         "look": {**look.view(run, SKINS_DIR), "refs": look.list_refs(run),
+                 "recolor": recolor.status(run),
                  "frozen": design_contract.path(run).is_file()},
 
 
@@ -1769,7 +1856,9 @@ def set_look(run_id, choice) -> dict:
         ov = _json_or(run / look.OVERRIDES, {}) or {}
         br = _json_or(run / "design_brief.json", {}) or {}
         acc = str((ov.get("colors") or {}).get("accent") or look.key_color(run) or "").lstrip("#").upper()
-        return (acc, (br.get("skin") or {}).get("value"))
+        cc = (design_contract.load(run) or {}).get("chrome_contract") or {}
+        return (acc, (br.get("skin") or {}).get("value"), json.dumps(cc.get("background_plan"), sort_keys=True),
+                imagedeck.theme_css(run), look.point_color(run))
     if isinstance(choice, dict) and choice.get("kind") == "cover":
         try:
             doc = look.set_cover(run, choice.get("tone") or None)
@@ -1808,6 +1897,13 @@ def set_look(run_id, choice) -> dict:
                    "새 색으로 다시 만들려면 새 run에서 정해 주세요")
         else:
             msg = "정했고 테마를 다시 확정했습니다 - 다음 진행에서 새 색이 반영됩니다"
+        rc = recolor.status(run)
+        if rc["state"] == "moved":
+            msg += " · 배경과 제목 띠도 이 색 계열로 옮겼습니다"
+        elif rc["state"] == "same":
+            msg += " · 테마가 이미 이 색 계열이라 배경은 그대로입니다"
+        if rc["images"] and rc["state"] == "moved":
+            msg += f" · 배경이 이미지인 곳({', '.join(rc['images'])})은 색이 바뀌지 않습니다 - AI에게 배경을 다시 그려 달라고 해 주세요"
     else:
         msg = "정했습니다 - 테마를 확정할 때 이 색이 들어갑니다"
     return {"ok": True, "look": doc, "next": msg}
@@ -1869,10 +1965,10 @@ def _produce_who() -> str:
 _NOT_BY_GO = (" --produce", " ship --run")
 
 
-AFTER_SAVE = {"/api/theme-plan", "/api/structure-pick", "/api/ref-table-confirm", "/api/volume-picks", "/api/statement-picks",
+AFTER_SAVE = {"/api/restore-draft", "/api/theme-plan", "/api/structure-pick", "/api/ref-table-confirm", "/api/volume-picks", "/api/statement-picks",
               "/api/ref-board-pick", "/api/slide-form", "/api/review-picks", "/api/review-choice", "/api/theme-mode",
               "/api/style-pick", "/api/theme-check", "/api/font-pick", "/api/font-set", "/api/look", "/api/deck-form",
-              "/api/key-message", "/api/ref-check", "/api/editable-pick"}
+              "/api/key-message", "/api/ref-check", "/api/editable-pick", "/api/run-mode", "/api/auto-change", "/api/auto-retry", "/api/trial"}
 
 
 SAVED_FILES = {
@@ -1942,7 +2038,7 @@ def _ship_turn(run: Path, cmd: str) -> dict:
     if ed == "ready" or (ed == "pick" and not (run / "deck.pptx").is_file()):
         return {"can": False, "who": "ship", "command": cmd, "say": f"「{run.name} PPTX 만들어줘」", "web": ed,
                 "why": ("고른 것이 모두 정해졌습니다 - 13의 PPTX 만들기 버튼을 누르세요." if ed == "ready"
-                        else "12 확인은 끝났고, PPTX는 아직 만들지 않았습니다.")}
+                        else "웹 덱이 완성됐습니다. PPTX는 원할 때 만듭니다." if auto_mode.on(run) else "12 확인은 끝났고, PPTX는 아직 만들지 않았습니다.")}
     if (run / "deck.pptx").is_file():
         return {"can": False, "who": "done", "pptx": True, "command": "",
                 "why": "PPTX까지 만들었습니다 - 더 할 일이 없습니다. 12 확인을 다시 한 뒤라면 채팅에서 PPTX를 다시 만들어 달라고 하세요."}
@@ -1954,7 +2050,7 @@ def _go_next(run: Path) -> dict:
     lk = run / ".go.lock"
     try:
         if lk.is_file() and time.time() - lk.stat().st_mtime < 900 and (_GO_JOBS.get(run.name) or {}).get("state") != "running":
-            return {"can": False, "who": "session", "why": "지금 에이전트(채팅)의 go가 진행 중입니다 - 끝나면 이 화면이 다음 할 일을 보여 줍니다."}
+            return {"can": False, "who": "session", "busy": True, "why": "지금 에이전트(채팅)의 go가 진행 중입니다 - 끝나면 이 화면이 다음 할 일을 보여 줍니다."}
     except OSError:
         pass
     try:
@@ -2066,6 +2162,31 @@ def start_go(run_id) -> dict:
         _GO_JOBS[run.name] = job
     threading.Thread(target=_go_worker, args=(run, job, confirm), daemon=True).start()
     return {"ok": True, "state": "running"}
+
+
+TURN_FREE = {"/api/go", "/api/run-mode", "/api/ref-pages", "/api/ref-page-big", "/api/ref-table-page", "/api/review-paste-prompt", "/api/review-setup", "/api/review-test",
+             "/api/font-recheck", "/api/quickdeck-save", "/api/run-hide", "/api/start-brief", "/api/start-bid", "/api/start-notice"}
+EDIT_GRACE_S = 20
+UPLOADS = {"/api/ref-upload", "/api/our-upload"}
+_EDIT_AT: dict = {}
+
+
+class TurnLocked(RequestError):
+    pass
+
+
+def check_turn(path: str, run_id, unlock: bool = False, more: bool = False) -> None:
+    if path in TURN_FREE:
+        return
+    run = _validated_run_dir(run_id)
+    n = _go_next(run)
+    if (_GO_JOBS.get(run.name) or {}).get("state") == "running" or n.get("busy"):
+        raise TurnLocked("저장하지 않았습니다 - 지금 AI가 이 run을 진행하고 있습니다. 끝나면 열립니다")
+    now, (at, kind) = time.monotonic(), _EDIT_AT.get(run.name, (-1e9, ""))
+    follows = now - at <= EDIT_GRACE_S and path != "/api/ack" and (kind == "more" or (kind == "upload" and path in UPLOADS))
+    if n.get("who") == "session" and not (unlock and path != "/api/ack") and not follows:
+        raise TurnLocked("저장하지 않았습니다 - AI가 일할 차례라 잠겨 있습니다. 꼭 고쳐야 하면 맨 위 파란 띠에서 잠금을 푸세요")
+    _EDIT_AT[run.name] = (now, "more" if more else "upload" if path in UPLOADS else "")
 
 
 def _start_job(run: Path, args: "list[str]") -> dict:
@@ -2495,7 +2616,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/open-folder", "/api/ack", "/api/imagedeck-review",
             "/api/deck-form", "/api/ref-board-pick", "/api/style-pick", "/api/start-brief",
             "/api/start-bid", "/api/skeleton", "/api/go", "/api/slide-verdict", "/api/slide-form",
-            "/api/ref-add", "/api/ref-drop", "/api/look", "/api/theme-mode", "/api/theme-check", "/api/key-message", "/api/ref-check", "/api/editable-pick", "/api/editable-review", "/api/ship-pptx", "/api/structure-pick", "/api/structure-roles", "/api/theme-plan", "/api/font-recheck", "/api/font-pick", "/api/font-set", "/api/volume-mode", "/api/volume-picks", "/api/review-choice", "/api/review-picks", "/api/review-again", "/api/review-paste-prompt", "/api/review-paste", "/api/review-setup", "/api/review-test", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
+            "/api/ref-add", "/api/ref-drop", "/api/look", "/api/theme-mode", "/api/theme-check", "/api/key-message", "/api/ref-check", "/api/editable-pick", "/api/editable-review", "/api/ship-pptx", "/api/run-mode", "/api/auto-retry", "/api/auto-change", "/api/trial", "/api/structure-pick", "/api/structure-roles", "/api/theme-plan", "/api/font-recheck", "/api/font-pick", "/api/font-set", "/api/volume-mode", "/api/volume-picks", "/api/restore-draft", "/api/review-choice", "/api/review-picks", "/api/review-again", "/api/review-paste-prompt", "/api/review-paste", "/api/review-setup", "/api/review-test", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
             "/api/ref-page-big", "/api/ref-table-confirm", "/api/ref-file-drop", "/api/review-waive", "/api/review-fill", "/api/ref-table-drop", "/api/ref-table-legacy-drop", "/api/ref-table-crop", "/api/ref-table-page", "/api/ref-upload-path", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/quickdeck-save", "/api/ref-kinds", "/api/statement-picks", "/api/our-save", "/api/run-hide", "/api/rewind", "/api/image-setup",
         ):
             self._json(404, {"error": "not found"})
@@ -2517,9 +2638,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/api/ack":
             try:
+                check_turn(self.path, payload.get("run_id"))
                 self._json(200, write_checkpoint_ack(
                     payload.get("run_id"), payload.get("gate"), payload.get("decision"), auto_go=True,
                 ))
+            except TurnLocked as e:
+                self._json(409, {"error": str(e), "locked": True})
             except RequestError as e:
                 self._json(400, {"error": str(e)})
             except FileNotFoundError as e:
@@ -2559,11 +2683,16 @@ class Handler(BaseHTTPRequestHandler):
             "/api/ref-check": lambda: set_ref_check(payload.get("run_id"), payload.get("round"), payload.get("picks")),
             "/api/editable-pick": lambda: set_editable_pick(payload.get("run_id"), payload.get("picks")),
             "/api/editable-review": lambda: set_editable_review(payload.get("run_id"), payload.get("picks")),
+            "/api/run-mode": lambda: set_run_mode(payload.get("run_id"), payload.get("mode")),
+            "/api/auto-retry": lambda: auto_retry(payload.get("run_id")),
+            "/api/auto-change": lambda: auto_change(payload.get("run_id"), payload.get("key")),
+            "/api/trial": lambda: set_trial(payload.get("run_id"), payload.get("n"), payload.get("decision")),
             "/api/ship-pptx": lambda: start_ship(payload.get("run_id")),
             "/api/theme-plan": lambda: set_theme_plan(payload.get("run_id"), payload.get("themes")),
             "/api/font-recheck": lambda: font_recheck(payload.get("run_id")),
             "/api/font-pick": lambda: font_pick_fallback(payload.get("run_id")),
             "/api/font-set": lambda: font_set(payload.get("run_id"), payload.get("family")),
+            "/api/restore-draft": lambda: restore_draft(payload.get("run_id")),
             "/api/volume-mode": lambda: set_volume_mode(payload.get("run_id"), payload.get("mode")),
             "/api/volume-picks": lambda: set_volume_picks(payload.get("run_id"), payload.get("picks"), payload.get("statements")),
             "/api/review-choice": lambda: set_review_choice(payload.get("run_id"), payload.get("by")),
@@ -2592,10 +2721,13 @@ class Handler(BaseHTTPRequestHandler):
         }
         if self.path in run_actions:
             try:
+                check_turn(self.path, payload.get("run_id"), bool(payload.get("unlock")), bool(payload.get("more")))
                 res = run_actions[self.path]()
                 if self.path in AFTER_SAVE and isinstance(res, dict) and res.get("ok") and not payload.get("more"):
                     res = _after_save(payload.get("run_id"), res)
                 self._json(200, res)
+            except TurnLocked as e:
+                self._json(409, {"error": str(e), "locked": True})
             except RequestError as e:
                 self._json(400, {"error": str(e)})
             except FileNotFoundError as e:

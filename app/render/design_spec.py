@@ -26,7 +26,7 @@ _WATCH_FOR_MARKERS = ("**조작적 정의**", "**교정 규칙**")
 
 IMAGE_KINDS = ("evidence", "mood", "conceptual", "none")
 IMAGE_KIND_POLICY = (
-    "evidence=실자산 필수(자동 생성 금지 — 결정 5·6 대칭) / "
+    "evidence=실자산 필수(자동 생성 금지) / "
     "mood·conceptual=생성 개방 / none=이미지 불필요"
 )
 
@@ -45,7 +45,7 @@ SOURCE_ROUTE_POLICY = (
 )
 NONE_REASON_GUIDANCE = (
     "image_kind=none인 장표는 none_reason(한 줄 사유, 예: '텍스트 위계만으로 충분')이 필수다 — "
-    "사유 없는 none은 검증 오류(수요 신호 무압력 방지, 결정 D5). "
+    "사유 없는 none은 검증 오류(수요 신호 무압력 방지). "
     "none이 아닌 장표는 source_route로 수급처를 지정하라(" + SOURCE_ROUTE_POLICY + "). "
     "미지정 시 mood·conceptual은 codex_gen, evidence는 user_asset으로 기본값이 채워진다."
 )
@@ -145,7 +145,7 @@ def validate(spec: dict, deck: dict) -> dict:
             if not none_reason or not str(none_reason).strip():
                 errors.append(
                     f"slide {sid}: image_kind=none인데 none_reason 없음 - "
-                    "사유 없는 생략은 계약 위반(수요 신호 무압력 방지, W27 D5)"
+                    "사유 없는 생략은 계약 위반(수요 신호 무압력 방지)"
                 )
         else:
             source_route = ent.get("source_route")
@@ -183,7 +183,7 @@ def validate(spec: dict, deck: dict) -> dict:
         if ent.get("content_gap"):
             content_gaps_n += 1
             warnings.append(
-                f"slide {sid}: 디자인이 내용을 더 요구 — 내용 루프로 백 후보(결정 15)"
+                f"slide {sid}: 디자인이 내용을 더 요구 — 내용 루프로 백 후보"
             )
 
     for sid in deck_by_id:
@@ -526,9 +526,9 @@ def build_prompt(
         f"4. image_kind 판정은 필수다({IMAGE_KIND_POLICY}).",
         f"   {IMAGE_GENERATION_GUIDANCE}",
         "5. 디자인이 내용 보강을 요구하면 **content_gap에 서술**하라(임의 창작 금지 —",
-        "   내용 루프로 백 후보가 된다, 결정 15).",
+        "   내용 루프로 백 후보가 된다).",
         "6. 장표별로 적용할 디자인지식 카드를 `knowledge_cards`(슬러그 배열)로 인용하라",
-        "   (공유뇌 ref/디자인지식/ 검색 결과의 name 슬러그). 특히 빈 공간·픽토그램·배치",
+        "   (pull-knowledge/디자인지식/ 검색 결과의 name 슬러그). 특히 빈 공간·픽토그램·배치",
         "   판단의 근거 카드를 명시하라.",
         "7. 장표마다 \"사람 디자이너라면 여기 사진/이미지를 넣겠는가\"를 판단해 image_kind를",
         "   답하라. none이면 none_reason 한 줄(예: '텍스트 위계만으로 충분'). none이 아니면",

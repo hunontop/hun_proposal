@@ -206,7 +206,7 @@ def _band_violation_signal(run: Path) -> dict[str, Any]:
         more = " 등" if len(viol) > 6 else ""
         reasons.append(
             f"분량 밴드 위반 {len(viol)}장(임계 {BAND_VIOLATION_BAD}+, slide {ids}{more}) — "
-            "이미지 단계에서 오버플로로 실현된 실측 사례가 있다 ."
+            "이미지 단계에서 오버플로로 실현된 실측 사례가 있다."
         )
     return {"available": True, "bad": bool(reasons), "reasons": reasons, "detail": detail}
 
@@ -259,7 +259,7 @@ def _wireframe_signal(run: Path) -> dict[str, Any]:
     detail = dict(sig["detail"])
     if over:
         detail["overflow_slides"] = over
-        reasons.append(f"화면 밖으로 넘친 장 {len(over)}장(slide {', '.join(over[:6])}"
+        reasons.append(f"화면이나 상자 밖으로 넘친 장 {len(over)}장(slide {', '.join(over[:6])}"
                        f"{' 등' if len(over) > 6 else ''}) — 그 장의 글이나 그림이 청중 화면에서 잘린다")
     elif gating and browser.get("status") == "unmeasured":
         detail["overflow_unmeasured"] = True

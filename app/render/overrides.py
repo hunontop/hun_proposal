@@ -75,7 +75,7 @@ def validate_overrides(ov: dict, deck: dict) -> list[str]:
             plain = re.sub(r"<[^>]+>", " ", ah)
             for t in deck_texts:
                 if len(t) >= 12 and t in plain:
-                    errors.append(f"{where}.append_html: 덱 본문 텍스트 재생 감지 → SSOT 위반 (\"{t[:20]}…\")")
+                    errors.append(f"{where}.append_html: 덱 본문 텍스트 재생 감지 → 정본 위반 (\"{t[:20]}…\")")
                     break
 
         for slot in entry.get("image_slots") or []:

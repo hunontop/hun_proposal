@@ -205,7 +205,7 @@ def render_view(texts: list[dict], findings: list[dict], items: list[dict] | Non
     by_id = {t["id"]: t["text"] for t in texts}
     kept = {(p["id"], p["before"]): p for p in previous}
     out = ["# 문체 제안 — 읽고 채팅으로 한 번 답한다", "",
-           "> 여기서는 체크하지 않는다. 읽어 보고 Claude에게 채팅으로 **「전부 반영」 · 「1, 3번만」 · 「반영 안 함」** 중 "
+           "> 여기서는 체크하지 않는다. 읽어 보고 채팅으로 **「전부 반영」 · 「1, 3번만」 · 「반영 안 함」** 중 "
            "하나로 답하면 바로 storyline.json에 들어간다. 제안 글을 바꾸고 싶으면 「3번은 ○○로」처럼 말하면 된다.",
            "> **이것을 먼저 끝내고 `검토_체크.md`를 체크한다** — 반영하면 storyline이 바뀌어 앞서 한 체크는 무효가 된다.",
            "> 고칠 것이 없으면 「반영 안 함」이라고 하거나 그냥 `검토_체크.md`로 가면 된다(이 검토는 관문을 막지 않는다).", "",

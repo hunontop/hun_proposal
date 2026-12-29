@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+import drawing_note
+
 FILE = "slide_form.json"
 DRAWS = {
     "image": "그림",
@@ -198,7 +200,7 @@ def view(run: Path) -> "dict | None":
         if pick:
             pick = _fit_via(pick, allow)
         if is_statement(s):
-            rec, why, pick, llm = {"draw": "html", "motion": False}, "핵심 메시지 전면장 — 엔진이 짙은 바탕 한 문장으로 그린다(그림으로 그리지 않음)", None, True
+            rec, why, pick, llm = {"draw": "html", "motion": False}, "키 메시지 슬라이드 — 엔진이 짙은 바탕 한 문장으로 그린다(그림으로 그리지 않음)", None, True
         off = None
         if pick and (not allow.get(pick["draw"]) or (pick["motion"] and not allow.get("motion"))):
             off = f"고른 방식({label(pick)})을 「덱 제작 방식」에서 꺼 두었다 - 다시 골라 주세요"
@@ -321,7 +323,7 @@ def underlay_name(n: Any) -> str:
     return (f"{int(n):02d}" if str(n).isdigit() else f"{n}") + SKETCH
 
 
-UNDERLAY_NOTE = ("## 이 「맞춤 슬라이드」는 그림 장의 「배치 가안」이다 (1.41)\n"
+UNDERLAY_NOTE = ("## 이 「맞춤 슬라이드」는 그림 장의 「배치 가안」이다\n"
                  "이 장의 최종은 그림이다 — 엔진이 이 HTML에서 **색·테두리·둥글기·그림자를 지우고** 칸 경계(점선)와 글만 남긴 스케치를 찍어 "
                  "그림 프롬프트에 붙이고, 이미지 모델이 같은 배치로 다시 그린다. 그러니 **배치(칸의 위치·순서·크기 비율)와 글을 정확히** 짜는 데 집중한다. 상자 장식·삽화·질감은 "
                  "그림이 입히니 공들이지 않아도 된다 — 다만 칸마다 아이콘·삽화가 들어갈 자리는 비워 둔다.\n"
@@ -342,17 +344,17 @@ DRAWN_VARS = {"--accent", "--accent-strong", "--accent-soft", "--accent-line", "
 
 
 def check_drawn(text: str) -> list[str]:
+    import re
     probs = []
     low = text.lower()
     if "<section" not in low:
         probs.append("<section class=\"slide drawn\"> 한 장이 없다")
-    if low.count('class="slide') > 1:
+    if len(re.findall(r'class="slide[\s"]', low)) > 1:
         probs.append("장이 둘 이상이다 — 파일 하나에 한 장")
     for bad in ("http://", "https://"):
         if f'src="{bad}' in low or f"url({bad}" in low or f"href=\"{bad}" in low:
             probs.append("바깥 주소를 불러온다 — 그림·글꼴·스크립트는 파일 안에 넣는다")
             break
-    import re
     known = DRAWN_VARS | set(re.findall(r"(--[\w-]+)\s*:", text)) | set(re.findall(r"setProperty\(\s*['\"](--[\w-]+)", text))
     lost = sorted(set(re.findall(r"var\(\s*(--[\w-]+)\s*\)", text)) - known)
     if lost:
@@ -383,14 +385,15 @@ def to_motion_raw(text: str, n: Any) -> str:
 
 def drawn_prompt(slide: dict, *, n: Any, w: int, h: int, colors: dict, family: str, motion: bool,
                  refs: "list[dict] | None" = None, color_block: str = "",
-                 layout_refs: "list[dict] | None" = None, key_msg: str = "") -> str:
+                 layout_refs: "list[dict] | None" = None, key_msg: str = "",
+                 cards_block: str = "", note_block: str = "") -> str:
     body = {k: slide.get(k) for k in ("bullets", "fields", "form_intent", "art_note") if slide.get(k)}
     head = {k: slide.get(k) for k in ("section", "title", "message") if slide.get(k)}
     pal = "\n".join(f"- {k}: #{str(v).lstrip('#')}" for k, v in (colors or {}).items() if v)
     return "\n".join([
         f"# 「맞춤 슬라이드」 {n}장 — 이 장만을 위해 HTML/SVG로 짠다",
         "",
-        f"`drawn/{drawn_name(n)}` 파일 하나를 쓴다. 틀(템플릿)에 없는 모양을 이 장의 내용에 맞춰 새로 짠다 — "
+        f"`drawn/{drawn_name(n)}` 파일 하나" + ("와 아래 「그리기 설명」" if note_block else "") + "를 쓴다. 틀(템플릿)에 없는 모양을 이 장의 내용에 맞춰 새로 짠다 — "
         "숫자가 차오르는 막대, 곡선, 아이콘 줄, 합류 도식, 동심원처럼 내용의 관계를 모양으로 보여 준다.",
         "기성 틀을 채우는 장이 아니라, 이 장 하나만을 위해 손으로 짠 장처럼 만든다.",
         "",
@@ -432,6 +435,8 @@ def drawn_prompt(slide: dict, *, n: Any, w: int, h: int, colors: dict, family: s
         json.dumps(body, ensure_ascii=False, indent=1),
         "```",
         "",
+        *([cards_block, ""] if cards_block else []),
+        *([note_block, ""] if note_block else []),
         "## 다 짰으면",
-        f"`drawn/{drawn_name(n)}`로 저장하고 `go`를 이어 친다 — 엔진이 이 파일을 찍어 그림 덱에 싣는다(run 화면 「다음 단계 진행」).",
+        f"`drawn/{drawn_name(n)}`" + (f"와 `drawn/{drawing_note.note_name(n)}`" if note_block else "") + "로 저장하고 `go`를 이어 친다 — 엔진이 이 파일을 찍어 그림 덱에 싣는다(run 화면 「다음 단계 진행」).",
     ]) + "\n"

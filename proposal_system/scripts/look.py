@@ -367,6 +367,9 @@ def conflict_note(run: Path, skins_dir: "Path | None" = None, cands: "list[dict]
     top = [c["hex"] for c in cands[:3]]
     if not pick or not top or not all(_far(pick, h) for h in top):
         return None
+    if (load(run) or {}).get("scope") == "all":
+        return (f"레퍼런스 그림의 색({' · '.join(top)})과 고른 색({pick})이 다릅니다. 이미지 슬라이드도 고른 색으로 그리게 "
+                "적어 두지만, 레퍼런스의 색이 조금 섞여 나올 수 있습니다. 「한 장 먼저 그려 보기」로 확인해 보세요.")
     return (f"레퍼런스 그림의 색({' · '.join(top)})과 고른 색({pick})이 다릅니다. 그림 장은 레퍼런스를 따라 그 색·질감으로 "
             "그려지고, 표지·제목 띠·강조는 고른 색이라 둘이 따로 보일 수 있습니다. 맞추려면 위 레퍼런스 색 후보에서 고르세요"
             "(그대로 두어도 됩니다).")
@@ -384,6 +387,13 @@ def record(run: Path, choice: dict, *, skins_dir: Path, by: str = "dashboard") -
         doc["key"] = norm_hex(choice.get("hex"))
         if choice.get("from"):
             doc["from"] = str(choice["from"])
+        if choice.get("scope") in ("all", "accent"):
+            doc["scope"] = choice["scope"]
+        pt = choice.get("point")
+        if pt == "none":
+            doc["point"] = "none"
+        elif pt:
+            doc["point"] = norm_hex(pt)
         _set_accent(run, doc["key"])
         _set_brief_skin(run, None, only_if=None)
     elif kind == "skin":
@@ -446,6 +456,20 @@ def key_color(run: Path) -> "str | None":
     return (load(run) or {}).get("key") or (applied_default(run) or {}).get("hex")
 
 
+def point_color(run: Path) -> "str | None":
+    p = (load(run) or {}).get("point")
+    return p if p and p != "none" else None
+
+
+def _point_line(run: Path, kind: str) -> str:
+    p = point_color(run)
+    if not p:
+        return ""
+    how = p if kind == "image" else f"`var(--point)`(= {p})"
+    return (f"\n- 포인트 색은 {how} — 이 장에서 가장 눈에 띄어야 할 **한두 곳에만**(핵심 숫자·밑줄·작은 표식) 쓴다. "
+            "칸 머리·카드 바탕 같은 넓은 면에는 쓰지 않는다.")
+
+
 def prompt_block(run: Path, kind: str = "drawn") -> str:
     k = key_color(run)
     if not k:
@@ -457,7 +481,7 @@ def prompt_block(run: Path, kind: str = "drawn") -> str:
         return ("## 키 컬러와 색 규칙 (사람이 정함 — run 화면 룩 정하기)\n"
                 f"- 강조색(키 컬러)은 **{k}**다. 위 「이 장의 배경」에 다른 강조색이 적혀 있어도 이 색이 이긴다.\n"
                 "- 상자(카드·칸 머리·띠)의 색은 이 가족에서 고르되, **상자 레퍼런스에 그 자리가 있을 때만** 칠한다 — "
-                "어느 자리에 색을 둘지는 레퍼런스의 모양을 따르고, 이 목록은 자리를 새로 만들지 않는다(1.46 실측: 자리를 못 박으면 "
+                "어느 자리에 색을 둘지는 레퍼런스의 모양을 따르고, 이 목록은 자리를 새로 만들지 않는다(자리를 못 박으면 "
                 "레퍼런스에 없는 칸 머리 띠를 칠했다):\n"
                 f"  · 칸 머리에 바탕(띠·알약·탭)이 있으면 그 바탕은 {fam['--accent-strong']}, 그 위 글자는 {fam['--on-accent']}. "
                 f"칸 머리가 글자뿐이면 글자만 {fam['--accent-strong']} — 바탕을 만들지 않는다.\n"
@@ -466,13 +490,13 @@ def prompt_block(run: Path, kind: str = "drawn") -> str:
                 "- 의미가 갈리는 것(좋음/나쁨·전/후·사람/AI·단계·주체 등)은 **서로 다른 색**으로 구분한다 — 강조색 하나로 "
                 "모든 칸·아이콘을 칠하지 않는다. 그림 속 사물은 제 색으로 그린다.\n"
                 "- 여러 색을 쓰되 채도·밝기를 맞춰 강조색과 어울리게 한다. 바탕은 밝게.\n"
-                "- 레퍼런스 그림에서는 선·채색 방식·질감·상자 모양을 빌리고, 색 자체는 이 규칙을 따른다.")
+                "- 레퍼런스 그림에서는 선·채색 방식·질감·상자 모양을 빌리고, 색 자체는 이 규칙을 따른다." + _point_line(run, kind))
     head = ("## 키 컬러와 색 가족 (사람이 정함 — run 화면 룩 정하기)\n"
             f"- 강조색은 **{k}**이고, 아래 **색 가족 변수만** 쓴다 — 색 코드(#…)를 직접 쓰지 마라. 키 컬러를 바꾸면 "
             "변수가 함께 바뀌어 상자 전체가 같은 가족으로 따라간다(장 HTML에 변수가 이미 깔린다).\n"
             + family_text(k) + "\n"
             "- 상자의 모양과 색 자리(테두리 유무·칸 머리만 색인지 등)는 상자 레퍼런스·맞춤 테마를 따른다. 레퍼런스 그림의 색은 빌리지 않는다.\n")
-    return head + "- 나머지는 무채색(검정·회색·흰색)."
+    return head + "- 나머지는 무채색(검정·회색·흰색)." + _point_line(run, kind)
 
 
 USES = {

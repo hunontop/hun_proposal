@@ -99,6 +99,11 @@ def load(run: "Path | None") -> tuple[dict[str, str], list[str]]:
         text = p.read_text(encoding="utf-8")
     except OSError:
         return {}, []
+    try:
+        import recolor
+        text = recolor.css_text(text, recolor.for_css(Path(run), text))
+    except Exception:
+        pass
     return check(text)
 
 
@@ -140,7 +145,7 @@ def footer_html(tpl: str, *, project: str, proposer: str, page: str, client_logo
 def prompt_block() -> str:
     head = "".join(f"- `{{{{{k}}}}}` {v}\n" for k, v in SLOTS_HEADER.items())
     foot = "".join(f"- `{{{{{k}}}}}` {v}\n" for k, v in SLOTS_FOOTER.items())
-    return ("\n### 맞춤 제목줄·바닥줄(선택, 1.57) — 레퍼런스 구조가 엔진 제목줄과 다를 때\n"
+    return ("\n### 맞춤 제목줄·바닥줄(선택) — 레퍼런스 구조가 엔진 제목줄과 다를 때\n"
             "**먼저 판단한다(경제적인 쪽이 기본)**: 레퍼런스 제목줄·바닥줄이 엔진 구조(아래)와 CSS만으로 나오면 엔진 구조를 쓴다 — "
             "이 파일을 만들지 않는다. 엔진 구조에 없는 **칸**(따로 떨어진 번호·아이콘 자리·두 줄 이름표 등)이 있어야만 할 때만 "
             "맞춤 틀을 짠다. 어느 쪽이든 master_design.json에 "
@@ -156,7 +161,7 @@ def prompt_block() -> str:
             '  <div class="subtitle">{{subtitle}}</div>\n</template>\n<template data-part="footer">\n'
             '  <span class="proj">{{project}}</span><span class="page">{{page_no}} / {{page_total}}</span>\n</template>\n```\n'
             "제목줄 재료:\n" + head + "바닥줄 재료:\n" + foot +
-            "목차 칸(1.58, 선택) — 레퍼런스 목차·항목 바 구조가 엔진 목차 칸(`번호 상자 + 글`)과 다르면 "
+            "목차 칸(선택) — 레퍼런스 목차·항목 바 구조가 엔진 목차 칸(`번호 상자 + 글`)과 다르면 "
             '`<template data-part="toc">` 틀로 칸 하나를 짠다(엔진이 단락마다 반복): '
             + ", ".join("`{{" + k + "}}` " + v for k, v in SLOTS_TOC.items()) + "\n"
             "- 재료가 빈 장(목차 장의 단락 번호 등)에서는 그 재료만 담은 요소가 저절로 숨는다.\n"

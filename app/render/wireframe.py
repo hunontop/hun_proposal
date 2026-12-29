@@ -136,6 +136,9 @@ def validate(wf: dict, deck: dict) -> dict:
                     f"slide {sid}: knowledge_cards는 문자열 슬러그 리스트여야 함"
                 )
 
+        if ent.get("drawing_note") is not None and not isinstance(ent["drawing_note"], str):
+            errors.append(f"slide {sid}: drawing_note는 글이어야 함")
+
         frame_id = ent.get("frame")
         slots_src = ent.get("slots")
         preset_id = ent.get("preset")
@@ -179,7 +182,7 @@ def validate(wf: dict, deck: dict) -> dict:
                 kinds.add(_COMPARE_KIND[pid])
             data = _slot_resolves(slot, slide)
             if data is None:
-                warnings.append(f"slide {sid}: piece '{pid}' 슬롯 데이터 미해석(R2 — 렌더에서 제외됨)")
+                warnings.append(f"slide {sid}: piece '{pid}' 슬롯 데이터 미해석(렌더에서 제외됨)")
                 continue
             filled += 1
             missing = [k for k in pdef.get("requires", []) if data.get(k) in (None, "", [], {})]
@@ -188,14 +191,14 @@ def validate(wf: dict, deck: dict) -> dict:
         if len(kinds) > 1:
             warnings.append(f"slide {sid}: 비교 유형 혼합 {sorted(kinds)} (R1 위반 — 한 장 한 유형)")
         if filled == 0:
-            warnings.append(f"slide {sid}: 유효 슬롯 0 (R2 — 전면 검토요망으로 렌더됨)")
+            warnings.append(f"slide {sid}: 유효 슬롯 0 (전면 검토요망으로 렌더됨)")
         group = ent.get("layout_group")
         if group:
             group_frames.setdefault(group, set())
             if frame_id not in group_frames[group] and group_frames[group] and not ent.get("variation_reason"):
                 warnings.append(
                     f"slide {sid}: layout_group '{group}' 내 frame 변주({sorted(group_frames[group])[0]}→{frame_id})에 "
-                    "variation_reason 없음 (R9 — 무사유 변주=AI티 신호)"
+                    "variation_reason 없음 (무사유 변주=AI티 신호)"
                 )
             group_frames[group].add(frame_id)
         for g in ent.get("catalog_gap") or []:
@@ -316,6 +319,7 @@ _SCHEMA_EXAMPLE = """{
      ],
      "flow": {"kind": "walk", "order": [1, 2], "why": "전 → 후 → 해석 순으로 읽는다"},
      "principles": ["2-5"], "knowledge_cards": ["<카드 name>"],
+     "drawing_note": "왼쪽의 낮은 막대와 오른쪽의 높은 막대가 먼저 보이게 하고, 해석 칸은 작고 조용하게 둔다.",
      "notes": null, "catalog_gap": []}
   ]
 }"""
@@ -342,13 +346,15 @@ def build_prompt(deck: dict, message_map: "dict | None" = None, *,
         "## 절대 규칙",
         "- **내용을 바꾸지 마라.** 텍스트·수치의 생성·삭제·수정 금지 — binds로 기존 필드를",
         "  가리키거나, 기존 필드 값을 재배열한 data만 허용(요약·창작 금지).",
-        "- 형태 선택의 근거는 **메시지 유형→원전 원칙**이다. 하우스 관행이 아니다.",
+        "- 형태 선택의 근거는 **메시지 유형→원전 원칙**이다.",
         "- 원하는 형태가 어휘에 없으면 **지어내지 말고 catalog_gap에 선언**하라.",
         "- 같은 역할 그룹은 layout_group으로 묶고 같은 frame을 써라. 의도적 변주만",
-        "  variation_reason과 함께 허용(R9).",
+        "  variation_reason과 함께 허용.",
         "- AI티(장식·정렬)는 네 소관이 아니다 — [4] 테마 공정 몫. 너는 형태 선택만 한다.",
         "- 장별 frame×piece 결정에 적용한 카드를 `knowledge_cards`로 인용하라(적용 없으면 생략).",
         "  원칙과 어긋난 결정은 그 이유를 notes에 남겨라.",
+        "- 장마다 `drawing_note`에 **어떻게 그리면 좋은지** 1~3문장으로 적어라(무엇이 먼저 보이고, 어떤 삽화·아이콘이 어울리는지).",
+        "  고른 카드는 이 장에 맞게 풀어 쓰고 카드 이름은 적지 않는다. 화면에 들어갈 글·색·배경은 적지 않는다. 표지·간지·목차는 생략한다.",
         "",
         "## 전개 꼴 `flow` — 장마다 하나",
         "형태보다 **이 장이 어떤 순서로 읽히는가**를 먼저 정하라. 고르는 순서 = build 후보 → walk → 나머지.",

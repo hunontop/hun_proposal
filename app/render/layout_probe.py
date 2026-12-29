@@ -222,7 +222,25 @@ _JS = r"""
       };
     }).filter(Boolean);
 
+    // 도형 안 SVG 글자는 상자를 넘쳐도 장 밖으로 나가지 않아 안 잡혔다 — 제 상자 밖으로 나간 폭과 글자끼리 겹친 폭을 잰다
+    let svgOver = 0;
+    s.querySelectorAll('svg').forEach(g => {
+      const ts = [...g.querySelectorAll('text')].map(rectOf).filter(r => r.width && r.height);
+      const hs = [...g.querySelectorAll('rect,polygon')].map(rectOf).filter(r => r.width > 8 && r.height > 8);
+      ts.forEach((t, k) => {
+        const cx = (t.left + t.right) / 2, cy = (t.top + t.bottom) / 2;
+        const h = hs.filter(r => cx > r.left && cx < r.right && cy > r.top && cy < r.bottom && r.height >= t.height)
+                    .sort((a, b) => a.width * a.height - b.width * b.height)[0];
+        if (h) svgOver = Math.max(svgOver, h.left - t.left, t.right - h.right);
+        ts.slice(k + 1).forEach(u => {
+          const {ox, oy} = overlap(t, u);
+          if (ox > 0 && oy > Math.min(t.height, u.height) * .4) svgOver = Math.max(svgOver, ox);
+        });
+      });
+    });
+
     out.push({
+      svg_text_overflow_px: Math.max(0, Math.round(svgOver)),
       slide_id: s.id ? s.id.replace(/^slide-/, '') : String(i + 1),
       scroll_height: s.scrollHeight,
       client_height: s.clientHeight,
@@ -304,7 +322,7 @@ def _summarize_rows(rows: list[dict], *, tolerance_px: int = TOLERANCE_PX,
         over = max(row.get("scroll_overflow_px", 0), row.get("content_overflow_px", 0))
         if over > tolerance_px:
             flags.append("overflow_measured")
-        if row.get("content_overflow_x_px", 0) > tolerance_px:
+        if max(row.get("content_overflow_x_px", 0), row.get("svg_text_overflow_px", 0)) > tolerance_px:
             flags.append("overflow_measured_x")
         if row.get("occlusions"):
             flags.append("slot_occlusion")

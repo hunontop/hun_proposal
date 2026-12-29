@@ -10,7 +10,7 @@ from typing import Any
 CHECK_NAME = "검토_체크.md"
 
 HUMAN_ONLY_HEADER = (
-    "> ✋ 사람 전속 — Claude(어느 세션이든)는 이 체크를 절대 대신 채우지 않는다"
+    "> ✋ 사람 전속 — 에이전트(어느 세션이든)는 이 체크를 절대 대신 채우지 않는다"
     "(대시보드 버튼과 동일 등급). 대신 채운 흔적이 발견되면 그 판단은 무효로 취급한다.\n\n"
 )
 
@@ -38,7 +38,7 @@ _UNKNOWN_MARK_RE = re.compile(r"-\s*\[\s*([^\]\sxX][^\]]*)\]\s*(검토 완료|�
 
 
 _KC_GATE_ITEM: dict[str, str] = {
-    "decision": ("지식 체크 확인 — ① 기획 입구(ref/기획지식/메시지설계·ref/기획지식/경험설계 "
+    "decision": ("지식 체크 확인 — ① 기획 입구(pull-knowledge/기획지식/메시지설계·pull-knowledge/기획지식/경험설계 "
                  "pull 인용, message_map.json/storyline.json 대조)"),
     "imagedeck_ack": ("지식 체크 확인 — ③ 산출 출구(imagedeck_review.md의 "
                        "'지식 대조' 섹션 수행)"),

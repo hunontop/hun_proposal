@@ -100,7 +100,7 @@ def to_skin(res: dict, skin_id: str) -> dict:
     skin["_meta"] = {
         "name": skin_id,
         "provenance": sources[0] if sources else None,
-        "derivation": "institution_research --apply (W26) — brand_tokens.colors.primary/accent → "
+        "derivation": "institution_research --apply — brand_tokens.colors.primary/accent → "
                       "colors.navy/orange(htmlgen._base_css 네이비/오렌지 승격 규약)",
         "self_contained": False,
     }
@@ -145,9 +145,9 @@ _SCHEMA_EXAMPLE = """{
     "colors": {"primary": "#004388", "accent": null},
     "fonts": {"family": null},
     "logo": {"path": null,
-             "note": "다운로드해 run/assets/client/에 저장 가능(W27 D5: 발주처 자산 사용은 표준 관행 — 자동 생성은 여전히 금지). 다운로드 시 출처 URL을 함께 기록"}
+             "note": "다운로드해 run/assets/client/에 저장 가능(발주처 자산 사용은 표준 관행 — 자동 생성은 여전히 금지). 다운로드 시 출처 URL을 함께 기록"}
   },
-  "knowledge_used": {"cards": ["반영한 지식 카드 슬러그(vault pull, 있으면)", "..."],
+  "knowledge_used": {"cards": ["반영한 지식 카드 슬러그(지식 폴더에서, 있으면)", "..."],
                       "web": [{"url": "https://...", "purpose": "용도 한 줄"}]}
 }"""
 
@@ -158,7 +158,7 @@ def build_prompt(
 ) -> str:
     run = Path(run)
     parts = [
-        "# 발주기관 공개 조사 (문서 밖 근거 · P1.3 · W26)",
+        "# 발주기관 공개 조사 (문서 밖 근거 · P1.3)",
         "",
         "너는 **발주기관 공개 조사자**다. RFP 첨부 문서 안이 아니라 밖에서 — 공식 홈페이지·",
         "보도자료·공시·공고 등 공개 정보에서 기관의 정체성과 브랜드를 수집한다.",
@@ -168,9 +168,9 @@ def build_prompt(
         "2. 직인용 후보 — 기관이 스스로 쓰는 문장(P1.3: 발주처의 숨은 관심사는 문서 밖에서",
         "   수집해 도입에 직인용한다). 창작 금지 — 기관의 실제 표현을 그대로 옮겨라.",
         "3. 브랜드 토큰 — 대표색(hex) · 서체 · 로고·공식 사진은 다운로드해 run/assets/client/에",
-        "   저장 가능(발주처 제출물에 발주처 자산 사용은 표준 관행 — W27 D5). 출처 URL을 함께 기록하라.",
+        "   저장 가능(발주처 제출물에 발주처 자산 사용은 표준 관행). 출처 URL을 함께 기록하라.",
         "",
-        "## 조사 방법 — 소스 계단 (봇 차단 전제 · W31 리허설 반영)",
+        "## 조사 방법 — 소스 계단 (봇 차단 전제)",
         "대부분의 기관 사이트는 서버형 수집(WebFetch 등)을 차단한다. 차단을 예외가 아니라",
         "기본 환경으로 두고, 아래 계단을 위에서부터 밟아라(같은 계단 재시도 반복 금지 — 1회",
         "시도 후 다음 계단으로):",
@@ -186,7 +186,7 @@ def build_prompt(
         "## 규칙",
         "1. 모든 항목에 출처 URL을 남겨라 — 추측 금지, 못 찾으면 비워두라(지어내지 말 것).",
         "2. 직인용(content_hooks) claim은 기관의 실제 표현을 유지한다(창작·의역 금지).",
-        "3. 로고·공식 사진은 다운로드해 run/assets/client/에 저장할 수 있다(W27 D5: 저작권",
+        "3. 로고·공식 사진은 다운로드해 run/assets/client/에 저장할 수 있다(저작권",
         "   동기 완화 — 정직성 동기의 금지와는 별개 체제다). 다운로드하면 출처 URL을",
         "   brand_tokens.logo.note에 함께 기록하라. 자동 생성은 여전히 금지(실자산만).",
         "4. 출력은 아래 스키마의 JSON 하나뿐 — 설명·코드펜스 밖 텍스트 금지. "
@@ -214,6 +214,6 @@ def build_prompt(
     parts.append(knowledge_ledger.handoff_block(run, "research", profile))
     parts.append(
         "\n※ 위 knowledge_used.web은 이 조사의 sources/content_hooks[].source(기관 사실 출처)와 "
-        "다르다 — vault 지식 카드와 함께 참고한 **일반** 웹 자료(업계 관행 등)만 여기 적어라."
+        "다르다 — 지식 카드와 함께 참고한 **일반** 웹 자료(업계 관행 등)만 여기 적어라."
     )
     return "\n".join(parts)
