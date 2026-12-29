@@ -45,6 +45,8 @@ import journey_folders
 import journey_check
 import rewind
 import our_info
+import box_look
+import km_draw
 import theme_ref
 import volume
 import review
@@ -774,6 +776,7 @@ def _theme_ref_view(run: Path) -> "dict | None":
     doc = _json_or(run / imagedeck.MASTER_DESIGN_NAME, {}) or {}
     bgs = [{"url": _safe_url(run, b), "name": Path(b).name} for b in theme_ref.plan_images(doc if isinstance(doc, dict) else {})]
     return {"mode": theme_ref.load_mode(run), "modes": theme_ref.MODES, "features": theme_ref.feature_rows(run),
+            "box_look": box_look.rows(run),
             "key_message": theme_ref.key_message(run),
             "key_spot": page_structure.spot(run)["where"] if page_structure.drop(run) else "",
             "redo": theme_ref.needs_redo(run), "refs": [r for r in refs if r["url"]],
@@ -1250,6 +1253,11 @@ def _color_stale(run: Path, entry: dict, img: Path) -> str:
     return ""
 
 
+def _km_view(run: Path, entry: dict, img: Path) -> "dict | None":
+    v = km_draw.info(run, img) if entry.get("render") != "html_form" and page_structure.drop(run) else None
+    return {"state": v["state"], "why": v.get("why") or "", "missing": list(v.get("missing") or [])} if v and v.get("state") in km_draw.STATES else None
+
+
 def _slides_view(run: Path) -> "dict | None":
     man = _json_or(run / imagedeck.MANIFEST_NAME, None)
     if not isinstance(man, dict) or not man.get("slides"):
@@ -1279,7 +1287,8 @@ def _slides_view(run: Path) -> "dict | None":
                      "message": slide.get("message") or "", "fields": fields,
 
                      "key_in_body": page_structure.drop(run) and s.get("render") == "html_form" and not imagedeck._closing_text_only(s, slide),
-                     "key_over": page_structure.drop(run) and s.get("render") != "html_form",
+                     "key_over": page_structure.drop(run) and s.get("render") != "html_form" and not km_draw.in_image(run, img),
+                     "key_img": _km_view(run, s, img),
                      "text_only": imagedeck._closing_text_only(s, slide),
                      "flags": list(s.get("flags") or []), "missing": list(s.get("missing_binds") or []),
                      "image_url": _rel_url(run, img), "verdict": verdict, "note": h.get("note") or "",

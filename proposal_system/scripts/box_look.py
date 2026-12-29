@@ -1,0 +1,120 @@
+# -*- coding: utf-8 -*-
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+FIELDS = {
+    "corner": "모서리(각짐·둥글기 정도)",
+    "border": "카드 둘레 선·그림자",
+    "head": "칸 제목의 모양(띠·알약·탭·글자만)과 무늬·그러데이션",
+    "link": "칸과 칸, 본문과 결론을 잇는 모양(뾰족한 이음·화살표)",
+    "result": "카드 안 결론 칸·아래 결론 띠",
+    "label": "소제목(알약·한쪽만 둥근 띠·밑줄)",
+    "emphasis": "문장을 강조하는 방식(각진 띠·인용 띠·큰 글자)",
+}
+KEY = "box_look"
+_SHAPE = re.compile(r"모서리|둥근|둥글|테두리|경계선|외곽선|그림자|헤더 ?띠|칸 ?머리|칸 ?제목|알약|결론 (?:영역|칸|띠)|상자|카드|이름표")
+
+
+SKETCH_JS = r"""() => {
+  const root = document.querySelectorAll('section.slide');
+  const all = [...document.querySelectorAll('section.slide *')].filter(e => !['STYLE', 'SCRIPT'].includes(e.tagName));
+  const seen = c => c && c !== 'transparent' && !/rgba\(.*, 0\)$/.test(c);
+  const isBox = e => { const s = getComputedStyle(e), r = e.getBoundingClientRect();
+    return r.width > 40 && r.height > 16 && !e.closest('svg') && (seen(s.backgroundColor) || s.backgroundImage !== 'none'
+      || ['Top', 'Left', 'Right', 'Bottom'].some(k => parseFloat(s['border' + k + 'Width']) > 0 && seen(s['border' + k + 'Color']))); };
+  const box = new Set(all.filter(isBox));
+  const st = document.createElement('style');
+  st.textContent = 'section.slide *::before,section.slide *::after{background:none!important;border-color:transparent!important;'
+    + 'box-shadow:none!important;color:#111!important}';
+  document.head.appendChild(st);
+  document.documentElement.style.setProperty('background', '#fff', 'important');
+  document.body.style.setProperty('background', '#fff', 'important');
+  root.forEach(s => { s.style.setProperty('background', '#fff', 'important'); s.style.setProperty('box-shadow', 'none', 'important'); });
+  all.forEach(e => { const p = (k, v) => e.style.setProperty(k, v, 'important');
+    if (e.closest('svg')) { if (e.tagName.toLowerCase() === 'svg') p('filter', 'grayscale(1)'); return; }
+    if (e.tagName === 'IMG') { p('filter', 'grayscale(1)'); return; }
+    p('background', 'none'); p('box-shadow', 'none'); p('border-color', 'transparent'); p('border-radius', '0');
+    p('color', '#111'); p('-webkit-text-fill-color', '#111'); p('text-shadow', 'none');
+    if (box.has(e)) { p('outline', '1px dashed #9a9a9a'); p('outline-offset', '-1px'); } });
+}"""
+
+
+def has_box_refs(run: "Path | None") -> bool:
+    if run is None:
+        return False
+    try:
+        import body_refs
+        return any("box" in (i.get("roles") or []) for i in body_refs.load(Path(run))["items"])
+    except Exception:
+        return False
+
+
+def _master(run: Path) -> dict:
+    try:
+        d = json.loads((Path(run) / "master_design.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def load(run: "Path | None") -> dict:
+    v = _master(Path(run)).get(KEY) if run is not None else None
+    return {k: str(v[k]).strip() for k in FIELDS if str(v.get(k) or "").strip()} if isinstance(v, dict) else {}
+
+
+def errors(doc: dict, run: Path) -> list[str]:
+    if not has_box_refs(run):
+        return []
+    v = doc.get(KEY)
+    if not isinstance(v, dict):
+        return [f"{KEY} 없음 — 「상자 디자인」 조각을 직접 열어 보고 {', '.join(FIELDS)}를 칸마다 적어라(프롬프트 「상자 모양」). "
+                "레퍼런스에 없으면 「없음」이라고 적는다"]
+    errs = [f"{KEY}.{k} 없음 — {label}. 레퍼런스에 없으면 「없음」" for k, label in FIELDS.items() if not str(v.get(k) or "").strip()]
+    cut = shape_sentences(str(doc.get("look") or ""))
+    if cut:
+        errs.append(f"look에 상자 모양이 들어 있다(「{cut[0][:60]}」) — 상자 모양은 {KEY}에만 적고 look에는 무드·색·배경·삽화만 남겨라")
+    return errs
+
+
+def _sentences(text: str) -> list[str]:
+    return [s for s in re.split(r"(?<=[.!?。])\s+", text.strip()) if s]
+
+
+def shape_sentences(look: str) -> list[str]:
+    return [s for s in _sentences(look) if _SHAPE.search(s)]
+
+
+def look_only(look: str) -> str:
+    return " ".join(s for s in _sentences(look) if not _SHAPE.search(s))
+
+
+def lines(run: "Path | None") -> str:
+    v = load(run)
+    if v:
+        return " · ".join(f"{FIELDS[k].split('(')[0]}: {t}" for k, t in v.items())
+    if run is None:
+        return ""
+    feats = [str(f.get("what") or "") for f in _master(Path(run)).get("reference_features") or []
+             if isinstance(f, dict) and f.get("decision") == "옮김" and _SHAPE.search(str(f.get("what") or ""))]
+    return " · ".join(feats)
+
+
+def rows(run: Path) -> list[dict]:
+    return [{"key": k, "label": FIELDS[k], "text": t} for k, t in load(run).items()]
+
+
+def prompt_block(run: Path) -> str:
+    if not has_box_refs(run):
+        return ""
+    ex: dict[str, Any] = {k: f"… {label}" for k, label in FIELDS.items()}
+    return ("\n\n### 상자 모양 — 반드시 적는다(1.72)\n"
+            "「상자 디자인」 조각을 **직접 열어 보고** 눈에 보이는 모양을 칸마다 구체적으로 적는다. 그림 모델은 이 글과 조각 그림만 보고 "
+            "상자를 그린다 — 「깔끔한 카드」 같은 인상이 아니라 그대로 따라 그릴 수 있는 말로(예: 「모서리 각짐」 「둘레 선 없음」 "
+            "「띠 양 끝에 겹친 사각 무늬와 대각선 그러데이션」 「흰 본문 아래가 뾰족하게 내려와 연한 결론 칸으로 이어짐」). 조각에 없는 것은 "
+            "지어내지 말고 「없음」. 조각끼리 다르면 가장 자주 나오는 모양을 앞에 적는다. 색 이름은 적지 않는다(키 컬러가 정한다).\n"
+            f"`{json.dumps({KEY: ex}, ensure_ascii=False)}`\n"
+            "**`look`에는 상자 모양을 적지 않는다** — 무드·색·배경·삽화만. 두 곳에 적으면 그림이 어느 쪽을 따를지 갈린다(엔진이 돌려보낸다).\n")

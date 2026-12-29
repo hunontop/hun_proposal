@@ -1799,6 +1799,13 @@ def _next_step(
                        f"(재실행하면 아직 안 그린 슬라이드만 처리한다).")
             else:
                 why = "이미지 · 생성한 이미지가 아직 없다 — 프롬프트 번들로 슬라이드별 PNG를 그려야 한다."
+            try:
+                import imagedeck as _imgf
+                _bad = _imgf.produce_failures(run)
+            except Exception:
+                _bad = {}
+            if _bad:
+                why += " 지난번에 못 그린 슬라이드: " + " · ".join(f"{n}장({w})" for n, w in _bad.items()) + "."
             return {
                 "kind": "llm",
                 "for_stage": "imagedeck_produce",

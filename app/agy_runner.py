@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 from typing import Callable
@@ -20,10 +22,27 @@ AGY_INSTRUCTION = """
 - 그림 생성 도구로 **그림 한 장만** 만들어라. 코드 드로잉(SVG/HTML/PIL 등) 금지.
 - 레퍼런스 그림은 첨부되지 않았다 — 아래 파일을 **먼저 직접 열어 보고** 역할대로 따르라:
 {refs}
-- **명령 실행·파일 복사·크기 맞추기·다른 경로에 저장하기는 하지 마라.** 저장 위치와 크기({w}x{h}, 16:9 비율)는
+{shape}- **명령 실행·파일 복사·크기 맞추기·다른 경로에 저장하기는 하지 마라.** 저장 위치와 크기({w}x{h})는
   엔진이 맞춘다. 위에 적힌 저장 경로 지시는 무시한다.
 - 글자는 지시문 그대로(오탈자 = 불합격). 다 그리면 한 줄로 끝났다고만 말하라.
 """
+
+
+TOOL_RATIO = 16 / 9
+
+
+def shape_note(w: int, h: int) -> str:
+    r = w / h
+    if abs(r / TOOL_RATIO - 1) <= 0.015:
+        return ""
+    if r > TOOL_RATIO:
+        side, pct = "위와 아래", (1 - TOOL_RATIO / r) / 2 * 100
+        kind = "납작하다"
+    else:
+        side, pct = "왼쪽과 오른쪽", (1 - r / TOOL_RATIO) / 2 * 100
+        kind = "좁다"
+    return (f"- **최종 자리는 가로세로 {r:.2f}:1로 16:9보다 {kind}.** 16:9 그림의 {side} 각 {pct:.0f}%는 잘려 나갈 자리다 — "
+            f"거기에는 글·칸·삽화를 두지 말고 **무늬 없는 바탕만** 둔다. 모든 내용은 가운데 띠 안에 다 들어가게 줄여 배치한다.\n")
 
 
 def resolve_agy_exe(agy_exe: str = "agy") -> "str | None":
@@ -86,13 +105,23 @@ def find_image(ids: list[str], since: float, brain: Path = BRAIN) -> "Path | Non
     return max(found, key=lambda p: p.stat().st_mtime) if found else None
 
 
-def fit_png(src: Path, out: Path, w: int, h: int) -> None:
-    from PIL import Image, ImageOps
-    out.parent.mkdir(parents=True, exist_ok=True)
-    with Image.open(src) as img:
-        if img.mode not in ("RGB", "RGBA"):
-            img = img.convert("RGB")
-        ImageOps.fit(img, (w, h), method=Image.LANCZOS).save(out, format="PNG")
+def fit_png(src: Path, out: Path, w: int, h: int, reserve: "dict | None" = None) -> None:
+    import image_fit
+    image_fit.fit_file(src, out, w, h, **(reserve or {}))
+
+
+def _error_of(text: str) -> str:
+    hits = re.findall(r"error generating image: *([^\r\n]+)", text) or re.findall(r"(?m)^E\d{4} [^\]]*\] *([^\r\n]*(?:quota|RESOURCE_EXHAUSTED|unauthenticated|not logged in)[^\r\n]*)", text, re.I)
+    if not hits:
+        return ""
+    last = hits[-1].strip()
+    if re.search(r"\b503\b|UNAVAILABLE|No capacity", last, re.I):
+        return "agy 이미지 서버가 붐빈다(503) — 잠시 뒤 다시 하면 된다"
+    if re.search(r"\b429\b|RESOURCE_EXHAUSTED|quota", last, re.I):
+        return "agy 사용 한도를 다 썼다 — 한도가 풀린 뒤 다시 하거나 07 위 「이미지 생성 방식」을 바꾼다"
+    if re.search(r"\b401\b|unauthenticated|logged in", last, re.I):
+        return "agy 로그인이 풀렸다 — 사람이 터미널에서 `agy login`"
+    return "agy 오류: " + last[:160]
 
 
 def make_agy_runner(*, cwd: "str | Path | None" = None, timeout: int = 900, agy_exe: str = "agy",
@@ -106,7 +135,7 @@ def make_agy_runner(*, cwd: "str | Path | None" = None, timeout: int = 900, agy_
         w, h = int(exp.get("w") or 1600), int(exp.get("h") or 900)
         refs = [str(Path(p).resolve()) for p in meta.get("images") or [] if Path(p).is_file()]
         text = prompt + AGY_INSTRUCTION.format(
-            refs="\n".join(f"  · {p}" for p in refs) or "  · (없음)", w=w, h=h)
+            refs="\n".join(f"  · {p}" for p in refs) or "  · (없음)", w=w, h=h, shape=shape_note(w, h))
         cmd = [exe, "-p", text, "--output-format", "stream-json", "--disable-slash-commands"]
         if model or meta.get("agy_model"):
             cmd += ["--model", str(meta.get("agy_model") or model)]
@@ -114,20 +143,43 @@ def make_agy_runner(*, cwd: "str | Path | None" = None, timeout: int = 900, agy_
             if not d.lower().startswith(str(root.resolve()).lower()):
                 cmd += ["--add-dir", d]
         start = time.time()
+        fd, log = tempfile.mkstemp(prefix="agy_", suffix=".log")
+        os.close(fd)
         try:
-            proc = subprocess.run(cmd, cwd=str(root), capture_output=True, text=True, encoding="utf-8",
+            proc = subprocess.run(cmd + ["--log-file", log], cwd=str(root), capture_output=True, text=True, encoding="utf-8",
                                   errors="replace", timeout=timeout, stdin=subprocess.DEVNULL)
-        except (subprocess.TimeoutExpired, OSError):
+            logged = Path(log).read_text(encoding="utf-8", errors="replace")
+        except subprocess.TimeoutExpired:
+            meta["error"] = f"{timeout}초 안에 끝나지 않았다"
             return ""
+        except OSError as exc:
+            meta["error"] = f"agy를 실행하지 못했다: {exc}"
+            return ""
+        finally:
+            Path(log).unlink(missing_ok=True)
         stream = proc.stdout or ""
         img = find_image(conversation_ids(stream), start, brain)
         out = meta.get("out")
         if img is None or not out:
+            meta["error"] = _error_of(logged + "\n" + (proc.stderr or "")) or "agy가 이미지를 내놓지 않았다(이유가 기록에 없다)"
             return stream
         try:
-            fit_png(img, Path(out), w, h)
-        except (OSError, ValueError, ImportError):
+            fit_png(img, Path(out), w, h, meta.get("reserve"))
+        except (OSError, ValueError, ImportError) as exc:
+            meta["error"] = f"받은 이미지를 맞추지 못했다: {exc}"
             return stream
         return f"{stream}\n[agy] {img} -> {out}"
 
+    def _read(img: Path, ask: str) -> str:
+        p = Path(img).resolve()
+        cmd = [exe, "-p", f"{ask}\n\n그림 파일: {p}", "--output-format", "text", "--disable-slash-commands"]
+        if not str(p).lower().startswith(str(root.resolve()).lower()):
+            cmd += ["--add-dir", str(p.parent)]
+        try:
+            return subprocess.run(cmd, cwd=str(root), capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                  timeout=min(timeout, 240), stdin=subprocess.DEVNULL).stdout or ""
+        except (subprocess.TimeoutExpired, OSError):
+            return ""
+
+    _run.read = _read
     return _run

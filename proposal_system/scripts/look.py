@@ -316,6 +316,14 @@ def family(hex_: str) -> dict[str, str]:
             "--on-accent": "#FFFFFF" if _lum(strong) < 0.6 else "#1F2937"}
 
 
+def box_color_line(run: Path) -> str:
+    f = family(key_color(run) or "")
+    if not f:
+        return ""
+    return (f"**색은 이 레퍼런스의 색이 아니라** 칸 머리 띠 {f['--accent']}~{f['--accent-strong']}, 연한 칸 {f['--accent-soft']}, "
+            f"선 {f['--accent-line']} — 레퍼런스가 더 밝거나 선명해도 그 색을 쓰지 않는다")
+
+
 def family_decls(hex_: str) -> str:
     return ";".join(f"{k}:{v}" for k, v in family(hex_).items() if k != "--accent")
 

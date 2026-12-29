@@ -1719,6 +1719,11 @@ def _ask_ref_board(run: Path) -> None:
     print(f"  안 한다면: refboard --none --run {run.name} (종전대로 「슬라이드 배치」가 정한다)")
 
 
+def _print_why(rep: dict) -> None:
+    for name in rep["failed"]:
+        print(f"  실패 슬라이드: {name} — {(rep.get('why') or {}).get(name) or '이유를 알 수 없다'}")
+
+
 def _produce_agy(run: Path, args: argparse.Namespace) -> int:
     import agy_runner
     exe = imagedeck._saved_exe("agy") or agy_runner.resolve_agy_exe()
@@ -1735,7 +1740,8 @@ def _produce_agy(run: Path, args: argparse.Namespace) -> int:
                   failed=len(rep["failed"]), producer="agy")
     print(f"[IMAGEDECK produce] 생성 {len(rep['generated'])} · skip {len(rep['skipped'])} · 실패 {len(rep['failed'])}")
     if rep["failed"]:
-        print(f"  실패 슬라이드: {rep['failed']} - 재실행하면 실패분만 다시 그린다. agy 로그인이 풀렸으면 사람이 `agy login`.")
+        _print_why(rep)
+        print("  재실행하면 실패분만 다시 그린다.")
     print(f"  이후 `imagedeck --collect --run {run.name}` (전량 px 실측).")
     _preview(run)
     return 0 if not rep["failed"] else 1
@@ -4931,7 +4937,8 @@ def imagedeck_cmd(args: argparse.Namespace) -> int:
         print(f"[IMAGEDECK produce] 생성 {len(rep['generated'])} · skip {len(rep['skipped'])} · "
               f"실패 {len(rep['failed'])}")
         if rep["failed"]:
-            print(f"  실패 슬라이드: {rep['failed']} - 재실행하면 실패분만 다시 위임한다.")
+            _print_why(rep)
+            print("  재실행하면 실패분만 다시 위임한다.")
         print(f"  이후 `imagedeck --collect --run {run.name}` (전량 px 실측).")
         _preview(run)
         return 0 if not rep["failed"] else 1

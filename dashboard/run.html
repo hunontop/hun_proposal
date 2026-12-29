@@ -560,6 +560,7 @@
       <div class="subhead"><span class="btag"></span><h3>레퍼런스 반영</h3><span class="muted bold" id="trefNow"></span><span class="bval muted"></span><span class="sp bold"></span><button type="button" class="foldBtn"></button></div>
       <div class="muted">에이전트가 「전체 디자인」·「상자 디자인」 레퍼런스에서 본 장식과, 그걸 테마에 옮겼는지(뺐으면 이유)입니다. 아래 견본과 레퍼런스를 나란히 보고 고르세요 — 「추천」은 에이전트가 옮길 것을 고르고, 「전부 반영」은 목록의 장식을 하나도 빼지 않게 다시 짜게 합니다.</div>
       <table class="treftbl" style="margin-top:8px"><thead><tr><th>장식</th><th style="width:70px">쪽</th><th style="width:70px">결정</th><th>방법 · 뺀 이유</th></tr></thead><tbody id="trefRows"></tbody></table>
+      <details id="boxLook" style="margin-top:8px;display:none"><summary class="muted">이미지가 따를 상자 모양 — 에이전트가 「상자 디자인」 레퍼런스에서 읽은 것</summary><table class="treftbl" style="margin-top:6px"><tbody id="boxLookRows"></tbody></table><div class="muted" style="font-size:12px">레퍼런스와 다르면 채팅에 말하세요(예: “모서리는 각지게”).</div></details>
       <div class="row" id="trefChips" style="margin-top:8px"></div>
       <div class="row actbar sub"><span class="msg" id="trefMsg"></span><button class="primary" id="trefSave">이렇게 정하기</button></div>
       <div id="keyMsgNote" style="margin-top:8px;display:none"></div>
@@ -1933,6 +1934,8 @@ function paintThemeRef(){
   document.getElementById("trefNow").textContent="지금: "+(X.modes[X.mode]||X.mode)+(X.redo?" · 에이전트가 다시 짜야 함(채팅에 “go”)":"");
   document.getElementById("trefRows").innerHTML=X.features.length?X.features.map(f=>`<tr><td>${esc(f.what)}</td><td>${esc(f.pages)}</td><td class="dec-${esc(f.decision)}">${esc(f.decision)}</td><td>${esc(f.decision==="뺌"?f.reason:f.how.join(" · "))}</td></tr>`).join("")
     :'<tr><td colspan="4" class="muted">아직 목록이 없습니다 — 에이전트가 적용안을 만들면 여기 보입니다</td></tr>';
+  const BL=X.box_look||[]; document.getElementById("boxLook").style.display=BL.length?"block":"none";   // 
+  document.getElementById("boxLookRows").innerHTML=BL.map(b=>`<tr><td style="width:38%">${esc(b.label)}</td><td>${esc(b.text)}</td></tr>`).join("");
   const TIP={recommend:"에이전트가 옮길 것을 고릅니다 — 뺀 것은 이유와 함께 표에 남습니다",all:"장식을 하나도 빼지 않습니다 — 방법(CSS·배경 그림)은 에이전트가 고릅니다",
     all_image:"레퍼런스의 띠·곡선 판·숫자 상자·바탕 질감을 이미지 생성으로 배경 그림에 그대로 그리고, 엔진은 그 위에 제목·번호·본문만 얹습니다 — 가장 레퍼런스에 가깝게, 이미지 생성 사용량이 듭니다"};
   document.getElementById("trefChips").innerHTML=Object.entries(X.modes).map(([k,v])=>{const off=k==="all_image"&&!X.image_ok;
@@ -2021,7 +2024,7 @@ function paintReading(){
       :`<tr><td>${esc(r.n)}${esc(r.variant)}</td><td>${esc(r.title)}</td>
         <td>${esc(r.model)}<div class="muted">${esc(r.model_src)}</div></td>
         <td>${r.refs.length?`<div class="refthumbs">${r.refs.map((x,i)=>{const role=(x.roles||[]).map(z=>REF_ROLE[z]||z).join("·")||"레퍼런스";
-          return `<figure class="refthumb" title="${esc(x.file)}${x.note?" — "+esc(x.note):""}">${x.url?`<a href="${esc(x.url)}" data-pref="${esc(r.n)}|${i}"><img src="${esc(x.url)}" alt="" loading="lazy"></a>`:'<div class="noimg">run 밖 그림</div>'}<figcaption>${esc(role)}</figcaption></figure>`;}).join("")}</div>`:'<span class="muted">없음</span>'}${r.frame_attached?'<span class="ref">틀 이미지 첨부</span>':""}${r.underlay?`<div class="ref">「배치 가안」(배치 정답, ${esc(r.underlay.via)}): ${r.underlay.url?`<a href="${esc(r.underlay.url)}" data-view="${esc(r.n)}장 「배치 가안」"><img class="sref" src="${esc(r.underlay.url)}" alt=""></a>`:'<span class="muted">아직 안 찍음 — '+(r.underlay.via==="「맞춤 슬라이드」"?"에이전트가 「맞춤 슬라이드」를 짠 뒤 찍습니다":"go 때 찍습니다")+'</span>'}</div>`:""}</td>
+          return `<figure class="refthumb" title="${esc(x.file)}${x.note?" — "+esc(x.note):""}">${x.url?`<a href="${esc(x.url)}" data-pref="${esc(r.n)}|${i}"><img src="${esc(x.url)}" alt="" loading="lazy"></a>`:'<div class="noimg">run 밖 그림</div>'}<figcaption>${esc(role)}</figcaption></figure>`;}).join("")}</div>`:'<span class="muted">없음</span>'}${r.frame_attached?'<span class="ref">틀 이미지 첨부</span>':""}${r.underlay?`<div class="ref">「배치 가안」(칸의 자리와 글만 — 디자인은 위 레퍼런스가 정함, ${esc(r.underlay.via)}): ${r.underlay.url?`<a href="${esc(r.underlay.url)}" data-view="${esc(r.n)}장 「배치 가안」"><img class="sref" src="${esc(r.underlay.url)}" alt=""></a>`:'<span class="muted">아직 안 찍음 — '+(r.underlay.via==="「맞춤 슬라이드」"?"에이전트가 「맞춤 슬라이드」를 짠 뒤 찍습니다":"go 때 찍습니다")+'</span>'}</div>`:""}</td>
         <td>${esc(r.background)}</td>
         <td>${[...r.missing.map(x=>"빠진 칸: "+x),...r.flags.map(x=>"딱지: "+x),...r.knowledge_missing.map(x=>"지식 없음: "+x)].map(esc).join("<br>")||'<span class="muted">-</span>'}</td>
         <td>${link(r.prompt_url,"열기")}</td></tr>`).join("");
@@ -2051,7 +2054,8 @@ function paintSlides(S){
       <div style="font-size:15px;font-weight:700">${esc(r.key)}장 · ${esc(r.title)} <button class="seeAsm" data-n="${esc(r.n)}" title="위 미리보기에서 이 슬라이드를 「슬라이드 프레임」과 함께 조립된 모습으로">조립 모습 보기</button></div>
       <div class="muted">왼쪽은 판정할 본문 이미지 — 「슬라이드 프레임」(이름표·제목·부제·로고·쪽 번호)은 조립 때 얹힙니다</div>
       ${r.text_only?`<div class="warnline">이 끝장은 조립 때 글자로 짭니다 — 왼쪽 이미지는 쓰지 않으니 조립 모습 보기 버튼으로 판정하세요</div>`:""}
-      ${r.message?(r.key_in_body?`<div class="warnline"><b>본문에 있어야 할 핵심 문장</b>${esc(r.message)} — 06에서 부제 줄을 뺐습니다. 이 문장이 이미지 안에 글자 그대로 들어갔는지 보세요</div>`:r.key_over?`<div><b>메시지</b>${esc(r.message)} <span class="muted">— 이 문장은 조립 때 위에 얹습니다. 이미지 안에 없는 것이 맞습니다 — 조립 모습 보기 버튼으로 보세요</span></div>`:`<div><b>메시지</b>${esc(r.message)}</div>`):""}
+      ${r.message?(r.key_in_body?`<div class="warnline"><b>본문에 있어야 할 핵심 문장</b>${esc(r.message)} — 06에서 부제 줄을 뺐습니다. 이 문장이 이미지 안에 글자 그대로 들어갔는지 보세요</div>`:r.key_img&&r.key_img.state!=="overlay"?(r.key_img.state==="ok"?`<div><b>메시지</b>${esc(r.message)} <span class="muted">— 이미지 안에 그려졌고, 자동으로 읽어 보니 맞습니다. 「흡수」가 「홉수」로 그려진 것 같은 획 하나 차이 오타는 놓칠 수 있으니 크게 열어 봐 주세요</span></div>`:`<div class="warnline"><b>이미지 안에 있어야 할 핵심 문장</b>${esc(r.message)} — 글자를 자동으로 확인하지 못했습니다. 이미지에 글자 그대로 한 번 들어갔는지 봐 주세요</div>`):r.key_over?`<div><b>메시지</b>${esc(r.message)} <span class="muted">— 이 문장은 조립 때 얹습니다${r.key_img?"(두 번 그려도 글자가 틀려 이 슬라이드만 이렇게 합니다)":""}. 이미지 안에 없는 것이 맞습니다 — 조립 모습 보기 버튼으로 보세요</span></div>`:`<div><b>메시지</b>${esc(r.message)}</div>`):""}
+      ${r.key_img&&(r.key_img.missing||[]).length?`<div class="warnline"><b>이미지에서 못 찾은 글 ${r.key_img.missing.length}개</b>${r.key_img.missing.map(esc).join(" · ")} — 「배치 가안」에 있던 글입니다. 빠졌으면 고칠 곳에 적어 주세요</div>`:""}
       ${r.fields.map(f=>`<div><b>${esc(f.key)}</b>${esc(f.text)}</div>`).join("")}
       ${r.flags.length?`<div><b>이미지에 그대로 있어야 할 딱지</b>${r.flags.map(esc).join(", ")}</div>`:""}
       ${r.missing.length?`<div class="err"><b>빠진 칸</b>${r.missing.map(esc).join(", ")}</div>`:""}

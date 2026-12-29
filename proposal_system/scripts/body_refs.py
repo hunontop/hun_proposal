@@ -160,15 +160,37 @@ def is_crop(file: str) -> bool:
     return bool(_CROP_RE.search(str(file or "")))
 
 
+def _big_sheet(ims: list) -> "Any":
+    from PIL import Image
+    cols, W, gap = (3 if len(ims) > 8 else 2), 1800, 20
+    cw = (W - gap * (cols + 1)) // cols
+    hs, put = [gap] * cols, []
+    for im in sorted(ims, key=lambda x: -x.height / x.width):
+        k = min(cw / im.width, 1100 / im.height)
+        im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.LANCZOS)
+        c = hs.index(min(hs))
+        put.append((im, gap + c * (cw + gap), hs[c]))
+        hs[c] += im.height + gap
+    sheet = Image.new("RGB", (W, max(hs)), "#CFD6DE")
+    for im, x, y in put:
+        sheet.paste(im, (x, y))
+    return sheet
+
+
 def _sheet(run: Path, role: str, crops: list[dict]) -> dict:
     from PIL import Image
     base = Path(run) / BODY_DIR
     key = hashlib.sha1("|".join(f"{c['file']}:{(base / c['file']).stat().st_mtime_ns}" for c in crops)
                        .encode("utf-8")).hexdigest()[:10]
-    name = f"{SHEETS_DIR}/{role}_{key}.png"
+    name = f"{SHEETS_DIR}/{role}{'_big' if role == 'box' else ''}_{key}.png"
     out = base / name
     if not out.is_file():
         ims = [Image.open(base / c["file"]).convert("RGB") for c in crops]
+        out.parent.mkdir(parents=True, exist_ok=True)
+        if role == "box":
+            _big_sheet(ims).save(out)
+            ims = []
+    if not out.is_file():
         cell = 420
         ims = [im.resize((max(1, int(im.width * min(cell / im.width, cell / im.height))),
                           max(1, int(im.height * min(cell / im.width, cell / im.height))))) for im in ims]
@@ -180,11 +202,10 @@ def _sheet(run: Path, role: str, crops: list[dict]) -> dict:
             r, c = divmod(k, cols)
             sheet.paste(im, (gap + c * (cell + gap) + (cell - im.width) // 2,
                              gap + r * (cell + gap) + (cell - im.height) // 2))
-        out.parent.mkdir(parents=True, exist_ok=True)
         sheet.save(out)
     notes = [c.get("note") for c in crops if c.get("note")]
     return {"file": name, "roles": [role], "slides": "all",
-            "note": f"조각 {len(crops)}개 모음(서로 다른 쪽에서 잘라 낸 삽화 — 칸마다 하나)"
+            "note": f"조각 {len(crops)}개 모음(서로 다른 쪽에서 잘라 낸 {'상자' if role == 'box' else '삽화'} — 칸마다 하나)"
                     + (": " + " / ".join(dict.fromkeys(notes)) if notes else ""),
             "parts": [c["file"] for c in crops]}
 
@@ -239,7 +260,7 @@ def role_text(roles: list[str]) -> str:
     return "·".join(ROLE_LABEL[r] for r in ("style", "layout", "box") if r in roles)
 
 
-def image_lines(refs: list[dict], start: int, *, has_skeleton: bool, has_palette: bool) -> list[str]:
+def image_lines(refs: list[dict], start: int, *, has_skeleton: bool, has_palette: bool, box_text: str = "", box_color: str = "") -> list[str]:
 
 
     color = ("색 자체는 빌리지 않는다 - 색은 이 프롬프트의 색 규칙을 따르고, 의미가 갈리는 것은 서로 다른 색으로 구분한다"
@@ -251,16 +272,19 @@ def image_lines(refs: list[dict], start: int, *, has_skeleton: bool, has_palette
             parts.append("**이미지 화풍** - 삽화·아이콘의 선 굵기와 모양, 채색 방식, 질감, 사물을 그리는 방식을 따르라"
                          f"({color})")
         if "box" in r["roles"]:
-            parts.append("**상자 처리** - 카드·칸 머리(이름표)·띠·구분선의 모양을 따르라: 테두리 유무와 굵기, 그림자, "
+            parts.append("**상자 처리 - 이 장의 겉모양 정답** - 카드·칸 머리(이름표)·결론 칸·소제목·띠·구분선을 이 레퍼런스와 **같은 모양**으로 "
+                         "그린다: 테두리 유무와 굵기, 그림자, "
                          "모서리 둥글기, 칸 머리의 모양과 질감(그러데이션·무늬), 칸 사이 연결 표시, 그리고 어느 부분에 색이 들어가는지. "
-                         "색 자체는 빌리지 않고 키 컬러 가족(색 규칙)으로 칠한다. 배치와 개수는 따르지 않는다")
+                         "색 자체는 빌리지 않고 키 컬러 가족(색 규칙)으로 칠한다. 배치와 개수는 따르지 않는다"
+                         + (f". 레퍼런스에서 읽은 모양 — {box_text}. 「없음」은 그리지 않는다" if box_text else "")
+                         + (f". {box_color}" if box_color else ""))
         if "layout" in r["roles"]:
             parts.append("**배치** - 요소의 배치와 관계(흐름·묶음·대비), 강조 순서, 여백 나눔을 "
                          + ("참고하라(큰 배치는 아래 확정된 Layout이 정하고, 이 그림은 그 안의 세부 배치를 돕는다)"
                             if has_skeleton else "따르라"))
         not_borrow = [w for role, w in (("layout", "배치"), ("style", "「이미지 화풍」·색")) if role not in r["roles"]]
         if "parts" in r:
-            line_head = "조각 모음 - 칸마다 따로 잘라 낸 삽화이니 칸 배치는 무시하고 그리는 방식만 본다. "
+            line_head = (f"조각 모음 - 칸마다 따로 잘라 낸 {'상자이니 놓인 자리는 무시하고 모양' if r['roles'] == ['box'] else '삽화이니 칸 배치는 무시하고 그리는 방식'}만 본다. ")
         else:
             line_head = ""
         line = (f"- Image {start + k} (본문 레퍼런스, {role_text(r['roles'])}): " + line_head + " / ".join(parts)

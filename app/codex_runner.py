@@ -84,10 +84,16 @@ def make_codex_runner(
                 cmd, input=prompt, capture_output=True, text=True,
                 encoding="utf-8", errors="replace", timeout=timeout,
             )
-        except (subprocess.TimeoutExpired, OSError):
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            if isinstance(meta, dict):
+                meta["error"] = f"{timeout}초 안에 끝나지 않았다" if isinstance(exc, subprocess.TimeoutExpired) else f"codex를 실행하지 못했다: {exc}"
             return ""
         if proc.returncode != 0:
+            if isinstance(meta, dict):
+                errs = [x.strip() for x in (proc.stderr or "").splitlines() if re.search(r"error|limit|unauthorized", x, re.I)]
+                meta["error"] = "codex 오류: " + errs[-1][:160] if errs else f"codex가 실패로 끝났다(코드 {proc.returncode})"
             return ""
         return proc.stdout or ""
 
+    _run.read = lambda img, ask: _run(ask, {"images": [str(img)]})
     return _run

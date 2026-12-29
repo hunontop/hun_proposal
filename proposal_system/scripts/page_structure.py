@@ -182,9 +182,20 @@ def spot(run: Path) -> dict:
 OVERLAY_H = 96
 
 
-def overlay_msg(run: "Path | None", slide: dict) -> str:
+def overlay_msg(run: "Path | None", slide: dict, img: "Path | None" = None) -> str:
     msg = str((slide or {}).get("message") or "").strip()
+    if msg and img is not None:
+        import km_draw
+        if km_draw.in_image(run, img):
+            return ""
     return msg if (msg and run is not None and drop(Path(run))) else ""
+
+
+def overlay_reserve(run: "Path | None", slide: dict) -> dict:
+    if not overlay_msg(run, slide):
+        return {}
+    import key_message
+    return {"bottom" if key_message.form(Path(run)) == "below" else "top": OVERLAY_H}
 
 
 def body_line(run: "Path | None", slide: dict, overlay: bool = False) -> str:
@@ -207,6 +218,17 @@ def body_line(run: "Path | None", slide: dict, overlay: bool = False) -> str:
             " — 모양은 맞춤 테마의 .slide__msg를 따른다" if km["own_css"] else " — 사람이 07에서 고른 모양이다. 맞춤 테마의 .slide__msg 모양은 쓰지 않는다")}
     return (f"이 장의 한 줄 요지는 제목줄에 없다(사람이 06에서 부제 줄 빼기를 골랐다) — 본문 안 「핵심 문장」 자리"
             f"({sp['where']}{' · ' + sp['how'] if sp['how'] else ''})에 다음 문장을 글자 그대로 넣는다: 「{msg}」")
+
+
+def image_line(run: "Path | None", slide: dict, sketch: bool = False) -> str:
+    msg = str((slide or {}).get("message") or "").strip()
+    if not msg or not drop(run):
+        return ""
+    import box_look, key_message, km_draw
+    km, sp = key_message.place(Path(run)), spot(Path(run))
+    shape = km["shape"] if km else (box_look.load(run).get("emphasis") or sp["how"])
+    where = "「배치 가안」에서 이 문장이 놓인 자리" if sketch else (km["where"] if km else sp["where"])
+    return km_draw.draw_line(msg, where, shape)
 
 
 BODY_MSG_CSS = (".slide .slide__msg{display:block!important;order:-1;margin:0 0 14px!important;font-weight:800;"

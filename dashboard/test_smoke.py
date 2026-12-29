@@ -12759,7 +12759,7 @@ class Rehearsal7Round3Smoke(unittest.TestCase):
             self.assertIn("나머지는 무채색", drawn)
         block = imagedeck._reference_block_set({"underlay": ["u/06.png"], "underlay_via": "drawn", "frame": [],
                                                 "design": [], "body": []})
-        self.assertIn("Image 1 (「배치 가안」 - 배치 정답", block)
+        self.assertIn("Image 1 (「배치 가안」 - 배치만 정답", block)
 
     def test_drawn_state_counts_underlay(self):
         import pipeline_state
@@ -13024,7 +13024,7 @@ class Rehearsal8Smoke(unittest.TestCase):
         lk = (REPO_ROOT / "proposal_system" / "scripts" / "look.py").read_text(encoding="utf-8")
         self.assertIn("background_plan.register_source(run, src, pg)", lk)
         idk = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
-        self.assertIn("「배치 가안」의 색도 따르지 않는다", idk)
+        self.assertIn("**디자인이 아니다**", idk)
         import slide_form
         self.assertIn("무채색", slide_form.UNDERLAY_NOTE)
 
@@ -15150,7 +15150,7 @@ class Draft05AndStart06Smoke(unittest.TestCase):
     def test_07_and_09_repairs(self):
         import page_structure, theme_plan
         src = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
-        self.assertIn("page_structure.overlay_msg(run, slide)", src)
+        self.assertIn("page_structure.overlay_msg(run, slide, ", src)
         self.assertIn("km-over", page_structure.OVERLAY_CSS)
         ps = (REPO_ROOT / "proposal_system" / "scripts" / "pipeline_state.py").read_text(encoding="utf-8")
         self.assertIn("theme_ref.css_report(run)", ps)
@@ -15470,7 +15470,7 @@ class DeckReviewScreenSmoke(unittest.TestCase):
 
     def test_message_not_overlaid_twice_on_captured_body(self):
         src = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
-        self.assertIn('_kmo = "" if s.get("render") == "html_form" else page_structure.overlay_msg(run, slide)', src)
+        self.assertIn('_kmo = "" if s.get("render") == "html_form" else page_structure.overlay_msg(run, slide, slides_dir / s["out_name"])', src)
         import imagedeck
         e = {"render": "html_form", "form_choice": "html"}
         self.assertTrue(imagedeck._closing_text_only(e, {"template_id": "closing_thanks", "message": "요지"}))
@@ -15856,6 +15856,211 @@ class Frictions231Smoke(unittest.TestCase):
         self.assertEqual(3, self.page.count("todoLeft()"))
         self.assertIn('return !!D&&(turnOf()==="session"', self.page)
         self.assertIn("잠금 풀기", self.page)
+
+
+class ImageFitSmoke(unittest.TestCase):
+
+    def _img(self, box, size=(1344, 756)):
+        from PIL import Image, ImageDraw
+        im = Image.new("RGB", size, "#EBF2FA"); d = ImageDraw.Draw(im)
+        d.rectangle(box, fill="#164269"); d.rectangle((box[0], box[3] - 20, box[2], box[3]), fill="#CC2200")
+        return im
+
+    def _red(self, im):
+        w, h = im.size
+        return [y for y in range(h) if (lambda p: p[0] > 150 and p[2] < 80)(im.getpixel((w // 2, y)))]
+
+    def test_blank_is_trimmed_and_content_kept(self):
+        import image_fit
+        got = image_fit.fit(self._img((40, 150, 1300, 720)), 1792, 816)
+        self.assertEqual((1792, 816), got.size)
+        self.assertTrue(self._red(got)); self.assertLess(max(self._red(got)), 810)
+        got = image_fit.fit(self._img((40, 10, 1300, 750)), 1792, 816)
+        self.assertEqual((1792, 816), got.size); self.assertTrue(self._red(got))
+        self.assertEqual((235, 242, 250), got.getpixel((5, 400)))
+
+    def test_overlay_strip_stays_blank(self):
+        import image_fit
+        for kw, y in (({"top": 96}, 50), ({"bottom": 96}, 770)):
+            got = image_fit.fit(self._img((40, 150, 1300, 720)), 1792, 816, **kw)
+            self.assertEqual((235, 242, 250), got.getpixel((896, y)))
+            self.assertTrue(self._red(got))
+
+    def test_agy_is_told_the_real_shape(self):
+        import agy_runner
+        self.assertIn("위와 아래 각 10%", agy_runner.shape_note(1792, 816))
+        self.assertEqual("", agy_runner.shape_note(1600, 900))
+        self.assertIn("왼쪽과 오른쪽", agy_runner.shape_note(1000, 900))
+        self.assertNotIn("16:9 비율", agy_runner.AGY_INSTRUCTION)
+
+    def test_reserve_follows_picked_side(self):
+        import key_message, page_structure as ps
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            self.assertEqual({}, ps.overlay_reserve(run, {"message": "요지"}))
+            ps.save_pick(run, "drop")
+            self.assertEqual({"top": ps.OVERLAY_H}, ps.overlay_reserve(run, {"message": "요지"}))
+            key_message.save_pick(run, "below")
+            self.assertEqual({"bottom": ps.OVERLAY_H}, ps.overlay_reserve(run, {"message": "요지"}))
+            self.assertEqual({}, ps.overlay_reserve(run, {}))
+
+
+class KeyMessageInImageSmoke(unittest.TestCase):
+
+    MSG = "반경 300m 카페 9곳이 커피에만 집중한 상권을 공략한다"
+
+    def _run(self, td):
+        import page_structure as ps, km_draw
+        run = Path(td)
+        ps.save_pick(run, "drop")
+        (run / "storyline.json").write_text(json.dumps({"slides": [{"n": 6, "title": "t", "message": self.MSG}]}), encoding="utf-8")
+        line = ps.image_line(run, {"message": self.MSG})
+        (run / "imagedeck_prompts").mkdir()
+        (run / "imagedeck_prompts" / "06.md").write_text(line + "\n" + km_draw.TITLE_ONLY, encoding="utf-8")
+        km = {"line": line, "overlay_line": ps.body_line(run, {"message": self.MSG}, overlay=True), "overlay_rule": imagedeck._HTML_TEXT_RULE}
+        (run / imagedeck.MANIFEST_NAME).write_text(json.dumps({"slides": [
+            {"n": 6, "out_name": "06_t.png", "expected_px": {"w": 80, "h": 40}, "prompt_file": "imagedeck_prompts/06.md", "km": km}]}), encoding="utf-8")
+        return run
+
+    def _runner(self, reads, seen, fail=""):
+        from PIL import Image
+        def go(prompt, meta):
+            seen.append((prompt, meta["reserve"]))
+            if fail:
+                meta["error"] = fail
+                return ""
+            Image.new("RGB", (80, 40), (len(seen) * 20, 9, 9)).save(meta["out"])
+            return ""
+        it = iter(reads)
+        go.read = lambda img, ask: next(it)
+        return go
+
+    def test_judge(self):
+        import km_draw as k
+        self.assertEqual("ok", k.judge(self.MSG, "제목\n반경 300m 카페 9곳이 커피에만\n집중한 상권을 공략한다.")[0])
+        self.assertIn("9", k.judge(self.MSG, self.MSG.replace("9곳", "8곳"))[1])
+        self.assertIn("빠졌다", k.judge(self.MSG, "전혀 다른 이야기만 여러 줄 적혀 있는 그림이다")[1])
+        self.assertIn("2번", k.judge(self.MSG, self.MSG * 2)[1])
+        self.assertEqual("unread", k.judge(self.MSG, "")[0])
+        self.assertEqual("ok", k.judge("신축 32.20㎡ 공간에 8주 내 개점합니다", "신축 32.20m² 공간에 8주 내 개점합니다.")[0])
+
+    def test_ok_image_is_not_overlaid_and_old_images_still_are(self):
+        import page_structure as ps
+        with tempfile.TemporaryDirectory() as td:
+            run, seen = self._run(td), []
+            rep = imagedeck.produce(run, self._runner([self.MSG], seen))
+            img = run / imagedeck.SLIDES_DIR / "06_t.png"
+            self.assertEqual((["06_t.png"], 1, {}), (rep["generated"], len(seen), seen[0][1]))
+            self.assertEqual("", ps.overlay_msg(run, {"message": self.MSG}, img))
+            img.write_bytes(img.read_bytes() + b"x")
+            self.assertEqual(self.MSG, ps.overlay_msg(run, {"message": self.MSG}, img))
+
+    def test_misread_is_read_again_before_redrawing(self):
+        with tempfile.TemporaryDirectory() as td:
+            seen = []
+            imagedeck.produce(self._run(td), self._runner([self.MSG.replace("9", "8"), self.MSG], seen))
+            self.assertEqual(1, len(seen))
+
+    def test_wrong_twice_falls_back_to_overlay(self):
+        import page_structure as ps, km_draw
+        with tempfile.TemporaryDirectory() as td:
+            run, seen = self._run(td), []
+            bad = self.MSG.replace("9곳", "8곳")
+            rep = imagedeck.produce(run, self._runner([bad] * 4, seen))
+            self.assertEqual((3, ["06_t.png"]), (len(seen), rep["generated"]))
+            self.assertIn("앞서 그린 그림은", seen[1][0])
+            self.assertIn("띠는 비워 둔다", seen[2][0]); self.assertNotIn("그림 안에 글자 그대로 **한 번**", seen[2][0])
+            self.assertIn(imagedeck._HTML_TEXT_RULE, seen[2][0]); self.assertEqual({"top": ps.OVERLAY_H}, seen[2][1])
+            img = run / imagedeck.SLIDES_DIR / "06_t.png"
+            self.assertEqual("overlay", km_draw.info(run, img)["state"])
+            self.assertEqual(self.MSG, ps.overlay_msg(run, {"message": self.MSG}, img))
+            self.assertEqual(2, len(list((run / imagedeck.PREV_DIR).iterdir())))
+
+    def test_missing_panel_text_is_reported(self):
+        import km_draw as k
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td); (run / "drawn").mkdir()
+            (run / "drawn" / "06.html").write_text("<section class='slide'><style>.a{color:red}</style><div>" + self.MSG + "</div><div><b>메뉴</b> 12종 구성</div>"
+                                                   "<div>운영 시간 평일 09~18시</div><div>삽화: 젤라또 컵</div></section>", encoding="utf-8")
+            self.assertEqual([self.MSG, "메뉴 12종 구성", "운영 시간 평일 09~18시"], k.sketch_texts(run / "drawn" / "06.html"))
+            man = json.loads((run / imagedeck.MANIFEST_NAME).read_text(encoding="utf-8"))
+            man["slides"][0]["underlay"] = {"via": "drawn", "png": "u.png", "src": "drawn/06.html"}
+            (run / imagedeck.MANIFEST_NAME).write_text(json.dumps(man), encoding="utf-8")
+            with mock.patch.object(imagedeck, "shoot_underlays", return_value={"notes": []}):
+                seen = []
+                imagedeck.produce(run, self._runner([self.MSG + "\n운영시간 평일 9~18시"], seen))
+            self.assertIn("- 메뉴 12종 구성\n- 운영 시간", seen[0][0])
+            self.assertNotIn("- " + self.MSG, seen[0][0])
+            v = k.info(run, run / imagedeck.SLIDES_DIR / "06_t.png")
+            self.assertEqual(("ok", ["메뉴 12종 구성"]), (v["state"], v["missing"]))
+        self.assertEqual([], k.missing(["메뉴 구성"], ""))
+        self.assertIn("이미지에서 못 찾은 글", (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8"))
+
+    def test_failure_reason_is_kept_until_drawn(self):
+        import agy_runner
+        self.assertIn("붐빈다", agy_runner._error_of("E1229 generate_image.go:173] error generating image: transport error (Unavailable, HTTP 503): No capacity"))
+        self.assertEqual("", agy_runner._error_of("I1229 all fine 503"))
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            rep = imagedeck.produce(run, self._runner([], [], fail="agy 서버가 붐빈다"))
+            self.assertEqual({"06_t.png": "agy 서버가 붐빈다"}, rep["why"])
+            self.assertEqual({"6": "agy 서버가 붐빈다"}, imagedeck.produce_failures(run))
+            imagedeck.produce(run, self._runner([self.MSG], []))
+            self.assertEqual({}, imagedeck.produce_failures(run))
+
+    def _box(self, run):
+        from PIL import Image
+        import body_refs
+        for k in (1, 2, 3):
+            f = run / f"doc_p0{k}_c1.png"
+            Image.new("RGB", (300, 60 * k), (k * 40, 100, 100)).save(f)
+            body_refs.add(run, f, "상자", "all")
+        return body_refs
+
+    def test_box_look_is_required_and_look_keeps_no_shapes(self):
+        import box_look as b
+        look = "밝은 공공 톤. 모서리가 둥근 흰색 카드에 얇은 경계선을 둔다. 삽화는 3D 디오라마."
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            self.assertEqual([], b.errors({"look": look}, run)); self.assertEqual("", b.prompt_block(run))
+            self._box(run)
+            self.assertIn("box_look 없음", b.errors({"look": look}, run)[0]); self.assertIn("직접 열어 보고", b.prompt_block(run))
+            full = {k: "각짐" for k in b.FIELDS}
+            self.assertIn("look에 상자 모양", b.errors({"look": look, "box_look": full}, run)[0])
+            self.assertEqual("밝은 공공 톤. 삽화는 3D 디오라마.", b.look_only(look))
+            self.assertEqual([], b.errors({"look": b.look_only(look), "box_look": full}, run))
+            (run / "master_design.json").write_text(json.dumps({"box_look": full}), encoding="utf-8")
+            self.assertIn("모서리: 각짐", b.lines(run)); self.assertEqual(len(b.FIELDS), len(b.rows(run)))
+
+    def test_box_sheet_is_big_and_comes_first_sketch_last(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td); br = self._box(run)
+            box = br.for_slide(run, 6)[0]
+            self.assertEqual(1800, Image.open(box[0]["path"]).width)
+            rs = {"body": box, "underlay": ["u/06_sketch.png"], "underlay_via": "drawn", "frame": [], "design": ["d.png"],
+                  "design_source": "global", "box_text": "모서리: 각짐"}
+            block = imagedeck._reference_block_set(rs)
+            self.assertEqual([box[0]["path"], "d.png", "u/06_sketch.png"], imagedeck._attach_order(rs))
+            for i, path in enumerate(imagedeck._attach_order(rs), 1):
+                self.assertTrue(any(l.startswith(f"- Image {i} ") and l.endswith(path) for l in block.splitlines()), (i, block))
+            self.assertIn("겉모양 정답", block); self.assertIn("모서리: 각짐", block)
+            import look
+            with mock.patch.object(look, "key_color", return_value="#205E97"):
+                line = look.box_color_line(run)
+            self.assertIn("#205E97~#16426A", line)
+            self.assertIn(line, imagedeck._reference_block_set({**rs, "box_color": line}))
+
+    def test_sketch_only_for_newly_bundled_runs(self):
+        import slide_form, box_look
+        self.assertEqual("06_sketch.png", slide_form.underlay_name(6))
+        for k in ("1px dashed", "border-radius", "box-shadow"):
+            self.assertIn(k, box_look.SKETCH_JS)
+        src = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
+        self.assertIn("if out.name.endswith(slide_form.SKETCH)", src)
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        for k in ("r.key_img.state", 'id="boxLookRows"', "글자를 자동으로 확인하지 못했습니다"):
+            self.assertIn(k, page)
 
 
 if __name__ == "__main__":

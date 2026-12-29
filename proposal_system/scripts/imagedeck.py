@@ -15,6 +15,8 @@ _sys.path.insert(0, str(Path(__file__).resolve().parent))
 import body_refs
 import codex_usage
 import capture_slides
+import box_look
+import km_draw
 import key_message
 import look
 import slide_form
@@ -649,14 +651,15 @@ _TEXT_INTEGRITY_CONSTRAINTS = """\
 - Korean glyphs required — no tofu boxes or question-mark substitution (한글 글리프 필수, 네모·물음표 대체 금지)"""
 
 
+_HTML_TEXT_RULE = ("- the slide title and key message are added above the image by HTML — do not write them again inside the image "
+                   "(제목·핵심 메시지 문장을 그림 안에 다시 쓰지 말 것)")
 _CONSTRAINTS = """\
 - exact {gen_w} x {gen_h} px (생성 캔버스 - 「슬라이드 프레임」은 HTML이 조립, 이미지에 그리지 말 것)
 - no invented facts, numbers, or achievements
 - no omitted bound fields{missing_note}
 - no font shrinking below {min_font}px (그 하한까지는 축소 허용 - 그래도 넘치면 A/B 장 분할: {slugA}/{slugB})
 - no watermark
-- the slide title and key message are added above the image by HTML — do not write them again inside the image (제목·핵심 메시지 문장을 그림 안에 다시 쓰지 말 것)
-""" + _TEXT_INTEGRITY_CONSTRAINTS
+""" + _HTML_TEXT_RULE + "\n" + _TEXT_INTEGRITY_CONSTRAINTS
 
 
 def _chrome_brief(chrome_skin: dict, layout: dict, measured: dict | None = None) -> str:
@@ -877,20 +880,20 @@ def _reference_block_set(ref_set: dict, knowledge_images: "list[dict] | None" = 
     for r in draft:
         idx += 1
         lines.append(capture_slides.REF_LINE.format(i=idx, path=r))
-    for r in ref_set.get("underlay") or []:
-        idx += 1
+    def _sketch_line(r: str) -> str:
         src = "「맞춤 슬라이드」" if ref_set.get("underlay_via") == "drawn" else "엔진 조판"
-        lines.append(
-            f"- Image {idx} (「배치 가안」 - 배치 정답, 이 장의 {src} 캡처): 이 배치를 그대로 지켜 다시 그려라 - 칸의 위치·순서·"
-            f"크기 비율·묶음, 글(제목 아래 본문 글자)은 이 「배치 가안」 그대로 둔다(새 글·새 칸을 만들지 않는다). 바꾸는 것은 "
-            f"겉모양뿐이다 - 상자·칸 머리·아이콘·삽화·질감·색은 아래 레퍼런스와 색 규칙으로 새로 입힌다. 「배치 가안」의 밋밋한 "
-            f"모양(회색 칸·단색 선)을 베끼지 마라. "
+        looks = "위 레퍼런스" if (body or design) else "확정 룩"
+        return (
+            f"- Image {idx} (「배치 가안」 - 배치만 정답, 이 장의 {src}에서 겉모양을 지운 스케치): 칸의 위치·순서·"
+            f"크기 비율·묶음과 글만 그대로 가져온다(새 글·새 칸을 만들지 않는다). **디자인이 아니다** - 점선은 칸의 경계를 알리는 "
+            f"표시일 뿐이니 점선·흰 바탕·민무늬를 그리지 말고, 모든 칸·칸 머리·아이콘·삽화·질감·색을 {looks}와 색 규칙으로 새로 입힌다. "
 
-            f"「배치 가안」의 색도 따르지 않는다 - 「배치 가안」이 한 색으로 칠한 배지·칸이라도 뜻이 다르면(사람/AI/코드 같은 주체, 단계) "
-            f"색 규칙대로 서로 다른 색을 준다. "
+            f"뜻이 다른 칸(사람/AI/코드 같은 주체, 단계)은 색 규칙대로 서로 다른 색을 준다. 「삽화:」라고 적힌 자리에는 그 삽화를 그리고 그 말은 "
+            f"쓰지 않는다. "
 
             f"「배치 가안」의 빈 여백(위아래가 빈 띠, 글이 적어 휑한 칸)과 점선 빈 네모는 정답이 아니다 - 칸의 순서·개수·글은 "
             f"지키되 캔버스를 고르게 채우고, 빈 자리에는 그 칸의 글에 맞는 삽화·아이콘을 넣는다(빈 상자로 그리지 마라): {r}")
+
     for r in frame:
         idx += 1
         if ref_set.get("frame_source") == "frame_html":
@@ -904,7 +907,7 @@ def _reference_block_set(ref_set: dict, knowledge_images: "list[dict] | None" = 
                 f"장식까지 다 그려진 실제 슬라이드다. 본문 자리만 비어 있다(placeholder) - 그 색·타이포·"
                 f"분위기를 기준 삼아, 그 틀 안에 자연스럽게 어울리는 본문을 그려라: {r}")
     lines += body_refs.image_lines(body, idx + 1, has_skeleton=bool(ref_set.get("has_skeleton")),
-                                   has_palette=bool(ref_set.get("has_palette")))
+                                   has_palette=bool(ref_set.get("has_palette")), box_text=ref_set.get("box_text") or "", box_color=ref_set.get("box_color") or "")
     idx += len(body)
     layout_owner = f"Image {len(draft) + 1} 틀과 아래 Layout" if frame else "아래 Layout"
     for i, r in enumerate(design):
@@ -922,8 +925,16 @@ def _reference_block_set(ref_set: dict, knowledge_images: "list[dict] | None" = 
             lines.append(
                 f"- Image {idx} (디자인 레퍼런스 - 룩만 빌린다): 색감·장식·상자/띠 처리 같은 표현 방식을 "
                 f"필요한 곳에만 참고하라. 배치·글자·내용은 베끼지 마라(배치는 {layout_owner}이 정한다): {r}")
-    _extend_with_knowledge_images(lines, draft + frame + body + design, knowledge_images)
+    for r in ref_set.get("underlay") or []:
+        idx += 1
+        lines.append(_sketch_line(r))
+    _extend_with_knowledge_images(lines, draft + frame + body + design + (ref_set.get("underlay") or []), knowledge_images)
     return "\n".join(lines)
+
+
+def _attach_order(ref_set: dict) -> list[str]:
+    return ((ref_set.get("draft") or []) + (ref_set.get("frame") or []) + [r["path"] for r in ref_set.get("body") or []]
+            + (ref_set.get("design") or []) + (ref_set.get("underlay") or []))
 
 
 MASTER_PROMPT_NAME = "master_design_prompt.md"
@@ -1134,7 +1145,7 @@ _MASTER_PROMPT_TEMPLATE = """# 마스터 디자인 시안 프롬프트 (imagedec
 
 ```json
 {{
-  "look": "무드·색·배경 방향을 문장으로 서술 (예: '따뜻한 아이보리 바탕에 손그림풍 플랫 선화, 강조색 하나만 채도 높게'). 레퍼런스에 상자가 있으면 상자 세부도 적는다: 카드 테두리 유무·그림자·모서리, 칸 머리(이름표)의 모양과 질감(그러데이션·무늬), 칸 사이 연결 표시, 하단 결론 띠의 모양 (1.41)",
+  "look": "무드·색·배경 방향을 문장으로 서술 (예: '따뜻한 아이보리 바탕에 손그림풍 플랫 선화, 강조색 하나만 채도 높게'). **상자 모양(모서리·테두리·칸 머리·결론 띠)은 여기 적지 않는다** — 「상자 디자인」 레퍼런스가 있으면 box_look에 따로 적는다 (1.72)",
   "density": "standard | spacious | dense",
   "assets": ["대표 장 시안 이미지 경로(run 상대 또는 절대), ..."],
   "background": "전 장 공유 배경 PNG 경로(선택 — run 상대 또는 절대, 캔버스 전체 크기)",
@@ -1501,6 +1512,8 @@ def _one_prompt(slide: dict, wf_slide: dict | None, wf_mode: str, wf_res: str,
             t = _band_text(slide, ch["header_h"], exp["w"] - 2 * layout["frame_w"],
                            bool(brand.get("proposer_logo")), brand.get("proposer_name") or "")
             measured = {"badge_px": 20, "title_px": t["title_px"]}
+    if art_look and any("box" in r["roles"] for r in (ref_set or {}).get("body") or []):
+        art_look = (box_look.look_only(art_look) + " 상자의 모양은 아래 「상자 디자인」 레퍼런스가 정한다").strip()
 
     if art_look and any("style" in r["roles"] for r in (ref_set or {}).get("body") or []):
         art_look = (f"{art_look} - 이 장에는 본문 「이미지 화풍」 레퍼런스가 있다: 선·아이콘·삽화를 그리는 방식은 그 레퍼런스가 "
@@ -1542,6 +1555,7 @@ def _one_prompt(slide: dict, wf_slide: dict | None, wf_mode: str, wf_res: str,
 
 
     slide_public = {k: v for k, v in slide.items() if k not in _PROMPT_WORKING_KEYS}
+    km_meta = None
     _art_note = str(slide.get("art_note") or "").strip()
 
     _followed = str(((wf_slide or {}).get("layout_ref") or {}).get("followed") or "").strip()
@@ -1555,7 +1569,12 @@ def _one_prompt(slide: dict, wf_slide: dict | None, wf_mode: str, wf_res: str,
             _rb = None
         if _rb:
             _art_note = "\n".join(x for x in (_art_note, _rb) if x)
-        _km = page_structure.body_line(Path(run), slide, overlay=True)
+        _km = page_structure.image_line(Path(run), slide, sketch=bool((ref_set or {}).get("underlay")))
+        if _km and (ref_set or {}).get("draft"):
+            _km = page_structure.body_line(Path(run), slide, overlay=True)
+        elif _km:
+            km_meta = {"line": _km, "overlay_line": page_structure.body_line(Path(run), slide, overlay=True), "overlay_rule": _HTML_TEXT_RULE}
+            constraints_block = constraints_block.replace(_HTML_TEXT_RULE, km_draw.TITLE_ONLY)
         if _km:
             _art_note = "\n".join(x for x in (_art_note, _km) if x)
         _ty = typoset.image_line(Path(run))
@@ -1622,6 +1641,8 @@ def _one_prompt(slide: dict, wf_slide: dict | None, wf_mode: str, wf_res: str,
             "missing": knowledge_carry["missing"],
         },
     }
+    if km_meta:
+        meta["km"] = km_meta
     if background:
         meta["background"] = background["id"]
     if ref_set.get("body"):
@@ -1902,10 +1923,13 @@ def bundle(run: Path, skin_path: "Path | None" = None, wireframe_mode: str = "au
             if redraw:
                 ref_set["draft"] = [str(run / capture_slides.ENGINE_DIR / meta["out_name"])]
             _via = slide.get("form_via") if slide.get("form_via") in slide_form.VIAS and not redraw else None
+            ref_set["box_color"] = look.box_color_line(run)
+            ref_set["box_text"] = box_look.lines(run) if any("box" in r["roles"] for r in ref_set.get("body") or []) else ""
             if _via:
+                ref_set["body"] = sorted(ref_set.get("body") or [], key=lambda r: "box" not in r["roles"])
                 ref_set["underlay"] = [str(run / slide_form.UNDERLAY_DIR / slide_form.underlay_name(n))]
                 ref_set["underlay_via"] = _via
-            slide_refs = (ref_set.get("draft") or []) + (ref_set.get("underlay") or []) + ref_set["frame"] + [r["path"] for r in ref_set.get("body") or []] + ref_set["design"]
+            slide_refs = _attach_order(ref_set)
             refs_source = ref_set["source"]
             body, meta = _one_prompt(v_slide, wf_slide, mode, wf_res, image_skin, chrome_skin,
                                      full_skin, dims, slide_refs, refs_source, n, variant, slug, layout,
@@ -1920,7 +1944,7 @@ def bundle(run: Path, skin_path: "Path | None" = None, wireframe_mode: str = "au
                     _dp = run / slide_form.DRAWN_PROMPTS
                     _dp.mkdir(parents=True, exist_ok=True)
                     _dfn = f"{int(n):02d}.md" if str(n).isdigit() else f"{n}.md"
-                    _dbody = slide_form.UNDERLAY_NOTE + "\n" + _drawn_prompt_body(run, slide, n, meta["expected_px"], chrome_skin)
+                    _dbody = slide_form.UNDERLAY_NOTE + "\n" + _drawn_prompt_body(run, slide, n, meta["expected_px"], chrome_skin, box=False)
                     (_dp / _dfn).write_text(_dbody, encoding="utf-8")
                     meta["underlay"]["prompt_file"] = f"{slide_form.DRAWN_PROMPTS}/{_dfn}"
             fname = f"{int(n):02d}{variant or ''}.md" if str(n).isdigit() else f"{n}{variant or ''}.md"
@@ -2209,7 +2233,7 @@ def produce(run: Path, runner, only: "set | None" = None, progress=None, out_rel
         except Exception as exc:
             notify(f"[「배치 가안」] 찍기 실패: {exc}")
 
-    report = {"generated": [], "skipped": [], "failed": []}
+    report = {"generated": [], "skipped": [], "failed": [], "why": {}}
     todo = []
     for s in manifest.get("slides", []):
         if s.get("render") == "html":
@@ -2237,8 +2261,10 @@ def produce(run: Path, runner, only: "set | None" = None, progress=None, out_rel
         if use_plan:
             meta_extra["model"] = model_for(run, s["n"], default_model, plan)[0]
         _produce_one(run, {**s, "_meta_extra": meta_extra}, runner, out_rel, slides_dir, part, notify, lock)
+        whys = part.pop("why", {})
         result = next((k for k, v in part.items() if v), "failed")
         with lock:
+            report["why"].update(whys)
             for k, v in part.items():
                 report[k] += v
             if out_rel == SLIDES_DIR or log_meta:
@@ -2246,7 +2272,8 @@ def produce(run: Path, runner, only: "set | None" = None, progress=None, out_rel
                 with log_path.open("a", encoding="utf-8") as f:
                     f.write(json.dumps({"n": s["n"], "out_name": s["out_name"], "result": result, "started": start,
                                         "seconds": round(__import__("time").time() - t0, 1), "out_rel": out_rel,
-                                        "usage_before": usage.get("now"), **(log_meta or {}), **meta_extra},
+                                        "usage_before": usage.get("now"), **(log_meta or {}), **meta_extra,
+                                        **({"why": whys[s["out_name"]]} if whys.get(s["out_name"]) else {})},
                                        ensure_ascii=False) + "\n")
 
     jobs = max(1, int(jobs or 1))
@@ -2262,6 +2289,19 @@ def produce(run: Path, runner, only: "set | None" = None, progress=None, out_rel
             with ThreadPoolExecutor(max_workers=jobs) as pool:
                 list(pool.map(one, batch))
     return report
+
+
+def produce_failures(run: Path) -> dict[str, str]:
+    last: dict[str, dict] = {}
+    try:
+        for line in (Path(run) / PRODUCE_LOG).read_text(encoding="utf-8").splitlines():
+            d = json.loads(line)
+            if d.get("out_rel") == SLIDES_DIR:
+                last[str(d.get("out_name"))] = d
+    except (OSError, ValueError, AttributeError):
+        pass
+    return {str(d.get("n")): str(d.get("why") or "이유를 알 수 없다") for name, d in last.items()
+            if d.get("result") == "failed" and not (Path(run) / SLIDES_DIR / name).is_file()}
 
 
 def _produce_one(run: Path, s: dict, runner, out_rel: str, slides_dir: Path, report: dict, notify, lock) -> None:
@@ -2310,10 +2350,49 @@ def _produce_one(run: Path, s: dict, runner, out_rel: str, slides_dir: Path, rep
     notify(f"[gen ] 장 {s['n']} {s['out_name']} ({exp['w']}x{exp['h']}) ...")
 
 
-    runner(prompt, {"slide": s["n"], "out": str(out), "expected_px": exp,
-                    "images": [r for r in (s.get("references") or []) if Path(r).is_file()],
-                    **(s.get("_meta_extra") or {})})
-    dims = png_dims(out) if out.exists() else None
+    slide = _storyline_by_n(run).get(str(s["n"])) or {}
+    km = s.get("km") if isinstance(s.get("km"), dict) and page_structure.drop(run) else None
+    why, note = "", ""
+    ul = s.get("underlay") if isinstance(s.get("underlay"), dict) else {}
+    sketch = km_draw.sketch_texts(run / ul["src"]) if ul.get("src") else []
+    body_texts = [x for x in sketch if km_draw._norm(x) != km_draw._norm(slide.get("message"))]
+    prompt += km_draw.text_list(body_texts)
+
+    def draw(text: str, reserve: dict) -> "tuple[int, int] | None":
+        nonlocal why
+        m = {"slide": s["n"], "out": str(out), "expected_px": exp,
+             "images": [r for r in (s.get("references") or []) if Path(r).is_file()], "reserve": reserve, **(s.get("_meta_extra") or {})}
+        runner(text, m)
+        why = str(m.get("error") or "")
+        return png_dims(out) if out.exists() else None
+
+    dims = draw(prompt, {} if km else page_structure.overlay_reserve(run, slide))
+    if km:
+        ask = getattr(runner, "read", None)
+        reader = (lambda p: ask(p, km_draw.READ_PROMPT)) if ask else None
+        for turn in (1, 2):
+            if dims != (exp["w"], exp["h"]):
+                break
+            state, note, got = km_draw.check(reader, out, str(slide.get("message") or ""))
+            if state != "wrong":
+                lost = km_draw.missing(sketch, got)
+                with lock:
+                    km_draw.record(run, out, s["n"], state, note, lost)
+                if lost:
+                    notify(f"[빠진 글] 장 {s['n']} 가안에 있는 글 {len(lost)}개를 이미지에서 못 찾았다: " + " / ".join(x[:30] for x in lost[:4]) + " - 11에서 사람이 본다")
+                break
+            notify(f"[핵심 문장] 장 {s['n']} {note} - " + ("다시 그린다" if turn == 1 else "이 장은 문장 자리를 비우고 그려 엔진이 얹는다"))
+            aside = run / PREV_DIR / f"{out.stem}.{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}-{turn}{out.suffix}"
+            aside.parent.mkdir(parents=True, exist_ok=True)
+            out.replace(aside)
+            if turn == 1:
+                dims = draw(prompt + f"\n- 앞서 그린 그림은 {note}. 핵심 문장을 글자 하나하나 확인하며 그대로 그린다.\n", {})
+            else:
+                dims = draw(km_draw.to_overlay(prompt, km), page_structure.overlay_reserve(run, slide))
+                if dims == (exp["w"], exp["h"]):
+                    lost = km_draw.missing(body_texts, km_draw.read(reader, out))
+                    with lock:
+                        km_draw.record(run, out, s["n"], "overlay", note, lost)
     if dims == (exp["w"], exp["h"]):
         report["generated"].append(s["out_name"])
         notify(f"[ok  ] 장 {s['n']} 실측={dims}")
@@ -2322,8 +2401,10 @@ def _produce_one(run: Path, s: dict, runner, out_rel: str, slides_dir: Path, rep
 
         rejected = _reject_artifact(out) if out.exists() else None
         report["failed"].append(s["out_name"])
+        why = why or ("이미지 크기가 맞지 않는다" if dims else "이미지가 나오지 않았다")
+        report.setdefault("why", {})[s["out_name"]] = why
         tail = f" - 불량본 보존: {rejected.name} (재실행하면 이 장을 다시 위임한다)" if rejected else ""
-        notify(f"[FAIL] 장 {s['n']} 실측={dims} (기대 {exp['w']}x{exp['h']}){tail}")
+        notify(f"[FAIL] 장 {s['n']} {why} · 실측={dims} (기대 {exp['w']}x{exp['h']}){tail}")
 
 
 def is_rejected(path: Path) -> bool:
@@ -2440,6 +2521,9 @@ def write_session_guide(run: Path) -> Path:
         "`imagedeck/slides/`에 직접 쓰지 않는다 — 크기 맞춤·이름 붙이기·배치는 엔진이 한다.",
         "- 프롬프트 안의 「저장 경로」 문구는 엔진 자동 생산용이니 무시하고 위 폴더에 저장한다.",
         "- 한 장씩 그리고 저장했는지 확인한 뒤 다음 장으로. 몇 장만 먼저 그려 사람에게 보여 줘도 된다.",
+        "- 프롬프트에 「핵심 문장」이 있으면 그림을 **직접 열어** 그 문장이 글자 그대로 한 번 들어갔는지 본다. 틀렸으면 한 번 다시 그리고, "
+        "그래도 틀리면 그대로 두고 사람에게 어느 장인지 알린다.",
+        "- 첨부한 「배치 가안」 스케치에 있는 글은 원문에 없는 것까지 **모두** 그린다. 칸을 빼거나 합치지 않는다.",
         "",
         "## 다 그린 뒤 (명령 두 줄)",
         "",
@@ -2569,7 +2653,10 @@ def adopt(run: Path, src: Path, only: "set | None" = None) -> dict:
     if not src.is_dir():
         raise ImagedeckError(f"adopt 소스 폴더가 없다: {src}")
     try:
-        from PIL import Image, ImageOps
+        from PIL import Image
+        if str(_REPO_ROOT / "app") not in _sys.path:
+            _sys.path.insert(0, str(_REPO_ROOT / "app"))
+        import image_fit
     except ImportError as e:
         raise ImagedeckError(
             "adopt는 Pillow가 필요하다(PNG 변환·정확 px 리사이즈가 본체) - pip install Pillow"
@@ -2578,6 +2665,7 @@ def adopt(run: Path, src: Path, only: "set | None" = None) -> dict:
     manifest = _load_json(manifest_path)
     targets = _adopt_targets(manifest)
     by_out_name = {s["out_name"]: s for s in targets.values()}
+    by_n = _storyline_by_n(run)
     only_s = {str(x) for x in only} if only else None
     slides_dir = run / SLIDES_DIR
     slides_dir.mkdir(parents=True, exist_ok=True)
@@ -2605,9 +2693,10 @@ def adopt(run: Path, src: Path, only: "set | None" = None) -> dict:
         existed = out.exists()
         try:
             with Image.open(f) as img:
-                if img.mode not in ("RGB", "RGBA"):
-                    img = img.convert("RGB")
-                ImageOps.fit(img, (w, h), method=Image.LANCZOS).save(out, format="PNG")
+                inside = isinstance(s.get("km"), dict) and page_structure.drop(run)
+                image_fit.fit(img, w, h, **({} if inside else page_structure.overlay_reserve(run, by_n.get(str(s["n"])) or {}))).save(out, format="PNG")
+                if inside:
+                    km_draw.record(run, out, s["n"], "unread", "이 방식은 이미지의 글자를 자동으로 확인하지 못한다")
                 where = (capture_slides.plates(run, s, out)
                          if s.get("panel") and capture_slides.mode(run, s["n"]) == "ai" else None)
                 if where:
@@ -3651,7 +3740,7 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
             used += 1
             img_html = f'<img class="content" src="{img.resolve().as_uri()}" alt="slide {s["n"]}">'
 
-            _kmo = "" if s.get("render") == "html_form" else page_structure.overlay_msg(run, slide)
+            _kmo = "" if s.get("render") == "html_form" else page_structure.overlay_msg(run, slide, slides_dir / s["out_name"])
             if _kmo:
                 img_html = (f'<div class="content km-wrap" style="position:relative;padding:0">'
                             f'<img src="{img.resolve().as_uri()}" alt="slide {s["n"]}" style="width:100%;height:100%;display:block">'
@@ -3858,7 +3947,7 @@ def _stage_wrap(width: int, height: int, *, enabled: bool = True) -> "tuple[str,
     return (viewer.stage_open(width, height), viewer.stage_close(), viewer.STAGE_CSS)
 
 
-def _drawn_prompt_body(run: Path, slide: dict, n: Any, exp_px: dict, chrome_skin: dict) -> str:
+def _drawn_prompt_body(run: Path, slide: dict, n: Any, exp_px: dict, chrome_skin: dict, box: bool = True) -> str:
     return slide_form.drawn_prompt(
         slide, n=n, w=int(exp_px["w"]), h=int(exp_px["h"]),
 
@@ -3874,7 +3963,9 @@ def _drawn_prompt_body(run: Path, slide: dict, n: Any, exp_px: dict, chrome_skin
         color_block=look.prompt_block(run) + (
             "\n\n## 이 덱의 맞춤 테마(겉모양 — theme/theme.css)\n이 장도 같은 카드·칸 머리·번호 상자·강조 처리를 따른다. "
             "필요한 규칙을 이 장의 <style>에 옮겨 쓴다(선택자 이름은 이 장에 맞게 바꿔도 된다).\n```css\n"
-            + theme_css(run).strip() + "\n```" if theme_css(run) else ""))
+            + theme_css(run).strip() + "\n```" if theme_css(run) else "")
+        + (f"\n\n## 상자 모양(「상자 디자인」 레퍼런스에서 읽은 것)\n{box_look.lines(run)}. 「없음」은 만들지 않는다."
+           if box and box_look.load(run) else ""))
 
 
 def _draw_html_forms(run: Path, pairs: list, slides: list[dict]) -> list[str]:
@@ -4058,6 +4149,8 @@ def shoot_underlays(run: Path, only_via: "str | None" = None) -> dict:
                 w, h = int(e["expected_px"]["w"]), int(e["expected_px"]["h"])
                 page = browser.new_page(viewport={"width": w, "height": h})
                 _open_drawn(page, src, _drawn_accent(run))
+                if out.name.endswith(slide_form.SKETCH):
+                    page.evaluate(box_look.SKETCH_JS)
                 out.parent.mkdir(parents=True, exist_ok=True)
                 page.screenshot(path=str(out), clip={"x": 0, "y": 0, "width": w, "height": h})
                 page.close()
@@ -4071,10 +4164,12 @@ def shoot_underlays(run: Path, only_via: "str | None" = None) -> dict:
             px = e["expected_px"]
             by_size.setdefault((int(px["w"]), int(px["h"]), e.get("image_scope") == "body"), []).append((e, out))
         for (w, h, body_only), group in by_size.items():
+            sketch = all(o.name.endswith(slide_form.SKETCH) for _e, o in group)
             with tempfile.TemporaryDirectory() as tmp:
                 try:
                     shots = _shoot_review_deck(run / "deck.html", Path(tmp), w, h, body_only=body_only,
-                                               extra_css=_contract_accent_css(run) + page_structure.body_msg_css(run) + typoset.css(run) + theme_css(run))
+                                               extra_css=_contract_accent_css(run) + page_structure.body_msg_css(run) + typoset.css(run) + theme_css(run),
+                                               **({"js": box_look.SKETCH_JS} if sketch else {}))
                 except Exception as exc:
                     rep["notes"].append(f"「배치 가안」(「템플릿 슬라이드」) 찍기 실패({w}x{h}): {exc}")
                     continue
@@ -4270,7 +4365,7 @@ def _contract_accent_css(run: Path) -> str:
 
 
 def _shoot_review_deck(deck: Path, out: Path, w: int, h: int, body_only: bool = False,
-                       extra_css: str = "") -> list[Path]:
+                       extra_css: str = "", js: str = "") -> list[Path]:
     from playwright.sync_api import sync_playwright
     paths: list[Path] = []
     with sync_playwright() as p:
@@ -4281,6 +4376,8 @@ def _shoot_review_deck(deck: Path, out: Path, w: int, h: int, body_only: bool = 
         page.add_style_tag(content=(_BODY_ONLY_CSS if body_only else ".navhint{display:none!important}") + extra_css)
         if body_only:
             page.evaluate(_BODY_FIT_JS)
+        if js:
+            page.evaluate(js)
         loc = page.locator("section.slide")
         for i in range(loc.count()):
             png = out / f"slide-{i + 1:02d}.png"

@@ -170,6 +170,8 @@ def validate_features(doc: dict, run: Path) -> tuple[list[str], list[str]]:
     if mode == "all_image":
         errors += image_mode_errors(doc, run)
     errors += key_message_errors(doc, run)
+    import box_look
+    errors += box_look.errors(doc, run)
     return errors, warnings
 
 
@@ -380,6 +382,8 @@ def prompt_block(run: Path) -> str:
     else:
         head += ("\n반영 방식: **추천** — 옮길 것은 에이전트가 고른다. 다만 뺀 것은 이유와 함께 남긴다"
                  "(사람이 보고 「전부 반영」으로 바꾸면 다시 짠다).\n")
+    import box_look
+    head += box_look.prompt_block(run)
     if _msg_dropped(run):
         head += ("\n### 핵심 문장 줄 — 반드시 적는다(1.71)\n"
                  "06에서 부제 줄을 빼 장마다 한 줄 요지가 본문의 「핵심 문장 줄」로 갔다. 레퍼런스가 요지를 두는 **자리와 모양**을 보고 정한다. "

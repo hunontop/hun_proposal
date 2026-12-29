@@ -314,13 +314,16 @@ def drawn_slides(run: Path) -> list[str]:
     return [n for n, v in effective_map(run).items() if v["draw"] == "drawn" or v.get("via") == "drawn"]
 
 
+SKETCH = "_sketch.png"
+
+
 def underlay_name(n: Any) -> str:
-    return f"{int(n):02d}.png" if str(n).isdigit() else f"{n}.png"
+    return (f"{int(n):02d}" if str(n).isdigit() else f"{n}") + SKETCH
 
 
 UNDERLAY_NOTE = ("## 이 「맞춤 슬라이드」는 그림 장의 「배치 가안」이다 (1.41)\n"
-                 "이 장의 최종은 그림이다 — 엔진이 이 HTML을 찍어 그림 프롬프트에 「배치 정답」으로 붙이고, 이미지 모델이 같은 배치로 "
-                 "다시 그린다. 그러니 **배치(칸의 위치·순서·크기 비율)와 글을 정확히** 짜는 데 집중한다. 상자 장식·삽화·질감은 "
+                 "이 장의 최종은 그림이다 — 엔진이 이 HTML에서 **색·테두리·둥글기·그림자를 지우고** 칸 경계(점선)와 글만 남긴 스케치를 찍어 "
+                 "그림 프롬프트에 붙이고, 이미지 모델이 같은 배치로 다시 그린다. 그러니 **배치(칸의 위치·순서·크기 비율)와 글을 정확히** 짜는 데 집중한다. 상자 장식·삽화·질감은 "
                  "그림이 입히니 공들이지 않아도 된다 — 다만 칸마다 아이콘·삽화가 들어갈 자리는 비워 둔다.\n"
 
                  "- **칸 크기는 들어갈 글·삽화의 양에 맞춘다** — 「배치 가안」의 빈 공간도 그림에 「정답」으로 읽힌다. 글이 적은 칸을 "
