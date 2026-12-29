@@ -521,7 +521,7 @@ STAGE_FOLDER: dict[str, str] = {
     "stage9_bundle": "07", "stage9_fill_images": "07", "stage9_apply": "07",
     "refine_bundle": "07", "refine_collect": "07", "refine_handoff": "07",
     "imagedeck_bundle": "08", "imagedeck_drawn": "09", "imagedeck_produce": "09", "imagedeck_collect": "10", "imagedeck_compose": "12",
-    "deck_review_bundle": "12", "deck_review": "12", "approve": "13",
+    "deck_review_bundle": "12", "deck_review": "12", "editable_pptx_build": "13", "approve": "13",
 }
 
 
@@ -1398,9 +1398,10 @@ def _populate_13(run: Path, folder: Path, report: dict) -> None:
                  _exists_line(run, "deck.pptx", "하이브리드 pptx(「슬라이드 프레임」 글자 수정 가능)")]
     text = _manual(
         title="13. 승인·출하",
-        intro="제출본을 확정한다. 하이브리드 pptx는 「슬라이드 프레임」(제목·로고 등)만 PowerPoint에서 글자로 고칠 수 있고 본문은 이미지다.",
+        intro="제출본을 확정한다. PPTX는 「슬라이드 프레임」(제목·로고 등)이 글자이고 본문은 이미지다. "
+              "본문까지 PowerPoint에서 고치고 싶은 슬라이드는 run 화면 13에서 고르면 글상자와 도형으로 바뀐다.",
         artifacts=artifacts,
-        decisions=["제출본 확정."],
+        decisions=["제출본 확정.", "본문을 고칠 수 있게 할 슬라이드(run 화면 13 「수정 가능한 PPT로 만들기」, 선택)."],
         next_steps=[f"`python proposal_system/scripts/proposal_pipeline.py ship --run {run.name} --pptx`"],
     )
     _write(folder / MANUAL_NAME, text)

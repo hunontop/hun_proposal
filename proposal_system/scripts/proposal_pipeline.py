@@ -44,6 +44,7 @@ import review_resolve
 import skeleton
 import style_review
 import ref_board
+import editable_pptx
 import free_edit
 import deck_form
 import slide_form
@@ -4071,6 +4072,30 @@ def _go_imagedeck_compose(run: Path, args: argparse.Namespace) -> None:
                       skin=None, wireframe_mode="auto", ref=None, ab=None))
 
 
+def _go_editable_pptx(run: Path) -> None:
+    rep = editable_pptx.build(run)
+    print(f"[EDITABLE] 옮김 {len(rep['done'])}장" + (f" · 못 옮김 {', '.join(rep['failed'])}장" if rep["failed"] else ""))
+
+
+def editable_pptx_cmd(args: argparse.Namespace) -> int:
+    run = _render_run_dir(args.run, must_exist=True)
+    only = [x.strip() for x in str(args.only or "").split(",") if x.strip()]
+    known = {k for e in editable_pptx.targets(run) for k in (e["key"], e["n"])}
+    bad = [x for x in only if x not in known]
+    if bad:
+        raise PipelineInputError(f"13에서 「고칠 수 있게」를 고른 슬라이드가 아니다: {', '.join(bad)}")
+    rep = editable_pptx.build(run, only or None)
+    for k in rep["done"]:
+        r = editable_pptx.result(run, k) or {}
+        shot = run / editable_pptx.DIR / f"{editable_pptx._stem(k)}_{'pptx' if r.get('ppt') else 'html'}.png"
+        print(f"  {k}장: {shot}" + (f" · 빠진 글 {len(r['missing'])}개: " + " / ".join(x[:30] for x in r["missing"][:5]) if r.get("missing") else " · 글 빠짐 없음"))
+        for n in r.get("notes") or []:
+            print(f"    - {n}")
+    if not rep["done"] and not rep["failed"]:
+        print("바꿀 슬라이드가 없다.")
+    return 1 if rep["failed"] else 0
+
+
 def _go_refine_handoff(run: Path, args: argparse.Namespace) -> bool:
     refine_cmd(_ns(run_dir=str(run), bundle=False, collect=False, handoff=True, file=None))
     return True
@@ -4195,6 +4220,7 @@ def _go_cmd_locked(run: Path, args: argparse.Namespace) -> int:
         "deck_review": lambda: _go_deck_review_collect(run, args),
         "review_run": lambda: _go_review_run(run),
         "statement_insert": lambda: _go_statement_insert(run, args),
+        "editable_pptx_build": lambda: _go_editable_pptx(run),
     }
 
     paused_stage: str | None = None
@@ -4315,6 +4341,9 @@ def _go_cmd_locked(run: Path, args: argparse.Namespace) -> int:
         except Exception as exc:
             print(f"[WARN] journey_check 발급 실패: {exc}", file=sys.stderr)
 
+    if step["kind"] == "llm" and step.get("substep") == "edit_agent":
+        print(f"[EDITABLE] 지시문: {editable_pptx.write_prompt(run)}")
+
     if args.json:
         print(json.dumps(view, ensure_ascii=False, indent=2))
         return 0
@@ -4350,7 +4379,8 @@ def _go_cmd_locked(run: Path, args: argparse.Namespace) -> int:
 
         _what = {"structure": "「쪽 구조」 고르기", "ref_board": "「슬라이드별 제작 방식」 고르기", "ref_table": "레퍼런스 표 확정",
                  "theme_plan": "「테마 구성」 정하기", "key_message": "「핵심 문장 모양」 고르기",
-                 "ref_check_07": "「레퍼런스와 다른 것」 정하기", "ref_check_11": "「레퍼런스와 다른 것」 정하기"}.get(step["awaiting_human"], "웹에서 고르기")
+                 "ref_check_07": "「레퍼런스와 다른 것」 정하기", "ref_check_11": "「레퍼런스와 다른 것」 정하기",
+                 "editable_review": "PPT로 옮긴 결과 확인"}.get(step["awaiting_human"], "웹에서 고르기")
         print(f"\n[GO 정지] 사람 결정 필요 — {_what} (run 화면에서. 에이전트는 기다린다)")
     elif step["kind"] == "llm":
         print(f"\n[GO 정지] LLM 산출물 필요 ({step['handoff']} 모드)")
@@ -4416,6 +4446,12 @@ def ship_cmd(args: argparse.Namespace) -> int:
 
             rep = imagedeck.compose_pptx(run)
             shutil.copyfile(rep["out"], run / "deck.pptx")
+            editable_pptx.mark_made(run)
+            if rep.get("editable_body"):
+                print(f"[PPTX] 본문을 글상자·도형으로 넣은 슬라이드: {', '.join(rep['editable_body'])}장")
+            _left = [e["key"] for e in editable_pptx.targets(run) if e["key"] not in (rep.get("editable_body") or []) and editable_pptx.state(run, e) != "pic"]
+            if _left:
+                print(f"  [주의] 13에서 아직 정하지 않아 본문을 그림으로 넣은 슬라이드: {', '.join(_left)}장")
             print(f"[PPTX·hybrid] {run / 'deck.pptx'} 슬라이드={rep['slides']} "
                   f"이미지={rep['images_used']} 네이티브={rep['html_native']} (정본 - 「슬라이드 프레임」 수정 가능)")
             _notes_report(rep)
@@ -5205,6 +5241,10 @@ def main() -> int:
     p_refine.add_argument("--handoff", action="store_true", help="실행자(Claude Design 등) 핸드오프 번들 → run/refine_handoff/prompt.md")
     p_refine.add_argument("--file", help="design_spec.json 경로(기본: <run>/design_spec.json)")
 
+    p_edp = sub.add_parser("editable-pptx", help="1.73: 13에서 「고칠 수 있게」를 고른 장을 PPT 글상자·도형으로 바꿔 본다(확인용 — 보통은 go가 한다)")
+    p_edp.add_argument("--run", "--run-dir", dest="run", required=True)
+    p_edp.add_argument("--only", default="", help="장 번호 쉼표 목록(예: 4,7)")
+
     p_imgd = sub.add_parser(
         "imagedeck",
         help="W28 이미지 렌더 트랙: --bundle(장별 프롬프트+manifest·D12 역산) / --collect(PNG px 실측·커버리지) / --compose(「슬라이드 프레임」(HTML) 조합→deck.images.html)",
@@ -5466,6 +5506,12 @@ def main() -> int:
         try:
             return curate_cmd(args)
         except (PipelineInputError, ValueError) as exc:
+            print(f"[ERROR] {exc}", file=sys.stderr)
+            return 2
+    if args.cmd == "editable-pptx":
+        try:
+            return editable_pptx_cmd(args)
+        except PipelineInputError as exc:
             print(f"[ERROR] {exc}", file=sys.stderr)
             return 2
     if args.cmd == "company":

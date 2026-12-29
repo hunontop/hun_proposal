@@ -53,6 +53,13 @@ STEPS: dict[str, list[tuple[str, str, str, str, list[tuple[str, str]]]]] = {
         ("compose", "완성 덱 조립", "engine", "statusSec", [("stage", "imagedeck_compose"), ("stage", "stage9_apply")]),
         ("design", "완성 덱 승인", "human", "deckSec", [("cp", "design")]),
     ],
+    "13": [
+        ("edit_pick", "고칠 수 있게 할 슬라이드 고르기", "human", "pptxSec", []),
+        ("edit_agent", "이미지를 보고 HTML로 옮기기", "agent", "pptxSec", [("in", "editable_pptx/prompt.md")]),
+        ("edit_build", "PPT 글상자·도형으로 바꾸기", "engine", "pptxSec", [("stage", "editable_pptx_build")]),
+        ("edit_review", "옮긴 결과 확인", "human", "pptxSec", [("await", "editable_review")]),
+        ("ship", "PPTX 만들기", "engine", "pptxSec", [("stage", "approve")]),
+    ],
 }
 WHO = {"human": "사람", "agent": "AI", "engine": "진행 버튼"}
 

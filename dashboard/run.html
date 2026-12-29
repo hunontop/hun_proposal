@@ -143,6 +143,14 @@
   .rcv{font-weight:700}.rcv.x{color:#b3261e}.rcv.n{color:#8a5a00}.rcv.o{color:var(--ok)}
   button.rcp{font-size:13px;padding:5px 10px}button.rcp.on{background:var(--navy);border-color:var(--navy);color:#fff}
   @media(max-width:900px){.rcrow{grid-template-columns:1fr}}
+  
+  .edrow{display:grid;grid-template-columns:44px 150px minmax(0,1fr) auto;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+  .edrow img{width:150px;display:block;border:1px solid var(--line);border-radius:4px;cursor:zoom-in}.edrow .seg{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .edcmp{position:relative;border:1px solid #ccc;border-radius:6px;overflow:hidden}.edcmp img{display:block;width:100%}.edcmp .top{position:absolute;inset:0;height:100%}
+  .edcmp .ln{position:absolute;top:0;bottom:0;width:2px;background:var(--accent)}.edtwo{display:grid;grid-template-columns:1fr 1fr;gap:10px}.edtwo img{width:100%;border:1px solid #ccc;border-radius:6px;display:block;cursor:zoom-in}
+  .edfacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;margin:10px 0}.edfacts>div{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+  .edfix{width:100%;box-sizing:border-box;margin-top:8px}#pptxSec .cap{font-size:12px;color:var(--muted)}
+  @media(max-width:700px){.edrow{grid-template-columns:32px 90px minmax(0,1fr)}.edrow img{width:90px}.edrow .seg{grid-column:1/-1}.edtwo{grid-template-columns:1fr}}
   .stagebanner{border-radius:8px;padding:10px 14px;margin:0 0 12px;font-size:14px;font-weight:700}
   .stagebanner.past{background:#eef2f6;border:2px solid #9aa3ad;color:#3d4650}
   .stagebanner.future{background:#f6f6f6;border:2px dashed #bbb;color:#666}
@@ -615,6 +623,10 @@
     </div>
   </details>
 
+  <section id="pptxSec" style="display:none">
+    <h2>수정 가능한 PPT로 만들기 <span class="muted" id="pptxNote"></span></h2>
+    <div id="pptxBody"></div>
+  </section>
   <section id="freeSec">
     <h2>자유 수정 — 완성 덱을 슬라이드 단위로 고치기 <span class="muted" id="freeNote"></span></h2>
     <div class="stagehint">고칠 슬라이드가 있으면 채팅에 말하세요(예: “6장을 이미지로 다시 그려”“8장 카드 색을 레퍼런스처럼”“표지를 가운데 큰 제목으로”). 에이전트가 엔진 제약 없이 고치고, 원본은 그대로 둡니다. 고친 슬라이드는 아래에 전후로 보이고, 마음에 안 들면 되돌립니다. 다 됐으면 위 검토 완료 버튼.</div>
@@ -751,7 +763,7 @@ document.addEventListener("click",e=>{
 document.getElementById("vClose").onclick=closeViewer;
 document.getElementById("viewer").onclick=e=>{if(e.target.id==="viewer")closeViewer();};
 const SEC_NAMES={revSec:"「검토 의견」",volSec:"「분량 기준」",ourSec:"우리 쪽 정보(메모·답)",skelSec:"「슬라이드 구성」",sfSec:"「슬라이드별 제작 방식」",formSec:"「덱 제작 방식」",lookSec:"레퍼런스와 디자인",themeSec:"「키 컬러」·표지 밝기·레퍼런스 반영",keySec11:"「키 컬러」 바꾸기",
-  structSec:"「쪽 구조」",styleSec:"문체 교정",slidesSec:"11 슬라이드 판정 메모"};
+  structSec:"「쪽 구조」",styleSec:"문체 교정",slidesSec:"11 슬라이드 판정 메모",pptxSec:"「수정 가능한 PPT로 만들기」"};
 const UNSAVED=new Set();
 const SAVE_HINT={keySec11:"● 반영 안 됨 — 「키 컬러」는 이렇게 정하기 버튼, 표지는 표지 정하기 버튼을 눌러야 반영됩니다",lookSec:"● 반영 안 됨 — 레퍼런스는 표의 확정 버튼을 눌러야 반영됩니다",themeSec:"● 반영 안 됨 — 「키 컬러」·레퍼런스 반영은 이렇게 정하기 버튼, 표지는 표지 정하기 버튼을 눌러야 반영됩니다"};
 const SEC_SEL="#"+Object.keys(SEC_NAMES).join(",#");
@@ -1627,7 +1639,7 @@ function turnOf(){
   if(g.can) return "go";
   return "";
 }
-const AWAIT_NAME={ref_table:"레퍼런스 표 확정",structure:"「쪽 구조」 고르기",ref_board:"「② 배치」 고르기",theme_plan:"「테마 구성」 정하기",key_message:"「핵심 문장 모양」 고르기",ref_check_07:"「레퍼런스와 다른 것」 정하기",ref_check_11:"「레퍼런스와 다른 것」 정하기"};   // 1.68: 지금 기다리는 칸의 이름
+const AWAIT_NAME={ref_table:"레퍼런스 표 확정",structure:"「쪽 구조」 고르기",ref_board:"「② 배치」 고르기",theme_plan:"「테마 구성」 정하기",key_message:"「핵심 문장 모양」 고르기",ref_check_07:"「레퍼런스와 다른 것」 정하기",ref_check_11:"「레퍼런스와 다른 것」 정하기",editable_review:"「옮긴 결과 확인」 정하기"};   // 1.68: 지금 기다리는 칸의 이름
 function turnShort(){return {pick:`「사람 차례」(${AWAIT_NAME[(D.status||{}).awaiting_human]||"고르기"})`,human:"「사람 차례」(이 화면)",session:"「에이전트 차례」(채팅)",go:"「진행 차례」(아래 버튼)",ship:"PPTX만 남음(선택)",done:"끝"}[turnOf()]||((D.status||{}).label||"");}
 function paintTurn(){
   const t=turnOf(), el=document.getElementById("turn"), g=D.go||{};
@@ -1635,7 +1647,7 @@ function paintTurn(){
   el.className="turn "+t; el.style.display="block";
   if(t==="pick"&&(D.status||{}).awaiting_human==="ref_table"){ el.className="turn human";   // 1.68: 종전엔 아래 「제작 방식」 표로 가라고 했다
     el.innerHTML='「사람 차례」입니다 — 아래 「레퍼런스와 디자인」의 레퍼런스 표에서 쪽마다 쓰임새를 보고(AI 추천이 체크돼 있음) 확정하세요. <button id="turnJump">레퍼런스 표로 가기</button>'; document.getElementById("turnJump").onclick=()=>jumpTo("lookSec"); return; }
-  {const aw=(D.status||{}).awaiting_human, sec={key_message:"themeSec",ref_check_07:"themeSec",ref_check_11:"slidesSec"}[aw];   // 
+  {const aw=(D.status||{}).awaiting_human, sec={key_message:"themeSec",ref_check_07:"themeSec",ref_check_11:"slidesSec",editable_review:"pptxSec"}[aw];   // 
    if(t==="pick"&&sec){ el.className="turn human"; el.innerHTML="「사람 차례」입니다 — "+esc(String(g.why||"").replace(/^「사람 차례」입니다 - /,""))+` <button id="turnJump">그 칸으로 가기</button>`; document.getElementById("turnJump").onclick=()=>jumpTo(sec); return; }}
   if(t==="pick"&&D.theme_plan&&!D.theme_plan.pending&&!D.theme_plan.picked&&!(D.theme_plan.errors||[]).length){ el.className="turn human";   // 1.59
     el.innerHTML='「사람 차례」입니다 — 07 「테마 구성」에서 테마 종류와 장을 보고(AI 추천이 미리 들어가 있음) 저장하세요. <button id="turnJump">「테마 구성」으로 가기</button> 저장한 뒤 채팅에 “go”.'; document.getElementById("turnJump").onclick=()=>{jumpTo("themeSec");}; return; }
@@ -1655,6 +1667,11 @@ function paintTurn(){
     document.getElementById("turnCopy").onclick=async()=>{try{await navigator.clipboard.writeText(say);document.getElementById("turnCopy").textContent="복사했습니다";}catch(e){}};
   }
   else if(t==="go") el.innerHTML=`「진행 차례」입니다 — 아래 <b>${esc(g.label||"다음 단계 진행")}</b> 버튼을 누르세요(정해진 순서대로 도는 일이라 채팅 필요 없음. 누르면 이 일부터 차례로 하고, 사람·에이전트 차례가 오면 멈춥니다 — 단계를 건너뛰지 않습니다).`;
+  else if(t==="ship"&&g.web){   // 1.73: 13 화면에서 고르고 만든다
+    el.innerHTML=(g.web==="ready"?"고른 것이 모두 정해졌습니다 — 아래 <b>PPTX 만들기</b> 버튼을 누르세요."
+      :"12 확인은 끝났습니다. PPTX가 필요하면 아래에서 <b>본문을 고칠 수 있게 할 슬라이드</b>를 고르세요. 웹 덱만 쓴다면 더 할 일이 없습니다.")+' <button id="turnJump">그 칸으로 가기</button>';
+    document.getElementById("turnJump").onclick=()=>jumpTo("pptxSec");
+  }
   else if(t==="ship"){
     const say=(g.say||"").replace(/^「|」$/g,"");
     el.innerHTML=`12 확인은 끝났습니다. <b>PPTX는 아직 만들지 않았습니다.</b> 만들려면 채팅창에 <span class="say">${esc(say)}</span>라고 치세요.<button id="turnCopy">복사</button> 웹 덱만 쓴다면 더 할 일이 없습니다.`;
@@ -1927,6 +1944,68 @@ function paintRefCheck(rnd){
     const r=await post("/api/ref-check",{run_id:RUN,round:rnd,picks}), m=document.getElementById("rcMsg"+rnd);
     m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next; if(!r.error){RCP[rnd]={};UNSAVED.delete(sec);paintUnsaved();load();}};
 }
+let EDP={}, EDR={}, EDMODE="ov", EDRE=false;
+const ED_ST={agent:"에이전트가 옮길 차례",build:"PPT로 바꿀 차례",review:"옮김 · 확인을 기다림",ok:"이대로 쓰기",pic:"그림으로 두기"};
+function edShips(){return `<button class="primary" id="edShip">PPTX 만들기</button>`;}
+function paintEditable(){
+  const E=D.editable, sec=document.getElementById("pptxSec"), box=document.getElementById("pptxBody"); if(!E){sec.style.display="none";return;}
+  sec.style.display="block"; if(E.error){box.innerHTML=`<div class="warnline">${esc(E.error)}</div>`;return;}
+  const rows=E.rows, tg=rows.filter(r=>r.pick==="edit"), st=E.status, picking=st==="pick"||EDRE, big=[]; let h="";
+  const im=(u,l)=>{big.push({label:l,url:u});return `data-edb="${big.length-1}"`;};
+  document.getElementById("pptxNote").textContent=picking?"— 고를 차례":st==="done"?"— PPTX까지 만듦":st==="ready"?"— 다 정함":st==="review"?"— 확인할 차례":"— 옮기는 중";
+  const cur=r=>EDP[r.key]||r.pick||r.rec;
+  if(picking){
+    const n=rows.filter(r=>cur(r)==="edit"), a=n.filter(r=>r.ai).length;
+    h=`<div class="muted">지금 PPTX는 제목줄만 글자이고 본문은 그림 한 장입니다. 「고칠 수 있게」를 고르면 본문의 글은 글상자로, 칸과 무늬는 도형으로 바뀝니다. 삽화는 그림으로 남습니다. 웹 덱은 바뀌지 않습니다.</div>
+      ${E.pptx&&!E.picked?'<div class="muted">이미 만든 PPTX가 있습니다(본문은 그림). 여기서 고르면 새로 만들어 바꿉니다.</div>':""}
+      <div class="row" style="margin:10px 0"><button type="button" data-eda="rec">추천대로</button><button type="button" data-eda="edit">모두 고칠 수 있게</button><button type="button" data-eda="pic">모두 그림 그대로</button></div>
+      ${rows.map(r=>`<div class="edrow"><b>${esc(r.key)}</b><img src="${esc(r.image)}" alt="${esc(r.key)}장 본문" loading="lazy" ${im(r.image,r.key+"장 · "+r.title)}>
+        <div><b>${esc(r.title)}</b><div class="muted">${esc(r.kind)} · ${esc(E.choices[r.rec])} 추천 — ${esc(r.why)}</div></div>
+        <div class="seg">${Object.entries(E.choices).map(([k,v])=>`<button type="button" class="rcp ${cur(r)===k?"on":""}" aria-pressed="${cur(r)===k}" data-edk="${esc(r.key)}" data-edv="${k}">${esc(v)}</button>`).join("")}${cur(r)===r.rec?'<span class="tag">추천</span>':""}</div></div>`).join("")}
+      ${E.native.length?`<div class="muted" style="margin-top:8px">${esc(E.native.join("·"))}장은 고르지 않습니다. 본문 그림이 없어 이미 글자로 들어갑니다.</div>`:""}
+      <div class="row actbar"><span class="msg" id="edMsg"></span><span><b>고칠 수 있게 ${n.length}장</b> <span class="muted">· 에이전트가 이미지를 보고 옮김 ${a}장 · 슬라이드 HTML을 바로 바꿈 ${n.length-a}장 · 그림 그대로 ${rows.length-n.length}장</span></span>
+        ${EDRE?'<button type="button" id="edBack">그만두기</button>':""}<button class="primary" id="edPick">이렇게 정하기</button></div>`;
+  }else if(st==="review"){
+    const L=tg.filter(r=>r.state==="review"), v=r=>(EDR[r.key]||{}).choice, left=L.filter(r=>!v(r)).length, fx=L.filter(r=>v(r)==="fix").length;
+    h=`<div class="row"><span class="muted">원본과 다른 곳이 있는지 보고 슬라이드마다 정하세요. 그림을 누르면 크게 보입니다(나란히 보기).</span><span class="sp"></span><button type="button" class="rcp ${EDMODE==="ov"?"on":""}" data-edm="ov">겹쳐 보기</button><button type="button" class="rcp ${EDMODE==="two"?"on":""}" data-edm="two">나란히 보기</button></div>`
+     +L.map(r=>{const X=r.result||{}, c=X.count||{}, w=X.ppt?"PowerPoint 화면":"옮긴 화면(PowerPoint가 아님)", k=esc(r.key);
+      return `<div class="subcard"><div class="subhead"><h3>${k}장 · ${esc(r.title)}</h3></div>`
+      +(X.error?`<div class="warnline">옮기지 못했습니다 — ${esc(X.error)}</div>`:(EDMODE==="ov"?`<div class="edcmp"><img src="${esc(r.image)}" alt="원본 이미지"><img class="top" src="${esc(X.shot)}" alt="${w}" style="clip-path:inset(0 0 0 50%)"><div class="ln" style="left:50%"></div></div>
+        <div class="row" style="margin-top:4px"><span class="cap">원본</span><input type="range" min="0" max="100" value="50" style="flex:1" data-edl aria-label="${k}장 원본과 PPT 겹쳐 보기"><span class="cap">PPT</span></div>`
+       :`<div class="edtwo"><div><div class="cap">원본 이미지</div><img src="${esc(r.image)}" alt="원본" ${im(r.image,r.key+"장 원본")}></div><div><div class="cap">${w}</div><img src="${esc(X.shot)}" alt="PPT" ${im(X.shot,r.key+"장 PPT")}></div></div>`)
+       +`<div class="edfacts"><div><b>글</b> ${(X.missing||[]).length?`<span style="color:#b3261e">못 찾은 글 ${X.missing.length}개</span><br><span class="muted">${X.missing.map(esc).join(" · ")}</span>`:'빠진 글 없음<br><span class="muted">그 장에 있어야 할 글과 자동으로 맞춰 봄(오타는 직접 봐 주세요)</span>'}</div>
+        <div><b>고칠 수 있는 것</b> 글상자 ${c.text||0} · 도형 ${c.shape||0}<br><span class="muted">${c.pic?`그림 ${c.pic}개는 옮기거나 바꾸기만`:"그림으로 남은 것 없음"}</span></div>
+        <div><b>원본과 다른 점</b><br><span class="muted">${(X.notes||[]).map(esc).join("<br>")||"알려진 것 없음 — 겹쳐 보고 확인해 주세요"}</span></div></div>`
+       +(X.ppt?"":`<div class="warnline">${esc(X.ppt_why||"")} — PowerPoint에서 글 자리가 조금 다를 수 있습니다.</div>`))
+      +`<div class="row">${Object.entries(E.verdicts).filter(([q])=>!(X.error&&q==="ok")).map(([q,l])=>`<button type="button" class="rcp ${v(r)===q?"on":""}" aria-pressed="${v(r)===q}" data-edk="${k}" data-edq="${q}">${esc(l)}</button>`).join("")}</div>
+       ${v(r)==="fix"?`<input type="text" class="edfix" data-edn="${k}" value="${esc((EDR[r.key]||{}).note||"")}" aria-label="고칠 곳" placeholder="고칠 곳(예: 아래 띠 글자가 너무 좁다)">`:""}</div>`;}).join("")
+     +`<div class="row actbar"><span class="msg" id="edMsg"></span><span class="muted">${left?`아직 정하지 않은 슬라이드 ${left}장`:fx?"고친 뒤 그 슬라이드만 다시 보여 드립니다":"모두 정했습니다"}</span><button class="primary" id="edRev" ${left?"disabled":""}>${fx?`고칠 ${fx}장 에이전트에게 넘기기`:"이렇게 정하고 PPTX 만들기"}</button></div>`;
+  }else{
+    const ok=tg.filter(r=>r.state==="ok").map(r=>r.key), pic=rows.filter(r=>r.pick!=="edit"||r.state==="pic").map(r=>r.key), fin=st==="ready"||st==="done", dn=tg.filter(r=>!["agent","build"].includes(r.state)).length;
+    h=fin?`<div class="row">${st==="done"?`<a href="${esc(E.pptx_url)}" download="${esc(D.run)}_deck.pptx"><button type="button" class="primary navok">PPTX 내려받기</button></a><span class="muted">${esc(E.made_at)}에 만듦</span>`:edShips()}<span class="msg" id="edMsg"></span><span class="sp"></span><button type="button" id="edRe">고를 슬라이드 바꾸기</button></div>
+      <table class="treftbl" style="width:100%;margin-top:10px"><tbody><tr><td style="width:190px"><b>본문을 고칠 수 있음</b></td><td>${ok.length?esc(ok.join(", "))+"장":"없음"}</td></tr><tr><td><b>본문이 그림</b></td><td>${pic.length?esc(pic.join(", "))+"장":"없음"}</td></tr>
+       ${E.fonts.length?`<tr><td><b>필요한 글꼴</b></td><td>${esc(E.fonts.join(", "))}<div class="muted">받는 PC에 없으면 글자 모양과 줄 길이가 달라집니다</div></td></tr>`:""}</tbody></table>
+      <div class="muted" style="margin-top:8px">PPT에서 고친 내용은 웹 덱에 돌아오지 않습니다. 내용을 크게 바꿀 때는 12에서 고친 뒤 다시 만드세요.</div>`
+     :`<div class="muted">옮긴 슬라이드 ${dn} / ${tg.length}장. 모두 옮기면 원본과 나란히 보여 드립니다.</div>
+      ${tg.map(r=>`<div class="edrow"><b>${esc(r.key)}</b><img src="${esc(r.image)}" alt="" loading="lazy" ${im(r.image,r.key+"장")}><div><b>${esc(r.title)}</b><div class="muted">${esc(r.kind)}${r.choice==="fix"?` · 고칠 곳: ${esc(r.note)}`:""}</div></div><span class="muted">${esc(r.choice==="fix"&&r.state==="agent"?"에이전트가 고칠 차례":ED_ST[r.state]||"")}</span></div>`).join("")}
+      <div class="row actbar"><button type="button" id="edRe">고를 슬라이드 바꾸기</button></div>`;
+  }
+  box.innerHTML=h;
+  const on=(q,f)=>box.querySelectorAll(q).forEach(f), id=(i,f)=>{const b=document.getElementById(i); if(b) b.onclick=f;};
+  const send=async(path,body)=>{if(!(await guard("저장","pptxSec"))) return; const m=document.getElementById("edMsg"), r=await post(path,{run_id:RUN,...body});
+    if(m){m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next||"";} if(!r.error){EDP={};EDR={};EDRE=false;UNSAVED.delete("pptxSec");paintUnsaved();await load();}};
+  on("[data-edb]",m=>m.onclick=()=>openPageBig(big,+m.dataset.edb));
+  on("[data-eda]",b=>b.onclick=()=>{rows.forEach(r=>{EDP[r.key]=b.dataset.eda==="rec"?r.rec:b.dataset.eda;});markDirty(b);paintEditable();});
+  on("[data-edv]",b=>b.onclick=()=>{EDP[b.dataset.edk]=b.dataset.edv;markDirty(b);paintEditable();});
+  on("[data-edm]",b=>b.onclick=()=>{EDMODE=b.dataset.edm;paintEditable();});
+  on("[data-edq]",b=>b.onclick=()=>{EDR[b.dataset.edk]={...(EDR[b.dataset.edk]||{}),choice:b.dataset.edq};markDirty(b);paintEditable();});
+  on("[data-edn]",i=>i.oninput=()=>{EDR[i.dataset.edn].note=i.value;markDirty(i);});
+  on("[data-edl]",s=>s.oninput=()=>{const c=s.closest(".subcard").querySelector(".edcmp"); c.querySelector(".top").style.clipPath=`inset(0 0 0 ${s.value}%)`; c.querySelector(".ln").style.left=s.value+"%";});
+  id("edPick",()=>send("/api/editable-pick",{picks:Object.fromEntries(rows.map(r=>[r.key,cur(r)]))}));
+  id("edRev",()=>send("/api/editable-review",{picks:EDR}));
+  id("edShip",()=>send("/api/ship-pptx",{}));
+  id("edRe",()=>{EDRE=true;paintEditable();}); id("edBack",()=>{EDRE=false;EDP={};UNSAVED.delete("pptxSec");paintUnsaved();paintEditable();});
+}
 function paintThemeRef(){
   const X=D.theme_ref, card=document.getElementById("trefCard"), wrap=document.getElementById("themeRefWrap");
   card.style.display=X?"block":"none"; wrap.style.display=X&&X.refs.length?"block":"none"; if(!X) return;
@@ -1991,7 +2070,7 @@ function paintReading(){
   const R=D.reading||{}, gate=D.status.human_gate;
   const T=R.theme, ts=document.getElementById("themeSec");
   paintThemeRef(); paintThemePlan();   // 1.59
-  paintKeyForms(); paintRefCheck("07"); paintRefCheck("11");   // 1.71
+  paintKeyForms(); paintRefCheck("07"); paintRefCheck("11"); paintEditable();   // 1.71 · 1.73
   ts.style.display="block";   // 1.49: 「키 컬러」·표지 밝기가 이 칸에 산다 — 견본이 아직 없어도 07이면 보인다(단계 밖은 stage-off)
   if(!T){document.getElementById("themeThumbs").innerHTML='<div class="muted">견본은 테마를 확정하면 여기 찍힙니다.</div>';}
   if(T){
@@ -2092,7 +2171,7 @@ let SIG=null;
 function sig(d){return JSON.stringify([d.status&&d.status.label,d.status&&d.status.human_gate,d.status&&d.status.human_acked,
   d.go&&d.go.can,d.go&&d.go.who,d.go&&d.go.why,d.go&&d.go.running,d.deck_mtime,
   d.reading&&d.reading.slides&&d.reading.slides.rows&&d.reading.slides.rows.length,
-  !!d.ref_board,!!d.style,JSON.stringify([d.key_forms,d.ref_check,d.status&&d.status.awaiting_human]),JSON.stringify([d.theme_saved,d.substeps&&d.substeps.current]),d.look&&JSON.stringify([d.look.current,d.look.applied,d.look.refs,d.look.frozen]),d.preview&&(d.preview.url+"|"+d.preview.mtime),d.slide_form&&d.slide_form.decided_at,!!d.slide_form,!!(d.reading&&d.reading.theme),!!(d.reading&&d.reading.prompts),
+  !!d.ref_board,!!d.style,JSON.stringify([d.key_forms,d.ref_check,d.editable,d.status&&d.status.awaiting_human]),JSON.stringify([d.theme_saved,d.substeps&&d.substeps.current]),d.look&&JSON.stringify([d.look.current,d.look.applied,d.look.refs,d.look.frozen]),d.preview&&(d.preview.url+"|"+d.preview.mtime),d.slide_form&&d.slide_form.decided_at,!!d.slide_form,!!(d.reading&&d.reading.theme),!!(d.reading&&d.reading.prompts),
   d.ref_table&&JSON.stringify([d.ref_table.rows,d.ref_table.unsuggested,d.ref_table.confirmed,d.ref_table.stage]),d.review&&JSON.stringify(d.review)]);}   // 1.46: 레퍼런스 표·「확인 필요」도 바뀌면 다시 그린다
 function markTurn(){
   const g=D.go||{}, mine=!!D.status.human_gate&&!D.status.human_acked;
@@ -2129,14 +2208,14 @@ async function poll(){
   }catch(e){}
   setTimeout(poll,4000);
 }
-const STAGE_SECS={"12":"deckSec,freeSec","04":"ourSec,skelSec,deckSec,volSec","05":"deckSec,volSec,revSec,styleSec,quickSec,skelSec","06":"lookSec,formSec,stSec,structSec,sfSec,deckSec,skelSec",
+const STAGE_SECS={"12":"deckSec,freeSec","13":"pptxSec","14":"pptxSec","04":"ourSec,skelSec,deckSec,volSec","05":"deckSec,volSec,revSec,styleSec,quickSec,skelSec","06":"lookSec,formSec,stSec,structSec,sfSec,deckSec,skelSec",
   "07":"themeSec,lookSec","08":"promptSec,lookSec","11":"slidesSec,deckSec,lookSec,keySec11"};
 const STAGE_LOOK_HINT={"06":"06에서 레퍼런스 표의 칸을 한 번에 확정합니다 — 구조용 파일은 「배치」, 디자인용 파일은 「전체 디자인」·「상자 디자인」·「이미지 화풍」·「맞춤 슬라이드 참고」. 07·08은 확정한 것을 가져다 씁니다. 「키 컬러」·표지 밝기는 07 테마 칸에서 정합니다.",
   "07":"지금(07 테마확정)은 레퍼런스 표의 「전체 디자인」·「상자 디자인」 칸을 확정합니다 — 「키 컬러」·표지 밝기는 아래 07 테마 칸에서 견본과 함께 정합니다. 「상자 디자인」은 덱 전체의 카드·「칸 제목」 모양이라 테마와 함께 정합니다.",
   "08":"지금(08 이미지프롬프트확인)은 레퍼런스 표의 「이미지 화풍」·「맞춤 슬라이드 참고」 칸을 확정하고, 프롬프트에 어떻게 실렸는지 봅니다(더 넣으면 다시 묶습니다).",
   "11":"지금(11 슬라이드정독)은 「이미지 화풍」을 더 넣고 그 슬라이드만 다시 그릴 수 있습니다 — 넣은 뒤 채팅에 어느 슬라이드를 다시 그릴지 말하세요(「이미지 화풍」은 삽화가 큰 쪽이 잘 먹힙니다)."};
 let VIEW=null;   // null = 지금 단계 화면
-const SEE_NAMES={deckSec:"덱 보기",structSec:"「쪽 구조」",revSec:"「검토 의견」",volSec:"「분량 기준」",ourSec:"우리 쪽 정보",skelSec:"「슬라이드 구성」",styleSec:"문체 교정",lookSec:"레퍼런스와 디자인",sfSec:"「슬라이드별 제작 방식」",themeSec:"테마 미리보기",keySec11:"「키 컬러」 바꾸기",promptSec:"이미지 프롬프트",slidesSec:"슬라이드 판정",formSec:"「덱 제작 방식」",freeSec:"완성 뒤 자유 수정",quickSec:"간이덱",stSec:"핵심 메시지 전면장"};
+const SEE_NAMES={deckSec:"덱 보기",pptxSec:"「수정 가능한 PPT로 만들기」",structSec:"「쪽 구조」",revSec:"「검토 의견」",volSec:"「분량 기준」",ourSec:"우리 쪽 정보",skelSec:"「슬라이드 구성」",styleSec:"문체 교정",lookSec:"레퍼런스와 디자인",sfSec:"「슬라이드별 제작 방식」",themeSec:"테마 미리보기",keySec11:"「키 컬러」 바꾸기",promptSec:"이미지 프롬프트",slidesSec:"슬라이드 판정",formSec:"「덱 제작 방식」",freeSec:"완성 뒤 자유 수정",quickSec:"간이덱",stSec:"핵심 메시지 전면장"};
 function seeName(id){ if(SEE_NAMES[id]) return SEE_NAMES[id]; const el=document.getElementById(id); const h=el&&el.querySelector("h2,h3,summary"); return h?h.textContent.trim().slice(0,24):"이 칸"; }
 function paintFree(){
   const F=D.free_edit||[]; document.getElementById("freeNote").textContent=F.length?`— 고친 슬라이드 ${F.length}`:"— 아직 없음";
@@ -2359,7 +2438,7 @@ function bringCurrent(){
       document.getElementById("refTbl").scrollIntoView({behavior:"smooth",block:"center"});};}
 }
 function jumpSec(k){
-  const m={"04":"ourSec,skelSec,volSec","05":"volSec,revSec,styleSec,statusSec","06":"structSec,sfSec,lookSec","07":"themeSec,lookSec","08":"promptSec","11":"slidesSec","12":"statusSec","13":"statusSec"};
+  const m={"04":"ourSec,skelSec,volSec","05":"volSec,revSec,styleSec,statusSec","06":"structSec,sfSec,lookSec","07":"themeSec,lookSec","08":"promptSec","11":"slidesSec","12":"statusSec","13":"pptxSec,statusSec","14":"pptxSec,statusSec"};
   const cur=(D.journey.find(j=>j.current)||{}).key;
   return k===cur?"statusSec":(m[k]||"");
 }

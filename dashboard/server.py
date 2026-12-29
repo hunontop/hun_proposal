@@ -35,6 +35,7 @@ import design_contract
 import ref_board
 import page_structure
 import key_message
+import editable_pptx
 import ref_check
 import theme_plan
 import quickdeck
@@ -671,7 +672,8 @@ def brief_runs() -> list:
 _SERVE_TYPES = {".html": "text/html; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg",
                 ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml",
                 ".md": "text/plain; charset=utf-8", ".json": "application/json; charset=utf-8",
-                ".css": "text/css; charset=utf-8"}
+                ".css": "text/css; charset=utf-8",
+                ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation"}
 
 
 def run_file(run_id: str, rel: str) -> "tuple[bytes, str]":
@@ -728,7 +730,66 @@ PICK_1_71 = {
     "key_message": "07 「핵심 문장 모양」에서 셋 중 하나를 고르고 저장합니다(AI 추천이 미리 골라져 있음)",
     "ref_check_07": "07 「레퍼런스와 다른 것」에서 항목마다 「고치기 / 이대로 두기」를 고르고 저장합니다",
     "ref_check_11": "11 「레퍼런스와 다른 것」에서 항목마다 「고치기 / 이대로 두기」를 고르고 저장합니다",
+    "editable_review": "13 「옮긴 결과 확인」에서 슬라이드마다 「이대로 쓰기 / 고치기 / 그림으로 두기」를 정합니다",
 }
+
+
+def _past_12(run: Path) -> bool:
+    return journey_folders._current_folder_key({"next": pipeline_state.resolve(run).get("next") or {}}) in ("13", "14")
+
+
+def _idle(run: Path) -> None:
+    if (_GO_JOBS.get(run.name) or {}).get("state") == "running":
+        raise RequestError("지금 진행 중입니다 - 끝난 뒤에 정해 주세요")
+
+
+def set_editable_pick(run_id, chosen) -> dict:
+    run = _validated_run_dir(run_id)
+    _idle(run)
+    if not _past_12(run):
+        raise RequestError("12 완성 덱 승인이 끝난 뒤에 고릅니다")
+    try:
+        doc = editable_pptx.save_picks(run, chosen if isinstance(chosen, dict) else {})
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    n = sum(v == "edit" for v in doc["items"].values())
+    return {"ok": True, "next": f"정했습니다 — {n}장을 고칠 수 있게 바꿉니다" if n else "정했습니다 — 모두 그림 그대로 둡니다"}
+
+
+def set_editable_review(run_id, chosen) -> dict:
+    run = _validated_run_dir(run_id)
+    _idle(run)
+    try:
+        fix = editable_pptx.save_reviews(run, chosen if isinstance(chosen, dict) else {})
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    if editable_pptx.status(run) == "ready":
+        start_ship(run.name)
+        return {"ok": True, "go": "running", "next": "정했습니다 — PPTX를 만듭니다"}
+    return {"ok": True, "next": f"정했습니다 — {fix}장은 에이전트가 고칩니다. 채팅에 “{run.name} run go”" if fix else "정했습니다"}
+
+
+def start_ship(run_id) -> dict:
+    run = _validated_run_dir(run_id)
+    if not _past_12(run):
+        raise RequestError("12 완성 덱 승인이 끝난 뒤에 만듭니다")
+    if editable_pptx.status(run) not in ("ready", "done"):
+        raise RequestError("먼저 13에서 고칠 수 있게 할 슬라이드를 정해 주세요")
+    return _start_job(run, ["ship", "--run", run.name, "--pptx"])
+
+
+def _editable_view(run: Path) -> "dict | None":
+    try:
+        v = editable_pptx.view(run)
+    except Exception as exc:
+        return {"error": f"읽지 못했습니다: {type(exc).__name__}: {exc}"}
+    for r in (v or {}).get("rows") or []:
+        r["image"] = _safe_url(run, r["image"])
+        if r.get("result"):
+            r["result"]["shot"] = _safe_url(run, r["result"]["shot"])
+    if v:
+        v["pptx_url"] = _rel_url(run, run / "deck.pptx")
+    return v
 
 
 def set_key_message(run_id, form) -> dict:
@@ -1448,6 +1509,7 @@ def run_summary(run_id: str) -> dict:
         "slide_form": slide_form.view(run),
         "key_forms": key_message.view(run),
         "ref_check": {k: _ref_check_view(run, k) for k in ref_check.PICK},
+        "editable": _editable_view(run) if current_key in ("13", "14") else None,
         "theme_plan": theme_plan.view(run),
         "structure": _structure_view(run),
         "ref_table": ref_table.view(run, current_key),
@@ -1810,7 +1872,7 @@ _NOT_BY_GO = (" --produce", " ship --run")
 AFTER_SAVE = {"/api/theme-plan", "/api/structure-pick", "/api/ref-table-confirm", "/api/volume-picks", "/api/statement-picks",
               "/api/ref-board-pick", "/api/slide-form", "/api/review-picks", "/api/review-choice", "/api/theme-mode",
               "/api/style-pick", "/api/theme-check", "/api/font-pick", "/api/font-set", "/api/look", "/api/deck-form",
-              "/api/key-message", "/api/ref-check"}
+              "/api/key-message", "/api/ref-check", "/api/editable-pick"}
 
 
 SAVED_FILES = {
@@ -1873,6 +1935,14 @@ def _after_save(run_id, res: dict) -> dict:
 
 
 def _ship_turn(run: Path, cmd: str) -> dict:
+    try:
+        ed = editable_pptx.status(run)
+    except Exception:
+        ed = None
+    if ed == "ready" or (ed == "pick" and not (run / "deck.pptx").is_file()):
+        return {"can": False, "who": "ship", "command": cmd, "say": f"「{run.name} PPTX 만들어줘」", "web": ed,
+                "why": ("고른 것이 모두 정해졌습니다 - 13의 PPTX 만들기 버튼을 누르세요." if ed == "ready"
+                        else "12 확인은 끝났고, PPTX는 아직 만들지 않았습니다.")}
     if (run / "deck.pptx").is_file():
         return {"can": False, "who": "done", "pptx": True, "command": "",
                 "why": "PPTX까지 만들었습니다 - 더 할 일이 없습니다. 12 확인을 다시 한 뒤라면 채팅에서 PPTX를 다시 만들어 달라고 하세요."}
@@ -1950,9 +2020,9 @@ def _go_next(run: Path) -> dict:
             "why": (summ.get("label") or "다음 단계").replace("진행 중 · ", "")}
 
 
-def _go_worker(run: Path, job: dict, confirm: bool) -> None:
+def _go_worker(run: Path, job: dict, confirm: bool, args: "list[str] | None" = None) -> None:
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
-    argv = [sys.executable, str(PIPELINE), "go", "--run", run.name] + (["--confirm"] if confirm else [])
+    argv = [sys.executable, str(PIPELINE)] + (args or ["go", "--run", run.name] + (["--confirm"] if confirm else []))
     lines: list = job["lines"]
     try:
         proc = subprocess.Popen(argv, cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -1996,6 +2066,16 @@ def start_go(run_id) -> dict:
         _GO_JOBS[run.name] = job
     threading.Thread(target=_go_worker, args=(run, job, confirm), daemon=True).start()
     return {"ok": True, "state": "running"}
+
+
+def _start_job(run: Path, args: "list[str]") -> dict:
+    with _GO_LOCK:
+        if (_GO_JOBS.get(run.name) or {}).get("state") == "running":
+            raise RequestError("이미 진행 중입니다 - 끝날 때까지 기다려 주세요")
+        job = {"state": "running", "started": _now(), "lines": [], "confirm": False}
+        _GO_JOBS[run.name] = job
+    threading.Thread(target=_go_worker, args=(run, job, False, args), daemon=True).start()
+    return {"ok": True, "state": "running", "go": "running"}
 
 
 def go_status(run_id) -> dict:
@@ -2415,7 +2495,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/open-folder", "/api/ack", "/api/imagedeck-review",
             "/api/deck-form", "/api/ref-board-pick", "/api/style-pick", "/api/start-brief",
             "/api/start-bid", "/api/skeleton", "/api/go", "/api/slide-verdict", "/api/slide-form",
-            "/api/ref-add", "/api/ref-drop", "/api/look", "/api/theme-mode", "/api/theme-check", "/api/key-message", "/api/ref-check", "/api/structure-pick", "/api/structure-roles", "/api/theme-plan", "/api/font-recheck", "/api/font-pick", "/api/font-set", "/api/volume-mode", "/api/volume-picks", "/api/review-choice", "/api/review-picks", "/api/review-again", "/api/review-paste-prompt", "/api/review-paste", "/api/review-setup", "/api/review-test", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
+            "/api/ref-add", "/api/ref-drop", "/api/look", "/api/theme-mode", "/api/theme-check", "/api/key-message", "/api/ref-check", "/api/editable-pick", "/api/editable-review", "/api/ship-pptx", "/api/structure-pick", "/api/structure-roles", "/api/theme-plan", "/api/font-recheck", "/api/font-pick", "/api/font-set", "/api/volume-mode", "/api/volume-picks", "/api/review-choice", "/api/review-picks", "/api/review-again", "/api/review-paste-prompt", "/api/review-paste", "/api/review-setup", "/api/review-test", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
             "/api/ref-page-big", "/api/ref-table-confirm", "/api/ref-file-drop", "/api/review-waive", "/api/review-fill", "/api/ref-table-drop", "/api/ref-table-legacy-drop", "/api/ref-table-crop", "/api/ref-table-page", "/api/ref-upload-path", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/quickdeck-save", "/api/ref-kinds", "/api/statement-picks", "/api/our-save", "/api/run-hide", "/api/rewind", "/api/image-setup",
         ):
             self._json(404, {"error": "not found"})
@@ -2477,6 +2557,9 @@ class Handler(BaseHTTPRequestHandler):
             "/api/structure-roles": lambda: set_structure_roles(payload.get("run_id"), payload.get("roles")),
             "/api/key-message": lambda: set_key_message(payload.get("run_id"), payload.get("form")),
             "/api/ref-check": lambda: set_ref_check(payload.get("run_id"), payload.get("round"), payload.get("picks")),
+            "/api/editable-pick": lambda: set_editable_pick(payload.get("run_id"), payload.get("picks")),
+            "/api/editable-review": lambda: set_editable_review(payload.get("run_id"), payload.get("picks")),
+            "/api/ship-pptx": lambda: start_ship(payload.get("run_id")),
             "/api/theme-plan": lambda: set_theme_plan(payload.get("run_id"), payload.get("themes")),
             "/api/font-recheck": lambda: font_recheck(payload.get("run_id")),
             "/api/font-pick": lambda: font_pick_fallback(payload.get("run_id")),

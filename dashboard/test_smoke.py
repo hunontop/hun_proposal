@@ -14725,7 +14725,8 @@ class PageStructureSmoke(unittest.TestCase):
         for k in ('slide = {**slide, "message": ""}', "page_structure.body_line(Path(run), slide, overlay=True)",
                   "key_msg=page_structure.body_line(run, slide)", "page_structure.body_msg_css(run) + typoset.css(run) + theme_css(run)"):
             self.assertIn(k, idk)
-        self.assertEqual(3, idk.count("_contract_accent_css(run) + page_structure.body_msg_css(run) + typoset.css(run) + theme_css(run)"))
+        self.assertEqual(1, idk.count("_contract_accent_css(run) + page_structure.body_msg_css(run) + typoset.css(run) + theme_css(run)"))
+        self.assertEqual(3, idk.count("extra_css=review_deck_css(run)"))
         import slide_form
         txt = slide_form.drawn_prompt({"title": "t", "message": "m"}, n=1, w=10, h=10, colors={}, family="x", motion=False,
                                       key_msg="본문 핵심 문장에 「m」")
@@ -15197,7 +15198,7 @@ class SubstepsAndStatesSmoke(unittest.TestCase):
         v = substeps.view("06", {"kind": "llm", "awaiting_human": "ref_table"})
         st = {x["key"]: x["state"] for x in v["items"]}
         self.assertEqual(("done", "now", "later"), (st["refs_in"], st["ref_table"], st["wireframe"]))
-        self.assertIsNone(substeps.view("13", {}))
+        self.assertIsNone(substeps.view("02", {}))
         for steps in substeps.STEPS.values():
             page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
             for _k, _l, who, sec, _r in steps:
@@ -16060,6 +16061,205 @@ class KeyMessageInImageSmoke(unittest.TestCase):
         self.assertIn("if out.name.endswith(slide_form.SKETCH)", src)
         page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
         for k in ("r.key_img.state", 'id="boxLookRows"', "글자를 자동으로 확인하지 못했습니다"):
+            self.assertIn(k, page)
+
+
+class EditablePptxSmoke(unittest.TestCase):
+
+    MSG = "이웃 동네 세 곳을 한 달 안에 잇는다"
+    HTML = ("<!doctype html><meta charset='utf-8'><style>body{margin:0;font-family:Pretendard,sans-serif}.slide{position:relative;width:800px;height:400px;background:#eef3f8}"
+            ".c{position:absolute;left:40px;top:40px;width:300px;height:200px;background:#fff;border:2px solid #17416a;border-radius:14px;overflow:hidden}"
+            ".h{background:linear-gradient(90deg,#2d7fc0,#17416a);color:#fff;padding:10px;text-align:center}.k{border:1px solid #999;border-left:6px solid #17416a;border-radius:10px;padding:8px}"
+            ".n::before{content:'01';background:#d00;color:#fff;padding:2px 6px}</style><section class='slide'><div class='c'><div class='h'>머리 띠</div>"
+            "<div class='k'>값은 <b style='color:#d00'>1,200원</b><br>둘째 줄</div></div><div class='n' style='position:absolute;left:400px;top:40px'>번호 글</div>"
+            "<table style='position:absolute;left:400px;top:120px;border-collapse:collapse'><tr><th style='border-bottom:2px solid #000'>품목</th><td>젤리</td></tr></table>"
+            "<div style='position:absolute;left:400px;top:220px;width:120px;height:60px;background:radial-gradient(#fff,#f80)'></div>"
+            "<div style='position:absolute;left:600px;top:300px;width:200px;height:100px;border:4px solid #0a0;border-radius:20px;transform:scale(.5);transform-origin:0 0'>축소</div>"
+            "<div style='position:absolute;left:40px;top:300px'>" + MSG + "</div></section>")
+
+    def _run(self, td):
+        from PIL import Image
+        run = Path(td)
+        (run / "imagedeck" / "slides").mkdir(parents=True)
+        (run / "drawn").mkdir()
+        (run / "drawn" / "03.html").write_text(self.HTML, encoding="utf-8")
+        for n in ("02", "03"):
+            Image.new("RGB", (800, 400), "#eef3f8").save(run / "imagedeck" / "slides" / f"{n}_t.png")
+        px = {"w": 800, "h": 400}
+        (run / imagedeck.MANIFEST_NAME).write_text(json.dumps({"classes_enabled": True, "export": {"w": 960, "h": 540}, "slides": [
+            {"n": "1", "render": "html", "deck_class": "cover", "image_scope": "none"},
+            {"n": "2", "out_name": "02_t.png", "image_scope": "body", "expected_px": px},
+            {"n": "3", "out_name": "03_t.png", "image_scope": "body", "expected_px": px, "render": "html_form", "form_choice": "drawn", "drawn_file": "drawn/03.html"}]}), encoding="utf-8")
+        (run / "storyline.json").write_text(json.dumps({"slides": [{"n": "1", "title": "표지"}, {"n": "2", "title": "둘", "message": "가", "fields": {"a": "짧은 글"}},
+                                                                    {"n": "3", "title": "셋", "message": self.MSG}]}), encoding="utf-8")
+        return run
+
+    def _fake(self, run, key, error=None):
+        import editable_pptx as ed
+        e = next(x for x in ed.targets(run) if x["key"] == key)
+        ed._write(run / ed.DIR / f"{ed._stem(key)}.json", {"key": key, "src": ed._sha(ed._source(run, e)), "image": ed._sha(e["image"]), "id": f"{key}-{time.time_ns()}",
+                                                           "items": [], "bg": "rgb(255,255,255)", "w": 800, "h": 400, "fonts": [], **({"error": error} if error else {})})
+
+    def test_flow(self):
+        import editable_pptx as ed
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            self.assertEqual("pick", ed.status(run))
+            self.assertIsNone(ed.step(run, "r", "direct", "py"))
+            self.assertEqual({}, ed.approved(run))
+            self.assertEqual(["1"], ed.native_slides(run))
+            self.assertEqual(["pic", "edit"], [ed.recommend(run, e)[0] for e in ed.entries(run)])
+            with self.assertRaises(ValueError):
+                ed.save_picks(run, {"2": "edit"})
+            ed.save_picks(run, {"2": "edit", "3": "edit"})
+            st = ed.step(run, "r", "direct", "py")
+            self.assertEqual(("agent", "llm", "edit_agent"), (ed.status(run), st["kind"], st["substep"]))
+            txt = ed.write_prompt(run).read_text(encoding="utf-8")
+            self.assertIn("### 2장", txt); self.assertNotIn("### 3장", txt); self.assertIn("data-ink", txt)
+            html = run / ed.DIR / "02.html"
+            html.write_text("<section class='slide'>x</section>", encoding="utf-8")
+            self.assertEqual("editable_pptx_build", ed.step(run, "r", "direct", "py")["stage"])
+            self._fake(run, "2"); self._fake(run, "3", error="글을 찾지 못했다")
+            self.assertEqual("editable_review", ed.step(run, "r", "direct", "py")["awaiting_human"])
+            for bad in ({"2": {"choice": "ok"}}, {"2": {"choice": "ok"}, "3": {"choice": "ok"}}, {"2": {"choice": "fix"}, "3": {"choice": "pic"}}):
+                with self.assertRaises(ValueError):
+                    ed.save_reviews(run, bad)
+            self.assertEqual(1, ed.save_reviews(run, {"2": {"choice": "fix", "note": "띠가 얇다"}, "3": {"choice": "pic"}}))
+            self.assertEqual("agent", ed.status(run)); self.assertIn("띠가 얇다", ed.prompt(run))
+            html.write_text("<section class='slide'>y</section>", encoding="utf-8")
+            self.assertEqual("build", ed.status(run))
+            self._fake(run, "2")
+            self.assertEqual("review", ed.status(run))
+            ed.save_reviews(run, {"2": {"choice": "ok"}})
+            self.assertEqual("ready", ed.status(run)); self.assertEqual(["2"], list(ed.approved(run)))
+            (run / "deck.pptx").write_bytes(b"x"); ed.mark_made(run)
+            self.assertEqual("done", ed.status(run))
+            Image.new("RGB", (800, 400), "red").save(run / "imagedeck" / "slides" / "02_t.png")
+            self.assertEqual("agent", ed.status(run)); self.assertEqual({}, ed.approved(run))
+
+    def test_convert(self):
+        import editable_pptx as ed, html_to_ppt as h2p
+        if not h2p.have_browser():
+            self.skipTest("playwright 없음")
+        from pptx import Presentation
+        with tempfile.TemporaryDirectory() as td, mock.patch.dict(os.environ, {"AUTOPROPOSAL_NO_POWERPOINT": "1"}):
+            run = self._run(td)
+            ed.save_picks(run, {"2": "pic", "3": "edit"})
+            rep = ed.build(run, notify=lambda *_a: None)
+            self.assertEqual((["3"], {}), (rep["done"], rep["failed"]))
+            r = ed.result(run, "3")
+            self.assertEqual([], r["missing"]); self.assertFalse(r["ppt"]); self.assertIn("PowerPoint", r["ppt_why"])
+            txt = [["".join(x["t"] for x in ln) for ln in i["lines"]] for i in r["items"] if i["k"] == "text"]
+            for want in (["머리 띠"], ["값은 1,200원", "둘째 줄"], ["01"], ["품목"], ["젤리"], [self.MSG]):
+                self.assertTrue(any(want == t or want[0] in t[0] for t in txt), (want, txt))
+            head = next(i for i in r["items"] if i["k"] == "box" and "gradient" in i["img"])
+            self.assertGreater(head["cs"][0][0], 8); self.assertEqual(0, head["cs"][2][0])
+            card = next(i for i in r["items"] if i["k"] == "box" and abs(i["w"] - 304) < 1)
+            self.assertAlmostEqual(40, card["x"], delta=.5); self.assertAlmostEqual(2, card["bw"], delta=.1)
+            half = next(i for i in r["items"] if i["k"] == "box" and abs(i["x"] - 600) < 1)
+            self.assertEqual((2, 10), (half["bw"], half["cs"][0][0]))
+            self.assertTrue(any(i.get("within") for i in r["items"]))
+            self.assertEqual(1, r["count"]["pic"])
+            sl = Presentation(str(run / ed.DIR / "03.pptx")).slides[0]
+            self.assertIn("값은 1,200원", "\n".join(s.text_frame.text for s in sl.shapes if s.has_text_frame))
+            self.assertEqual("review", ed.status(run))
+
+    def test_agent_html_fits_source_and_rejects_outside(self):
+        import editable_pptx as ed, html_to_ppt as h2p
+        if not h2p.have_browser():
+            self.skipTest("playwright 없음")
+        from PIL import Image, ImageDraw
+        with tempfile.TemporaryDirectory() as td, mock.patch.dict(os.environ, {"AUTOPROPOSAL_NO_POWERPOINT": "1"}):
+            run = self._run(td)
+            im = Image.new("RGB", (800, 400), "white"); d = ImageDraw.Draw(im)
+            for x in range(4):
+                d.rectangle((100 + x * 60, 100, 140 + x * 60, 140), fill="#123")
+            d.ellipse((500, 100, 600, 200), fill="#e33"); im.save(run / "imagedeck" / "slides" / "02_t.png")
+            ed.save_picks(run, {"2": "edit", "3": "pic"})
+            f = run / ed.DIR / "02.html"; f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text("<style>body{margin:0}</style><section class='slide'><img data-crop='490,90,120,120' data-cut><div data-ink='90,90,340,150' style='position:absolute;left:90px;top:90px;font:700 40px sans-serif'>HHHH</div></section>", encoding="utf-8")
+            self.assertEqual(["2"], ed.build(run, notify=lambda *_a: None)["done"])
+            r = ed.result(run, "2"); t = next(i for i in r["items"] if i["k"] == "text")
+            self.assertAlmostEqual(100, t["x"], delta=8); self.assertAlmostEqual(220, t["w"], delta=24)
+            self.assertEqual("02_art1.png", next(i for i in r["items"] if i["k"] == "img")["file"])
+            a = Image.open(run / ed.DIR / "02_art1.png"); self.assertEqual((0, 255), (a.getpixel((2, 2))[3], a.getpixel((60, 60))[3]))
+            f.write_text("<section class='slide'><img src='https://a/b.png'>x</section>", encoding="utf-8")
+            self.assertIn("바깥 주소", ed.build(run, notify=lambda *_a: None)["failed"]["2"])
+            self.assertEqual("review", ed.status(run))
+
+    def test_parts(self):
+        import html_to_ppt as h
+        ang, st = h.gradient("linear-gradient(90deg, rgb(1, 2, 3), rgba(4, 5, 6, 0.5) 40%, rgb(7, 8, 9))", 100, 50)
+        self.assertEqual((90.0, [0.0, 0.4, 1.0]), (ang, [p for p, _c in st]))
+        self.assertIsNone(h.gradient("radial-gradient(red, blue)", 1, 1))
+        self.assertEqual(("Gmarket Sans TTF Bold", False), h.face("'Gmarket Sans TTF', Pretendard", 700))
+        self.assertEqual(("Pretendard SemiBold", False), h.face("Pretendard", 600))
+        self.assertEqual("rgb(128,128,128)", h._mix("rgb(255,255,255)", .5, "rgb(0,0,0)"))
+        self.assertEqual({0, 5}, {round(x) for x, _y in h._clip([(0, 0), (10, 0), (10, 10), (0, 10)], 0, 0, 5, 10)})
+
+    def test_pptx_uses_only_approved(self):
+        from pptx import Presentation
+        import editable_pptx as ed
+        H = HybridChromeSmoke("test_compose_pptx_native_chrome_plus_image_body")
+        with tempfile.TemporaryDirectory() as td:
+            run = H._run(td)
+            H._produce(run, imagedeck.bundle(run, imagedeck.resolve_skin("테마01", H.SKINS_DIR), wireframe_mode="off"))
+            doc = {"w": 100, "h": 50, "bg": "rgb(255,255,255)", "items": [{"k": "text", "x": 1, "y": 1, "w": 50, "h": 20, "lh": 20, "al": "left", "op": 1,
+                   "lines": [[{"t": "고칠 수 있는 본문", "font": "Pretendard", "wt": 400, "size": 16, "color": "rgb(0,0,0)", "it": False, "ul": False, "ls": 0}]]}]}
+            keys = [e["key"] for e in ed.entries(run)]
+            self.assertEqual([], imagedeck.compose_pptx(run)["editable_body"])
+            with mock.patch.object(ed, "approved", lambda _r: {keys[0]: doc}):
+                rep = imagedeck.compose_pptx(run)
+            self.assertEqual([keys[0]], rep["editable_body"])
+            text = "\n".join(s.text_frame.text for sl in Presentation(rep["out"]).slides for s in sl.shapes if s.has_text_frame)
+            self.assertEqual(1, text.count("고칠 수 있는 본문"))
+
+    def test_pptx_follows_dropped_subtitle_and_statement(self):
+        from pptx import Presentation
+        import page_structure
+        H = HybridChromeSmoke("test_compose_pptx_native_chrome_plus_image_body")
+        with tempfile.TemporaryDirectory() as td:
+            run = H._run(td)
+            man = imagedeck.bundle(run, imagedeck.resolve_skin("테마01", H.SKINS_DIR), wireframe_mode="off")
+            H._produce(run, man)
+            st = json.loads((run / "storyline.json").read_text(encoding="utf-8"))
+            div = next(str(s["n"]) for s in man["slides"] if s.get("deck_class") == "divider")
+            img = next(str(s["n"]) for s in man["slides"] if s.get("image_scope") == "body")
+            for s in st["slides"]:
+                if str(s["n"]) == div:
+                    s["title"], s["fields"] = "한 문장만 크게 둔다", {"statement": True}
+                if str(s["n"]) == img:
+                    s["message"] = "본문에 한 번만 나와야 하는 요지"
+            (run / "storyline.json").write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+            page_structure.save_pick(run, "drop")
+            prs = Presentation(imagedeck.compose_pptx(run)["out"])
+            all_ = [[s.text_frame.text for s in sl.shapes if s.has_text_frame] for sl in prs.slides]
+            self.assertEqual(1, sum(t == "본문에 한 번만 나와야 하는 요지" for sl in all_ for t in sl))
+            one = next(sl for sl in all_ if "한 문장만 크게 둔다" in sl)
+            self.assertEqual(["한 문장만 크게 둔다"], [t for t in one if t])
+
+    def test_wiring(self):
+        self.assertEqual("13", journey_folders.STAGE_FOLDER["editable_pptx_build"])
+        import substeps
+        self.assertEqual("edit_review", substeps.find("13", {"kind": "llm", "awaiting_human": "editable_review"}))
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            with mock.patch.object(server, "_validated_run_dir", lambda _i: run), mock.patch.object(server, "_past_12", lambda _r: False):
+                with self.assertRaises(server.RequestError):
+                    server.set_editable_pick("x", {"2": "pic", "3": "pic"})
+                with self.assertRaises(server.RequestError):
+                    server.start_ship("x")
+            with mock.patch.object(server, "_validated_run_dir", lambda _i: run), mock.patch.object(server, "_past_12", lambda _r: True), \
+                    mock.patch.object(server, "_start_job", lambda _r, a: {"ok": True, "args": a}):
+                self.assertEqual("pick", server._ship_turn(run, "c")["web"])
+                with self.assertRaises(server.RequestError):
+                    server.start_ship("x")
+                self.assertTrue(server.set_editable_pick("x", {"2": "pic", "3": "pic"})["ok"])
+                self.assertEqual("ready", server._ship_turn(run, "c")["web"])
+                self.assertIn("--pptx", server.start_ship("x")["args"])
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        for k in ('id="pptxSec"', "paintEditable();", '"/api/editable-review"', '"/api/ship-pptx"'):
             self.assertIn(k, page)
 
 

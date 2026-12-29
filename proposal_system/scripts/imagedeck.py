@@ -3995,7 +3995,7 @@ def _draw_html_forms(run: Path, pairs: list, slides: list[dict]) -> list[str]:
             try:
                 body_only = any(e.get("image_scope") == "body" for _s, e in group)
                 shots = _shoot_review_deck(deck, Path(tmp), w, h, body_only=body_only,
-                                           extra_css=_contract_accent_css(run) + page_structure.body_msg_css(run) + typoset.css(run) + theme_css(run)) if rz is _rasterize_real() \
+                                           extra_css=review_deck_css(run)) if rz is _rasterize_real() \
                     else rz.html_to_slide_pngs(deck, tmp, width_px=w, height_px=h)
             except Exception as exc:
                 notes.append(f"HTML 조판 장 찍기 실패({w}x{h}): {exc}")
@@ -4168,7 +4168,7 @@ def shoot_underlays(run: Path, only_via: "str | None" = None) -> dict:
             with tempfile.TemporaryDirectory() as tmp:
                 try:
                     shots = _shoot_review_deck(run / "deck.html", Path(tmp), w, h, body_only=body_only,
-                                               extra_css=_contract_accent_css(run) + page_structure.body_msg_css(run) + typoset.css(run) + theme_css(run),
+                                               extra_css=review_deck_css(run),
                                                **({"js": box_look.SKETCH_JS} if sketch else {}))
                 except Exception as exc:
                     rep["notes"].append(f"「배치 가안」(「템플릿 슬라이드」) 찍기 실패({w}x{h}): {exc}")
@@ -4362,6 +4362,10 @@ def _contract_accent_css(run: Path) -> str:
     return (f":root{{--accent:{a};--c-section-default:{a};{look.family_decls(a)}}}"
             f".cp-pillar__n,.cp-agenda__n,.card h4,.twocol b,.cp-flow__n{{color:var(--accent-strong)!important}}"
             f"table thead th{{background:var(--accent-strong)!important;color:var(--on-accent)!important}}")
+
+
+def review_deck_css(run: Path) -> str:
+    return _contract_accent_css(run) + page_structure.body_msg_css(run) + typoset.css(run) + theme_css(run)
 
 
 def _shoot_review_deck(deck: Path, out: Path, w: int, h: int, body_only: bool = False,
@@ -4641,7 +4645,7 @@ def _theme_html_shots(run: Path, skin: dict, dims: dict, slides: list, picks: li
             with tempfile.TemporaryDirectory() as tmp:
                 shots = _shoot_review_deck(deck, Path(tmp), int(px["w"]), int(px["h"]),
                                            body_only=lay["image"] == "body",
-                                           extra_css=_contract_accent_css(run) + page_structure.body_msg_css(run) + typoset.css(run) + theme_css(run))
+                                           extra_css=review_deck_css(run))
                 if 1 <= pos <= len(shots):
                     dst = shot_dir / f"{int(pos):02d}.png"
                     shutil.copyfile(shots[pos - 1], dst)
@@ -5074,6 +5078,19 @@ def _decor_pptx(sl, px, W: int, H: int, fw: int, resolved: list[dict]) -> None:
             _picture_alpha(pic, d["opacity"])
 
 
+def _weighted_fonts(prs) -> None:
+    import html_to_ppt
+    from pptx.oxml.ns import qn
+    for sl in prs.slides:
+        for rp in sl._element.iter(qn("a:rPr")):
+            faces = [f for f in (rp.find(qn("a:latin")), rp.find(qn("a:ea"))) if f is not None and str(f.get("typeface") or "") == "Gmarket Sans TTF"]
+            if faces:
+                name, _b = html_to_ppt.face("Gmarket Sans TTF", 700 if rp.get("b") == "1" else 500)
+                rp.set("b", "0")
+                for f in faces:
+                    f.set("typeface", name)
+
+
 def compose_pptx(run: Path) -> dict:
     run = Path(run)
     manifest_path = run / MANIFEST_NAME
@@ -5148,6 +5165,8 @@ def compose_pptx(run: Path) -> dict:
     if lost_bg:
         warnings.append(f"배경이 정해지지 않은 장: {background_plan.fmt_slides(lost_bg)} - 종전 틀로 그렸다")
     mode, moved = notes_mode(run), []
+    import editable_pptx
+    ed_ok, edited = editable_pptx.approved(run), []
 
     def _flags_pptx(sl, fw, y, flags):
 
@@ -5181,8 +5200,12 @@ def compose_pptx(run: Path) -> dict:
                           size=pt(20), color=color, family=family, bold=True, align="right")
         _flags_pptx(sl, fw, fw + hh - 42, flags)
 
+    drop_sub = page_structure.drop(run)
+
     def _chrome_header_pptx(sl, colors, fw, hh, slide_data, flags):
         c = colors.get
+        if drop_sub:
+            slide_data = {**slide_data, "message": ""}
         if hh <= 0:
             return
         bg_ = slide_data.get("_background") or {}
@@ -5336,9 +5359,11 @@ def compose_pptx(run: Path) -> dict:
             bid_no = fields.get("bid_no") or meta.get("bid_no") or meta.get("bid") or ""
             _lab, _no = _cover_label(slide_data, meta, run)
             label = _lab + (f" · {_no}" if _no else "")
-            prim.add_text(sl, px(110), px(H - 380), px(W - 400), px(34), label,
+            _ct = str(slide_data.get("title") or project)
+            _up = 100 * (sum(max(1, -(-len(ln) * 76 * .86 // (W - 400))) for ln in _ct.splitlines()) - 1)
+            prim.add_text(sl, px(110), px(H - 380 - _up), px(W - 400), px(34), label,
                           size=pt(22), color=c("accent", "E8590C"), family=family, bold=True)
-            tb = prim.add_textbox(sl, px(110), px(H - 336), px(W - 400), px(120))
+            tb = prim.add_textbox(sl, px(110), px(H - 336 - _up), px(W - 400), px(120 + _up))
             for i, line in enumerate(str(slide_data.get("title") or project).splitlines()):
                 prim.write_para(tb.text_frame, line, size=pt(76),
                                 color=c("ink_deep", "0F2438") if light else "FFFFFF",
@@ -5390,6 +5415,20 @@ def compose_pptx(run: Path) -> dict:
             warnings.append(_undrawn(s))
             _chrome_header_pptx(sl, colors, fw, hh, slide_data, s.get("flags") or [])
             _chrome_footer_pptx(sl, colors, fw, fh, page)
+            continue
+
+        if s.get("render") == "html" and fields.get("statement"):
+            html_native += 1
+            if not plan_pic:
+                prim.add_rect(sl, 0, 0, prim.EMU_W_IN, prim.EMU_H_IN, fill=c("ink_deep", "0F2438"))
+            text = str(fields.get("section_title") or slide_data.get("title") or "")
+            size = 64 if len(text) <= 80 else 52
+            rows_ = max(1, -(-len(text) * size * .92 // (W * .74)))
+            half = rows_ * size * 1.3 / 2
+            prim.add_text(sl, px(W * .11), px(H / 2 - half), px(W * .78), px(half * 2), text, size=pt(size), color="FFFFFF",
+                          family=family, bold=True, align="center", anchor="middle")
+            for yy in (H / 2 - half - 40, H / 2 + half + 36):
+                prim.add_rect(sl, px(W / 2 - 60), px(yy), px(120), px(4), fill="FFFFFF")
             continue
 
         if s.get("render") == "html":
@@ -5444,12 +5483,36 @@ def compose_pptx(run: Path) -> dict:
         bm = s.get("body_margin") or {}
         bx, btop = int(bm.get("x") or 0), int(bm.get("top") or 0)
         _chrome_header_pptx(sl, colors, fw, hh, slide_data, s.get("flags") or [])
-        if img.exists():
+        ed_key = str(s["n"]) + (str(s.get("variant") or "") if s.get("content_split") else "")
+        if _closing_text_only(s, slide_data) and not _fe:
+            html_native += 1
+            if page_structure.drop(run) and slide_data.get("message"):
+                _dk = (slide_data.get("_background") or {}).get("kind") == "dark"
+                prim.add_text(sl, px(fw + bx), px(fw + hh + btop), px(int(epx.get("w") or 0)), px(int(epx.get("h") or 0)), str(slide_data["message"]),
+                              size=pt(34), color="FFFFFF" if _dk else c("ink", "16324C"), family=family, bold=True, align="center", anchor="middle")
+        elif ed_key in ed_ok:
+            import html_to_ppt
+            doc, E = ed_ok[ed_key], 914400 * S
+            html_to_ppt.place_body(sl, doc, run / editable_pptx.DIR, ox=(fw + bx) * E, oy=(fw + hh + btop) * E, U=E)
+            edited.append(ed_key)
+        elif img.exists():
             used += 1
             sl.shapes.add_picture(str(img), Emu(int(px(fw + bx) * 914400)),
                                   Emu(int(px(fw + hh + btop) * 914400)),
                                   width=Emu(int(px(int(epx.get("w") or 0)) * 914400)),
                                   height=Emu(int(px(int(epx.get("h") or 0)) * 914400)))
+
+            _kmo = "" if s.get("render") == "html_form" or _fe else page_structure.overlay_msg(run, slide_data, slides_dir / s["out_name"])
+            if _kmo:
+                _oh, _ow = page_structure.OVERLAY_H, int(epx.get("w") or 0)
+                _form = key_message.form(run)
+                _oy = fw + hh + btop + (int(epx.get("h") or 0) - _oh if _form == "below" else 0)
+                _bar = _form == "band"
+                _fill_alpha(prim.add_rect(sl, px(fw + bx), px(_oy), px(_ow), px(_oh), fill="FFFFFF"), .94)
+                if _bar:
+                    prim.add_rect(sl, px(fw + bx), px(_oy), px(8), px(_oh), fill=c("accent", "1B7A88"))
+                prim.add_text(sl, px(fw + bx + 32), px(_oy), px(_ow - 64), px(_oh), _kmo, size=pt(30), color="1A1A1A", family=family,
+                              bold=True, align="left" if _bar else "center", anchor="middle")
         else:
             missing.append(s["out_name"])
             prim.add_rect(sl, px(fw + bx), px(fw + hh + btop),
@@ -5461,11 +5524,12 @@ def compose_pptx(run: Path) -> dict:
                           color="AA3333", family=family, align="center")
         _chrome_footer_pptx(sl, colors, fw, fh, page)
 
+    _weighted_fonts(prs)
     out = run / COMPOSE_PPTX
     prs.save(str(out))
     warnings = list(dict.fromkeys(warnings))
     return {"out": str(out), "slides": total, "images_used": used, "missing": missing,
-            "html_native": html_native, "editable_chrome": True, "warnings": warnings,
+            "html_native": html_native, "editable_chrome": True, "editable_body": edited, "warnings": warnings,
             "notes_moved": moved, "notes_mode": mode,
 
             "deck_overrides_applied": [d["n"] for d in deck_overrides],

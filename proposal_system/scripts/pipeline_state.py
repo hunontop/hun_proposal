@@ -120,6 +120,7 @@ STAGE_LABEL = {
     "imagedeck_compose": "조립 (이미지 + 「슬라이드 프레임」)",
     "deck_review_bundle": "덱 평가 프롬프트 묶기 (승인 전)",
     "deck_review": "덱 평가 받아 보기",
+    "editable_pptx_build": "고른 슬라이드를 PPT 글상자·도형으로 바꾸기",
     "approve": "승인",
 }
 
@@ -2007,9 +2008,20 @@ def _next_step(
             "review": review,
         }
 
+    ed_st = None
+    if is_image_route:
+        import editable_pptx
+        ed_st = editable_pptx.status(run)
+        ed_step = editable_pptx.step(run, rid, "secure" if mode == "secure" else "direct", _py())
+        if ed_step:
+            return ed_step
+        if ed_st == "ready" and "approve" in stages:
+            return {"kind": "command", "stage": "approve", "command": f"{_py()} ship --run {rid} --pptx",
+                    "why": "13에서 고른 것이 정해졌다 — PPTX를 (다시) 만들 차례다. 사람이 13 화면의 PPTX 만들기 버튼을 누르거나 채팅으로 말하면 만든다."}
     if "approve" not in stages:
-        return {"kind": "command", "stage": "approve",
+        return {"kind": "command", "stage": "approve", **({"substep": "edit_pick"} if ed_st == "pick" else {}),
                 "why": ("12 확인은 끝났다 — PPTX는 아직 만들지 않았다. 출하는 사람이 정한다: 사용자가 PPTX를 원한다고 말하면 만든다"
+                        + (" · 만들기 전에 본문을 PowerPoint에서 고칠 수 있게 할 슬라이드를 13 화면에서 고를 수 있다고 알린다(안 고르면 본문은 그림)" if ed_st == "pick" else "")
                         + (" (「확인 필요」가 남아 있으면 ship이 목록을 보인다)." if review_needed_total(run) else ".")),
                 "command": f"{_py()} ship --run {rid} --pptx"}
 
@@ -2214,6 +2226,7 @@ _WEB_CHOICE_FILES = {
     "theme_mode.json": "07 레퍼런스 반영 방식", "theme_check.json": "07 에이전트 자기 대조",
     "key_message_pick.json": "07 핵심 문장 모양", "ref_check_07_pick.json": "07 레퍼런스와 다른 것(고치기·이대로)",
     "ref_check_11_pick.json": "11 레퍼런스와 다른 것(고치기·이대로)",
+    "editable_pptx_pick.json": "13 고칠 수 있게 할 슬라이드", "editable_pptx_review.json": "13 PPT로 옮긴 결과 확인",
     "font_pick.json": "07 글꼴", "review_choice.json": "05 검토 의견(누가 검토)",
 }
 
