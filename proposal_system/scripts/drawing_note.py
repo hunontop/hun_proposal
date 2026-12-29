@@ -11,7 +11,7 @@ HEADER = "## 그리기 설명"
 _END = "(그리기 설명 끝)"
 _LEAD = ("이 슬라이드를 어떻게 그릴지 정한 설명이다. 이 글의 문장을 이미지에 글자로 쓰지 않는다. 들어갈 글·핵심 문장·배치·바탕·색·크기·"
          "레퍼런스 규칙과 다르면 그 규칙을 따른다.")
-_USED = re.compile(r"^\s*[-*]?\s*참고한 카드\s*[:：]\s*(.*)$")
+_USED = re.compile(r"^\s*[-*]?\s*참고한 카드\s*[:：]")
 _ANCHOR = "불일치 = collect 불합격)\n"
 
 
@@ -29,14 +29,9 @@ def newest(src: Path, run: Path, n: Any) -> float:
 
 
 def parse(raw: str) -> dict:
-    keep, cards = [], []
-    for line in str(raw or "").replace("\r\n", "\n").split("\n"):
-        m = _USED.match(line)
-        if m:
-            cards += [c.strip(" `[]") for c in re.split(r"[,、]", m[1]) if c.strip(" `[]") and c.strip(" `[].") != "없음"]
-        elif not line.strip().startswith("```"):
-            keep.append(re.sub(r"^\s*#+\s*", "", line))
-    return {"text": re.sub(r"\n{3,}", "\n\n", "\n".join(keep)).strip(), "cards": cards}
+    keep = [re.sub(r"^\s*#+\s*", "", line) for line in str(raw or "").replace("\r\n", "\n").split("\n")
+            if not _USED.match(line) and not line.strip().startswith("```")]
+    return {"text": re.sub(r"\n{3,}", "\n\n", "\n".join(keep)).strip()}
 
 
 def problems(text: str, slugs: "list[str] | None" = None) -> list[str]:
@@ -47,7 +42,7 @@ def problems(text: str, slugs: "list[str] | None" = None) -> list[str]:
         out.append("「그리기 설명」에 색 코드가 있다 — 색은 키 컬러 규칙이 정한다")
     named = [s for s in slugs or [] if s and "-" in s and s in text]
     if named:
-        out.append(f"「그리기 설명」 본문에 카드 이름이 있다({', '.join(named)}) — 뜻을 풀어 쓰고, 이름은 「참고한 카드:」 줄에만 적는다")
+        out.append(f"「그리기 설명」 에 카드 이름이 있다({', '.join(named)}) — 이 슬라이드의 내용과 가안만 보고 쓴다")
     return out
 
 
@@ -66,7 +61,7 @@ def load(run: "Path | None", n: Any, wf_slide: "dict | None", via: "str | None")
 def meta(d: "dict | None") -> "dict | None":
     if not d:
         return None
-    return {"source": d["source"], "cards": d["cards"], "used": not d["problems"], **({"problems": d["problems"]} if d["problems"] else {})}
+    return {"source": d["source"], "used": not d["problems"], **({"problems": d["problems"]} if d["problems"] else {})}
 
 
 def put(body: str, d: "dict | None") -> str:
@@ -86,10 +81,9 @@ def ask(n: Any, early: str = "") -> str:
         "## 「그리기 설명」도 쓴다",
         f"가안을 다 짠 뒤 `drawn/{note_name(n)}`에 **이 슬라이드를 어떻게 그릴지** 3~6문장으로 쓴다. 이미지 모델이 이 글을 그대로 읽는다.",
         "- 쓸 것: 가장 먼저 눈에 들어와야 할 것, 칸마다 어울리는 삽화·아이콘, 칸 사이의 관계를 보이는 방법, 강조와 여백.",
-        "- 방금 짠 가안과 맞게 쓴다. 칸을 더하거나 옮기라는 말은 쓰지 않는다.",
+        "- 이 슬라이드의 내용과 방금 짠 가안만 보고 쓴다. 칸을 더하거나 옮기라는 말은 쓰지 않는다.",
         "- 슬라이드 바탕은 덱 전체가 같다 — 바탕색이나 배경 풍경을 바꾸는 말은 쓰지 않는다. 삽화는 칸 안에 둔다.",
         "- 슬라이드에 들어갈 글·핵심 문장·색·크기·레퍼런스는 이미지 지시문에 따로 실린다 — 되풀이하거나 바꾸지 않는다.",
-        "- 지식 카드에서 도움이 된 것은 이 슬라이드에 맞게 풀어 쓴다. 마지막 줄에 `참고한 카드: 이름, 이름`(없으면 `참고한 카드: 없음`)을 적는다 — 이 줄은 기록에만 남는다.",
         *([f"- 배치를 정할 때 적어 둔 생각: {early}"] if early else []),
     ])
 

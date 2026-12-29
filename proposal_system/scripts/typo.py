@@ -55,13 +55,14 @@ def _read_font(data: bytes, base: int = 0) -> "dict | None":
     if not fam_list:
         return None
     weight, hangul = 400, False
+    single = [x for x in names.get(1) or [] if x not in fam_list]
     if b"OS/2" in tables:
         o2, ln2 = tables[b"OS/2"]
         weight = struct.unpack(">H", data[o2 + 4:o2 + 6])[0]
         if ln2 >= 58:
             r2 = struct.unpack(">I", data[o2 + 46:o2 + 50])[0]
             hangul = bool(r2 & (1 << 24))
-    return {"families": fam_list, "weight": int(weight), "hangul": hangul}
+    return {"families": fam_list, "weight": int(weight), "hangul": hangul, "single": single}
 
 
 def scan_installed() -> dict[str, dict]:
@@ -86,9 +87,42 @@ def scan_installed() -> dict[str, dict]:
                     e = fams.setdefault(main, {"weights": set(), "aliases": set()})
                     e["weights"].add(info["weight"])
                     e["aliases"].update(x for x in info["families"] if x != main)
+                    e.setdefault("single", {}).update({x: info["weight"] for x in info["single"] if x.isascii() or not any(y.isascii() for y in info["single"])})
             except Exception:
                 continue
-    return {k: {"weights": sorted(v["weights"]), "aliases": sorted(v["aliases"])} for k, v in sorted(fams.items())}
+    return {k: {"weights": sorted(v["weights"]), "aliases": sorted(v["aliases"]), "single": v.get("single") or {}} for k, v in sorted(fams.items())}
+
+
+_USABLE_JS = """names => { const c = document.createElement('canvas').getContext('2d'), t = '가나다라 힣글꼴 확인 ABCgjy 0123';
+  const w = (f, b) => { c.font = `40px ${f ? `"${f}", ` : ''}${b}`; return c.measureText(t).width; };
+  return names.filter(n => ['monospace', 'serif'].some(b => Math.abs(w(n, b) - w('', b)) > 0.5)); }"""
+
+
+def usable_names(names: "list[str]") -> "set[str] | None":
+    try:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            try:
+                pg = b.new_page()
+                return set(pg.evaluate(_USABLE_JS, names))
+            finally:
+                b.close()
+    except Exception:
+        return None
+
+
+def keep_usable(fams: dict[str, dict], usable=usable_names) -> dict[str, dict]:
+    ok = usable([*fams, *(s for v in fams.values() for s in v.get("single") or {})])
+    out: dict[str, dict] = {}
+    for k, v in fams.items():
+        if ok is None or k in ok:
+            out[k] = {"weights": v["weights"], "aliases": v["aliases"]}
+            continue
+        for s, w in (v.get("single") or {}).items():
+            if s in ok:
+                out[s] = {"weights": [w], "aliases": []}
+    return dict(sorted(out.items()))
 
 
 def state(run: Path) -> dict:
@@ -107,7 +141,7 @@ def save_families(run: Path, fams: dict[str, dict]) -> None:
 
 
 def recheck(run: Path) -> dict[str, dict]:
-    fams = scan_installed()
+    fams = keep_usable(scan_installed())
     save_families(run, fams)
     return fams
 
@@ -124,11 +158,9 @@ def match(run: Path, name: Any) -> "str | None":
     for fam, info in fams.items():
         if norm(fam) == want or any(norm(a) == want for a in info.get("aliases") or []):
             return fam
-    for fam, info in fams.items():
-        nf = norm(fam)
-        if len(want) >= 4 and (nf.startswith(want) or want.startswith(nf)):
-            return fam
-    return None
+    near = [f for f in fams if len(want) >= 4 and (norm(f).startswith(want) or want.startswith(norm(f)))]
+
+    return min(near, key=lambda f: min((abs(w - 400) for w in fams[f].get("weights") or [400]), default=0)) if near else None
 
 
 def nearest_weight(run: Path, fam: "str | None", want: "int | None") -> "int | None":

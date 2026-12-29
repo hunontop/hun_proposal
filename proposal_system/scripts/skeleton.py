@@ -147,6 +147,7 @@ def _mk_axis_slide(
     n: int, section: str, title: str, message: str, template_id: str | None, *,
     band: list[int], fields: dict[str, Any] | None = None,
     supports_axis: str | None = None, note: str | None = None, mandatory: bool = False,
+    overlaps: str | None = None,
 ) -> dict[str, Any]:
     slide: dict[str, Any] = {
         "n": n, "section": section, "title": title, "message": message,
@@ -160,6 +161,8 @@ def _mk_axis_slide(
         slide["supports_axis"] = supports_axis
     if mandatory:
         slide["mandatory"] = True
+    if overlaps:
+        slide["overlaps"] = overlaps
     if note:
         slide["note"] = note
     return slide
@@ -208,7 +211,7 @@ def _build_axis_skeleton(
                     n, "전략", f"[예시][{aid}] {a.get('message', '전략 축')}",
                     a.get("message", ""), "strategy_pillars",
                     band=THIN_BAND, fields=ex_fields.get("strategy_pillars"),
-                    supports_axis=aid,
+                    supports_axis=aid, overlaps=str(a.get("form_section") or "").strip() or None,
                     note=f"전략 축 {aid} — Level 2 서사 자유(사업내용 부문 내부).{ev_note}"))
                 for s in (a.get("evidence_slots") or []) if evidence_slides else []:
                     if not isinstance(s, dict):

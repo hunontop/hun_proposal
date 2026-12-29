@@ -154,6 +154,8 @@ def run_test(route: "str | None" = None, timeout: int = 900) -> dict:
     res = {"ok": dims == (1600, 900), "route": route, "file": str(out) if out.is_file() else None,
            "px": list(dims) if dims else None, "seconds": round((datetime.now() - t0).total_seconds()),
            "at": datetime.now().isoformat(timespec="seconds")}
+    if not res["ok"] and meta.get("error"):
+        res["why"] = str(meta["error"])
     if chosen() == route:
         record_test(res)
     return res

@@ -285,7 +285,10 @@ def r_cover(slide, f):
     title_raw = slide.get("title") or f.get("project_title", "")
     return (f'<div class="slide__eyebrow">{_esc(f.get("visual_subject",""))}</div>'
             f'<h1 class="slide__title{_title_fit_class(title_raw)}">{_esc(title_raw)}</h1>'
-            f'<div class="slide__msg">{_esc(slide.get("key_message") or f.get("concept_message",""))}</div>')
+            f'<div class="slide__msg">{_esc(slide.get("key_message") or f.get("concept_message",""))}</div>'
+
+            + ("".join(f'<div class="slide__info">{_esc(x)}</div>' for x in _body(slide)
+                       if str(x).strip() and str(x).strip() not in (str(title_raw).strip(), str(slide.get("key_message") or "").strip()))))
 
 
 def _body(slide):

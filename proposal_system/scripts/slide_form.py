@@ -330,7 +330,7 @@ UNDERLAY_NOTE = ("## 이 「맞춤 슬라이드」는 그림 장의 「배치 �
 
                  "- **칸 크기는 들어갈 글·삽화의 양에 맞춘다** — 「배치 가안」의 빈 공간도 그림에 「정답」으로 읽힌다. 글이 적은 칸을 "
                  "크게 잡지 말고, 캔버스를 고르게 채운다.\n"
-                 "- 점선 빈 네모는 **삽화가 들어갈 자리에만** 쓴다(그 안에 무엇이 들어갈지 한두 낱말로 적는다). 글 자리는 비우지 "
+                 "- 점선 빈 네모는 **삽화가 들어갈 자리에만** 쓴다. 그 안에는 `삽화: 집`처럼 「삽화:」를 앞에 붙여 무엇을 그릴지 한두 낱말로 적는다(이 표시가 없으면 그 말이 이미지에 글자로 찍힌다). 글 자리는 비우지 "
                  "않는다 — 원문에 없는 칸은 만들지 않는다.\n"
                  "- **색은 그림이 정한다** — 「배치 가안」은 회색·검정 무채색으로만 칠한다(키 컬러로 배지를 칠하면 그 한 색이 그림에 "
                  "묶인다). 뜻이 갈리는 칸(사람/AI/코드 같은 주체, 단계)은 색 대신 칸 이름으로 구분해 둔다.\n")
@@ -343,7 +343,7 @@ def drawn_missing(run: Path) -> list[str]:
 DRAWN_VARS = {"--accent", "--accent-strong", "--accent-soft", "--accent-line", "--on-accent"}
 
 
-def check_drawn(text: str) -> list[str]:
+def check_drawn(text: str, extra_vars: "set[str] | None" = None) -> list[str]:
     import re
     probs = []
     low = text.lower()
@@ -355,7 +355,7 @@ def check_drawn(text: str) -> list[str]:
         if f'src="{bad}' in low or f"url({bad}" in low or f"href=\"{bad}" in low:
             probs.append("바깥 주소를 불러온다 — 그림·글꼴·스크립트는 파일 안에 넣는다")
             break
-    known = DRAWN_VARS | set(re.findall(r"(--[\w-]+)\s*:", text)) | set(re.findall(r"setProperty\(\s*['\"](--[\w-]+)", text))
+    known = DRAWN_VARS | (extra_vars or set()) | set(re.findall(r"(--[\w-]+)\s*:", text)) | set(re.findall(r"setProperty\(\s*['\"](--[\w-]+)", text))
     lost = sorted(set(re.findall(r"var\(\s*(--[\w-]+)\s*\)", text)) - known)
     if lost:
         probs.append(f"정해지지 않은 색 변수를 쓴다({', '.join(lost)}) — 그대로 찍으면 검게 나온다. 색 가족 변수를 쓰거나 <style>에 값을 정한다")

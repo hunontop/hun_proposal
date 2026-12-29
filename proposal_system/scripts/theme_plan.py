@@ -176,7 +176,10 @@ def build_prompt(run: Path) -> str:
         roles = " · ".join(f"{page_structure.ROLES[k]} = {v}쪽" for k, v in rs.items())
     except Exception:
         pass
-    cards = "\n".join(f"- {k}: {v}" for k, v in CARDS.items())
+    import design_knowledge_cards
+    have = [k for k in CARDS if design_knowledge_cards.has_card(k)]
+    cards = "\n".join(f"- {k}: {v}" if k in have else f"- {v}" for k, v in CARDS.items())
+    eg = lambda k: f', "cards": ["{k}"]' if k in have else ""
     return f"""# 테마 구성 계획 — 06에서 07로 넘어가며 내용 기반으로
 
 이 덱에 **테마 종류가 몇 개 필요한지**(1~{MAX_THEMES}개) 내용을 보고 정하고, 종류마다 쓸 장·기준 레퍼런스 쪽을 적는다.
@@ -197,8 +200,8 @@ def build_prompt(run: Path) -> str:
 ```json
 {{"why": "본문 무게가 고르고 전환점이 셋이라 3종",
   "themes": [
-    {{"name": "표지·간지", "slides": "1,13", "ref_pages": "1", "look": "짙은 남색 유채색 그라디언트", "why": "전환점", "cards": ["그라디언트-배경은-역할별로"]}},
-    {{"name": "본문", "slides": "2-12", "ref_pages": "9", "look": "밝은 무채색 바탕 + 강조색 하나", "why": "읽는 장", "cards": ["강조는-소수에만-준다"]}}
+    {{"name": "표지·간지", "slides": "1,13", "ref_pages": "1", "look": "짙은 남색 유채색 그라디언트", "why": "전환점"{eg("그라디언트-배경은-역할별로")}}},
+    {{"name": "본문", "slides": "2-12", "ref_pages": "9", "look": "밝은 무채색 바탕 + 강조색 하나", "why": "읽는 장"{eg("강조는-소수에만-준다")}}}
   ]}}
 ```
 저장한 뒤 go. 나누지 않기로 했으면(테마 하나) 그대로 하나만 적는다.

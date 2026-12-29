@@ -139,7 +139,8 @@ def items_to_bids(items: list[dict]) -> list[dict]:
 def dday_label(close: str, now) -> tuple[str, float]:
     import datetime as _dt
     try:
-        close_dt = _dt.datetime.strptime((close or "")[:16], "%Y-%m-%d %H:%M")
+        text = (close or "")[:16]
+        close_dt = _dt.datetime.strptime(text + " 23:59" if len(text) == 10 else text, "%Y-%m-%d %H:%M")
     except (TypeError, ValueError):
         return "-", float(10**9)
     delta = close_dt - now

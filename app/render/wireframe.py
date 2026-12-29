@@ -226,12 +226,28 @@ _MERGE_KEYS = ("frame", "preset", "rendition", "layout_group", "variation_reason
                "motion")
 
 
-def merge_into_deck(deck: dict, wf: dict) -> int:
+OWN_SHAPE = ("cover_slide", "closing_thanks", "section_divider")
+
+
+def own_shape(slide: dict) -> bool:
+    f = slide.get("fields") if isinstance(slide.get("fields"), dict) else {}
+    return str(slide.get("template_id") or "") in OWN_SHAPE or bool(f.get("statement"))
+
+
+def merge_into_deck(deck: dict, wf: dict, base: "dict | None" = None) -> int:
     deck_by_id = {str(s.get("slide_id")): s for s in deck.get("slides", [])}
+    before = {str(s.get("slide_id")): s for s in (base or {}).get("slides", []) if isinstance(s, dict)}
+    for sid, slide in deck_by_id.items():
+        if "wireframe_selected_by" not in slide:
+            continue
+        for k in (*_MERGE_KEYS, "wireframe_selected_by"):
+            slide.pop(k, None)
+            if k in before.get(sid, {}):
+                slide[k] = before[sid][k]
     applied = 0
     for ent in wf.get("slides", []):
         slide = deck_by_id.get(str(ent.get("slide_id")))
-        if slide is None:
+        if slide is None or own_shape(slide):
             continue
         for k in _MERGE_KEYS:
             if ent.get(k) is not None:
@@ -354,7 +370,7 @@ def build_prompt(deck: dict, message_map: "dict | None" = None, *,
         "- 장별 frame×piece 결정에 적용한 카드를 `knowledge_cards`로 인용하라(적용 없으면 생략).",
         "  원칙과 어긋난 결정은 그 이유를 notes에 남겨라.",
         "- 장마다 `drawing_note`에 **어떻게 그리면 좋은지** 1~3문장으로 적어라(무엇이 먼저 보이고, 어떤 삽화·아이콘이 어울리는지).",
-        "  고른 카드는 이 장에 맞게 풀어 쓰고 카드 이름은 적지 않는다. 화면에 들어갈 글·색·배경은 적지 않는다. 표지·간지·목차는 생략한다.",
+        "  이 장의 내용과 배치만 보고 쓴다(카드는 배치를 고를 때 쓴다). 화면에 들어갈 글·색·배경은 적지 않는다. 표지·간지·목차는 생략한다.",
         "",
         "## 전개 꼴 `flow` — 장마다 하나",
         "형태보다 **이 장이 어떤 순서로 읽히는가**를 먼저 정하라. 고르는 순서 = build 후보 → walk → 나머지.",
@@ -384,6 +400,9 @@ def build_prompt(deck: dict, message_map: "dict | None" = None, *,
         "## 동결된 내용 (deck.json 발췌 — slide_id·role·title·key_message·fields)",
     ]
     for s in deck.get("slides", []):
+        if own_shape(s):
+            parts.append(f"### slide {s.get('slide_id')} — 전용 모양으로 그린다(배치를 적지 않는다): {s.get('title')}")
+            continue
         parts.append(f"### slide {s.get('slide_id')} — role={s.get('role')} · 현행 template={s.get('template_id')}")
         parts.append(f"제목: {s.get('title')}")
         if s.get("key_message"):

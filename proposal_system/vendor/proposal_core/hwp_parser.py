@@ -101,6 +101,12 @@ def extract_text_hwpx(path: str) -> str:
 
 
 def extract_any(path: str) -> str:
+    with open(path, "rb") as f:
+        head = f.read(8)
+    if head.startswith(b"\xd0\xcf\x11\xe0"):
+        return extract_text(path)
+    if head.startswith(b"PK\x03\x04"):
+        return extract_text_hwpx(path)
     return extract_text_hwpx(path) if path.lower().endswith(".hwpx") else extract_text(path)
 
 

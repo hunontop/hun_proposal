@@ -2053,6 +2053,8 @@ def _go_next(run: Path) -> dict:
             return {"can": False, "who": "session", "busy": True, "why": "지금 에이전트(채팅)의 go가 진행 중입니다 - 끝나면 이 화면이 다음 할 일을 보여 줍니다."}
     except OSError:
         pass
+    if imagedeck.producing(run):
+        return {"can": False, "who": "session", "busy": True, "drawing": True, "note": imagedeck.producing_note(run), "why": "지금 이미지를 그리고 있습니다 - 끝나면 이 화면이 다음 할 일을 보여 줍니다."}
     try:
         nxt = pipeline_state.resolve(run).get("next") or {}
     except Exception as exc:
@@ -2271,12 +2273,15 @@ def start_notice_run(bid_no) -> dict:
             return Path(p).resolve().relative_to(ROOT).as_posix()
         except ValueError:
             return str(p)
+    detail["locked"] = [p for p in detail["files"] if our_info.is_locked(p)]
     brief = BRIEFS / f"{name}.md"
     brief.write_text(open_notices.brief_text(bid, detail, rel), encoding="utf-8")
     proc = _pipeline("start", "--brief", str(brief), "--mode", "direct", "--run-name", name, "--selected-by", "dashboard")
     if proc.returncode != 0 or not (RUNS / name).is_dir():
         raise RequestError("착수하지 못했습니다: " + (proc.stderr or proc.stdout)[-400:])
     got = f"본문 {'받음' if detail['body'] else '못 받음'} · 첨부 {len(detail['files'])}개"
+    if detail["locked"]:
+        got += f" · {', '.join(Path(p).name for p in detail['locked'])}은 잠긴 문서라 앞부분만 읽힙니다. 나머지는 AI가 원문 「바로보기」에서 옮깁니다"
     return {"ok": True, "run": name, "url": url, "brief": rel(brief),
             "next": f"착수했습니다({got}). 에이전트에게 “{name} run go”라고 하면 이어 갑니다."}
 
@@ -2368,9 +2373,10 @@ def _skeleton_view(run: Path) -> "dict | None":
                             "template_id": s["template_id"], "example": False, "bullets": s["body"]} for s in deck]}
     return {"scenario": (doc.get("meta") or {}).get("scenario"),
             "editable": not (run / "storyline.json").is_file(),
+            "uncovered": our_info.uncovered_criteria(run),
             "slides": [{"src": s.get("n"), "section": s.get("section") or "", "title": s.get("title") or "",
                         "message": s.get("message") or "", "template_id": s.get("template_id") or "",
-                        "example": bool(s.get("example")), "bullets": len(s.get("bullets") or [])} for s in slides]}
+                        "example": bool(s.get("example")), "overlaps": s.get("overlaps") or "", "bullets": len(s.get("bullets") or [])} for s in slides]}
 
 
 def save_skeleton(run_id, rows) -> dict:

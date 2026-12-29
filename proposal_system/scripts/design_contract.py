@@ -246,7 +246,9 @@ def build(run: Path, *, brief: dict[str, Any] | None, skins_dir: Path) -> dict[s
 
 
     accent_rec = None
-    if borrowed_path is None and not (isinstance(overrides.get("colors"), dict) and overrides["colors"].get("accent")):
+
+    auto_skin = not full_skin and "institution_research" in str((brief.get("skin") or {}).get("source") or "")
+    if (borrowed_path is None or auto_skin) and not (isinstance(overrides.get("colors"), dict) and overrides["colors"].get("accent")):
         try:
             import look
             accent_rec = look.recommended(run)

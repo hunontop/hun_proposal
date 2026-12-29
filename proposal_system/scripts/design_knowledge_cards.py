@@ -177,6 +177,11 @@ def _find_card_file(vault: Path, name: str) -> "tuple[Path, str] | None":
     return None
 
 
+def has_card(name: str) -> bool:
+    vault = _vault_dir()
+    return bool(vault and _find_card_file(vault, re.sub(r"\s+", "-", str(name).strip())))
+
+
 def load_card(name: str, *, vault: "Path | None" = None) -> dict:
     if vault is None:
         vault = _vault_dir()
@@ -266,7 +271,7 @@ def reference_block(carry: dict) -> str:
         return ""
     lines = [
         CARRY_HEADER,
-        "배치를 정할 때 고른 카드다. **선택지일 뿐이다** — 이 슬라이드에 도움이 되는 부분만 쓰고, 맞지 않으면 쓰지 않는다. "
+        "「배치 가안」의 칸과 순서를 정할 때 참고한다. **선택지일 뿐이다** — 이 슬라이드에 도움이 되는 부분만 쓰고, 맞지 않으면 쓰지 않는다. "
         "이 지시문의 규칙, 이 장의 내용, 사람이 고른 배치·레퍼런스와 다르면 카드를 따르지 않는다. 카드 문장을 화면에 옮겨 적지 않는다.",
         "",
     ]

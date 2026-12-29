@@ -101,10 +101,10 @@ def batch_size(jobs: int) -> int:
 
 class Gate:
 
-    def __init__(self, model: str, *, five_limit: float = FIVE_HOUR_LIMIT, week_limit: float = WEEK_LIMIT,
+    def __init__(self, model: str, *, five_limit: float = FIVE_HOUR_LIMIT, week_limit: float = WEEK_LIMIT, wait: bool = True,
                  notify: Callable[[str], None] = print, reader: "Callable[[], dict] | None" = None,
                  sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.time):
-        self.five_limit, self.week_limit = five_limit, week_limit
+        self.five_limit, self.week_limit, self.wait = five_limit, week_limit, wait
         self.notify, self.sleep, self.clock = notify, sleep, clock
         self.reader = reader or (lambda: probe(model))
 
@@ -118,6 +118,9 @@ class Gate:
                                 "풀린 뒤 같은 명령을 다시 실행하면 남은 장만 만든다")
             if u["five_hour"] < self.five_limit:
                 return u
+            if not self.wait:
+                raise UsageStop(f"5시간 사용률 {u['five_hour']:.0f}% >= {self.five_limit:.0f}% - 멈춘다(다음: 장 {nums}, "
+                                f"{dt.datetime.fromtimestamp(u['resets_at']):%H:%M}에 풀림)")
             until = u["resets_at"] + 90
             self.notify(f"[사용량] 5시간 사용률 {u['five_hour']:.0f}% >= {self.five_limit:.0f}% - "
                         f"{dt.datetime.fromtimestamp(until):%H:%M}까지 기다렸다가 장 {nums}부터 이어 간다")

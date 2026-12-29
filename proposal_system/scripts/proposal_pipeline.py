@@ -1185,9 +1185,12 @@ def _slide_word_count(slide: dict) -> int:
         if isinstance(b, str):
             parts.append(b)
 
+    said = " ".join(" ".join(parts).split())
+
     def _walk(v: Any) -> None:
         if isinstance(v, str):
-            parts.append(v)
+            if " ".join(v.split()) not in said:
+                parts.append(v)
         elif isinstance(v, dict):
             for x in v.values():
                 _walk(x)
@@ -1723,6 +1726,11 @@ def _ask_ref_board(run: Path) -> None:
     print(f"  안 한다면: refboard --none --run {run.name} (종전대로 「슬라이드 배치」가 정한다)")
 
 
+def _print_waiting(rep: dict) -> None:
+    for name in rep.get("waiting") or []:
+        print(f"  아직 없는 슬라이드: {name} — {(rep.get('why') or {}).get(name) or ''}")
+
+
 def _print_why(rep: dict) -> None:
     for name in rep["failed"]:
         print(f"  실패 슬라이드: {name} — {(rep.get('why') or {}).get(name) or '이유를 알 수 없다'}")
@@ -1738,11 +1746,21 @@ def _produce_agy(run: Path, args: argparse.Namespace) -> int:
     if getattr(args, "redo", False):
         moved = imagedeck.set_aside(run, only)
         print(f"  다시 그리기: {len(moved)}장의 지금 이미지를 {imagedeck.PREV_DIR}/에 보관했다")
-    rep = imagedeck.produce(run, runner, only=only or None, progress=lambda msg: print(msg, flush=True),
-                            log_meta={"model": "agy", "effort": "-", "jobs": 1})
+    if getattr(args, "keep", None) is not None:
+        print("  [안내] agy는 이미지 한도가 얼마나 남았는지 알려 주지 않아 --keep은 쓰지 않는다. 한도가 찬 뒤에 "
+              + ("멈춘다" if getattr(args, "on_limit", None) == "stop" else "기다렸다 이어 간다"))
+    try:
+        rep = imagedeck.produce(run, runner, only=only or None, progress=lambda msg: print(msg, flush=True),
+                                on_limit=getattr(args, "on_limit", None) or "wait",
+                                log_meta={"model": "agy", "effort": "-", "jobs": 1})
+    except imagedeck.codex_usage.UsageStop as exc:
+        print(f"[IMAGEDECK produce] 멈춤: {exc}")
+        print("  만든 슬라이드는 그대로 있다. 한도가 풀린 뒤 같은 명령을 다시 실행하면 남은 슬라이드만 만든다.")
+        return 1
     _record_state(run, "imagedeck_produce", generated=len(rep["generated"]), skipped=len(rep["skipped"]),
                   failed=len(rep["failed"]), producer="agy")
     print(f"[IMAGEDECK produce] 생성 {len(rep['generated'])} · skip {len(rep['skipped'])} · 실패 {len(rep['failed'])}")
+    _print_waiting(rep)
     if rep["failed"]:
         _print_why(rep)
         print("  재실행하면 실패분만 다시 그린다.")
@@ -1822,7 +1840,10 @@ def image_setup_cmd(args: argparse.Namespace) -> int:
             print("  이미지를 열어 글자·모양을 눈으로 확인한다.")
         else:
             print(f"  ✗ 실패 — 이미지 {'없음' if not res['file'] else res['px']} · {res['seconds']}초")
-            print(f"  로그인을 확인한다(사람이 직접): `{image_setup.INSTALL[route]['login']}` → 다시 `image-setup --test`")
+            if res.get("why"):
+                print(f"  이유: {res['why']}")
+            else:
+                print(f"  이유를 읽지 못했다. 로그인부터 확인한다(사람이 직접): `{image_setup.INSTALL[route]['login']}` → 다시 `image-setup --test`")
         return 0 if res["ok"] else 1
     det = image_setup.detect()
     cur = image_setup.load()
@@ -1875,7 +1896,7 @@ def doctor_cmd(args: argparse.Namespace) -> int:
             "있음" if has else ("없음 — pip install -r requirements.txt" if need else
                                "없음(선택) — " + ("PDF 레퍼런스 쪽 그림(레퍼런스 표 썸네일·크게 보기·영역)이 비어 보인다 — pip install pymupdf" if pip == "pymupdf" else
                                                  "브라우저 찍기(「맞춤 슬라이드」·「배치 가안」·미리보기)에 쓴다" if pip == "playwright" else
-                                                 "공고 수집(나라장터·기업마당)에 쓴다" if pip in ("requests", "beautifulsoup4") else
+                                                 "나라장터 공고 수집에 쓴다(기업마당 등 다른 곳은 없어도 된다)" if pip in ("requests", "beautifulsoup4") else
                                                  "스키마 검사만 건너뛴다")))
     if importlib.util.find_spec("playwright") is not None:
         try:
@@ -2131,9 +2152,13 @@ def _produce_plan_plain(run: Path, route: dict) -> int:
         except (OSError, ValueError, KeyError, TypeError):
             pass
         print("  agy는 한 장씩만 그린다(동시에 여러 장·슬라이드별 모델·사용량 확인은 codex에서만 된다)")
+        if ai:
+            print(f"  이미지 생성 호출은 {len(ai)}~{len(ai) * 2}번 예상(agy가 한 장에 한 번 더 그릴 수 있다). 사용 한도가 차면 멈추고 알린다")
         print(f"  예상 시간: 약 {-(-len(ai) * sum(secs) / len(secs) // 60):.0f}분(이 run에서 그린 {len(secs)}장 평균)" if secs
               else "  예상 시간: 이 run에서 그린 기록이 아직 없어 말할 수 없다")
     print("  아직 아무것도 그리지 않았다 — 그리려면 `imagedeck --produce`")
+    if route["route"] == "agy":
+        print(_ask_limit("agy"))
     return 0
 
 
@@ -2152,6 +2177,7 @@ def _produce_plan(run: Path, model: str) -> int:
         print(f"  지금 사용량: {cu.describe(u)}")
     except cu.UsageStop as exc:
         print(f"  지금 사용량: 읽지 못했다 - {exc}")
+    print(_ask_limit("codex"))
     return 0
 
 
@@ -2175,6 +2201,16 @@ def _model_plan_report(run: Path, default: str) -> None:
         print(f"  [경고] luna 계열({', '.join(bad)})이 슬라이드별 모델에 있다 - 실패가 쌓였던 모델이다. 바꾸려면 --slide-model")
 
 
+def _ask_limit(route: str) -> str:
+    tail = ("\n  기다리면 몇 시간 걸릴 수 있다 — 명령을 백그라운드로 돌리고, 그동안 컴퓨터를 켜 두고 절전을 끄라고 알린다. "
+            "꺼졌으면 같은 명령을 다시 치면 남은 장부터 그린다.")
+    if route == "codex":
+        return ("[사용 한도] 사용자에게 채팅으로 함께 물어라: 「사용 한도를 몇 % 남길까요(기본 20%)? 거기에 닿으면 풀릴 때까지 기다렸다 이어 그릴까요, "
+                "멈출까요?」 → `--keep 20 --on-limit wait|stop` (답이 없으면 20% 남기고 기다린다)" + tail)
+    return ("[사용 한도] 사용자에게 채팅으로 함께 물어라: 「사용 한도가 차면 풀릴 때까지 기다렸다 이어 그릴까요, 멈출까요?」 → "
+            "`--on-limit wait|stop` (답이 없으면 기다린다. agy는 이미지 한도가 얼마나 남았는지 알려 주지 않아 몇 % 남기기는 안 된다)" + tail)
+
+
 def _ask_produce_mode(run: Path) -> None:
     if not _produce_todo(run):
         return
@@ -2182,12 +2218,15 @@ def _ask_produce_mode(run: Path) -> None:
     if route != "codex":
         print(f"\n[생산 방식] {imagedeck.producer_label(route)} — 슬라이드 수는 `imagedeck --produce-plan --run {run.name}`"
               "(보기만, 그리지 않는다). 한 장씩 그리므로 동시에 몇 장 만들지는 묻지 않는다. 프롬프트 확인을 마친 뒤 만든다.")
+        if route == "agy":
+            print("  " + _ask_limit("agy"))
         return
     print(f"\n[생산 방식] 이미지를 만들기 전에 `imagedeck --produce-plan --run {run.name}`으로 슬라이드 수·예상 시간·남은 "
           "사용량을 보고, 사용자에게 채팅으로 한 번 물어라: 「한 장씩 만들까요(느리지만 중간에 멈추고 다시 하기 쉽습니다), "
           f"동시에 여러 장 만들까요(빠르지만 사용량이 한꺼번에 듭니다, 최대 {imagedeck.codex_usage.MAX_JOBS}장)?」")
     print(f"  한 장씩: imagedeck --produce --run {run.name}  ·  동시에: imagedeck --produce --jobs N --run {run.name} "
-          "(답이 없으면 한 장씩. 어느 쪽이든 사용량이 기준을 넘으면 풀릴 때까지 기다렸다가 이어 간다)")
+          "(답이 없으면 한 장씩)")
+    print("  " + _ask_limit("codex"))
 
 
 def _notes_report(rep: dict) -> None:
@@ -2360,7 +2399,7 @@ def wireframe_cmd(args: argparse.Namespace) -> int:
 
         if not (run / "deck.pre_wireframe.json").exists():
             write_text(run / "deck.pre_wireframe.json", deck_path.read_text(encoding="utf-8"))
-        applied = wf_mod.merge_into_deck(deck, wf)
+        applied = wf_mod.merge_into_deck(deck, wf, base=json.loads(read_text(run / "deck.pre_wireframe.json")))
         write_text(deck_path, json.dumps(deck, ensure_ascii=False, indent=2))
         *_, render_html = _app_modules()
         html_path = run / "deck.html"
@@ -2707,6 +2746,17 @@ def _research_apply(run: Path, args: argparse.Namespace) -> dict:
 def ref_cmd(args: argparse.Namespace) -> int:
     import look
     run = _render_run_dir(args.run_dir, must_exist=True)
+    if getattr(args, "kinds", None):
+        import ref_table
+        want = [k for k, v in ref_table.KINDS.items() if {k, v} & {x.strip() for x in args.kinds.split(",")}]
+        names = {r["name"] for r in ref_table.rows(run)}
+        if not args.file or args.file not in names or not want:
+            raise PipelineInputError(f"--file은 표에 있는 이름({', '.join(sorted(names)) or '없음'}), --kinds는 구조용·디자인용(쉼표로 둘 다)")
+        got = ref_table.set_kinds(run, args.file, want)
+        print(f"[레퍼런스] {args.file}: " + "·".join(ref_table.KINDS[k] for k in got) + " — run 화면 표에 바로 보인다(새로고침)")
+        return 0
+    if not (args.add and args.use):
+        raise PipelineInputError("--add와 --use가 필요하다(쓰임만 바꾸려면 --file과 --kinds)")
     import terms
     use = terms.ref_use(args.use) or str(args.use or "").strip()
     crops = []
@@ -5010,11 +5060,20 @@ def imagedeck_cmd(args: argparse.Namespace) -> int:
             print(f"  [안내] 동시에 {jobs}장은 많다 - {cu.MAX_JOBS}장으로 줄인다(사용량이 한꺼번에 든다).")
             jobs = cu.MAX_JOBS
         gate = None
+        keep = getattr(args, "keep", None)
+        if keep is not None and not 0 < keep < 100:
+            print("[ERROR] --keep은 0보다 크고 100보다 작은 수(남길 %)", file=sys.stderr)
+            return 1
+        if keep is not None and getattr(args, "no_usage_check", False):
+            print("[ERROR] --keep은 사용량을 확인해야 지킬 수 있다 — --no-usage-check와 함께 쓰지 않는다", file=sys.stderr)
+            return 1
+        on_limit = getattr(args, "on_limit", None) or "wait"
         if not getattr(args, "no_usage_check", False):
-            gate = cu.Gate(_mdl.split("(")[0], five_limit=float(getattr(args, "usage_limit", None) or cu.FIVE_HOUR_LIMIT),
+            gate = cu.Gate(_mdl.split("(")[0], five_limit=100.0 - keep if keep is not None else float(getattr(args, "usage_limit", None) or cu.FIVE_HOUR_LIMIT),
+                           wait=on_limit == "wait",
                            notify=lambda m: print(m, flush=True))
         print(f"  방식: " + ("한 장씩" if jobs == 1 else f"동시에 {jobs}장")
-              + (f" · 사용량 확인 {cu.batch_size(jobs)}장마다(5시간 {gate.five_limit:.0f}%면 기다림, "
+              + (f" · 사용량 확인 {cu.batch_size(jobs)}장마다(5시간 {gate.five_limit:.0f}%면 {'기다림' if gate.wait else '멈춤'}, "
                  f"주간 {gate.week_limit:.0f}%면 멈춤)" if gate else " · 사용량 확인 끔"))
         if getattr(args, "redo", False):
             try:
@@ -5039,6 +5098,7 @@ def imagedeck_cmd(args: argparse.Namespace) -> int:
                       failed=len(rep["failed"]))
         print(f"[IMAGEDECK produce] 생성 {len(rep['generated'])} · skip {len(rep['skipped'])} · "
               f"실패 {len(rep['failed'])}")
+        _print_waiting(rep)
         if rep["failed"]:
             _print_why(rep)
             print("  재실행하면 실패분만 다시 위임한다.")
@@ -5340,6 +5400,9 @@ def main() -> int:
                         help="1.8 produce: 동시에 만드는 장 수(기본 1 = 한 장씩, 최대 4)")
     p_imgd.add_argument("--usage-limit", dest="usage_limit", type=float,
                         help="1.8 produce: 5시간 사용률이 이만큼(%%)이면 풀릴 때까지 기다린다(기본 80)")
+    p_imgd.add_argument("--keep", type=float, help="1.85 produce: 5시간 한도를 이만큼(%%) 남긴다(codex만, 기본 20 — --usage-limit 80과 같다)")
+    p_imgd.add_argument("--on-limit", dest="on_limit", choices=["wait", "stop"],
+                        help="1.85 produce: 한도에 닿으면 풀릴 때까지 기다렸다 이어 가기(wait, 기본) 또는 멈추기(stop)")
     p_imgd.add_argument("--no-usage-check", dest="no_usage_check", action="store_true",
                         help="1.8 produce: codex 사용량을 확인하지 않는다(못 읽어도 만든다)")
     p_imgd.add_argument("--produce-plan", dest="produce_plan", action="store_true",
@@ -5421,8 +5484,10 @@ def main() -> int:
 
     p_ref = sub.add_parser("ref", help="1.46 레퍼런스 넣기(채팅 길) - 웹 레퍼런스 표와 같은 기록: --add 파일 --use 배치|전체 디자인|상자 디자인|이미지 화풍|맞춤 슬라이드")
     p_ref.add_argument("--run", "--run-dir", dest="run_dir", required=True)
-    p_ref.add_argument("--add", required=True, help="그림 또는 PDF 경로(웹에 올린 파일은 run/_uploads/ 아래)")
-    p_ref.add_argument("--use", required=True, help="배치|전체 디자인|상자 디자인|이미지 화풍|맞춤 슬라이드 (layout|look|box|style|drawn·옛 이름도 된다)")
+    p_ref.add_argument("--add", help="그림 또는 PDF 경로(웹에 올린 파일은 run/_uploads/ 아래)")
+    p_ref.add_argument("--file", help="표에 있는 파일 이름 — --kinds와 함께")
+    p_ref.add_argument("--kinds", help="그 파일의 쓰임: 구조용,디자인용")
+    p_ref.add_argument("--use", help="배치|전체 디자인|상자 디자인|이미지 화풍|맞춤 슬라이드 (layout|look|box|style|drawn·옛 이름도 된다)")
     p_ref.add_argument("--pages", help="PDF 쪽(예: 4 또는 1,4)")
     p_ref.add_argument("--crop", action="append", help="영역 x,y,w,h(쪽 비율 0~1) — 「이미지 화풍」·상자. 여러 번 줄 수 있다")
     p_ref.add_argument("--to", help="특정 장에만(예: 5 또는 3,7-9) — 모르면 빼라")

@@ -1054,9 +1054,9 @@ class TemplateFallbackSmoke(unittest.TestCase):
         _, report, by_id = self._bound()
 
         self.assertEqual("roadmap_gantt", by_id[2]["template_id"])
-        self.assertEqual(2, len(by_id[2]["review_needed"]))
+        self.assertEqual([], by_id[2]["review_needed"])
         self.assertEqual("cover_cinematic", by_id[1]["template_id"])
-        self.assertEqual(1, len(by_id[1]["review_needed"]))
+        self.assertEqual([], by_id[1]["review_needed"])
         self.assertEqual([3], [f["slide_id"] for f in report["template_fallback"]])
 
     def test_fallback_is_idempotent_and_deferrable_for_enrich(self):
@@ -11925,14 +11925,15 @@ class SlideFormSmoke(unittest.TestCase):
         import threading
         with tempfile.TemporaryDirectory() as td:
             run = Path(td)
-            report = {"generated": [], "skipped": [], "failed": []}
+            report = {"generated": [], "skipped": [], "failed": [], "waiting": []}
             called = []
             imagedeck._produce_one(run, {"n": 3, "out_name": "03.png", "render": "html_form", "form_choice": "drawn",
                                          "expected_px": {"w": 1, "h": 1}},
                                    lambda *a: called.append(a), imagedeck.SLIDES_DIR,
                                    run / imagedeck.SLIDES_DIR, report, lambda m: None, threading.Lock())
             self.assertEqual([], called)
-            self.assertEqual(["03.png"], report["failed"])
+            self.assertEqual(([], ["03.png"]), (report["failed"], report["waiting"]))
+            self.assertIn("drawn/NN.html", report["why"]["03.png"])
 
     def _drawn_manifest(self, run):
         (run / "imagedeck_manifest.json").write_text(json.dumps({"slides": [
@@ -13342,7 +13343,7 @@ class OpenNoticesSmoke(unittest.TestCase):
         import open_notices as o
         b = o.to_bid(self.ITEM)
         self.assertEqual("nipa-17037", b["bid_no"])
-        self.assertEqual("2027-01-18 23:59", b["close_dt"])
+        self.assertEqual("2027-01-18", b["close_dt"])
         self.assertEqual("NIPA", b["source_label"])
         self.assertTrue(server.SAFE_BID.fullmatch(b["bid_no"]))
 
@@ -16845,7 +16846,7 @@ class DrawingNoteSmoke(unittest.TestCase):
             self.assertNotIn("# 제목", one)
             self.assertEqual(self.TPL, drawing_note.put(one, None))
             m = json.loads((run / "imagedeck_manifest.json").read_text(encoding="utf-8"))["slides"][0]["drawing_note"]
-            self.assertEqual((["n열-카드"], True), (m["cards"], m["used"]))
+            self.assertEqual({"source": "drawn/05.note.md", "used": True}, m)
 
     def test_confirmed_prompt_is_not_changed_behind_the_person(self):
         with tempfile.TemporaryDirectory() as td:
@@ -16907,6 +16908,299 @@ class DrawingNoteSmoke(unittest.TestCase):
     def test_architecture_picture_opens(self):
         import xml.etree.ElementTree as ET
         ET.parse(REPO_ROOT / "docs" / "architecture.svg")
+
+
+class FullRun184Smoke(unittest.TestCase):
+
+    def test_cards_stay_out_of_drawing_note(self):
+        import wireframe
+        ask = drawing_note.ask(5, "")
+        self.assertNotIn("카드", ask)
+        self.assertIn("내용과 방금 짠 가안만", ask)
+        self.assertEqual({"text": "크게 그린다"}, drawing_note.parse("크게 그린다\n참고한 카드: n열-카드"))
+        p = wireframe.build_prompt({"slides": []})
+        self.assertNotIn("풀어 쓰", p)
+        self.assertNotIn("참고한 카드", (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8"))
+
+    def test_agy_says_quota_not_login(self):
+        import agy_runner as a
+        start = "E1229 errorreport.go:271] error getting token source: You are not logged into Antigravity.\n"
+        self.assertEqual("", a._error_of(start + "I1229 server_oauth.go:390] applyAuthResult: email=x"))
+        self.assertIn("로그인", a._error_of(start))
+        with tempfile.TemporaryDirectory() as td:
+            kid = "0e643b6c-34a2-428e-8a62-804ff8a74a0b"
+            for cid, txt in (("a7b06963", '{"content":"\\"conversationId\\":  \\"%s\\""}' % kid),
+                             (kid, "transport error (ResourceExhausted, HTTP 429): Your quota will reset after 4h16m12s.")):
+                p = Path(td) / cid / ".system_generated" / "logs"
+                p.mkdir(parents=True)
+                (p / "transcript.jsonl").write_text(txt, encoding="utf-8")
+            got = a._error_of(a.transcripts(["a7b06963"], Path(td)))
+        self.assertIn("사용 한도", got)
+        self.assertIn("4시간 16분", got)
+        four = a.ref_lines(["1.png", "2.png", "3.png", "05_sketch.png"])
+        self.assertEqual(1, four.count(" (보기만 한다)"))
+        self.assertIn("· 3.png (보기만 한다)", four)
+        self.assertNotIn("보기만", a.ref_lines(["1.png", "2.png", "3.png"]))
+
+    def test_notice_org_and_date(self):
+        import open_notices as o
+        body = "사업개요\n노원구는 청년들의 창업을\n문의처\n노원구 청년정책과 청년일자리팀"
+        self.assertEqual("서울특별시 / 서울특별시 노원구", o.real_org("서울특별시 / 기초자치단체", body))
+        self.assertEqual("서울특별시 / 기초자치단체", o.real_org("서울특별시 / 기초자치단체", "문의처\n담당자"))
+        self.assertEqual("중소벤처기업부 / 창업진흥원", o.real_org("중소벤처기업부 / 창업진흥원", body))
+        now = dt.datetime(2026, 12, 29, 21, 0)
+        self.assertEqual("D-2", build_data.dday_label("2026-12-30", now)[0].replace("🔴 ", ""))
+        t = o.brief_text({"bid_name": "공고", "inst_name": "서울특별시 / 기초자치단체"}, {"body": body, "files": [], "locked": ["a.hwpx"]})
+        self.assertIn("서울특별시 노원구", t)
+        self.assertIn("공고문_옮김.md", t)
+
+    def test_locked_notice_asks_to_copy_first(self):
+        import our_info
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            with mock.patch.object(our_info, "notice_files", return_value=[run / "공고.hwpx"]), \
+                    mock.patch.object(our_info, "is_locked", return_value=True), \
+                    mock.patch.object(our_info, "extract_text", return_value=("앞부분", "잠김")):
+                p = our_info.build_prompt(run, "브리프").read_text(encoding="utf-8")
+                self.assertIn("## 먼저 할 일 — 잠긴 공고문 옮기기", p)
+                (run / our_info.NOTICE_COPY).write_text("배점: 지속가능성 20점", encoding="utf-8")
+                p = our_info.build_prompt(run, "브리프").read_text(encoding="utf-8")
+                self.assertNotIn("먼저 할 일", p)
+                self.assertIn("지속가능성 20점", p)
+                self.assertIn("지속가능성 20점", our_info.prompt_block(run))
+
+    def test_hwp_kind_is_read_from_head(self):
+        import our_info
+        m = our_info._hwp_mod()
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "a.hwpx"
+            p.write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"0" * 64)
+            with mock.patch.object(m, "extract_text", return_value="옛 형식") as f:
+                self.assertEqual("옛 형식", m.extract_any(str(p)))
+                f.assert_called_once()
+
+    def test_uncovered_criteria_and_overlap(self):
+        import our_info
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            our_info.root(run).mkdir(parents=True)
+            doc = {"form_outline": [{"title": t} for t in "가나다"], "covered": [], "questions": [],
+                   "criteria": [{"name": "지속가능성", "points": 20, "section": ""}, {"name": "수익성", "section": "나"}]}
+            (our_info.root(run) / our_info.QUESTIONS).write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+            self.assertEqual([{"name": "지속가능성", "points": 20}], our_info.uncovered_criteria(run))
+        sk = skeleton.build_notice_form_skeleton([{"title": t} for t in ("가", "나", "다")], {
+            "governing_message": "주장", "strategy_axes": [{"id": "axis1", "message": "하나", "form_section": "나"}, {"id": "axis2", "message": "둘"}]})
+        self.assertEqual(["나"], [s["overlaps"] for s in sk["slides"] if s.get("overlaps")])
+
+    def test_copied_text_is_counted_once(self):
+        s = {"body": ["가 나 다", "라 마"], "fields": {"roles": ["가 나 다", "라 마"], "extra": "바 사"}}
+        self.assertEqual(7, proposal_pipeline._slide_word_count(s))
+
+    def test_own_shape_slides_keep_shape_and_reapply_starts_clean(self):
+        import wireframe
+        base = {"slides": [{"slide_id": "1", "template_id": "cover_slide"}, {"slide_id": "2", "fields": {"statement": True}},
+                           {"slide_id": "3"}, {"slide_id": "4", "motion": True}]}
+        deck = json.loads(json.dumps(base))
+        ent = lambda n: {"slide_id": n, "frame": "full", "slots": [{"piece": "text_block"}]}
+        self.assertEqual(2, wireframe.merge_into_deck(deck, {"selected_by": "t", "slides": [ent(n) for n in "1234"]}, base=base))
+        self.assertNotIn("frame", deck["slides"][0])
+        self.assertNotIn("frame", deck["slides"][1])
+        wireframe.merge_into_deck(deck, {"selected_by": "t", "slides": [ent("3")]}, base=base)
+        self.assertEqual({"slide_id": "4", "motion": True}, deck["slides"][3])
+        self.assertIn("전용 모양으로 그린다", wireframe.build_prompt(base))
+
+    def test_theme_materials_is_engine_turn_not_agent(self):
+        import substeps
+        v = substeps.view("07", {"kind": "command", "stage": "design_contract", "command": "go", "why": ""})
+        self.assertEqual("materials", v["current"])
+        self.assertEqual("engine", v["items"][0]["who"])
+        self.assertEqual("later", next(x for x in v["items"] if x["key"] == "theme_plan_pick")["state"])
+        self.assertNotIn("확정", pipeline_state.STAGE_LABEL["design_contract"])
+
+    def test_prompts_name_only_cards_that_open(self):
+        import theme_plan, volume
+        with tempfile.TemporaryDirectory() as td:
+            v = Path(td) / "디자인지식"
+            (v / "테마").mkdir(parents=True)
+            (v / "테마" / "그라디언트-배경은-역할별로.md").write_text("---\nname: x\n---\n", encoding="utf-8")
+            with mock.patch.object(design_knowledge_cards, "_vault_dir", return_value=v):
+                p = theme_plan.build_prompt(Path(td))
+                self.assertIn('"cards": ["그라디언트-배경은-역할별로"]', p)
+                self.assertNotIn("강조는-소수에만-준다", p)
+                self.assertIn("강조가 사라진다", p)
+                self.assertNotIn("근거(디자인지식)", volume.statement_prompt())
+            json.loads(re.search(r"```json\n(.*?)```", p, re.S)[1])
+
+    def test_point_color_is_recommended_and_known_everywhere(self):
+        import look
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            self.assertIsNone(look.point_recommended(run))
+            (run / "look.json").write_text(json.dumps({"kind": "manual", "key": "#116CAF"}), encoding="utf-8")
+            r = look.point_recommended(run)
+            self.assertGreaterEqual(look._hue_gap("#116CAF", r["hex"]), 60)
+            self.assertGreaterEqual(look._on_white(r["hex"]), 4.5)
+            self.assertEqual("", look.point_decl(run))
+            (run / "look.json").write_text(json.dumps({"kind": "manual", "key": "#116CAF", "point": "#A71D83"}), encoding="utf-8")
+            self.assertEqual(";--point:#A71D83", look.point_decl(run))
+            f = run / "09.html"
+            f.write_text('<section class="slide drawn"><style>#drawn-09 b{color:var(--point)}</style></section>', encoding="utf-8")
+            with mock.patch.object(imagedeck.diagram, "for_slide", return_value=None):
+                self.assertEqual([], imagedeck._drawn_problems(run, 9, f))
+        self.assertTrue(slide_form.check_drawn('<section class="slide drawn"><i style="color:var(--point)"></i></section>'))
+
+    def test_research_skin_does_not_block_recommended_color(self):
+        import look
+        rec = {"hex": "#116CAF", "from": "", "kind": "client", "label": "발주처 대표색"}
+        with tempfile.TemporaryDirectory() as td:
+            skins = Path(td) / "skins"
+            skins.mkdir()
+            shutil.copy(REPO_ROOT / "skins" / "_neutral.json", skins / "_neutral.json")
+            (skins / "기관.json").write_text(json.dumps({"colors": {"primary": "116CAF"}}), encoding="utf-8")
+            for source, want in (("institution_research --apply 등록 스킨(기관)", rec), ("look.json (run 화면 룩 정하기)", None)):
+                with mock.patch.object(look, "recommended", return_value=rec):
+                    c = design_contract.build(Path(td), brief={"skin": {"value": "기관", "source": source}}, skins_dir=skins)
+                self.assertEqual(want, c["meta"].get("accent_recommended"))
+
+    def test_font_name_that_browser_ignores_is_replaced(self):
+        import typo
+        fams = {"A": {"weights": [400], "aliases": []}, "S": {"weights": [400, 800], "aliases": [], "single": {"S 4": 400, "S 8": 800}},
+                "Z": {"weights": [400], "aliases": []}}
+        got = typo.keep_usable(fams, usable=lambda names: {"A", "S 4", "S 8"})
+        self.assertEqual(["A", "S 4", "S 8"], list(got))
+        self.assertEqual({"A", "S", "Z"}, set(typo.keep_usable(fams, usable=lambda names: None)))
+        with tempfile.TemporaryDirectory() as td:
+            typo.save_families(Path(td), {"S 8": got["S 8"], "S 4": got["S 4"]})
+            self.assertEqual("S 8", typo.match(Path(td), "S 8"))
+
+    def test_cover_info_and_repeated_subtitle(self):
+        s = {"title": "제목", "message": "요지", "bullets": ["신청 팀: 가상팀"]}
+        self.assertIn("신청 팀: 가상팀", imagedeck._cover_html(s, {}, Path("."), "덱", "", None, None))
+        self.assertNotIn("cv-info", imagedeck._cover_html({"title": "제목"}, {}, Path("."), "덱", "", None, None))
+        self.assertIn("신청 팀: 가상팀", htmlgen.r_cover({"title": "제목", "body": ["신청 팀: 가상팀"]}, {}))
+        out = imagedeck._mark_said([{"title": "같은 문장", "fields": {"statement": True}}, {"title": "나", "message": "같은  문장"}, {"message": "같은 문장"}])
+        self.assertEqual([None, True, None], [x.get("_sub_said") for x in out])
+
+    def test_background_is_moved_to_asked_color_only_around(self):
+        from PIL import Image, ImageDraw
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "a.png"
+            im = Image.new("RGB", (200, 100), (254, 254, 254))
+            d = ImageDraw.Draw(im)
+            d.rectangle((40, 20, 160, 80), fill=(255, 255, 255), outline=(20, 40, 80))
+            im.save(p)
+            self.assertIn("맞췄다", imagedeck._match_background(p, "그림 둘레의 바탕색은 #F2F6F9이다"))
+            got = Image.open(p)
+            self.assertEqual(((242, 246, 249), (255, 255, 255)), (got.getpixel((3, 3)), got.getpixel((100, 50))))
+            self.assertEqual("", imagedeck._match_background(p, "바탕 말 없음"))
+            Image.new("RGB", (200, 100), (30, 30, 30)).save(p)
+            self.assertIn("다르다", imagedeck._match_background(p, "그림 둘레의 바탕색은 #F2F6F9이다"))
+            self.assertEqual((30, 30, 30), Image.open(p).getpixel((3, 3)))
+
+    def test_drawing_now_is_shown_and_mark_is_removed(self):
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            (run / "imagedeck_manifest.json").write_text(json.dumps({"slides": [
+                {"n": 1, "render": "html_form", "form_choice": "drawn", "out_name": "01.png"}]}), encoding="utf-8")
+            seen = []
+            with mock.patch.object(imagedeck, "_produce_one", side_effect=lambda *a: seen.append((imagedeck.producing(run), server._go_next(run)["why"]))):
+                imagedeck.produce(run, lambda p, m: "")
+            self.assertTrue(seen[0][0])
+            self.assertIn("이미지를 그리고", seen[0][1])
+            self.assertFalse(imagedeck.producing(run))
+            self.assertEqual([], imagedeck.produce(run, lambda p, m: "")["failed"])
+
+    def _limit_run(self, td, lefts, **kw):
+        from PIL import Image
+        run = Path(td)
+        (run / "p.md").write_text("그려라", encoding="utf-8")
+        (run / "imagedeck_manifest.json").write_text(json.dumps({"slides": [
+            {"n": n, "render": "image", "prompt_file": "p.md", "out_name": f"0{n}.png", "expected_px": {"w": 16, "h": 9}} for n in (1, 2)]}), encoding="utf-8")
+        calls, waits, notes, left = [], [], [], list(lefts)
+
+        def runner(prompt, meta):
+            calls.append(meta["slide"])
+            if left:
+                meta["error"], meta["limit_reset_s"] = "agy 사용 한도를 다 썼다", left.pop(0)
+                return ""
+            Image.new("RGB", (16, 9), "white").save(meta["out"])
+            return ""
+
+        def wait(until, tell, **_):
+            waits.append(round(until - time.time()))
+            notes.append(server._go_next(run)["note"])
+        with mock.patch.object(imagedeck, "wait_until", wait):
+            try:
+                got = imagedeck.produce(run, runner, **kw)
+            except imagedeck.codex_usage.UsageStop as exc:
+                got = exc
+        self.assertFalse(imagedeck.producing(run))
+        return got, calls, waits, notes
+
+    def test_limit_waits_and_resumes_from_same_slide(self):
+        with tempfile.TemporaryDirectory() as td:
+            got, calls, waits, notes = self._limit_run(td, [600], on_limit="wait")
+        self.assertEqual((["01.png", "02.png"], []), (got["generated"], got["failed"]))
+        self.assertEqual([1, 1, 2], calls)
+        self.assertTrue(685 <= waits[0] <= 691)
+        self.assertIn("1번부터 이어 그립니다", notes[0])
+
+    def test_limit_stops_when_asked_unknown_or_too_long(self):
+        for lefts, kw, word in (([600], "stop", "멈추기를 골랐다"), ([-1], "wait", "알 수 없다"), ([100 * 3600], "wait", "너무 오래"),
+                                ([60] * 9, "wait", "풀리지 않았다")):
+            with tempfile.TemporaryDirectory() as td:
+                got, calls, _w, _n = self._limit_run(td, lefts, on_limit=kw)
+            self.assertIn(word, str(got))
+            self.assertNotIn(2, calls)
+
+    def test_mark_stays_fresh_while_drawing_long(self):
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(imagedeck, "BEAT_S", .05):
+            run, seen = Path(td), []
+            (run / "imagedeck_manifest.json").write_text(json.dumps({"slides": [{"n": 1, "render": "image", "out_name": "01.png"}]}), encoding="utf-8")
+
+            def slow(*_a):
+                os.utime(run / imagedeck.PRODUCING, (1, 1))
+                time.sleep(.5)
+                seen.append(imagedeck.producing(run))
+            with mock.patch.object(imagedeck, "_produce_one", side_effect=slow):
+                imagedeck.produce(run, lambda p, m: "")
+            self.assertEqual([True], seen)
+
+    def test_limit_words_and_codex_stop(self):
+        import agy_runner as a
+        self.assertEqual(15372, a.reset_seconds("reset after 1s. x reset after 4h16m12s."))
+        self.assertIsNone(a.reset_seconds("없음"))
+        cu = imagedeck.codex_usage
+        u = {"five_hour": 75.0, "week": 10.0, "resets_at": int(time.time()) + 60, "week_resets_at": 0}
+        slept = []
+        with self.assertRaises(cu.UsageStop):
+            cu.Gate("m", five_limit=70, wait=False, reader=lambda: u, notify=lambda m: None, sleep=slept.append)([1])
+        self.assertEqual([], slept)
+        self.assertIn("--keep", proposal_pipeline._ask_limit("codex"))
+        self.assertNotIn("--keep", proposal_pipeline._ask_limit("agy"))
+
+    def test_art_memo_without_mark_is_returned(self):
+        s = {"bullets": ["센터 가족 55%"], "notes": "집 이야기"}
+        self.assertEqual([], imagedeck.art_memo_problems(["삽화: 집", "센터 가족"], s))
+        self.assertIn("삽화: 집", imagedeck.art_memo_problems(["집"], s)[0])
+        self.assertIn("삽화: 집", slide_form.UNDERLAY_NOTE)
+
+    def test_drawn_page_has_no_browser_margin(self):
+        if not imagedeck._rasterize().available():
+            self.skipTest("브라우저 없음")
+        from playwright.sync_api import sync_playwright
+        with tempfile.TemporaryDirectory() as td, sync_playwright() as p:
+            f = Path(td) / "a.html"
+            f.write_text('<section class="slide drawn" style="width:100vw;height:100vh"><div style="border:2px dashed #999">집</div></section>', encoding="utf-8")
+            b = p.chromium.launch()
+            try:
+                pg = b.new_page(viewport={"width": 400, "height": 200})
+                imagedeck._open_drawn(pg, f, "")
+                r = pg.evaluate("() => { const r = document.querySelector('section').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }")
+                self.assertEqual([0, 0, 400, 200], r)
+                self.assertEqual(["집"], pg.evaluate(imagedeck._ART_MEMO_JS))
+            finally:
+                b.close()
 
 
 if __name__ == "__main__":

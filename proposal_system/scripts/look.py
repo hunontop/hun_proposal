@@ -211,6 +211,35 @@ def recommended(run: Path) -> "dict | None":
     return {k: r.get(k) or "" for k in ("hex", "from", "kind", "label")} if r else None
 
 
+def _hue_gap(a: str, b: str) -> float:
+    h = [colorsys.rgb_to_hls(*(int(x[i:i + 2], 16) / 255 for i in (1, 3, 5)))[0] for x in (a, b)]
+    d = abs(h[0] - h[1])
+    return min(d, 1 - d) * 360
+
+
+def _on_white(hx: str) -> float:
+    lin = [c / 12.92 if c <= .03928 else ((c + .055) / 1.055) ** 2.4 for c in (int(hx[i:i + 2], 16) / 255 for i in (1, 3, 5))]
+    return 1.05 / (.2126 * lin[0] + .7152 * lin[1] + .0722 * lin[2] + .05)
+
+
+def point_recommended(run: Path) -> "dict | None":
+    src = sources(run)
+    main = key_color(run) or next((s["hex"] for s in src if s.get("rec")), None)
+    if not main:
+        return None
+    for s in sorted(src, key=lambda x: x["group"] == "ref"):
+        if _hue_gap(main, s["hex"]) >= 60 and _on_white(s["hex"]) >= 4.5:
+            return {"hex": s["hex"], "why": f"{s['label']} — 메인 색과 뚜렷이 다르고 흰 바탕에서 잘 읽힌다"}
+    h = (colorsys.rgb_to_hls(*(int(main[i:i + 2], 16) / 255 for i in (1, 3, 5)))[0] + .42) % 1
+    light = .5
+    while light > .15:
+        hx = "#" + "".join(f"{round(c * 255):02X}" for c in colorsys.hls_to_rgb(h, light, .72))
+        if _on_white(hx) >= 4.5:
+            return {"hex": hx, "why": "메인 색의 반대쪽 색상을 흰 바탕에서 읽히는 밝기로 맞춘 색"}
+        light -= .03
+    return None
+
+
 def applied_default(run: Path) -> "dict | None":
     if (load(run) or {}).get("kind"):
         return None
@@ -227,6 +256,7 @@ def view(run: Path, skins_dir: Path) -> dict:
     cands = candidates(run)
     return {"current": doc, "candidates": cands, "sources": sources(run), "skins": skin_options(skins_dir),
             "refs": [str(p.relative_to(run)).replace("\\", "/") for p in _ref_images(run)],
+            "point_rec": point_recommended(run),
             "applied": applied_default(run),
             "conflict": conflict_note(run, skins_dir, cands),
             "cover": {**cover_tone(run, skins_dir), "recommend": cover_recommend(run, skins_dir), "options": COVER_TONES}}
@@ -459,6 +489,11 @@ def key_color(run: Path) -> "str | None":
 def point_color(run: Path) -> "str | None":
     p = (load(run) or {}).get("point")
     return p if p and p != "none" else None
+
+
+def point_decl(run: Path) -> str:
+    p = point_color(run)
+    return f";--point:{p}" if p else ""
 
 
 def _point_line(run: Path, kind: str) -> str:

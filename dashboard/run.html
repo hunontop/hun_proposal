@@ -491,6 +491,7 @@
   <section id="skelSec" style="display:none">
     <h2>「슬라이드 구성」 <span class="muted" id="skelNote"></span></h2>
     <div class="subcard"><div class="subhead"><h3>슬라이드 구성</h3><span class="muted">빼기·순서·제목을 고친 뒤 저장</span><span class="sp"></span></div>
+    <div class="turn human" id="skelGap" style="display:none;margin:0 0 8px"></div>
     <table><thead><tr><th style="width:34px">번호</th><th style="width:110px">구획</th><th>제목</th><th>핵심 한 줄</th><th style="width:118px"></th></tr></thead>
       <tbody id="skel"></tbody></table>
     <div class="row actbar" id="skelBtns"><span class="msg" id="skelMsg"></span><button id="skelAdd">슬라이드 추가</button>
@@ -559,7 +560,7 @@
       <div class="row" id="lookChips"></div>
       <div id="lookMore" style="display:none">
         <div class="muted" style="font-size:12px;margin:8px 0 2px">이 색으로 바꿀 범위</div><div class="row" id="scopeChips"></div>
-        <div class="muted" style="font-size:12px;margin:8px 0 2px">포인트 색 (안 골라도 됩니다) — 표지 밑줄·핵심 숫자처럼 작은 곳에만 씁니다</div><div class="row" id="pointChips"></div>
+        <div class="muted" style="font-size:12px;margin:8px 0 2px">포인트 색 — 표지 밑줄·핵심 숫자처럼 작은 곳에만 씁니다. AI 추천이 골라져 있고, 메인 색을 저장할 때 함께 저장됩니다</div><div class="row" id="pointChips"></div>
         <div class="muted" style="font-size:12px" id="recolorNote"></div>
       </div>
       <div class="warnline" id="lookConflict" style="display:none"></div>
@@ -887,6 +888,7 @@ async function ourBeforeAck(decision){
   if(UNSAVED.has("ourSec")&&!(await ourSave(true))) return false;
   const memo=document.getElementById("ourMemo").value.trim();
   if(gate==="our_files"){
+    if(!(D.auto||{}).chosen&&!(await confirmBox("진행 모드를 아직 고르지 않았습니다 — 그대로 가면 고급 모드로 진행합니다(모든 단계에서 직접 고르고 확인).\n\n자동 모드로 하려면 돌아가서 「어떻게 진행할까요?」에서 고르세요. 나중에 위쪽에서 바꿀 수도 있습니다.",{ok:"고급 모드로 진행",cancel:"돌아가서 고르기"}))){jumpTo("modeSec");return false;}
     if(decision==="confirm"&&!O.files.length&&!memo) return confirmBox("올린 자료도 메모도 없습니다 — 자료 없이 진행 버튼과 같습니다.",{ok:"그대로 넘어가기",cancel:"돌아가서 자료 올리기"});
     if(decision==="skip") return confirmBox("자료 없이 진행합니다 — AI가 공고만 보고 우리 쪽에 필요한 것을 모두 질문으로 묻습니다.",{ok:"자료 없이 넘어가기",cancel:"돌아가기"});
     return true;
@@ -1131,7 +1133,7 @@ function autoOn(){return ((D||{}).auto||{}).mode==="auto";}
 function nextStop(){const c=(D.journey.find(j=>j.current)||{}).key||"04", oi=(D.substeps||{}).current; return c<"05"&&["our_files","our_questions"].includes(oi)?"질문에 답하기":c<="05"?"내용 확인":c<="07"?"테마 확인":(D.trial||{}).n&&!(D.trial||{}).decision&&c<="09"?"먼저 그린 한 장 보기":"완성";}
 function extraSecs(view,cur){   // 1.75: 모드와 차례에 따라 더 보이는 칸
   const A=D.auto||{}, gate=(D.status||{}).human_gate, out=[]; if(view!==cur) return out;
-  if(!A.chosen&&gate==="our_files") out.push("modeSec");
+  if(!A.chosen&&cur<"05") out.push("modeSec");   // 착수 직후부터 04가 끝날 때까지 보인다
   if((D.status||{}).awaiting_human==="trial") out.push("trialSec");
   if(autoOn()&&gate==="our_files") out.push("lookSec");   // 레퍼런스도 처음에 함께 받는다
   if(autoOn()&&(A.log||[]).length) out.push("autoSec");
@@ -1577,13 +1579,14 @@ function paintLookMore(L,src,cur){
   const R=L.recolor||{}, color=!!document.getElementById("lookHex").value.trim()||!!LOOK&&LOOK.kind!=="skin"&&LOOK.kind!=="neutral";
   document.getElementById("lookMore").style.display=color?"block":"none"; if(!color) return;
   if(SCOPE===null) SCOPE=cur.scope||"all";
-  if(POINT===null) POINT=cur.point||"";
+  if(POINT===null) POINT=cur.point||(cur.kind?"":(L.point_rec||{}).hex||"");   // 저장하기 전에는 AI 추천 포인트 색이 골라져 있다
   const chip=(on,at,h,t,ti)=>`<span class="chip ${on?"on":""}" ${at} title="${esc(ti||"")}">${h?dot(h):""}${esc(t)}</span>`;
   document.getElementById("scopeChips").innerHTML=chip(SCOPE==="all",'data-scope="all"',"","전체 — 배경·제목 띠까지","디자인과 밝기는 그대로 두고 색만 옮깁니다")+chip(SCOPE==="accent",'data-scope="accent"',"","강조색만","번호·칸 제목·핵심 문장만 바뀝니다");
   const seen=new Set(), pts=src.filter(c=>{const h=(c.hex||"").toUpperCase(); if(!h||seen.has(h)||h===(R.point||"").toUpperCase()) return false; seen.add(h); return true;}).sort((a,b)=>(a.group==="ref")-(b.group==="ref")).slice(0,5);   // 발주처·회사 색 먼저
+  const PR=L.point_rec; if(PR&&!pts.some(c=>c.hex.toUpperCase()===PR.hex.toUpperCase())) pts.unshift({hex:PR.hex,label:"추천색",from:PR.why});
   const mine=/^#/.test(POINT)&&!pts.some(c=>c.hex.toUpperCase()===POINT.toUpperCase());
   document.getElementById("pointChips").innerHTML=chip(POINT==="",'data-pt=""',R.point,R.point?"테마 그대로 "+R.point:"테마 그대로")+chip(POINT==="none",'data-pt="none"',"","쓰지 않음","메인 색 하나로 갑니다")
-    +pts.map(c=>chip(POINT.toUpperCase()===c.hex.toUpperCase(),`data-pt="${esc(c.hex)}"`,c.hex,c.label,c.from)).join("")+(mine?chip(true,`data-pt="${esc(POINT)}"`,POINT,"직접 고른 색 "+POINT):"")
+    +pts.map(c=>chip(POINT.toUpperCase()===c.hex.toUpperCase(),`data-pt="${esc(c.hex)}"`,c.hex,c.label+(PR&&PR.hex.toUpperCase()===c.hex.toUpperCase()?" · AI 추천":""),c.from)).join("")+(mine?chip(true,`data-pt="${esc(POINT)}"`,POINT,"직접 고른 색 "+POINT):"")
     +`<label class="chip" title="눌러서 색 고르기">직접 고르기 <input type="color" id="pointPick" value="${/^#[0-9a-fA-F]{6}$/.test(POINT)?esc(POINT):esc(R.point||"#50AE48")}" style="width:28px;height:20px;padding:0;border:0;background:none;cursor:pointer"></label>`;
   document.getElementById("recolorNote").textContent=(R.images||[]).length&&SCOPE==="all"?`배경이 이미지인 곳(${R.images.join(", ")})은 색이 바뀌지 않습니다 — AI에게 배경을 다시 그려 달라고 해 주세요.`:"";
   document.querySelectorAll("#scopeChips .chip").forEach(el=>el.onclick=()=>{SCOPE=el.dataset.scope;DIRTY=true;paintLook();});
@@ -1613,10 +1616,12 @@ function paintSkel(){
     <td>${i+1}</td>
     <td>${ed?`<input data-i="${i}" data-f="section" value="${esc(r.section)}" style="width:100%">`:esc(r.section)}</td>
     <td>${ed?`<input data-i="${i}" data-f="title" value="${esc(r.title)}" style="width:100%">`:esc(r.title)}
-      <div class="muted">${esc(r.template_id||"(형태는 「슬라이드 배치」가 정함)")}${r.example?" · 예시":""}${r.bullets?` · 본문 ${r.bullets}줄`:""}</div></td>
+      <div class="muted">${esc(r.template_id||"(형태는 「슬라이드 배치」가 정함)")}${r.example?" · 예시":""}${r.bullets?` · 본문 ${r.bullets}줄`:""}</div>${r.overlaps?`<div class="muted" style="color:var(--warn,#a15c00)">「${esc(r.overlaps)}」 절과 내용이 겹칩니다. 그 절에 합치려면 이 슬라이드를 빼세요(AI 추천).</div>`:""}</td>
     <td>${ed?`<input data-i="${i}" data-f="message" value="${esc(r.message)}" style="width:100%">`:esc(r.message)}</td>
     <td>${ed?`<button data-up="${i}" title="위로">↑</button><button data-down="${i}" title="아래로">↓</button><button data-del="${i}" title="빼기">빼기</button>`:""}</td></tr>`).join("");
   document.getElementById("skelBtns").style.display=ed?"flex":"none";
+  {const U=D.skeleton.uncovered||[], el=document.getElementById("skelGap"); el.style.display=ed&&U.length?"block":"none";
+   el.textContent=U.length?`답하는 슬라이드가 없는 평가 항목: ${U.map(x=>x.name+(x.points?` ${x.points}점`:"")).join(" · ")}. 아래에서 슬라이드를 더하거나 제목을 고쳐 담을 수 있습니다.`:"";}
   document.querySelectorAll("#skel input").forEach(x=>x.oninput=()=>{SK[+x.dataset.i][x.dataset.f]=x.value;});
   document.querySelectorAll("#skel [data-up]").forEach(b=>b.onclick=()=>{const i=+b.dataset.up;if(i>0){[SK[i-1],SK[i]]=[SK[i],SK[i-1]];paintSkel();}});
   document.querySelectorAll("#skel [data-down]").forEach(b=>b.onclick=()=>{const i=+b.dataset.down;if(i<SK.length-1){[SK[i+1],SK[i]]=[SK[i],SK[i+1]];paintSkel();}});
@@ -1698,6 +1703,7 @@ document.getElementById("styleSome").onclick=()=>style(document.getElementById("
 let GO_TIMER=null;
 function turnOf(){
   const s=D.status||{}, g=D.go||{};
+  if(g.drawing) return "session";   // 이미지를 그리는 동안은 누구 차례든 그 말이 먼저
   if(s.human_gate) return "human";
   if(g.who==="pick") return "pick";   // 「② 배치」(레퍼런스 배정표)를 고를 차례 — 「에이전트 차례」가 아니다
   if(g.who==="session") return "session";
@@ -1734,7 +1740,7 @@ function paintTurn(){
   if(t==="human") el.innerHTML=`「사람 차례」입니다 — 이 화면에서 보고 아래 검토 완료 버튼${(D.status||{}).human_skippable?"(또는 건너뛰기)":""}을 누르세요. 채팅은 필요 없습니다.`;
   else if(t==="session"){
     const say=(g.say||"").replace(/^「|」$/g,"");
-    if(g.busy){el.innerHTML="AI가 지금 일하고 있습니다 — 끝나면 이 화면이 다음 할 일을 보여 줍니다. 그동안 고르기·저장은 잠깁니다(보기는 됩니다).";return;}   // 1.74: go가 도는 중에는 풀 수 없다
+    if(g.busy){el.innerHTML=(g.drawing?esc(g.note||"지금 이미지를 그리고 있습니다"):"AI가 지금 일하고 있습니다")+" — 끝나면 이 화면이 다음 할 일을 보여 줍니다. 그동안 고르기·저장은 잠깁니다(보기는 됩니다).";return;}   // 1.74: go가 도는 중에는 풀 수 없다
     el.innerHTML=`「에이전트 차례」입니다 — 채팅창에 <span class="say">${esc(say)}</span>라고 치세요.<button id="turnCopy">복사</button> `+(autoOn()?`한 번만 치면 「${nextStop()}」까지 이어서 합니다. `:"")+(UNHOLD===holdKey()
       ?`잠금을 풀어 두었습니다 — 바꾼 것이 있으면 저장한 뒤 채팅에 알려 주세요(에이전트가 이미 읽은 선택일 수 있습니다). <button id="holdBtn">다시 잠그기</button>`
       :`끝날 때까지 이 단계의 고르기·저장은 잠깁니다(보기는 됩니다). <button id="holdBtn">고칠 것이 있어요 — 잠금 풀기</button>`);
@@ -1827,7 +1833,7 @@ function paintSt(){
   document.getElementById("stRec").innerHTML=S.recs?"<b>AI 추천이 미리 골라져 있습니다.</b>":S.none?`<b>AI는 넣지 않기를 추천합니다</b> — ${esc(S.none)}. 넣고 싶으면 고르세요.`
     :`<b>AI 추천이 아직 없습니다.</b> 안 골라도 넘어갈 수 있습니다. 추천을 받으려면 채팅에 “${esc(D.run)} 키 메시지 슬라이드 추천해줘”라고 하세요.`;
   const rows=S.rows.filter(r=>r.rec||STP[r.n]||!r.frame);
-  document.getElementById("stTbl").innerHTML=`<tr><th>장</th><th class="t">제목</th><th style="white-space:nowrap">앞에 넣기</th><th>들어갈 문장</th></tr>`+rows.map(r=>`<tr><td>${esc(r.n)}</td><td>${esc(r.title)}</td>
+  document.getElementById("stTbl").innerHTML=`<tr><th>장</th><th class="t">제목</th><th style="white-space:nowrap">앞에 넣기</th><th>들어갈 문장 <span class="muted" style="font-weight:normal">(다음 장의 부제가 같은 문장이면 부제는 비웁니다)</span></th></tr>`+rows.map(r=>`<tr><td>${esc(r.n)}</td><td>${esc(r.title)}</td>
     <td>${r.frame?'<span class="muted">-</span>':`<label style="white-space:nowrap"><input type="checkbox" data-stn="${esc(r.n)}" ${STP[r.n]?"checked":""} ${S.locked||!r.text?"disabled":""}> 넣기</label>${r.rec?' <span class="tag">추천</span>':""}`}</td>
     <td>${r.text?esc(r.text):'<span class="muted">요지 문장이 없음</span>'}${r.why?`<div class="muted" style="font-size:12px">${esc(r.why)}</div>`:""}</td></tr>`).join("");
   document.querySelectorAll("[data-stn]").forEach(i=>i.onchange=()=>{STP[i.dataset.stn]=i.checked; markDirty(i); paintSt();});
@@ -2252,7 +2258,7 @@ function paintReading(){
         <td>${r.refs.length?`<div class="refthumbs">${r.refs.map((x,i)=>{const role=(x.roles||[]).map(z=>REF_ROLE[z]||z).join("·")||"레퍼런스";
           return `<figure class="refthumb" title="${esc(x.file)}${x.note?" — "+esc(x.note):""}">${x.url?`<a href="${esc(x.url)}" data-pref="${esc(r.n)}|${i}"><img src="${esc(x.url)}" alt="" loading="lazy"></a>`:'<div class="noimg">run 밖 그림</div>'}<figcaption>${esc(role)}</figcaption></figure>`;}).join("")}</div>`:'<span class="muted">없음</span>'}${r.frame_attached?'<span class="ref">틀 이미지 첨부</span>':""}${r.underlay?`<div class="ref">「배치 가안」(칸의 자리와 글만 — 디자인은 위 레퍼런스가 정함, ${esc(r.underlay.via)}): ${r.underlay.url?`<a href="${esc(r.underlay.url)}" data-view="${esc(r.n)}장 「배치 가안」"><img class="sref" src="${esc(r.underlay.url)}" alt=""></a>`:'<span class="muted">아직 안 찍음 — '+(r.underlay.via==="「맞춤 슬라이드」"?"에이전트가 「맞춤 슬라이드」를 짠 뒤 찍습니다":"go 때 찍습니다")+'</span>'}</div>`:""}</td>
         <td>${esc(r.background)}</td>
-        <td>${[...r.missing.map(x=>"빠진 칸: "+x),...r.flags.map(x=>"딱지: "+x),...r.knowledge_missing.map(x=>"지식 없음: "+x),...(r.note?[r.note.used?"「그리기 설명」 있음"+(r.note.cards.length?" — 참고한 카드: "+r.note.cards.join(", "):""):"「그리기 설명」이 점검에 걸려 빠짐: "+(r.note.problems||[]).join(" · ")]:[])].map(esc).join("<br>")||'<span class="muted">-</span>'}</td>
+        <td>${[...r.missing.map(x=>"빠진 칸: "+x),...r.flags.map(x=>"딱지: "+x),...r.knowledge_missing.map(x=>"지식 없음: "+x),...(r.note?[r.note.used?"「그리기 설명」 있음":"「그리기 설명」이 점검에 걸려 빠짐: "+(r.note.problems||[]).join(" · ")]:[])].map(esc).join("<br>")||'<span class="muted">-</span>'}</td>
         <td>${link(r.prompt_url,"열기")}</td></tr>`).join("");
     document.getElementById("promptLinks").innerHTML=(P.model_note?`<span class="muted">${esc(P.model_note)}</span> `:"")+link(P.indicator_url,"디자인 지표 읽기");
     document.querySelectorAll("[data-pref]").forEach(a=>a.onclick=e=>{e.preventDefault();   // 1.52: 그 장에 붙는 그림을 크게 — ←/→로 그 장 안에서
@@ -2546,7 +2552,7 @@ function paintThemeBlocks(view,cur,vi,ci){
   if(agent&&tag){tag.className="stag read";tag.textContent="에이전트 차례";}
   h2.innerHTML=!now?"":acked&&now.who==="human"?"확인을 기록했습니다 — 이어서 진행합니다"
     :nowName?`<b>지금: ${esc(nowName)}</b>${cnt?" · "+cnt:""}${["tplan","kmsg","rchk"].includes(nowBlk)?" · 이 하나만 저장하면 다음으로 넘어갑니다":""}`
-    :agent?`${cnt?cnt+" · ":""}<b>다음: 에이전트 차례 — ${esc(now.label)}(채팅에 “go”)</b>`:cnt;
+    :agent?`${cnt?cnt+" · ":""}<b>다음: 에이전트 차례 — ${esc(now.label)}(채팅에 “go”)</b>`:now.who==="engine"?`${cnt?cnt+" · ":""}<b>다음: 맨 위 진행 버튼 — ${esc(now.label)}</b>`:cnt;
 }
 function todoLeft(){   // 이 단계에서 남은 사람 일 — now = 지금 차례, later = 아직 차례가 아님(누른 관문은 뺀다)
   const acked=(D.status||{}).human_acked, xs=D.substeps.items.filter(x=>x.who==="human"&&x.state!=="done"&&!(acked&&x.state==="now"));

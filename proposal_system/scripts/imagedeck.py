@@ -4,6 +4,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import os
 import re
 import shutil
 import struct
@@ -2193,8 +2194,38 @@ def set_aside(run: Path, only: "set") -> "list[str]":
 PRODUCE_LOG = "imagedeck/produce_log.jsonl"
 
 
+PRODUCING = ".producing"
+PRODUCING_STALE_S = 1900
+
+
+BEAT_S = 60
+LIMIT_WAIT_MAX_S = 6 * 3600
+
+
+def wait_until(until: float, tell, sleep=None, clock=None) -> None:
+    import time as _t
+    sleep, clock = sleep or _t.sleep, clock or _t.time
+    while (left := until - clock()) > 0:
+        tell(f"[한도] 기다리는 중 - 약 {int(left // 60) + 1}분 남음")
+        sleep(min(600, left))
+
+
+def producing_note(run: Path) -> str:
+    try:
+        return (Path(run) / PRODUCING).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def producing(run: Path) -> bool:
+    try:
+        return __import__("time").time() - (Path(run) / PRODUCING).stat().st_mtime < PRODUCING_STALE_S
+    except OSError:
+        return False
+
+
 def produce(run: Path, runner, only: "set | None" = None, progress=None, out_rel: str = SLIDES_DIR, *,
-            jobs: int = 1, gate=None, log_meta: "dict | None" = None, default_model: "str | None" = None) -> dict:
+            jobs: int = 1, gate=None, on_limit: "str | None" = None, log_meta: "dict | None" = None, default_model: "str | None" = None) -> dict:
     run = Path(run)
     manifest_path = run / MANIFEST_NAME
     if not manifest_path.exists():
@@ -2211,7 +2242,7 @@ def produce(run: Path, runner, only: "set | None" = None, progress=None, out_rel
         except Exception as exc:
             notify(f"[「배치 가안」] 찍기 실패: {exc}")
 
-    report = {"generated": [], "skipped": [], "failed": [], "why": {}}
+    report = {"generated": [], "skipped": [], "failed": [], "waiting": [], "why": {}}
     todo = []
     for s in manifest.get("slides", []):
         if s.get("render") == "html":
@@ -2227,6 +2258,7 @@ def produce(run: Path, runner, only: "set | None" = None, progress=None, out_rel
     lock = threading.Lock()
     log_path = run / PRODUCE_LOG
     usage: dict = {}
+    limits: dict[str, float] = {}
 
     plan = load_model_plan(run)
     use_plan = default_model is not None and (plan["slides"] or plan["by_kind"])
@@ -2234,12 +2266,14 @@ def produce(run: Path, runner, only: "set | None" = None, progress=None, out_rel
     def one(s: dict) -> None:
         start = _now()
         t0 = __import__("time").time()
-        part = {"generated": [], "skipped": [], "failed": []}
+        part = {"generated": [], "skipped": [], "failed": [], "waiting": []}
         meta_extra = {}
         if use_plan:
             meta_extra["model"] = model_for(run, s["n"], default_model, plan)[0]
         _produce_one(run, {**s, "_meta_extra": meta_extra}, runner, out_rel, slides_dir, part, notify, lock)
         whys = part.pop("why", {})
+        if "limit" in part:
+            limits[s["out_name"]] = part.pop("limit")
         result = next((k for k, v in part.items() if v), "failed")
         with lock:
             report["why"].update(whys)
@@ -2256,16 +2290,61 @@ def produce(run: Path, runner, only: "set | None" = None, progress=None, out_rel
 
     jobs = max(1, int(jobs or 1))
     size = max(4, jobs) if gate else len(todo) or 1
-    for i in range(0, len(todo), size):
-        batch = todo[i:i + size]
-        if gate:
-            usage["now"] = gate([s["n"] for s in batch])
-        if jobs == 1:
-            for s in batch:
-                one(s)
-        else:
-            with ThreadPoolExecutor(max_workers=jobs) as pool:
-                list(pool.map(one, batch))
+    busy = run / PRODUCING
+
+    DRAWING = "지금 이미지를 그리고 있습니다"
+    stop = threading.Event()
+
+    def beat() -> None:
+        while not stop.wait(BEAT_S):
+            try:
+                os.utime(busy)
+            except OSError:
+                pass
+
+    def tell(msg: str, note: str) -> None:
+        busy.write_text(note, encoding="utf-8")
+        notify(msg)
+
+    def drawing(s: dict) -> None:
+        name, tries = s["out_name"], 0
+        while True:
+            one(s)
+            left = limits.pop(name, None)
+            if left is None or not on_limit:
+                return
+            tries += 1
+            if on_limit == "stop" or left < 0 or left > LIMIT_WAIT_MAX_S or tries > 3:
+                why = ("사람이 멈추기를 골랐다" if on_limit == "stop" else "풀리는 시각을 알 수 없다" if left < 0 else
+                       "풀리기까지 너무 오래 걸린다" if left > LIMIT_WAIT_MAX_S else "기다린 뒤에도 한도가 풀리지 않았다")
+                raise codex_usage.UsageStop(f"{report['why'].get(name) or '사용 한도를 다 썼다'} ({why}). 장 {s['n']}부터 남았다")
+            with lock:
+                report["failed"] = [x for x in report["failed"] if x != name]
+                report["why"].pop(name, None)
+            until = __import__("time").time() + left + 90
+            at = f"{dt.datetime.fromtimestamp(until):%H:%M}"
+            tell(f"[한도] 사용 한도가 찼다 - {at}까지 기다렸다가 장 {s['n']}부터 이어 그린다", f"사용 한도가 차서 기다리고 있습니다. {at}에 {s['n']}번부터 이어 그립니다")
+            wait_until(until, notify)
+            busy.write_text(DRAWING, encoding="utf-8")
+
+    busy.write_text(DRAWING, encoding="utf-8")
+    beater = threading.Thread(target=beat, daemon=True)
+    beater.start()
+    try:
+        for i in range(0, len(todo), size):
+            batch = todo[i:i + size]
+            if gate:
+                usage["now"] = gate([s["n"] for s in batch])
+            if jobs == 1:
+                for s in batch:
+                    drawing(s)
+            else:
+                with ThreadPoolExecutor(max_workers=jobs) as pool:
+                    list(pool.map(drawing, batch))
+    finally:
+        stop.set()
+        beater.join(5)
+        busy.unlink(missing_ok=True)
     return report
 
 
@@ -2282,6 +2361,41 @@ def produce_failures(run: Path) -> dict[str, str]:
             if d.get("result") == "failed" and not (Path(run) / SLIDES_DIR / name).is_file()}
 
 
+_BG_LINE = re.compile(r"그림 둘레의 바탕색은 #([0-9A-Fa-f]{6})")
+
+
+def _match_background(img: Path, prompt: str) -> str:
+    m = _BG_LINE.search(prompt)
+    if not m:
+        return ""
+    from PIL import Image, ImageChops, ImageDraw
+    want = tuple(int(m[1][i:i + 2], 16) for i in (0, 2, 4))
+    try:
+        with Image.open(img) as im:
+            pic = im.convert("RGB")
+        w, h = pic.size
+        edge = [p for box in ((0, 0, w, 2), (0, h - 2, w, h), (0, 0, 2, h), (w - 2, 0, w, h)) for p in pic.crop(box).getdata()]
+        got = tuple(sorted(c)[len(c) // 2] for c in zip(*edge))
+        shift = [a - b for a, b in zip(want, got)]
+        off = max(map(abs, shift))
+        if off < 2:
+            return ""
+        name = "#%02X%02X%02X" % got
+        if off > 24 or sum(max(abs(a - b) for a, b in zip(p, got)) <= 8 for p in edge) < len(edge) * .85:
+            return f"바탕색이 {name}로 지시한 #{m[1].upper()}와 다르다 - 11에서 본문 자리의 경계가 보이는지 살핀다"
+        r, g, b = ImageChops.difference(pic, Image.new("RGB", (w, h), got)).split()
+        near = ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 255 if v <= 8 else 0)
+        field = Image.new("L", (w + 2, h + 2), 255)
+        field.paste(near, (1, 1))
+        ImageDraw.floodfill(field, (0, 0), 128)
+        mask = field.crop((1, 1, w + 1, h + 1)).point(lambda v: 255 if v == 128 else 0)
+        moved = pic.point([min(255, max(0, v + s)) for s in shift for v in range(256)])
+        Image.composite(moved, pic, mask).save(img, format="PNG")
+        return f"바탕색을 {name}에서 지시한 #{m[1].upper()}로 맞췄다"
+    except (OSError, ValueError):
+        return ""
+
+
 def _produce_one(run: Path, s: dict, runner, out_rel: str, slides_dir: Path, report: dict, notify, lock) -> None:
     out = slides_dir / s["out_name"]
     redraw = s.get("render") == "capture" and capture_slides.mode(run, s["n"]) == "ai" \
@@ -2291,11 +2405,14 @@ def _produce_one(run: Path, s: dict, runner, out_rel: str, slides_dir: Path, rep
         return
     if s.get("render") == "html_form":
 
-        report["skipped" if out.exists() else "failed"].append(s["out_name"])
+
+        report["skipped" if out.exists() else "waiting"].append(s["out_name"])
         if not out.exists():
-            notify(f"[「맞춤 슬라이드」] 장 {s['n']} 그림이 없다 - drawn/NN.html을 짜고 go(또는 imagedeck --drawn)"
+            why = ("맞춤 슬라이드라 이미지로 그리지 않는다 - drawn/NN.html을 짜고 go(또는 imagedeck --drawn)"
                    if s.get("form_choice") == "drawn" else
-                   f"[HTML 조판] 장 {s['n']} 그림이 없다 - imagedeck --bundle을 다시 하라(검토 덱에서 찍는다)")
+                   "템플릿 슬라이드라 이미지로 그리지 않는다 - imagedeck --bundle을 다시 하면 검토 덱에서 찍는다")
+            report.setdefault("why", {})[s["out_name"]] = why
+            notify(f"[아직] 장 {s['n']} {why}")
         return
     if out.exists():
         report["skipped"].append(s["out_name"])
@@ -2342,6 +2459,11 @@ def _produce_one(run: Path, s: dict, runner, out_rel: str, slides_dir: Path, rep
              "images": [r for r in (s.get("references") or []) if Path(r).is_file()], "reserve": reserve, **(s.get("_meta_extra") or {})}
         runner(text, m)
         why = str(m.get("error") or "")
+        if m.get("limit_reset_s") is not None and not out.exists():
+            report["limit"] = m["limit_reset_s"]
+        bg = _match_background(out, prompt) if out.exists() else ""
+        if bg:
+            notify(f"[바탕] 장 {s['n']} {bg}")
         if out.exists() and _same_ratio_resize(out, exp):
             notify(f"[크기] 장 {s['n']} 비율이 같아 {exp['w']}x{exp['h']}로 맞췄다")
         return png_dims(out) if out.exists() else None
@@ -3090,6 +3212,12 @@ def para_numbers(slides: list[dict], classes: dict[str, str]) -> dict[str, int]:
     return {str(n): i for i, p in enumerate(background_plan.paragraphs(body, classes), 1) for n in p["ns"]}
 
 
+def _mark_said(slides: list[dict]) -> list[dict]:
+    flat = lambda v: " ".join(str(v or "").split())
+    return [{**b, "_sub_said": True} if a and (a.get("fields") or {}).get("statement") and flat(b.get("message"))
+            and flat(a.get("title")) == flat(b.get("message")) else b for a, b in zip([None, *slides], slides)]
+
+
 def _closing_text_only(entry: dict, slide: dict) -> bool:
     return (entry.get("render") == "html_form" and entry.get("form_choice") == "html"
             and str(slide.get("template_id") or "") in ("closing_thanks", "closing")
@@ -3411,7 +3539,7 @@ _COVER_TONE_CSS = """
   .slide.cover.cv-light .inner::before { content:""; position:absolute; left:0; top:0; bottom:0; width:28px;
     background:var(--cv-b); z-index:1; }
   .slide.cover.cv-light .scrim { background:rgba(255,255,255,.78); }
-  .slide.cover.cv-light .cv-label, .slide.cover.cv-light .cv-meta { color:var(--gray); }
+  .slide.cover.cv-light .cv-label, .slide.cover.cv-light .cv-meta, .slide.cover.cv-light .cv-info { color:var(--gray); }
 """
 
 _PLAN_CSS = """
@@ -3427,7 +3555,7 @@ _PLAN_CSS = """
   .ck-h.on-band .flags { top:auto; bottom:12px; }
   .slide.planned.on-dark .dv-ghost { color:rgba(255,255,255,.1); }
   .slide.cover.planned.on-light .inner { color:var(--ink-deep); }
-  .slide.cover.planned.on-light .cv-label, .slide.cover.planned.on-light .cv-meta { color:var(--gray); }
+  .slide.cover.planned.on-light .cv-label, .slide.cover.planned.on-light .cv-meta, .slide.cover.planned.on-light .cv-info { color:var(--gray); }
 """
 
 
@@ -3470,12 +3598,15 @@ def _cover_html(slide: dict, meta: dict, run: Path, project: str, proposer_name:
     _lab, _no = _cover_label(slide, meta, run)
     label = _esc(_lab) + (f' · <span class="no">{_esc(_no)}</span>' if _no else "")
     meta_line = " · ".join(_esc(x) for x in (date, proposer_name) if x)
+
+    info = "".join(f"<div>{_esc(x)}</div>" for x in (slide.get("bullets") or []) if isinstance(x, str) and x.strip())
     logos = "".join(f'<img src="{src}" alt="logo">'
                     for src in (client_logo, proposer_logo) if src)
     logos_html = f'<div class="cv-logos">{logos}</div>' if logos else ""
 
     return (f'{bg}{decor_html}<div class="cv-inner"><div class="cv-label">{label}</div>'
             f'<div class="cv-title">{_esc(title)}</div><div class="cv-rule"></div>'
+            + (f'<div class="cv-info">{info}</div>' if info else "")
             + (f'<div class="cv-meta">{meta_line}</div>' if meta_line else "")
             + f'</div>{logos_html}')
 
@@ -3583,6 +3714,7 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
     _te = theme_ref.load_title_emphasis(run)
     if _te:
         all_slides = [{**s, "_title_em": _te} for s in all_slides]
+    all_slides = _mark_said(all_slides)
     lost_bg = background_plan.unassigned(all_slides, skin)
     by_n = {str(s.get("n")): s for s in all_slides}
 
@@ -3610,7 +3742,7 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
     _drop_sub = page_structure.drop(run)
 
     def _header(slide: dict, hh: int, logo: str | None, name: str, flags: list[str]) -> str:
-        if _drop_sub:
+        if _drop_sub or slide.get("_sub_said"):
             slide = {**slide, "message": ""}
         if _ctpl.get("header") and hh > 0:
             prop = (f'<img class="logo" src="{logo}" alt="proposer">' if logo else _esc(name))
@@ -3728,7 +3860,12 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
             continue
 
         img = (_fe[1] if _fe and _fe[0] == "body" else slides_dir / s["out_name"])
-        if body_placeholder is not None:
+        if _closing_text_only({**s, "render": "html_form", "form_choice": "html"} if body_placeholder is not None and s.get("form_choice") in (None, "html") else s, slide) and not _fe \
+                and (body_placeholder is not None or img.exists()):
+            used += body_placeholder is None
+            _km = str(slide.get("message") or "") if page_structure.drop(run) else ""
+            img_html = '<div class="km-end">' + (f'<div class="slide__msg">{_esc(_km)}</div>' if _km else "") + "</div>"
+        elif body_placeholder is not None:
             img_html = body_placeholder(slide)
         elif img.exists():
             used += 1
@@ -3739,9 +3876,6 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
                 img_html = (f'<div class="content km-wrap" style="position:relative;padding:0">'
                             f'<img src="{img.resolve().as_uri()}" alt="slide {s["n"]}" style="width:100%;height:100%;display:block">'
                             f'<div class="km-over{" km-own" if _own_msg else ""}"><div class="slide__msg">{_esc(_kmo)}</div></div></div>')
-            if _closing_text_only(s, slide) and not _fe:
-                _km = str(slide.get("message") or "") if page_structure.drop(run) else ""
-                img_html = '<div class="km-end">' + (f'<div class="slide__msg">{_esc(_km)}</div>' if _km else "") + "</div>"
         else:
             missing.append(s["out_name"])
             img_html = (f'<div class="content missing">이미지 없음: {SLIDES_DIR}/{_esc(s["out_name"])}'
@@ -3778,7 +3912,7 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
     family = typo.get("family") or "Pretendard"
     colors = skin.get("colors") or {}
     root_vars = ";".join(f"{cssvar}:{_hexcolor(colors.get(key), d)}" for key, cssvar, d in _VAR_MAP)
-    root_vars += ";" + look.family_decls(_hexcolor(colors.get("accent"), "E8590C"))
+    root_vars += ";" + look.family_decls(_hexcolor(colors.get("accent"), "E8590C")) + look.point_decl(run)
     _so, _sc, _scss = _stage_wrap(W, H, enabled=body_placeholder is None)
     if skin.get(background_plan.PLAN_KEY):
         _scss += _PLAN_CSS
@@ -3880,6 +4014,7 @@ _HYBRID_SHELL = """<!doctype html>
   .cv-label .no {{ color:var(--accent); }}
   .cv-title {{ font-size:76px; font-weight:800; line-height:1.18; margin-top:26px; }}
   .cv-rule {{ width:120px; height:4px; background:var(--accent); margin-top:38px; }}
+  .cv-info {{ margin-top:34px; font-size:24px; line-height:1.6; color:rgba(255,255,255,.92); }}
   .cv-meta {{ margin-top:44px; font-size:22px; color:rgba(255,255,255,.85); }}
   .cv-logos {{ position:absolute; right:96px; bottom:88px; display:flex; gap:20px; z-index:2; }}
   .cv-logos img {{ height:52px; width:auto; background:rgba(255,255,255,.92);
@@ -4012,7 +4147,7 @@ DRAWN_COLORS = "imagedeck/drawn_colors.json"
 
 def _drawn_problems(run: Path, n: Any, src: Path) -> list[str]:
     text, p = src.read_text(encoding="utf-8"), diagram.for_slide(run, n)
-    probs = slide_form.check_drawn(text)
+    probs = slide_form.check_drawn(text, {"--point"} if look.point_color(run) else None)
     if p:
         try:
             s = next((x for x in _load_json(run / "storyline.json").get("slides") or [] if str(x.get("n")) == str(n)), {})
@@ -4036,10 +4171,23 @@ def _drawn_accent(run: Path) -> str:
 def _open_drawn(page: Any, src: Path, accent: str) -> None:
     page.goto(src.resolve().as_uri())
     accent, _, point = accent.partition("|")
+
+    css = "html,body{margin:0;padding:0}"
     if accent:
-        page.evaluate("css => { const s = document.createElement('style'); s.textContent = css; document.head.prepend(s); }",
-                      ":root{--accent:" + accent + ";" + look.family_decls(accent) + (";--point:" + point if point else "") + "}")
+        css += ":root{--accent:" + accent + ";" + look.family_decls(accent) + (";--point:" + point if point else "") + "}"
+    page.evaluate("css => { const s = document.createElement('style'); s.textContent = css; document.head.prepend(s); }", css)
     page.wait_for_load_state("networkidle")
+
+
+_ART_MEMO_JS = """() => [...document.querySelectorAll('section.slide *')].filter(e => {
+  const s = getComputedStyle(e); return ['Top','Right','Bottom','Left'].some(k => s['border'+k+'Style'] === 'dashed' && parseFloat(s['border'+k+'Width']) > 0); })
+  .map(e => (e.innerText || '').replace(/\\s+/g, ' ').trim()).filter(t => t && t.length <= 30)"""
+
+
+def art_memo_problems(texts: "list[str]", slide: dict) -> list[str]:
+    have = km_draw._norm(json.dumps({k: v for k, v in (slide or {}).items() if k not in ("notes", "art_note")}, ensure_ascii=False))
+    bad = [t for t in dict.fromkeys(texts) if not t.startswith("삽화") and km_draw._norm(t) and km_draw._norm(t) not in have]
+    return [f"점선 칸의 삽화 메모에 「삽화:」가 없다({', '.join(bad[:6])}) — 그대로 두면 이미지에 글자로 찍힌다. `삽화: {bad[0]}`처럼 적는다"] if bad else []
 
 
 def _drawn_color_changed(run: Path, n: Any) -> bool:
@@ -4169,6 +4317,12 @@ def shoot_underlays(run: Path, only_via: "str | None" = None) -> dict:
                 w, h = int(e["expected_px"]["w"]), int(e["expected_px"]["h"])
                 page = browser.new_page(viewport={"width": w, "height": h})
                 _open_drawn(page, src, _drawn_accent(run))
+                memo = art_memo_problems(page.evaluate(_ART_MEMO_JS), _storyline_by_n(run).get(str(e["n"])) or {})
+                if memo:
+                    rep["bad"][str(e["n"])] = memo
+                    rep["notes"].append(f"「배치 가안」(「맞춤 슬라이드」) {e['n']}장: " + " · ".join(memo))
+                    page.close()
+                    continue
                 if out.name.endswith(slide_form.SKETCH):
                     page.evaluate(box_look.SKETCH_JS)
                 out.parent.mkdir(parents=True, exist_ok=True)
@@ -4297,7 +4451,7 @@ CSS 규칙
 - 외부 주소·@import·스크립트 금지. 40KB 이내. 그림 장은 CSS를 못 읽는다(색 값으로만 닮는다).
 
 쓸 수 있는 자리(선택자)
-- 조립 덱: `.slide .inner`(장 바탕) · `.slide.cover .inner`·`.cv-inner`·`.cv-label`·`.cv-title`·`.cv-rule`·`.cv-meta`(표지)
+- 조립 덱: `.slide .inner`(장 바탕) · `.slide.cover .inner`·`.cv-inner`·`.cv-label`·`.cv-title`·`.cv-rule`·`.cv-info`(정보 줄)·`.cv-meta`(표지)
   · `.toc-item`·`.toc-item .num`·`.toc-item .tt`(목차) · `.slide.divider .inner`·`.dv-title`·`.dv-ghost`(간지)
   · `.ck-h`·`.ck-h .title`(기본 제목 줄) · `.ck-h.on-band`·`.bd-label`(띠 윗줄 = 단락 이름)·`.bd-title`·`.bd-sub`(띠 제목) · `.body`(본문 자리)
   · `.ck-f`(꼬리)
@@ -4381,7 +4535,7 @@ def _contract_accent_css(run: Path) -> str:
     a = "#" + acc
 
 
-    return (f":root{{--accent:{a};--c-section-default:{a};{look.family_decls(a)}}}"
+    return (f":root{{--accent:{a};--c-section-default:{a};{look.family_decls(a)}{look.point_decl(run)}}}"
             f".cp-pillar__n,.cp-agenda__n,.card h4,.twocol b,.cp-flow__n{{color:var(--accent-strong)!important}}"
             f"table thead th{{background:var(--accent-strong)!important;color:var(--on-accent)!important}}")
 
@@ -4516,7 +4670,7 @@ def render_deck_preview(run: Path) -> dict:
     family = typo.get("family") or "Pretendard"
     colors = chrome_skin.get("colors") or {}
     root_vars = ";".join(f"{cssvar}:{_hexcolor(colors.get(key), d)}" for key, cssvar, d in _VAR_MAP)
-    root_vars += ";" + look.family_decls(_hexcolor(colors.get("accent"), "E8590C"))
+    root_vars += ";" + look.family_decls(_hexcolor(colors.get("accent"), "E8590C")) + look.point_decl(run)
     frame_color = _hexcolor((colors.get(frame_spec.get("color") or "")) or frame_spec.get("color"),
                             "E8590C")
 
@@ -4743,7 +4897,7 @@ def render_theme_preview(run: Path, *, image_route: bool) -> dict:
             entries.append({"n": s.get("n"), "deck_class": cls, "frame_w": lay["frame_w"],
                             "chrome": lay["chrome"], "body_margin": lay["body_margin"],
                             "image_scope": lay["image"], "out_name": f"{idx:02d}.png",
-                            "render": "html" if lay["image"] == "none" else "image",
+                            "render": "html" if lay["image"] == "none" else "image", "form_choice": s.get("form_choice"),
                             "page_label": f"{idx:02d} / {len(slides):02d}"})
         project = (storyline.get("meta") or {}).get("project") or run.name
         source = out_dir / "_sheet.html"
@@ -5151,7 +5305,7 @@ def compose_pptx(run: Path) -> dict:
 
     all_slides, deck_overrides = _apply_deck_overrides(all_slides, run)
     all_slides = _drop_resolved(all_slides, _resolved_tags(run, all_slides))
-    all_slides = background_plan.attach(all_slides, skin)
+    all_slides = _mark_said(background_plan.attach(all_slides, skin))
     lost_bg = background_plan.unassigned(all_slides, skin)
     by_n = {str(s.get("n")): s for s in all_slides}
     project = manifest.get("project") or run.name
@@ -5226,7 +5380,7 @@ def compose_pptx(run: Path) -> dict:
 
     def _chrome_header_pptx(sl, colors, fw, hh, slide_data, flags):
         c = colors.get
-        if drop_sub:
+        if drop_sub or slide_data.get("_sub_said"):
             slide_data = {**slide_data, "message": ""}
         if hh <= 0:
             return
@@ -5382,16 +5536,21 @@ def compose_pptx(run: Path) -> dict:
             _lab, _no = _cover_label(slide_data, meta, run)
             label = _lab + (f" · {_no}" if _no else "")
             _ct = str(slide_data.get("title") or project)
-            _up = 100 * (sum(max(1, -(-len(ln) * 76 * .86 // (W - 400))) for ln in _ct.splitlines()) - 1)
+            info = [str(x).strip() for x in slide_data.get("bullets") or [] if isinstance(x, str) and x.strip()]
+            _dn = 38 * len(info) + (16 if info else 0)
+            _up = _dn + 100 * (sum(max(1, -(-len(ln) * 76 * .86 // (W - 400))) for ln in _ct.splitlines()) - 1)
             prim.add_text(sl, px(110), px(H - 380 - _up), px(W - 400), px(34), label,
                           size=pt(22), color=c("accent", "E8590C"), family=family, bold=True)
-            tb = prim.add_textbox(sl, px(110), px(H - 336 - _up), px(W - 400), px(120 + _up))
+            tb = prim.add_textbox(sl, px(110), px(H - 336 - _up), px(W - 400), px(120 + _up - _dn))
             for i, line in enumerate(str(slide_data.get("title") or project).splitlines()):
                 prim.write_para(tb.text_frame, line, size=pt(76),
                                 color=c("ink_deep", "0F2438") if light else "FFFFFF",
                                 family=family, bold=True, first=(i == 0))
-            prim.add_rect(sl, px(110), px(H - 196), px(120), px(4),
+            prim.add_rect(sl, px(110), px(H - 196 - _dn), px(120), px(4),
                           fill=c("accent", "E8590C"))
+            for i, line in enumerate(info):
+                prim.add_text(sl, px(110), px(H - 172 - _dn + 38 * i), px(W - 400), px(34), line, size=pt(24),
+                              color=c("ink_deep", "0F2438") if light else "F4F6F9", family=family)
             date = fields.get("date") or meta.get("date") or ""
             meta_line = " · ".join(x for x in (date, proposer_name) if x)
             if meta_line:

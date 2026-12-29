@@ -9,7 +9,7 @@ from typing import Any
 
 DIRNAME = ".rewind"
 LOG = "log.json"
-SKIP = {DIRNAME, "checkpoint_ack", "journey", ".go.lock"}
+SKIP = {DIRNAME, "checkpoint_ack", "journey", ".go.lock", ".producing"}
 
 GATE_ORDER = ["our_files", "our_answers", "skeleton_review", "decision", "refs_in", "wireframe_review", "theme_confirm",
               "imagedeck_prompt_ack", "imagedeck_ack", "design"]

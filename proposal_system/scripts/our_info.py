@@ -126,10 +126,28 @@ def _hwp_mod():
     return mod
 
 
+def is_locked(path: Path) -> bool:
+    if _magic(path) != "ole":
+        return False
+    try:
+        import olefile
+        with olefile.OleFileIO(str(path)) as ole:
+            return bool(ole.openstream("FileHeader").read()[36] & 4)
+    except Exception:
+        return False
+
+
+def notice_copy(run: Path) -> str:
+    try:
+        return (Path(run) / NOTICE_COPY).read_text(encoding="utf-8-sig").strip()
+    except OSError:
+        return ""
+
+
 def _hwp_ole(path: Path) -> tuple[str, str]:
     text = ""
     try:
-        text = _hwp_mod().extract_text(str(path))
+        text = "" if is_locked(path) else _hwp_mod().extract_text(str(path))
     except Exception:
         text = ""
     if text and text.strip():
@@ -141,7 +159,7 @@ def _hwp_ole(path: Path) -> tuple[str, str]:
                 prv = ole.openstream("PrvText").read().decode("utf-16-le", "ignore")
                 if prv.strip():
                     return prv, ("배포용(잠긴) HWP라 앞부분 미리보기 글자만 뽑았다 — 심사 기준·배점 같은 뒷부분이 빠졌을 수 있다. "
-                                 "세션이 원본을 직접 열어 보고, 못 읽은 부분은 사람에게 물을 것")
+                                 f"파일을 열어도 본문은 나오지 않는다. 공고 원문의 「바로보기」를 보고 run 폴더 `{NOTICE_COPY}`에 옮긴다")
     except Exception:
         pass
     return "", "HWP 글자를 뽑지 못했다(배포용·잠긴 문서일 수 있다) — 세션이 원본을 직접 연다"
@@ -215,6 +233,9 @@ def extract_text(path: Path) -> tuple[str, str]:
     return "", "모르는 형식"
 
 
+NOTICE_COPY = "공고문_옮김.md"
+
+
 def _rel(p: Path) -> str:
     try:
         return Path(p).resolve().relative_to(REPO_ROOT).as_posix()
@@ -269,6 +290,7 @@ def _excerpts(rows: list[dict[str, Any]], budget: int) -> tuple[str, int]:
 QUESTIONS_SCHEMA = """{
   "form_outline": [ {"title": "공고가 정한 작성 목차의 절 이름(번호 포함, 예: Ⅱ-5 시설·장비 보유 현황 및 확충계획)",
                      "note": "양식이 그 절에 요구하는 것(선택)", "strategy": true} ],
+  "criteria": [ {"name": "평가 항목 이름", "points": 20, "section": "답하는 작성 목차의 절 이름(없으면 빈 글)"} ],
   "covered": [ {"what": "자료로 이미 알 수 있는 것(한 줄)", "from": "어느 파일/메모에서"} ],
   "questions": [
     {"id": "q1", "ask": "사람에게 물을 질문(한 문장, 답하기 쉽게)",
@@ -287,6 +309,7 @@ def build_prompt(run: Path, source_text: str) -> Path:
     notice_part, budget = _excerpts(nf, budget // 2)
     own_part, budget = _excerpts(up, budget + TOTAL_CHARS // 2)
     memo = load_memo(run).strip()
+    locked, copied = [p for p in notice_files(run) if is_locked(p)], notice_copy(run)
     lines = [
         "# 우리 쪽 질문 만들기",
         "",
@@ -300,6 +323,8 @@ def build_prompt(run: Path, source_text: str) -> Path:
         "- 질문은 사람이 바로 답할 수 있게 하나씩, 짧게. 여러 개를 한 질문에 묶지 않는다.",
         "- `priority`: 없으면 쓸 수 없는 것 = 필수, 있으면 더 좋아지는 것 = 권장.",
         "- 자료를 지어내지 않는다. 모르면 묻는다.",
+        "- `criteria`: 공고의 평가 항목을 배점과 함께 옮기고, 답하는 작성 목차의 절 이름을 `section`에 적는다. 답하는 절이 없으면 빈 글로 둔다 — "
+        "04에서 사람에게 「답하는 슬라이드가 없는 평가 항목」으로 보인다. 평가 항목이 없으면 `[]`.",
         "- `form_outline`: 공고(첨부 포함)가 사업계획서·신청서의 **작성 목차(양식)**를 정해 두었으면 그 절을 순서대로 옮긴다 "
         "(표지·개인정보 동의서 같은 서식 칸은 빼고, 내용을 써야 하는 절만). 덱의 골격이 이 목차를 따른다. "
         "핵심 전략을 펼칠 절 하나에 `\"strategy\": true`. 정해진 목차가 없으면 빈 배열 `[]`.",
@@ -311,11 +336,17 @@ def build_prompt(run: Path, source_text: str) -> Path:
         QUESTIONS_SCHEMA,
         "```",
         "",
+        *([f"## 먼저 할 일 — 잠긴 공고문 옮기기", "",
+           f"{', '.join(p.name for p in locked)}은(는) 잠긴 문서라 아래에 앞부분만 실렸다. 브리프의 원문 링크를 브라우저로 열어 「바로보기」(쪽 그림)를 보고 "
+           f"빠진 부분(배점, 마감 시각, 제출 서류, 심사 일정, 유의사항)을 `{_rel(run / NOTICE_COPY)}`에 옮긴 뒤 질문을 만든다. "
+           "바로보기가 열리지 않으면 무엇을 못 읽었는지 필수 질문으로 사람에게 묻는다.", ""] if locked and not copied else []),
         "## 공고(브리프·분석)",
         "",
         source_text.strip() or "(공고 원문이 없다 — 입력 참조를 세션이 직접 연다)",
         "",
     ]
+    if copied:
+        lines += [f"## 공고문(원문 「바로보기」에서 옮김 — {NOTICE_COPY})", "", copied[:TOTAL_CHARS // 2], ""]
     if notice_part:
         lines += ["## 공고 첨부(뽑은 글자)", "", notice_part, ""]
     lines += ["## 사람이 올린 우리 쪽 자료", "", own_part or "(올린 파일 없음)", ""]
@@ -372,6 +403,9 @@ def validate(doc: dict[str, Any] | None) -> list[str]:
     fo = doc.get("form_outline", [])
     if not isinstance(fo, list) or any(not isinstance(f, dict) or not str(f.get("title") or "").strip() for f in fo):
         errs.append("form_outline은 {title, note?, strategy?} 목록이어야 한다(없으면 [])")
+    cr = doc.get("criteria", [])
+    if not isinstance(cr, list) or any(not isinstance(c, dict) or not str(c.get("name") or "").strip() for c in cr):
+        errs.append("criteria는 {name, points?, section?} 목록이어야 한다(없으면 [])")
     return errs
 
 
@@ -381,6 +415,13 @@ def form_outline(run: Path) -> list[dict[str, Any]] | None:
         return None
     fo = [f for f in doc.get("form_outline") or [] if isinstance(f, dict) and str(f.get("title") or "").strip()]
     return fo if len(fo) >= 3 else None
+
+
+def uncovered_criteria(run: Path) -> list[dict[str, Any]]:
+    doc = load_questions(run)
+    if doc is None or validate(doc) or not form_outline(run):
+        return []
+    return [{"name": str(c["name"]).strip(), "points": c.get("points")} for c in doc.get("criteria") or [] if not str(c.get("section") or "").strip()]
 
 
 def load_answers(run: Path) -> dict[str, str]:
@@ -457,6 +498,13 @@ def prompt_block(run: Path) -> str | None:
         lines.append(content_block(run).rstrip())
     if memo:
         lines += ["## 메모", memo]
+    form = form_outline(run)
+    if form:
+        lines.append("## 공고가 정한 작성 목차(절마다 슬라이드가 하나씩 생긴다)")
+        lines += [f"- {f['title']}" for f in form]
+    copied = notice_copy(run)
+    if copied:
+        lines += [f"## 공고문(원문 「바로보기」에서 옮김 — {NOTICE_COPY})", copied[:TOTAL_CHARS // 2]]
     if ok and doc.get("covered"):
         lines.append("## 자료로 이미 알 수 있는 것")
         lines += [f"- {c.get('what')} ({c.get('from') or '-'})" for c in doc["covered"] if isinstance(c, dict)]

@@ -50,7 +50,28 @@ def matches(title: str, groups: list[list[str]]) -> bool:
 
 def _close_dt(end: str) -> str:
     m = re.match(r"(\d{4})[-.](\d{2})[-.](\d{2})", end or "")
-    return f"{m.group(1)}-{m.group(2)}-{m.group(3)} 23:59" if m else "-"
+    return f"{m.group(1)}-{m.group(2)}-{m.group(3)}" if m else "-"
+
+
+_VAGUE_ORG = re.compile(r"^(기초|광역|지방)?\s*자치단체$|^지자체$")
+_LOCAL = r"([가-힣]{1,8}(?:특별자치시|특별자치도|광역시|특별시|시|군|구|도))"
+
+
+def real_org(org: str, body: str) -> str:
+    parts = [x.strip() for x in str(org or "").split("/") if x.strip()]
+    if not any(_VAGUE_ORG.match(x) for x in parts):
+        return org
+    text = re.sub(r"[ \t]+", " ", body or "")
+    hit = None
+    for pat in (r"문의처\s*\n?\s*" + _LOCAL + r"(?=\s|청)", r"사업개요\s*\n?\s*" + _LOCAL + r"(?=[은는이가]?\s|청)"):
+        m = re.search(pat, text)
+        if m and not any(m.group(1) == x for x in parts):
+            hit = m.group(1)
+            break
+    if not hit:
+        return org
+    upper = next((x for x in parts if not _VAGUE_ORG.match(x)), "")
+    return " / ".join((f"{upper} {hit}".strip() if _VAGUE_ORG.match(x) else x) for x in parts)
 
 
 def to_bid(it: dict) -> dict:
@@ -191,14 +212,19 @@ def fetch_detail(bid: dict, files_dir: Path) -> dict:
 
 
 def brief_text(bid: dict, detail: dict, rel=lambda p: Path(p).as_posix()) -> str:
+    org = real_org(bid.get("inst_name") or "", detail.get("body") or "")
     lines = [f"# {bid.get('bid_name') or bid.get('bid_no')}", "",
-             f"- 공고 출처: {bid.get('source_label') or bid.get('source')} · 기관: {bid.get('inst_name') or '-'}",
-             f"- 접수: {bid.get('period') or '-'}" + (f" · 분야: {bid['field']}" if bid.get("field") else ""),
+             f"- 공고 출처: {bid.get('source_label') or bid.get('source')} · 기관: {org or '-'}",
+             f"- 접수: {bid.get('period') or '-'}" + (" (마감 시각은 공고문에서 확인)" if bid.get("period") else "") + (f" · 분야: {bid['field']}" if bid.get("field") else ""),
              f"- 원문: {bid.get('detail_url') or '-'}", "",
              "이 공고에 낼 신청서·발표 덱을 만든다. 아래는 공고 원문에서 옮긴 것이다 — 지원 자격·평가 항목·제출 양식을 먼저 확인할 것.", ""]
     if detail.get("files"):
         lines += ["## 첨부(받아 둔 파일 — 공고문·양식은 여기서 읽는다)", ""]
         lines += [f"- {rel(p)}" for p in detail["files"]] + [""]
+    if detail.get("locked"):
+        lines += ["## 끝까지 읽히지 않는 첨부", "",
+                  *[f"- {rel(p)}: 잠긴(배포용) 문서라 앞부분만 읽힌다." for p in detail["locked"]],
+                  "- 원문 링크의 「바로보기」(쪽 그림)에서 배점·마감 시각·제출 서류·심사 일정을 옮겨 run 폴더 `공고문_옮김.md`에 적는다. 04에서 그 글이 공고 원문으로 실린다.", ""]
     if detail.get("notes"):
         lines += ["## 받지 못한 것", ""] + [f"- {n}" for n in detail["notes"]] + [""]
     lines += ["## 공고 본문(원문에서 옮김)", "", detail.get("body") or "(본문을 받지 못했습니다 — 위 원문 링크에서 확인)", ""]

@@ -378,20 +378,25 @@ def adjust_why(items: list[dict]) -> str:
             "storyline.json을 고치고 go.")
 
 
+def _card_line(names: "list[str]", why: str = "") -> str:
+    import design_knowledge_cards
+    have = " · ".join(f"「{n}」" for n in names if design_knowledge_cards.has_card(n))
+    return f"- 근거(디자인지식): {have}{' — ' + why if why else ''}\n" if have else f"- {why}\n" if why else ""
+
+
 def statement_prompt() -> str:
     return ("\n\n## 키 메시지 슬라이드 후보(반드시 판단해 적는다)\n"
             f"덱 전체에서 **0~{STATEMENT_MAX}장**만, 그 장의 메시지가 덱의 결론·전환점이라 한 문장을 화면 가득 보여 줄 가치가 있으면 그 장에 "
             '`"statement": {"text": "그 장 요지(또는 핵심 주장) 문장 그대로", "why": "왜 이 장인지 한 줄"}`을 적는다. '
             "새 문장을 지어내지 않는다. 엔진이 06 시작에서 사람에게 권하고, 사람이 고르면 엔진이 그 장 앞에 짙은 바탕 한 문장 장을 넣는다(직접 넣지 말 것).\n"
             '- 그럴 장이 없으면 최상위 meta에 `"statement_none": "없는 이유 한 줄"`을 적는다 — 아무것도 적지 않으면 사람 화면에 추천이 빈 채로 뜬다.\n'
-            "- 근거(디자인지식): 「핵심 하나는 화면 가득 키운다」 · 「강조는 소수에만 준다」 — 많으면 강조가 사라진다.\n")
+            + _card_line(["핵심 하나는 화면 가득 키운다", "강조는 소수에만 준다"], "많으면 강조가 사라진다."))
 
 
 def prompt_block(run: Path) -> "str | None":
     mode = load_mode(run)
     if mode not in ("present", "handout"):
         return None
-    src = " · ".join(f"「{s}」" for s in SOURCES)
     if mode == "present":
         body = (f"- 한 장에 의미 하나 — 듣는 사람의 질문 하나에 답하고, 함께 봐야 판단되는 질문만 한 장에 둔다. 본문은 블록(항목) 3~4개가 가장 잘 읽히고 최대 {PRESENT['blocks_max']}개, "
                 f"블록 하나는 4줄(약 {PRESENT['block_chars']}자) 이내, 그림 장 전체는 약 {PRESENT['total']}자 안에서 쓴다.\n"
@@ -402,5 +407,5 @@ def prompt_block(run: Path) -> "str | None":
         body = (f"- 발표자 없이 읽히는 문서다 — 사실은 빠짐없이 싣되, 장마다 읽는 사람의 질문 하나에 답한다. 함께 봐야 판단되는 질문은 한 장에 두고, 공백 빼고 약 {HANDOUT_TOTAL}자를 넘을 때만 질문대로 나눈다.\n" + diagram.rule(mode))
     body += ("\n- 원본이 긴 문서여도 옮겨 적지 않는다 — 장마다 주장 하나와 그것을 받치는 사실만 고른다. 원본이 길다고 장을 늘리지 않는다.")
     return (f"\n\n## 분량 기준 — 사람이 「{MODES[mode]}」을 골랐다\n{body}\n"
-            f"- 근거(디자인지식): {src}\n"
+            + _card_line(SOURCES) +
             "- 05에서 엔진이 장마다 재고, 넘친 장은 사람에게 덜어내기·나누기를 권한다.\n")

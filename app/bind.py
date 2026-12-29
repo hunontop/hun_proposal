@@ -94,6 +94,8 @@ def apply_template_fallback(deck: dict, templates_by_id: dict[str, dict]) -> lis
         fields = s.get("fields") or {}
         missing = [rf for rf in req if not fields.get(rf)]
         if len(missing) != len(req):
+
+            _strip_field_flags(s, tid, missing)
             continue
         s["template_id"] = None
         _strip_field_flags(s, tid, req)
@@ -130,7 +132,8 @@ def bind_deck(deck: dict, templates_by_id: dict[str, dict], *, allow_fallback: b
     if allow_fallback:
         report["template_fallback"] = apply_template_fallback(deck, templates_by_id)
         fell_back = {f["slide_id"] for f in report["template_fallback"]}
-        pending = [(s, [] if s.get("slide_id") in fell_back else m) for s, m in pending]
+        auto = set((deck.get("meta") or {}).get(AUTO_TEMPLATE_META_KEY) or [])
+        pending = [(s, [] if s.get("slide_id") in fell_back | auto else m) for s, m in pending]
 
     for s, missing in pending:
         if s.get("fields"):

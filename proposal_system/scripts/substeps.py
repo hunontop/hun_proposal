@@ -31,10 +31,10 @@ STEPS: dict[str, list[tuple[str, str, str, str, list[tuple[str, str]]]]] = {
         ("wireframe_review", "「슬라이드 배치」 확인", "human", "deckSec", [("cp", "wireframe_review")]),
     ],
     "07": [
+        ("materials", "테마 재료 묶기", "engine", "themeSec", [("stage", "design_brief"), ("stage", "design_contract")]),
         ("theme_plan_read", "테마 구성 제안", "agent", "themeSec", [("in", "theme_plan.json")]),
         ("theme_plan_pick", "테마 구성 정하기", "human", "themeSec", [("await", "theme_plan")]),
-        ("master", "테마 적용안 만들기", "agent", "themeSec", [("in", "master_design.json"), ("in", "theme.css"),
-                                                         ("stage", "design_brief"), ("stage", "design_contract")]),
+        ("master", "테마 적용안 만들기", "agent", "themeSec", [("in", "master_design.json"), ("in", "theme.css")]),
         ("key_message", "핵심 문장 모양 고르기", "human", "themeSec", [("await", "key_message")]),
         ("self_check", "에이전트 자기 대조", "agent", "themeSec", [("in", "self_check.json")]),
         ("ref_check", "레퍼런스와 다른 것 정하기", "human", "themeSec", [("await", "ref_check_07")]),
