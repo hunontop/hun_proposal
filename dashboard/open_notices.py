@@ -223,7 +223,7 @@ def brief_text(bid: dict, detail: dict, rel=lambda p: Path(p).as_posix()) -> str
         lines += [f"- {rel(p)}" for p in detail["files"]] + [""]
     if detail.get("locked"):
         lines += ["## 끝까지 읽히지 않는 첨부", "",
-                  *[f"- {rel(p)}: 잠긴(배포용) 문서라 앞부분만 읽힌다." for p in detail["locked"]],
+                  *[f"- {rel(p)}: 잠긴 문서라 앞부분만 읽힌다." for p in detail["locked"]],
                   "- 원문 링크의 「바로보기」(쪽 그림)에서 배점·마감 시각·제출 서류·심사 일정을 옮겨 run 폴더 `공고문_옮김.md`에 적는다. 04에서 그 글이 공고 원문으로 실린다.", ""]
     if detail.get("notes"):
         lines += ["## 받지 못한 것", ""] + [f"- {n}" for n in detail["notes"]] + [""]

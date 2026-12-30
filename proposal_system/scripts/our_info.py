@@ -127,14 +127,17 @@ def _hwp_mod():
 
 
 def is_locked(path: Path) -> bool:
-    if _magic(path) != "ole":
-        return False
+    return _magic(path) == "ole" and path.suffix.lower() in (".hwp", ".hwpx", "") and not _hwp_body(path)[0]
+
+
+def _hwp_body(path: Path) -> tuple[str, bool]:
     try:
         import olefile
         with olefile.OleFileIO(str(path)) as ole:
-            return bool(ole.openstream("FileHeader").read()[36] & 4)
+            handed = bool(ole.openstream("FileHeader").read()[36] & 4)
+        return (_hwp_mod().extract_text(str(path)) or "").strip(), handed
     except Exception:
-        return False
+        return "", False
 
 
 def notice_copy(run: Path) -> str:
@@ -145,24 +148,20 @@ def notice_copy(run: Path) -> str:
 
 
 def _hwp_ole(path: Path) -> tuple[str, str]:
-    text = ""
-    try:
-        text = "" if is_locked(path) else _hwp_mod().extract_text(str(path))
-    except Exception:
-        text = ""
-    if text and text.strip():
-        return text, ""
+    text, handed = _hwp_body(path)
+    if text:
+        return text, "배포용(복사 제한) 문서에서 글자만 읽었다 — 끝까지 읽었다" if handed else ""
     try:
         import olefile
         with olefile.OleFileIO(str(path)) as ole:
             if ole.exists("PrvText"):
                 prv = ole.openstream("PrvText").read().decode("utf-16-le", "ignore")
                 if prv.strip():
-                    return prv, ("배포용(잠긴) HWP라 앞부분 미리보기 글자만 뽑았다 — 심사 기준·배점 같은 뒷부분이 빠졌을 수 있다. "
+                    return prv, ("잠긴 HWP라 앞부분 미리보기 글자만 뽑았다 — 심사 기준·배점 같은 뒷부분이 빠졌을 수 있다. "
                                  f"파일을 열어도 본문은 나오지 않는다. 공고 원문의 「바로보기」를 보고 run 폴더 `{NOTICE_COPY}`에 옮긴다")
     except Exception:
         pass
-    return "", "HWP 글자를 뽑지 못했다(배포용·잠긴 문서일 수 있다) — 세션이 원본을 직접 연다"
+    return "", "HWP 글자를 뽑지 못했다(잠긴 문서일 수 있다) — 세션이 원본을 직접 연다"
 
 
 _INNER_OK = {".pdf", ".hwp", ".hwpx", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".csv"}

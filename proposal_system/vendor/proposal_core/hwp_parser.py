@@ -31,16 +31,112 @@ def _decode_para_text(body: bytes) -> str:
     return "".join(out)
 
 
+class PasswordProtected(ValueError):
+    pass
+
+
+def _aes_tables():
+    sbox, p, q = [0] * 256, 1, 1
+    while True:
+        p = p ^ ((p << 1) & 0xFF) ^ (0x1B if p & 0x80 else 0)
+        q ^= q << 1
+        q ^= q << 2
+        q ^= q << 4
+        q &= 0xFF
+        if q & 0x80:
+            q ^= 0x09
+        rot = lambda n: ((q << n) | (q >> (8 - n))) & 0xFF
+        sbox[p] = q ^ rot(1) ^ rot(2) ^ rot(3) ^ rot(4) ^ 0x63
+        if p == 1:
+            break
+    sbox[0] = 0x63
+    inv = [0] * 256
+    for i, v in enumerate(sbox):
+        inv[v] = i
+    return sbox, inv
+
+
+def _aes128_ecb_decrypt(key: bytes, data: bytes) -> bytes:
+    sbox, inv = _aes_tables()
+
+    def mul(a, b):
+        r = 0
+        while b:
+            if b & 1:
+                r ^= a
+            a = ((a << 1) ^ 0x11B) if a & 0x80 else a << 1
+            b >>= 1
+        return r
+
+    m9, mb, md, me = ([mul(x, k) for x in range(256)] for k in (9, 11, 13, 14))
+    w, rcon = [list(key[i:i + 4]) for i in range(0, 16, 4)], 1
+    for i in range(4, 44):
+        t = list(w[i - 1])
+        if i % 4 == 0:
+            t = [sbox[x] for x in t[1:] + t[:1]]
+            t[0] ^= rcon
+            rcon = mul(rcon, 2)
+        w.append([a ^ b for a, b in zip(w[i - 4], t)])
+    keys = [sum(w[r * 4:r * 4 + 4], []) for r in range(11)]
+    back = [(i - 4 * (i % 4)) % 16 for i in range(16)]
+    out = bytearray()
+    for pos in range(0, len(data) - len(data) % 16, 16):
+        s = [a ^ b for a, b in zip(data[pos:pos + 16], keys[10])]
+        for r in range(9, -1, -1):
+            s = [inv[s[back[i]]] ^ keys[r][i] for i in range(16)]
+            if r:
+                n = []
+                for c in range(0, 16, 4):
+                    a, b, d, e = s[c:c + 4]
+                    n += [me[a] ^ mb[b] ^ md[d] ^ m9[e], m9[a] ^ me[b] ^ mb[d] ^ md[e],
+                          md[a] ^ m9[b] ^ me[d] ^ mb[e], mb[a] ^ md[b] ^ m9[d] ^ me[e]]
+                s = n
+        out += bytes(s)
+    return bytes(out)
+
+
+def _open_view_text(data: bytes) -> bytes:
+    hdr = struct.unpack_from("<I", data, 0)[0]
+    if hdr & 0x3FF != 28 or hdr >> 20 != 256 or len(data) < 276:
+        raise ValueError("배포용 문서 정보를 찾지 못했다")
+    box = bytearray(data[4:260])
+    seed = state = struct.unpack_from("<I", box, 0)[0]
+
+    def rand():
+        nonlocal state
+        state = (state * 214013 + 2531011) & 0xFFFFFFFF
+        return (state >> 16) & 0x7FFF
+
+    left = val = 0
+    for i in range(256):
+        if not left:
+            val = rand() & 0xFF
+            left = (rand() & 0xF) + 1
+        if i >= 4:
+            box[i] ^= val
+        left -= 1
+    at = 4 + (seed & 0xF)
+    return _aes128_ecb_decrypt(bytes(box[at:at + 16]), data[260:])
+
+
+def _inflate(data: bytes) -> bytes:
+    d = zlib.decompressobj(-15)
+    return d.decompress(data) + d.flush()
+
+
 def extract_text(path: str) -> str:
     ole = olefile.OleFileIO(path)
     try:
         header = ole.openstream("FileHeader").read()
         compressed = bool(header[36] & 1)
+        if header[36] & 2:
+            raise PasswordProtected("비밀번호가 걸린 문서")
+        folder = "ViewText" if header[36] & 4 else "BodyText"
 
 
         sections = []
         for entry in ole.listdir():
-            if len(entry) == 2 and entry[0] == "BodyText" and entry[1].startswith("Section"):
+            if len(entry) == 2 and entry[0] == folder and entry[1].startswith("Section"):
                 try:
                     num = int(entry[1].replace("Section", ""))
                 except ValueError:
@@ -51,7 +147,10 @@ def extract_text(path: str) -> str:
         parts = []
         for _, entry in sections:
             data = ole.openstream(entry).read()
-            if compressed:
+            if folder == "ViewText":
+                data = _open_view_text(data)
+                data = _inflate(data) if compressed else data
+            elif compressed:
                 data = zlib.decompress(data, -15)
             parts.append(_parse_section(data))
         return "\n".join(parts)

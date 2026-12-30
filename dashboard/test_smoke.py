@@ -16969,6 +16969,43 @@ class FullRun184Smoke(unittest.TestCase):
                 self.assertIn("지속가능성 20점", p)
                 self.assertIn("지속가능성 20점", our_info.prompt_block(run))
 
+    def test_handout_hwp_body_is_read(self):
+        import struct
+        import our_info
+        m = our_info._hwp_mod()
+        self.assertEqual("00112233445566778899aabbccddeeff", m._aes128_ecb_decrypt(
+            bytes(range(16)), bytes.fromhex("69c4e0d86a7b0430d8cdb78070b4c55a")).hex())
+        seed, key = 0x12345677, b"K" * 16
+        box = bytearray(256)
+        at = 4 + (seed & 0xF)
+        box[at:at + 16] = key
+        state, left, val = seed, 0, 0
+
+        def rand():
+            nonlocal state
+            state = (state * 214013 + 2531011) & 0xFFFFFFFF
+            return (state >> 16) & 0x7FFF
+        for i in range(256):
+            if not left:
+                val, left = rand() & 0xFF, 0
+                left = (rand() & 0xF) + 1
+            if i >= 4:
+                box[i] ^= val
+            left -= 1
+        box[:4] = struct.pack("<I", seed)
+        with mock.patch.object(m, "_aes128_ecb_decrypt", side_effect=lambda k, d: (k, d)):
+            self.assertEqual((key, b"x" * 32), m._open_view_text(struct.pack("<I", 28 | 256 << 20) + bytes(box) + b"x" * 32))
+        with self.assertRaises(ValueError):
+            m._open_view_text(b"\0" * 300)
+
+    def test_password_hwp_is_not_opened(self):
+        import our_info
+        m = our_info._hwp_mod()
+        ole = mock.MagicMock()
+        ole.openstream.return_value.read.return_value = b"\0" * 36 + b"\x03" + b"\0" * 219
+        with mock.patch.object(m.olefile, "OleFileIO", return_value=ole), self.assertRaises(m.PasswordProtected):
+            m.extract_text("a.hwp")
+
     def test_hwp_kind_is_read_from_head(self):
         import our_info
         m = our_info._hwp_mod()
