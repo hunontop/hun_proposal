@@ -15459,7 +15459,7 @@ class DeckReviewScreenSmoke(unittest.TestCase):
 
     def test_message_not_overlaid_twice_on_captured_body(self):
         src = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
-        self.assertIn('_kmo = "" if s.get("render") == "html_form" else page_structure.overlay_msg(run, slide, slides_dir / s["out_name"])', src)
+        self.assertIn('_kmo = "" if s.get("render") == "html_form" or s.get("km_said") else page_structure.overlay_msg(run, slide, slides_dir / s["out_name"])', src)
         import imagedeck
         e = {"render": "html_form", "form_choice": "html"}
         self.assertTrue(imagedeck._closing_text_only(e, {"template_id": "closing_thanks", "message": "요지"}))
@@ -17741,6 +17741,104 @@ class Rehearsal189Smoke(unittest.TestCase):
             self.assertIn(".slide__msg", server._sketch_css(Path("x")))
         with mock.patch.object(server.page_structure, "drop", return_value=False):
             self.assertEqual("", server._sketch_css(Path("x")))
+
+
+class Rehearsal190Smoke(unittest.TestCase):
+
+    def _said(self, td):
+        import page_structure
+        run = Path(td)
+        (run / "storyline.json").write_text(json.dumps({"slides": [
+            {"n": 3, "title": "가", "message": "나"}, {"n": 4, "title": "하루가 이어집니다", "fields": {"statement": True, "section_title": "하루가 이어집니다"}},
+            {"n": 5, "title": "다", "message": "하루가  이어집니다"}, {"n": 6, "title": "라", "message": "하루가 이어집니다"}]}, ensure_ascii=False), encoding="utf-8")
+        page_structure.save_pick(run, "drop")
+        return run
+
+    def test_what_people_wrote_reaches_the_redraw(self):
+        import image_look
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td); d = run / imagedeck.SLIDES_DIR; d.mkdir(parents=True)
+            (run / imagedeck.MANIFEST_NAME).write_text(json.dumps({"slides": [{"n": "5", "out_name": "05_[가].png"}]}), encoding="utf-8")
+            img = d / "05_[가].png"; img.write_bytes(b"1")
+            note = lambda: image_look.human_note(run, "5", img.name)
+            (run / "imagedeck" / "human_review.json").write_text(json.dumps({"slides": {"5": {"verdict": "fix", "note": "고론다를 고른다로", "image_mtime": img.stat().st_mtime}}}, ensure_ascii=False), encoding="utf-8")
+            self.assertEqual("", note())
+            self.assertEqual([img.name], imagedeck.set_aside(run, {"5"}))
+            self.assertIn("고론다를 고른다로", note())
+            self.assertEqual([img.name], imagedeck.put_back(run, [img.name])); self.assertEqual(b"1", img.read_bytes())
+            imagedeck.set_aside(run, {"5"}); img.write_bytes(b"2")
+            self.assertEqual([], imagedeck.put_back(run, [img.name])); self.assertEqual(b"2", img.read_bytes())
+            os.utime(next((run / imagedeck.PREV_DIR).iterdir()), (1, 1))
+            self.assertEqual("", note())
+        src = (REPO_ROOT / "proposal_system" / "scripts" / "proposal_pipeline.py").read_text(encoding="utf-8")
+        self.assertEqual(2, src.count("finally:\n        _put_back(run, moved)") + src.count("finally:\n            _put_back(run, moved)"))
+
+    def test_key_message_slide_is_not_repeated_next(self):
+        import page_structure
+        with tempfile.TemporaryDirectory() as td:
+            run = self._said(td); by = imagedeck._storyline_by_n(run)
+            self.assertEqual(["5"], [n for n in by if page_structure.said(run, by[n])])
+            self.assertEqual("", page_structure.image_line(run, by["5"], True)); self.assertIn("핵심 문장", page_structure.image_line(run, by["6"], True))
+            self.assertEqual(page_structure.SAID_LINE, page_structure.body_line(run, by["5"]))
+            self.assertIn("slide-5", page_structure.said_css(run)); self.assertNotIn("slide-6", page_structure.said_css(run))
+            page_structure.save_pick(run, "keep")
+            self.assertFalse(page_structure.said(run, by["5"])); self.assertEqual("", page_structure.said_css(run))
+
+    def test_board_pick_saves_slides_outside_the_board(self):
+        import slide_form
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            (run / "storyline.json").write_text(json.dumps({"slides": [{"n": 1, "title": "표지", "template_id": "cover_slide"}, {"n": 2, "title": "본문", "message": "가"},
+                                                                       {"n": 3, "title": "감사합니다", "template_id": "closing_thanks"}]}, ensure_ascii=False), encoding="utf-8")
+            with mock.patch.object(slide_form, "sync_route", lambda *_a, **_k: None):
+                ref_board.sync_slide_form(run)
+                got = slide_form.load(run)["slides"]
+                self.assertEqual("html", got["3"]["draw"]); self.assertEqual({"1", "2", "3"}, set(got))
+                slide_form.record(run, {"3": {"draw": "image"}})
+                ref_board.sync_slide_form(run)
+                self.assertEqual("image", slide_form.load(run)["slides"]["3"]["draw"])
+
+    def test_korean_font_is_written_for_korean(self):
+        from pptx import Presentation
+        from pptx.oxml.ns import qn
+        prim = imagedeck._prim(); prs = Presentation()
+        sl = prim.blank_slide(prs)
+        prim.add_text(sl, 1, 1, 4, 1, "한글 제목 8", size=20, color="000000", family="Gmarket Sans TTF", bold=True)
+        imagedeck._weighted_fonts(prs)
+        rp = next(sl._element.iter(qn("a:rPr")))
+        self.assertEqual(["Gmarket Sans TTF Bold"] * 2, [rp.find(qn("a:latin")).get("typeface"), rp.find(qn("a:ea")).get("typeface")])
+
+    def test_custom_theme_goes_into_pptx(self):
+        import deck_to_ppt
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            self.assertFalse(deck_to_ppt.themed(run))
+            (run / "theme").mkdir(); (run / "theme" / "theme.css").write_text(".page{}", encoding="utf-8")
+            self.assertTrue(deck_to_ppt.themed(run))
+            if not imagedeck._rasterize().available():
+                self.skipTest("브라우저 없음")
+            from PIL import Image
+            from pptx import Presentation
+            Image.new("RGB", (200, 50), "red").save(run / "가 나.png")
+            (run / "w.html").write_text(
+                '<!doctype html><html><head><meta charset="utf-8"><style>deck-stage:not(:defined){visibility:hidden}body{background:#222}</style></head><body><deck-stage>'
+                '<section class="slide" style="position:relative;width:960px;height:540px;background:#fff"><h1 style="margin:0;color:rgb(1,2,3)">첫 장</h1></section>'
+                '<section class="slide" style="position:relative;width:960px;height:540px;background:#fff"><div style="position:absolute;right:0;bottom:0;background:rgb(9,9,200);color:#fff">2 / 2</div>'
+                '<div class="body" style="position:absolute;left:100px;top:100px;width:400px;height:300px"><img class="content" src="가%20나.png" style="width:100%;height:100%;object-fit:contain"></div></section>'
+                '</deck-stage></body></html>', encoding="utf-8")
+            docs, notes = deck_to_ppt.read(run, run / "w.html", 2, 960, 540)
+            self.assertEqual(([], {0, 1}), (notes, set(docs)))
+            text = lambda d: ["".join(r["t"] for ln in i["lines"] for r in ln) for i in d["items"] if i["k"] == "text"]
+            self.assertEqual((["첫 장"], ["2 / 2"]), (text(docs[0]), text(docs[1])))
+            self.assertEqual([100, 200, 400, 100], [round(v) for v in docs[1]["body"]])
+            prs = Presentation(); sl = prs.slides.add_slide(prs.slide_layouts[6])
+            self.assertEqual(1, deck_to_ppt.place(sl, docs[1], run, 9525)["pic"])
+            self.assertTrue(any("rgb(9, 9, 200)" == i.get("bg") for i in docs[1]["items"]))
+            body = {"w": 400, "h": 100, "bg": "rgb(255, 255, 255)", "items": [{**docs[0]["items"][-1], "x": 10, "y": 10}]}
+            s2 = prs.slides.add_slide(prs.slide_layouts[6]); deck_to_ppt.place(s2, docs[1], run, 9525, body)
+            self.assertFalse([x for x in s2.shapes if x.shape_type == 13]); got = {x.text_frame.text: x.left for x in s2.shapes if x.has_text_frame and x.text_frame.text}
+            self.assertEqual({"첫 장", "2 / 2"}, set(got)); self.assertEqual(110 * 9525, got["첫 장"])
+            self.assertEqual({}, deck_to_ppt.read(run, run / "w.html", 3, 960, 540)[0])
 
 
 if __name__ == "__main__":

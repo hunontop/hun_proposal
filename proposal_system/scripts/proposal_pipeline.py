@@ -1746,6 +1746,12 @@ def _print_waiting(rep: dict) -> None:
         print(f"  아직 없는 슬라이드: {name} — {(rep.get('why') or {}).get(name) or ''}")
 
 
+def _put_back(run: Path, moved: "list[str]") -> None:
+    back = imagedeck.put_back(run, moved)
+    if back:
+        print(f"  [되돌림] 다시 그리지 못한 {len(back)}장은 앞 이미지를 도로 넣었다({', '.join(back)}) - 다시 그리려면 그 장만 --redo --only로 다시 실행한다.")
+
+
 def _print_why(rep: dict) -> None:
     for name in rep["failed"]:
         print(f"  실패 슬라이드: {name} — {(rep.get('why') or {}).get(name) or '이유를 알 수 없다'}")
@@ -1758,6 +1764,7 @@ def _produce_agy(run: Path, args: argparse.Namespace) -> int:
                                         agy_exe=exe or "agy", model=getattr(args, "model", None))
     print(f"[IMAGEDECK produce] agy로 그린다({exe}) · 한 장씩 · 이미지는 엔진이 agy 대화 폴더에서 가져와 크기를 맞춘다")
     only = {t.strip() for t in str(getattr(args, "only", "") or "").split(",") if t.strip()}
+    moved: list[str] = []
     if getattr(args, "redo", False):
         moved = imagedeck.set_aside(run, only)
         print(f"  다시 그리기: {len(moved)}장의 지금 이미지를 {imagedeck.PREV_DIR}/에 보관했다")
@@ -1772,6 +1779,8 @@ def _produce_agy(run: Path, args: argparse.Namespace) -> int:
         print(f"[IMAGEDECK produce] 멈춤: {exc}")
         print("  만든 슬라이드는 그대로 있다. 한도가 풀린 뒤 같은 명령을 다시 실행하면 남은 슬라이드만 만든다.")
         return 1
+    finally:
+        _put_back(run, moved)
     _record_state(run, "imagedeck_produce", generated=len(rep["generated"]), skipped=len(rep["skipped"]),
                   failed=len(rep["failed"]), producer="agy")
     print(f"[IMAGEDECK produce] 생성 {len(rep['generated'])} · skip {len(rep['skipped'])} · 실패 {len(rep['failed'])}")
@@ -2248,6 +2257,12 @@ def _ask_produce_mode(run: Path) -> None:
     print(f"  한 장씩: imagedeck --produce --run {run.name}  ·  동시에: imagedeck --produce --jobs N --run {run.name} "
           "(답이 없으면 한 장씩)")
     print("  " + _ask_limit("codex"))
+
+
+def _theme_report(rep: dict) -> None:
+    for w in rep.get("warnings") or []:
+        if "맞춤 테마" in w:
+            print(f"  [주의] {w}")
 
 
 def _notes_report(rep: dict) -> None:
@@ -4611,6 +4626,7 @@ def ship_cmd(args: argparse.Namespace) -> int:
                 print(f"  [주의] 13에서 아직 정하지 않아 본문을 그림으로 넣은 슬라이드: {', '.join(_left)}장")
             print(f"[PPTX·hybrid] {run / 'deck.pptx'} 슬라이드={rep['slides']} "
                   f"이미지={rep['images_used']} 네이티브={rep['html_native']} (정본 - 「슬라이드 프레임」 수정 가능)")
+            _theme_report(rep)
             _notes_report(rep)
             if rep["missing"]:
                 print(f"  [주의] 이미지 누락 {len(rep['missing'])}건: {rep['missing']}")
@@ -5115,6 +5131,7 @@ def imagedeck_cmd(args: argparse.Namespace) -> int:
         print(f"  방식: " + ("한 장씩" if jobs == 1 else f"동시에 {jobs}장")
               + (f" · 사용량 확인 {cu.batch_size(jobs)}장마다(5시간 {gate.five_limit:.0f}%면 {'기다림' if gate.wait else '멈춤'}, "
                  f"주간 {gate.week_limit:.0f}%면 멈춤)" if gate else " · 사용량 확인 끔"))
+        moved: list[str] = []
         if getattr(args, "redo", False):
             try:
                 moved = imagedeck.set_aside(run, only)
@@ -5133,6 +5150,8 @@ def imagedeck_cmd(args: argparse.Namespace) -> int:
             print("  만든 슬라이드는 그대로 있다. 같은 명령을 다시 실행하면 남은 슬라이드만 만든다"
                   " (사용량 확인 없이 하려면 --no-usage-check).")
             return 1
+        finally:
+            _put_back(run, moved)
         _record_state(run, "imagedeck_produce",
                       generated=len(rep["generated"]), skipped=len(rep["skipped"]),
                       failed=len(rep["failed"]))
@@ -5222,6 +5241,7 @@ def imagedeck_cmd(args: argparse.Namespace) -> int:
               f"이미지={rep['images_used']} 네이티브={rep['html_native']}")
         print("  「슬라이드 프레임」(제목·부제·푸터)과 표지·목차·간지는 PowerPoint에서 직접 수정 가능 - "
               "본문 이미지만 픽셀.")
+        _theme_report(rep)
         _notes_report(rep)
         if rep["missing"]:
             print(f"  [주의] 이미지 누락 {len(rep['missing'])}건: {rep['missing']}")

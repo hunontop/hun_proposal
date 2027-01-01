@@ -109,6 +109,24 @@ def redraw_note(run: Path, n: Any) -> str:
     return f"\n\n## 앞 그림에서 고칠 것\n{' '.join(str(e['why']).split())[:300]}\n글과 배치는 그대로 두고 이것만 바로잡는다.\n"
 
 
+def human_note(run: Path, key: str, out_name: str) -> str:
+    import imagedeck
+    run = Path(run)
+    doc = _json(run / "imagedeck" / "human_review.json")
+    e = ((doc.get("slides") if isinstance(doc, dict) else None) or {}).get(str(key))
+    if not isinstance(e, dict) or e.get("verdict") != "fix" or not str(e.get("note") or "").strip():
+        return ""
+    prev = [p.stat().st_mtime for p in (run / imagedeck.PREV_DIR).glob(f"{_glob(Path(out_name).stem)}.*")]
+    if not prev or min(abs(t - float(e.get("image_mtime") or 0)) for t in prev) > 1:
+        return ""
+    return f"\n\n## 앞 그림에서 고칠 것(사람이 보고 적음)\n{' '.join(str(e['note']).split())[:600]}\n글과 배치는 그대로 두고 이것만 바로잡는다.\n"
+
+
+def _glob(name: str) -> str:
+    import glob
+    return glob.escape(name)
+
+
 def write_prompt(run: Path) -> Path:
     run = Path(run)
     st = _json(run / "storyline.json") or {}

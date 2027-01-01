@@ -179,6 +179,30 @@ def spot(run: Path) -> dict:
     return {"where": str(s.get("where") or "본문 맨 위 강조 문장"), "how": str(s.get("how") or "")}
 
 
+SAID_LINE = ("이 장의 한 줄 요지는 바로 앞 키 메시지 슬라이드가 크게 보여 줬다 — 본문에 다시 쓰지 않고 그 자리를 비워 두지도 않는다(본문이 위부터 채운다).")
+
+
+def said(run: "Path | None", slide: dict) -> bool:
+    if run is None or not str((slide or {}).get("message") or "").strip() or not drop(run):
+        return False
+    return str(slide.get("n")) in _said_ns(run)
+
+
+def _said_ns(run: Path) -> set:
+    flat = lambda v: " ".join(str(v or "").split())
+    try:
+        sl = [s for s in json.loads((Path(run) / "storyline.json").read_text(encoding="utf-8")).get("slides") or [] if isinstance(s, dict)]
+    except (OSError, ValueError, AttributeError):
+        return set()
+    return {str(b.get("n")) for a, b in zip(sl, sl[1:]) if (a.get("fields") or {}).get("statement") and flat(b.get("message"))
+            and flat((a.get("fields") or {}).get("section_title") or a.get("title")) == flat(b.get("message"))}
+
+
+def said_css(run: "Path | None") -> str:
+    ns = _said_ns(Path(run)) if drop(run) else set()
+    return "".join(f'[id="slide-{n}"] .slide__msg{{display:none!important}}' for n in sorted(ns))
+
+
 OVERLAY_H = 96
 
 
@@ -202,6 +226,8 @@ def body_line(run: "Path | None", slide: dict, overlay: bool = False) -> str:
     msg = str((slide or {}).get("message") or "").strip()
     if not msg or not drop(run):
         return ""
+    if said(run, slide):
+        return SAID_LINE
     if overlay:
         import key_message
         side = "아래" if key_message.form(Path(run)) == "below" else "위"
@@ -222,7 +248,7 @@ def body_line(run: "Path | None", slide: dict, overlay: bool = False) -> str:
 
 def image_line(run: "Path | None", slide: dict, sketch: bool = False) -> str:
     msg = str((slide or {}).get("message") or "").strip()
-    if not msg or not drop(run):
+    if not msg or not drop(run) or said(run, slide):
         return ""
     import box_look, key_message, km_draw
     km, sp = key_message.place(Path(run)), spot(Path(run))
@@ -322,7 +348,8 @@ def board_block(run: Path) -> str:
     if drop(run):
         sp = spot(run)
         return (f"\n## 쪽 구조(06 구조 읽기 · 사람이 고름)\n- 제목 아래 부제 줄이 **없다** — 장마다 한 줄 요지(message)는 본문 안 "
-                f"「핵심 문장」 자리({sp['where']})에 들어간다. 배치 스케치에 그 자리를 먼저 두고 나머지를 배치한다.\n")
+                f"「핵심 문장」 자리({sp['where']})에 들어간다. 배치 스케치에 그 자리를 먼저 두고 나머지를 배치한다.\n"
+                + (f"- {', '.join(sorted(_said_ns(run), key=lambda x: (len(x), x)))}장은 바로 앞 키 메시지 슬라이드가 같은 문장을 보여 주므로 그 자리를 두지 않는다.\n" if _said_ns(run) else ""))
     return "\n## 쪽 구조(06 구조 읽기 · 사람이 고름)\n- 한 줄 요지는 제목 아래 부제 줄에 있다(본문에 다시 쓰지 않는다).\n"
 
 

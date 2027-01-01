@@ -94,6 +94,18 @@ def _keep_words(p, run):
     run._r.get_or_add_rPr().set("lang", "ko-KR")
 
 
+def _set_font(run, family: str) -> None:
+    from lxml import etree
+    from pptx.oxml.ns import qn
+    run.font.name = family
+    rp = run._r.get_or_add_rPr()
+    for old in rp.findall(qn("a:ea")):
+        rp.remove(old)
+    ea = etree.Element(qn("a:ea"))
+    ea.set("typeface", family)
+    rp.find(qn("a:latin")).addnext(ea)
+
+
 def write_para(tf, text, *, size, color, family="Arial", bold=False, italic=False,
                align: str = "left", first=False, bullet=False):
     from pptx.util import Pt
@@ -110,7 +122,7 @@ def write_para(tf, text, *, size, color, family="Arial", bold=False, italic=Fals
     run.font.size = Pt(size)
     run.font.bold = bold
     run.font.italic = italic
-    run.font.name = family
+    _set_font(run, family)
     run.font.color.rgb = Skin.rgb(color)
     if bullet:
         _set_bullet(p)
@@ -267,7 +279,7 @@ def fill_cell(cell, text, *, skin: Skin, size=12, color=None, bold=False,
     run.text = str(text) if text is not None else ""
     run.font.size = Pt(size)
     run.font.bold = bold
-    run.font.name = skin.family()
+    _set_font(run, skin.family())
     run.font.color.rgb = Skin.rgb(color or skin.ink)
     return cell
 

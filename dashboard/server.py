@@ -860,6 +860,9 @@ def _editable_view(run: Path) -> "dict | None":
             r["result"]["shot"] = _safe_url(run, r["result"]["shot"])
     if v:
         v["pptx_url"] = _rel_url(run, run / "deck.pptx")
+        import deck_to_ppt
+        no = deck_to_ppt.blocked() if deck_to_ppt.themed(run) else ""
+        v["theme_warn"] = f"이 컴퓨터에서는 07에서 정한 맞춤 테마(바탕 무늬·제목 크기·쪽 번호 모양)를 PPTX로 옮길 수 없어 기본 모양으로 나옵니다 — {no}" if no else ""
     return v
 
 
@@ -1431,8 +1434,8 @@ def _slides_view(run: Path) -> "dict | None":
         rows.append({"key": key, "n": s.get("n"), "title": slide.get("title") or "",
                      "message": slide.get("message") or "", "fields": fields,
 
-                     "key_in_body": page_structure.drop(run) and s.get("render") == "html_form" and not imagedeck._closing_text_only(s, slide),
-                     "key_over": page_structure.drop(run) and s.get("render") != "html_form" and not km_draw.in_image(run, img),
+                     "key_in_body": page_structure.drop(run) and s.get("render") == "html_form" and not page_structure.said(run, slide) and not imagedeck._closing_text_only(s, slide),
+                     "key_over": page_structure.drop(run) and s.get("render") != "html_form" and not s.get("km_said") and not km_draw.in_image(run, img),
                      "key_img": _km_view(run, s, img),
                      "text_only": imagedeck._closing_text_only(s, slide),
                      "flags": list(s.get("flags") or []), "missing": list(s.get("missing_binds") or []),

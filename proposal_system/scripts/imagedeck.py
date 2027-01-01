@@ -1548,7 +1548,7 @@ def _one_prompt(slide: dict, wf_slide: dict | None, wf_mode: str, wf_res: str,
 
 
     slide_public = {k: v for k, v in slide.items() if k not in _PROMPT_WORKING_KEYS}
-    km_meta = None
+    km_meta, km_said = None, False
     _art_note = str(slide.get("art_note") or "").strip()
 
     _followed = str(((wf_slide or {}).get("layout_ref") or {}).get("followed") or "").strip()
@@ -1562,6 +1562,10 @@ def _one_prompt(slide: dict, wf_slide: dict | None, wf_mode: str, wf_res: str,
             _rb = None
         if _rb:
             _art_note = "\n".join(x for x in (_art_note, _rb) if x)
+        if page_structure.said(run, slide):
+            km_said = True
+            _art_note = "\n".join(x for x in (_art_note, page_structure.SAID_LINE) if x)
+            slide_public.pop("message", None)
         _km = page_structure.image_line(Path(run), slide, sketch=bool((ref_set or {}).get("underlay")))
         if _km and (ref_set or {}).get("draft"):
             _km = page_structure.body_line(Path(run), slide, overlay=True)
@@ -1637,6 +1641,8 @@ def _one_prompt(slide: dict, wf_slide: dict | None, wf_mode: str, wf_res: str,
     }
     if km_meta:
         meta["km"] = km_meta
+    if km_said:
+        meta["km_said"] = True
     if background:
         meta["background"] = background["id"]
     if ref_set.get("body"):
@@ -2206,6 +2212,19 @@ def set_aside(run: Path, only: "set") -> "list[str]":
     return moved
 
 
+def put_back(run: Path, moved: "list[str]") -> "list[str]":
+    import glob
+    run, back = Path(run), []
+    for name in moved:
+        out = run / SLIDES_DIR / name
+
+        prev = [p for p in (run / PREV_DIR).glob(f"{glob.escape(out.stem)}.*{out.suffix}") if re.fullmatch(r"\d{8}-\d{6}", p.stem[len(out.stem) + 1:])]
+        if not out.exists() and prev:
+            max(prev, key=lambda p: p.stem).replace(out)
+            back.append(name)
+    return back
+
+
 PRODUCE_LOG = "imagedeck/produce_log.jsonl"
 
 
@@ -2468,6 +2487,7 @@ def _produce_one(run: Path, s: dict, runner, out_rel: str, slides_dir: Path, rep
     body_texts = [x for x in sketch if km_draw._norm(x) != km_draw._norm(slide.get("message"))]
     prompt += km_draw.text_list(body_texts)
     prompt += image_look.redraw_note(run, s["n"])
+    prompt += image_look.human_note(run, f"{s['n']}{s.get('variant') or ''}", s["out_name"])
 
     def draw(text: str, reserve: dict) -> "tuple[int, int] | None":
         nonlocal why
@@ -2484,7 +2504,7 @@ def _produce_one(run: Path, s: dict, runner, out_rel: str, slides_dir: Path, rep
             notify(f"[크기] 장 {s['n']} 비율이 같아 {exp['w']}x{exp['h']}로 맞췄다")
         return png_dims(out) if out.exists() else None
 
-    dims = draw(prompt, {} if km else page_structure.overlay_reserve(run, slide))
+    dims = draw(prompt, {} if km or s.get("km_said") else page_structure.overlay_reserve(run, slide))
     if km:
         ask = getattr(runner, "read", None)
         reader = (lambda p: ask(p, km_draw.READ_PROMPT)) if ask else None
@@ -2826,7 +2846,7 @@ def adopt(run: Path, src: Path, only: "set | None" = None) -> dict:
         try:
             with Image.open(f) as img:
                 inside = isinstance(s.get("km"), dict) and page_structure.drop(run)
-                image_fit.fit(img, w, h, **({} if inside else page_structure.overlay_reserve(run, by_n.get(str(s["n"])) or {}))).save(out, format="PNG")
+                image_fit.fit(img, w, h, **({} if inside or s.get("km_said") else page_structure.overlay_reserve(run, by_n.get(str(s["n"])) or {}))).save(out, format="PNG")
                 if inside:
                     km_draw.record(run, out, s["n"], "unread", "이 방식은 이미지의 글자를 자동으로 확인하지 못한다")
                 where = (capture_slides.plates(run, s, out)
@@ -3908,7 +3928,7 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
             used += 1
             img_html = f'<img class="content" src="{img.resolve().as_uri()}" alt="slide {s["n"]}">'
 
-            _kmo = "" if s.get("render") == "html_form" else page_structure.overlay_msg(run, slide, slides_dir / s["out_name"])
+            _kmo = "" if s.get("render") == "html_form" or s.get("km_said") else page_structure.overlay_msg(run, slide, slides_dir / s["out_name"])
             if _kmo:
                 img_html = (f'<div class="content km-wrap" style="position:relative;padding:0">'
                             f'<img src="{img.resolve().as_uri()}" alt="slide {s["n"]}" style="width:100%;height:100%;display:block">'
@@ -4371,7 +4391,8 @@ def shoot_underlays(run: Path, only_via: "str | None" = None) -> dict:
                 if out.name.endswith(slide_form.SKETCH):
                     if _km_style is None:
                         _km_style = key_message.painted(run, browser, review_deck_css(run), w, h)
-                    msg = str((_storyline_by_n(run).get(str(e["n"])) or {}).get("message") or "")
+                    _sl = _storyline_by_n(run).get(str(e["n"])) or {}
+                    msg = "" if page_structure.said(run, _sl) else str(_sl.get("message") or "")
                     if page.evaluate(box_look.SKETCH_JS, {"texts": [msg], "style": _km_style}) == 0 and _km_style and msg:
                         rep["notes"].append(f"「배치 가안」 {e['n']}장: 핵심 문장을 가안에서 찾지 못해 띠를 칠하지 않았다 — 문장을 한 칸에 글자 그대로 둔다")
                 out.parent.mkdir(parents=True, exist_ok=True)
@@ -4592,7 +4613,7 @@ def _contract_accent_css(run: Path) -> str:
 
 
 def review_deck_css(run: Path) -> str:
-    return _contract_accent_css(run) + page_structure.body_msg_css(run) + typoset.css(run) + theme_css(run)
+    return _contract_accent_css(run) + page_structure.body_msg_css(run) + typoset.css(run) + theme_css(run) + page_structure.said_css(run)
 
 
 def _shoot_review_deck(deck: Path, out: Path, w: int, h: int, body_only: bool = False,
@@ -4986,7 +5007,7 @@ def render_theme_preview(run: Path, *, image_route: bool) -> dict:
                             else _theme_body_placeholder(
                                 background_plan.swatches(s["_background"], _THEME_COLOR_LABEL) if s.get("_background")
                                 else theme_swatches(contract),
-                                key_msg=str(s.get("message") or "") if page_structure.drop(run) else "",
+                                key_msg=str(s.get("message") or "") if page_structure.drop(run) and not page_structure.said(run, s) else "",
                                 box=slide_class(s, skin) == "content", below=key_message.form(run) == "below")))
     else:
         source = run / "deck.html"
@@ -5447,6 +5468,20 @@ def compose_pptx(run: Path) -> dict:
     import editable_pptx
     ed_ok, edited = editable_pptx.approved(run), []
 
+    import deck_to_ppt
+    web: dict = {}
+    if deck_to_ppt.themed(run):
+        no = deck_to_ppt.blocked()
+        if no:
+            warnings.append(f"맞춤 테마(theme.css)를 PPTX로 옮기지 못해 기본 모양으로 넣었다 - {no}")
+        else:
+            try:
+                flat = compose(run, out=run / deck_to_ppt.ART_DIR / "_web.html")
+                web, _wn = deck_to_ppt.read(run, Path(flat["out"]), total, W, H)
+                warnings += _wn
+            except Exception as exc:
+                web = {}
+                warnings.append(f"맞춤 테마(theme.css)를 PPTX로 옮기지 못해 기본 모양으로 넣었다 - {type(exc).__name__}: {str(exc)[:120]}")
     whole = look.whole_colors(run)
     hx = lambda v: str(v).lstrip("#")
 
@@ -5583,6 +5618,19 @@ def compose_pptx(run: Path) -> dict:
             used += 1
             sl.shapes.add_picture(str(_fe[1]), Emu(0), Emu(0), width=Emu(int(px(W) * 914400)),
                                   height=Emu(int(px(H) * 914400)))
+            continue
+
+        if idx - 1 in web:
+            _key = str(s["n"]) + (str(s.get("variant") or "") if s.get("content_split") else "")
+            deck_to_ppt.place(sl, web[idx - 1], run, 914400 * S, ed_ok.get(_key))
+            if s.get("render") == "html" or _closing_text_only(s, slide_data):
+                html_native += 1
+            elif _key in ed_ok:
+                edited.append(_key)
+            elif (slides_dir / str(s.get("out_name") or "")).is_file():
+                used += 1
+            else:
+                missing.append(s["out_name"])
             continue
 
 
@@ -5817,7 +5865,7 @@ def compose_pptx(run: Path) -> dict:
                                   width=Emu(int(px(int(epx.get("w") or 0)) * 914400)),
                                   height=Emu(int(px(int(epx.get("h") or 0)) * 914400)))
 
-            _kmo = "" if s.get("render") == "html_form" or _fe else page_structure.overlay_msg(run, slide_data, slides_dir / s["out_name"])
+            _kmo = "" if s.get("render") == "html_form" or _fe or s.get("km_said") else page_structure.overlay_msg(run, slide_data, slides_dir / s["out_name"])
             if _kmo:
                 _oh, _ow = page_structure.OVERLAY_H, int(epx.get("w") or 0)
                 _form = key_message.form(run)

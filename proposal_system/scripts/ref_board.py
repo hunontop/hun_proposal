@@ -485,6 +485,10 @@ def sync_slide_form(run: Path, by: str = "ref_board") -> list[str]:
         import slide_form
     except Exception:
         return []
+    if slide_form.load(run) is None:
+        rec = {r["n"]: r["recommended"] for r in (slide_form.view(run) or {"rows": []})["rows"]}
+        if rec:
+            slide_form.record(run, rec, by=by)
     eff = slide_form.effective_map(run)
     allow = (slide_form.view(run) or {}).get("allow") or {}
     if not allow.get("drawn"):
