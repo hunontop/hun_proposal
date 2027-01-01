@@ -95,7 +95,11 @@ def is_statement(slide: dict) -> bool:
 
 def statement_text(slide: dict) -> str:
     st = slide.get("statement") if isinstance(slide.get("statement"), dict) else {}
-    return str(st.get("text") or slide.get("message") or "").strip()
+    flat = lambda v: re.sub(r"[^0-9A-Za-z가-힣]", "", str(v or ""))
+    for t in (st.get("text"), slide.get("message")):
+        if flat(t) and flat(t) != flat(slide.get("title")):
+            return str(t).strip()
+    return ""
 
 
 def recommend_mode(run: Path) -> tuple[str, str]:
@@ -303,7 +307,7 @@ def statement_sync_needed(run: Path) -> bool:
         return False
     want = {n for n, on in load_statements(run).items() if on}
     have = {str((x.get("fields") or {}).get("statement_for")) for x in slides if _engine_inserted(x)}
-    valid = {r["n"] for r in statement_rows(run)}
+    valid = {r["n"] for r in statement_rows(run) if r["text"]}
     if (want & valid) != have:
         return True
 
@@ -388,7 +392,7 @@ def statement_prompt() -> str:
     return ("\n\n## 키 메시지 슬라이드 후보(반드시 판단해 적는다)\n"
             f"덱 전체에서 **0~{STATEMENT_MAX}장**만, 그 장의 메시지가 덱의 결론·전환점이라 한 문장을 화면 가득 보여 줄 가치가 있으면 그 장에 "
             '`"statement": {"text": "그 장 요지(또는 핵심 주장) 문장 그대로", "why": "왜 이 장인지 한 줄"}`을 적는다. '
-            "새 문장을 지어내지 않는다. 엔진이 06 시작에서 사람에게 권하고, 사람이 고르면 엔진이 그 장 앞에 짙은 바탕 한 문장 장을 넣는다(직접 넣지 말 것).\n"
+            "새 문장을 지어내지 않는다. 그 장 제목과 같은 문장은 쓰지 않는다(바로 다음 화면에서 되풀이된다). 엔진이 06 시작에서 사람에게 권하고, 사람이 고르면 엔진이 그 장 앞에 짙은 바탕 한 문장 장을 넣는다(직접 넣지 말 것).\n"
             '- 그럴 장이 없으면 최상위 meta에 `"statement_none": "없는 이유 한 줄"`을 적는다 — 아무것도 적지 않으면 사람 화면에 추천이 빈 채로 뜬다.\n'
             + _card_line(["핵심 하나는 화면 가득 키운다", "강조는 소수에만 준다"], "많으면 강조가 사라진다."))
 

@@ -1115,8 +1115,13 @@ def render_run(args: argparse.Namespace) -> int:
             example_slides=report.get("example_slides_total"),
         )
     else:
+        _old = (pipeline_state.load(run).get("stages") or {}).get("render") or {}
+        _sha = pipeline_state.file_sha(run / "storyline.json")
+        _was = _old.get("story_sha")
         _record_state(
             run, "render",
+            story_sha=_sha,
+            story_changed_at=dt.datetime.now().isoformat(timespec="microseconds") if _was and _was != _sha else _old.get("story_changed_at"),
             artifacts={k: v for k, v in manifest.items() if k in ("deck", "html", "pptx", "gating_report")},
             pack=args.pack,
             skins=list(_skins) if _skins else [],

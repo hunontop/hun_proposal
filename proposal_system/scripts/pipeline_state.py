@@ -535,12 +535,24 @@ def wireframe_prompt_stale(run: Path, stage: "dict[str, Any] | None") -> bool:
     return deck.stat().st_mtime > prompt.stat().st_mtime
 
 
+def unseen_story(run: Path) -> bool:
+    shown = ((load(Path(run)).get("stages") or {}).get("render") or {}).get("story_sha")
+    now_ = file_sha(Path(run) / "storyline.json")
+    return bool(shown and now_ and shown != now_)
+
+
 def is_stale(run: Path, name: str, cleared_at: str | None) -> str | None:
     stamp = _parse(cleared_at)
     if stamp is None:
         return None
     if stamp.tzinfo is not None:
         stamp = stamp.astimezone().replace(tzinfo=None)
+    if name == "decision":
+        seen = _parse(((load(Path(run)).get("stages") or {}).get("render") or {}).get("story_changed_at"))
+        if seen and seen > stamp:
+            import volume
+            if not volume.engine_only_change(run):
+                return "storyline.json"
     for filename in HUMAN_CHECKPOINT_WATCH.get(name, ()):
         path = Path(run) / filename
         if not path.is_file():
@@ -1151,7 +1163,8 @@ def _our_info_next(run: Path, stages: dict[str, dict[str, Any]], mode: str | Non
                    f"→ {oi / our_info.QUESTIONS} 저장 후 go.",
             "command": f"{oi / our_info.PROMPT} 를 {who} {oi / our_info.QUESTIONS} 로 저장 → go --run {rid}",
         }
-    errs = our_info.validate(doc) or our_info.talk.problems(doc, our_info.asked_talk(run))
+    errs = our_info.validate(doc) or (
+        our_info.talk.problems(doc, our_info.asked_talk(run)) + our_info.scene.problems(doc, our_info.asked_scene(run)))
     if errs:
         return {
             "kind": "llm", "for_stage": "our_questions_bundle", "handoff": "secure" if mode == "secure" else "direct",
@@ -1374,7 +1387,9 @@ def _next_step(
     if not cleared("decision") and first_pass:
         story = run / "storyline.json"
         t_render = _parse((stages.get("render") or {}).get("at"))
-        if t_render and story.is_file() and _parse(_mtime(story)) > t_render + dt.timedelta(seconds=2):
+        _shown = (stages.get("render") or {}).get("story_sha")
+        if story.is_file() and (_shown != file_sha(story) if _shown else
+                                t_render and _parse(_mtime(story)) > t_render + dt.timedelta(seconds=2)):
             return {
                 "kind": "command",
                 "why": "storyline.json이 마지막 렌더보다 최신이다 — 고친 글로 검토 덱(deck.html)을 다시 그린다.",

@@ -188,6 +188,9 @@ def add_line(slide, x1, y1, x2, y2, *, color, width_pt=0.75, dash=None):
     ln.line.width = Pt(width_pt)
     if dash is not None:
         ln.line.dash_style = dash
+    from pptx.oxml.ns import qn
+    from lxml import etree
+    etree.SubElement(ln._element.spPr, qn("a:effectLst"))
     return ln
 
 

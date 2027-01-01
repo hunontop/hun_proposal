@@ -27,6 +27,7 @@ PRIORITIES = ("필수", "권장")
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
+import scene
 import talk
 
 
@@ -354,6 +355,7 @@ def build_prompt(run: Path, source_text: str) -> Path:
         "04에서 사람에게 「답하는 슬라이드가 없는 평가 항목」으로 보인다. 평가 항목이 없으면 `[]`. "
         "발표가 아니라 서류·계산으로 점수를 매기는 항목(정량 평가, 입찰가격)은 `\"paper\": true`.",
         talk.RULE,
+        scene.RULE,
         "- `form_outline`: 공고(첨부 포함)가 사업계획서·신청서의 **작성 목차(양식)**를 정해 두었으면 그 절을 순서대로 옮긴다 "
         "(표지·개인정보 동의서 같은 서식 칸은 빼고, 내용을 써야 하는 절만). 덱의 골격이 이 목차를 따른다. "
         "핵심 전략을 펼칠 절 하나에 `\"strategy\": true`. 정해진 목차가 없으면 빈 배열 `[]`.",
@@ -362,7 +364,7 @@ def build_prompt(run: Path, source_text: str) -> Path:
         "",
         "## 형식",
         "```json",
-        QUESTIONS_SCHEMA.replace("@@TALK@@", talk.SCHEMA),
+        QUESTIONS_SCHEMA.replace("@@TALK@@", talk.SCHEMA + "\n" + scene.SCHEMA),
         "```",
         "",
         *([f"## 먼저 할 일 — 잠긴 공고문 옮기기", "",
@@ -436,8 +438,15 @@ def validate(doc: dict[str, Any] | None) -> list[str]:
     if not isinstance(cr, list) or any(not isinstance(c, dict) or not str(c.get("name") or "").strip() for c in cr):
         errs.append("criteria는 {name, points?, section?} 목록이어야 한다(없으면 [])")
     if not errs:
-        errs += talk.problems(doc)
+        errs += talk.problems(doc) + scene.problems(doc)
     return errs
+
+
+def asked_scene(run: Path) -> bool:
+    try:
+        return scene.MARK in (root(run) / PROMPT).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
 
 
 def asked_talk(run: Path) -> bool:

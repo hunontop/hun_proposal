@@ -394,6 +394,8 @@ def write_checkpoint_ack(run_id, gate, decision, auto_go: bool = False) -> dict:
         raise RequestError("decision은 confirm 또는 skip이어야 합니다")
     if decision == "skip" and gate not in SKIPPABLE_ACK_GATES:
         raise RequestError("이 관문은 건너뛸 수 없습니다")
+    if gate == "decision" and pipeline_state.unseen_story(run):
+        raise RequestError("원고가 바뀌었는데 화면의 덱은 바뀌기 전 글입니다 — 채팅에서 go를 쳐 덱을 다시 그린 뒤, 바뀐 글을 보고 확정해 주세요")
     ack_at = datetime.now(timezone.utc).astimezone().isoformat(timespec="microseconds")
     ack = {"gate": gate, "decision": decision, "at": ack_at, "via": "dashboard"}
     path = pipeline_state.ack_path(run, gate)

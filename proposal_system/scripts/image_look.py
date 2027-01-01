@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+import scene
+
 FILE = "image_look.json"
 PROMPT = "image_look_prompt.md"
 VERDICTS = ("ok", "fix", "ask")
@@ -39,9 +41,27 @@ def rows(run: Path) -> list[dict]:
         ul = s.get("underlay") if isinstance(s.get("underlay"), dict) else {}
         key = str(s.get("n")) + (str(s.get("variant") or "") if s.get("content_split") else "")
         e, i = got.get(key), image_id(png)
-        out.append({"n": key, "png": png, "id": i, "want": km_draw.sketch_texts(run / ul["src"]) if ul.get("src") else [],
-                    "entry": e if isinstance(e, dict) and str(e.get("id")) == i and not _bad(e) else None})
+        want = km_draw.sketch_texts(run / ul["src"]) if ul.get("src") else []
+        bad = "" if not isinstance(e, dict) else "그림이 바뀌었다(id가 다르다)" if str(e.get("id")) != i else _bad(e) or _off(e, want)
+        out.append({"n": key, "png": png, "id": i, "want": want, "entry": e if isinstance(e, dict) and not bad else None, "bad": bad})
     return out
+
+
+def _off(e: dict, want: list[str]) -> str:
+    import difflib
+    import km_draw
+    if e.get("verdict") != "ok":
+        return ""
+    t = e.get("text")
+    lines = [str(x) for x in t] if isinstance(t, list) else str(t or "").splitlines()
+    whole, out = km_draw._norm("".join(lines)), []
+    gone = km_draw.missing(want, "\n".join(lines))
+    for w in want:
+        if km_draw._norm(w) in whole or w in gone:
+            continue
+        near = max(lines, key=lambda x: difflib.SequenceMatcher(None, km_draw._norm(w), km_draw._norm(x), autojunk=False).ratio(), default="")
+        out.append(f"원고 「{w[:40]}」 / 읽은 글 「{near[:40]}」")
+    return ("읽은 글이 원고와 다르다 — 그 자리를 확대해 보고, 그림이 틀렸으면 fix, 잘못 옮겼으면 text를 고친다: " + " · ".join(out[:3])) if out else ""
 
 
 def _bad(e: dict) -> str:
@@ -96,12 +116,14 @@ def write_prompt(run: Path) -> Path:
     todo = pending(run)
     lines = [
         "# 그린 이미지 살펴보기", "",
+        "**그린 사람이 아닌 눈으로 본다**: 하위 에이전트나 새 세션을 열 수 있으면 이 지시문과 아래 파일만 주고 맡긴다(왜 보는지, 앞에서 무엇이 틀렸는지는 말하지 않는다). "
+        "원고를 아는 눈은 틀린 글자를 맞는 글자로 고쳐 읽는다. 열 수 없으면 직접 본다.", "",
         "자동 모드라 사람이 이미지를 아직 보지 않았다. 아래 이미지를 **한 장씩 파일로 열어 직접 보고** 적는다. 지시문이나 원고에서 짐작해 적지 않는다.", "",
         "## 장마다 볼 것",
-        "- **장소**: 사업 지역과 다른 곳의 랜드마크·지형·거리로 보이는 것이 있나(예: 부산 사업인데 서울 타워처럼 생긴 탑). 사업 지역은 공고와 원고에서 확인한다.",
+        "- **장소**: 사업 지역과 다른 곳의 랜드마크·지형·거리로 보이는 것이 있나. " + (scene.look_line(run) or "사업 지역은 공고와 원고에서 확인한다") + ".",
         "- **상표·인물**: 실제 회사의 로고·제품, 알아볼 수 있는 실존 인물. 원고가 다루는 서비스의 로고(예: 운영할 SNS)는 ok지만 why에 적어 둔다.",
         "- **사실**: 그림 속 물건·사람 수·계절·순서·화살표가 원고와 어긋나나.",
-        "- **글자**: 틀린 글자, 뭉개진 글자, 원고에 없는 간판·화면 글.",
+        "- **글자**: 틀린 글자, 뭉개진 글자, 원고에 없는 간판·화면 글. 받침과 획은 그 자리를 잘라 확대해서 본다.",
         "- **어색함**: 손가락·신체, 잘린 요소, 겹친 글.", "",
         "## 판정",
         "- `ok`: 문제없음 · `fix`: 분명히 틀렸다(다시 그린다) · `ask`: 확신할 수 없다 — 사람이 마지막에 본다. 모르면 ok가 아니라 ask다.", "",
@@ -113,8 +135,8 @@ def write_prompt(run: Path) -> Path:
     lines += ["", f"## 저장 — `{(run / FILE).as_posix()}`", "이미 적힌 다른 장은 그대로 두고 위 장만 더하거나 바꾼다.",
               "- `text`: 그림에서 **보이는 그대로** 옮긴 글(덩어리마다 한 줄). 엔진이 원고와 견주므로 고치거나 채우지 않는다.",
               "- `seen`: 보이는 장면 한두 문장. `why`: fix·ask면 어디가 무엇과 다른지.",
-              "```json", json.dumps({"slides": {"12": {"id": "위에 적힌 id", "text": ["가게 주인의 말", "서로 소개하기"], "seen": "한옥 거리 세 장면. 셋째 칸 뒤쪽 산 위에 탑이 있다",
-                                                        "verdict": "fix", "why": "셋째 칸의 탑이 서울 남산타워처럼 보인다. 사업지는 부산이다"}}}, ensure_ascii=False, indent=1), "```", ""]
+              "```json", json.dumps({"slides": {"12": {"id": "위에 적힌 id", "text": ["접수", "현장 확인"], "seen": "두 칸. 왼쪽은 창구에 선 사람, 오른쪽은 눈 쌓인 공사장",
+                                                        "verdict": "fix", "why": "오른쪽 칸에 눈이 쌓여 있다. 원고의 일정은 6~8월이다"}}}, ensure_ascii=False, indent=1), "```", ""]
     out = run / PROMPT
     out.write_text("\n".join(lines), encoding="utf-8")
     return out
@@ -125,12 +147,7 @@ def step(run: Path, rid: str, py: str) -> "dict | None":
     todo = pending(run)
     if not todo:
         return None
-    doc = _json(run / FILE)
-    wrong = []
-    for r in todo:
-        e = ((doc.get("slides") if isinstance(doc, dict) else None) or {}).get(r["n"])
-        if isinstance(e, dict):
-            wrong.append(f"{r['n']}장: " + (_bad(e) or "그림이 바뀌었다(id가 다르다)"))
+    wrong = [f"{r['n']}장: {r['bad']}" for r in todo if r["bad"]]
     return {"kind": "llm", "handoff": "direct", "for_stage": "image_look", "folder": "11", "substep": "image_look",
             "why": f"「에이전트 차례」 그린 이미지 {len(todo)}장({', '.join(r['n'] for r in todo)}장)을 한 장씩 열어 보고 의견을 적는다 — 장소·상표·사실·글자."
                    + (f" 다시 적을 것: {' / '.join(wrong[:4])}." if wrong else ""),

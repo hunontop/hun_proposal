@@ -17,6 +17,7 @@ import body_refs
 import codex_usage
 import capture_slides
 import box_look
+import scene
 import image_look
 import km_draw
 import key_message
@@ -589,6 +590,7 @@ def _emphasis_signal_block(slide: dict) -> str | None:
 _PROMPT_WORKING_KEYS = frozenset({
     "visual", "form_intent", "art_note", "evidence", "render", "render_note",
     "deck_class", "supports_axis",
+    "claims", "statement",
     "form_choice", "form_choice_rec",
     "_background",
     "_para_no",
@@ -756,13 +758,23 @@ def _run_rules_line(rules) -> str | None:
     return "이 run의 생성 규칙(사람이 적은 것 - 지킨다):" + sep + body
 
 
+def _plain_base(run: "Path | None", chrome_skin: dict, background: "dict | None") -> "str | None":
+    bg = str((chrome_skin.get("colors") or {}).get("bg") or "").lstrip("#").upper()
+    frame = ((chrome_skin.get("chrome") or {}).get("frame") or {}).get("image")
+    if background or run is None or frame or not re.fullmatch(r"[0-9A-F]{6}", bg) or theme_css(Path(run)).strip():
+        return None
+    return bg
+
+
 def _design_section(chrome_skin: dict, image_skin: dict, layout: dict,
                      art_look: str | None = None, measured: dict | None = None,
-                     background: dict | None = None, run_rules=None) -> str:
+                     background: dict | None = None, run_rules=None, base: "str | None" = None) -> str:
     lines = ["Art direction (본문 이미지는 틀에 끼워지는 본문 - 색·타이포·배치 정본은 「슬라이드 프레임」(HTML)이다):",
              "- " + _chrome_brief(chrome_skin, layout, measured)]
     if background and layout["image"] == "body":
         lines += ["- " + x for x in background_plan.prompt_lines(background, layout["chrome"]["header_h"])]
+    elif base and layout["image"] == "body":
+        lines.append(f"- 그림 둘레의 바탕색은 #{base}이다. 가장자리까지 이 색 하나로 두고 다른 색으로 물들이지 않는다.")
     notice = _brand_notice(chrome_skin)
     if notice:
         lines.append("- " + notice)
@@ -1513,7 +1525,7 @@ def _one_prompt(slide: dict, wf_slide: dict | None, wf_mode: str, wf_res: str,
 
         background = {**background, "colors": {k: v for k, v in background["colors"].items() if k != "accent"}}
     design_section = _design_section(chrome_skin, image_skin, layout, art_look, measured, background,
-                                     run_rules)
+                                     run_rules, _plain_base(run, chrome_skin, background))
     if ref_set is None:
         ref_set = {"frame": [], "frame_source": None, "design": list(refs or []),
                    "design_source": refs_source if refs_source in ("seed", "cli", "slide", "global") else None,
@@ -1570,7 +1582,7 @@ def _one_prompt(slide: dict, wf_slide: dict | None, wf_mode: str, wf_res: str,
         header_h=ch["header_h"], footer_h=ch["footer_h"],
         wf_mode=wf_mode, wf_res=wf_res,
         art_note_block=art_note_block,
-        illustration_line=_illustration_line(ref_set),
+        illustration_line=_illustration_line(ref_set) + "\n" + scene.prompt_lines(run),
         storyline_json=json.dumps(slide_public, ensure_ascii=False, indent=2),
         wireframe_json=(json.dumps({k: v for k, v in wf_slide.items() if k not in _WF_WORKING_KEYS},
                                    ensure_ascii=False, indent=2) if wf_slide else "none"),
@@ -4213,7 +4225,7 @@ _ART_MEMO_JS = """() => [...document.querySelectorAll('section.slide *')].filter
 
 
 def art_memo_problems(texts: "list[str]", slide: dict) -> list[str]:
-    have = km_draw._norm(json.dumps({k: v for k, v in (slide or {}).items() if k not in ("notes", "art_note")}, ensure_ascii=False))
+    have = km_draw._norm(json.dumps({k: v for k, v in (slide or {}).items() if k not in ("notes", "art_note", "claims")}, ensure_ascii=False))
     bad = [t for t in dict.fromkeys(texts) if not t.startswith("삽화") and km_draw._norm(t) and km_draw._norm(t) not in have]
     return [f"점선 칸의 삽화 메모에 「삽화:」가 없다({', '.join(bad[:6])}) — 그대로 두면 이미지에 글자로 찍힌다. `삽화: {bad[0]}`처럼 적는다"] if bad else []
 
@@ -5295,6 +5307,18 @@ def _weighted_fonts(prs) -> None:
                     f.set("typeface", name)
 
 
+def _rows_of(text: str, size: float, width: float) -> int:
+    em = lambda s: sum(1.0 if ord(ch) > 0x2E7F else .28 if ch in " .,·'!:;" else .56 for ch in s)
+    n, at = 1, 0.0
+    for w in text.split():
+        need = em(w) * size
+        if at and at + .28 * size + need > width:
+            n, at = n + 1, need
+        else:
+            at += (.28 * size if at else 0) + need
+    return n
+
+
 def compose_pptx(run: Path) -> dict:
     run = Path(run)
     manifest_path = run / MANIFEST_NAME
@@ -5610,7 +5634,10 @@ def compose_pptx(run: Path) -> dict:
             rows = _toc_items(slide_data, all_slides)
             x0, col_gap = fw + 110, 56
             col_w = (W - 2 * fw - 220 - col_gap) / 2
-            y0, row_h = fw + hh + 90, 118
+
+            lines_ = -(-len(rows) // 2)
+            row_h = 117
+            y0 = fw + hh + max(20, (H - 2 * fw - hh - fh - (lines_ * 83 + (lines_ - 1) * 34)) / 2)
             for i, (no, tt, ts) in enumerate(rows):
                 cx = x0 + (i % 2) * (col_w + col_gap)
                 cy = y0 + (i // 2) * row_h
@@ -5618,14 +5645,14 @@ def compose_pptx(run: Path) -> dict:
                 prim.add_text(sl, px(cx), px(cy), px(56), px(56), no, size=pt(26),
                               color=hx(whole.get("on_badge", "FFFFFF")), family=family, bold=True,
                               align="center", anchor="middle")
-                prim.add_text(sl, px(cx + 80), px(cy), px(col_w - 80), px(34), tt,
+                prim.add_text(sl, px(cx + 80), px(cy - 4 if ts else cy), px(col_w - 80), px(36 if ts else 56), tt,
                               size=pt(28), color=c("ink_deep", "0F2438"),
-                              family=family, bold=True)
+                              family=family, bold=True, anchor="middle")
                 if ts:
-                    prim.add_text(sl, px(cx + 80), px(cy + 40), px(col_w - 80), px(26), ts,
+                    prim.add_text(sl, px(cx + 80), px(cy + 34), px(col_w - 80), px(26), ts,
                                   size=pt(19), color=c("gray_text", "5C6470"), family=family)
-                prim.add_line(sl, px(cx), px(cy + row_h - 26), px(cx + col_w),
-                              px(cy + row_h - 26), color=c("line", "DDE1E6"), width_pt=0.75)
+                prim.add_line(sl, px(cx), px(cy + 82), px(cx + col_w),
+                              px(cy + 82), color=c("line", "DDE1E6"), width_pt=0.75)
             _chrome_footer_pptx(sl, colors, fw, fh, page)
             continue
 
@@ -5643,7 +5670,7 @@ def compose_pptx(run: Path) -> dict:
                 prim.add_gradient(sl, 0, 0, prim.EMU_W_IN, prim.EMU_H_IN, [(0.0, _a), (1.0, _b)], angle=70.0)
             text = str(fields.get("section_title") or slide_data.get("title") or "")
             size = 64 if len(text) <= 80 else 52
-            rows_ = max(1, -(-len(text) * size * .92 // (W * .74)))
+            rows_ = _rows_of(text, size, W * .78)
             half = rows_ * size * 1.3 / 2
             prim.add_text(sl, px(W * .11), px(H / 2 - half), px(W * .78), px(half * 2), text, size=pt(size), color="FFFFFF",
                           family=family, bold=True, align="center", anchor="middle")

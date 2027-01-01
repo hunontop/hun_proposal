@@ -5430,7 +5430,8 @@ class PromptReconstructionSmoke(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td1, tempfile.TemporaryDirectory() as td2:
             _, neutral_prompt = self._prompt02(Path(td1), {})
             _, full_prompt = self._prompt02(Path(td2), {"skin": {"value": "테마01"}})
-        self.assertEqual(neutral_prompt, full_prompt)
+        base = lambda t: re.sub(r"(그림 둘레의 바탕색은 )#[0-9A-F]{6}", r"\1#", t)
+        self.assertEqual(base(neutral_prompt), base(full_prompt))
 
     def test_constraints_drop_color_opinions_keep_behavior_rules(self):
         with tempfile.TemporaryDirectory() as td:
@@ -16736,6 +16737,92 @@ class TalkStructureSmoke(unittest.TestCase):
                 (run / "storyline.json").write_text("{}", encoding="utf-8")
                 with self.assertRaises(server.RequestError):
                     server.set_structure_kind("r", "talk")
+
+
+class Rehearsal187Smoke(unittest.TestCase):
+
+    def test_confirm_needs_the_deck_people_saw(self):
+        import volume
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td) / "r"; run.mkdir()
+            story = run / "storyline.json"
+            put = lambda t: story.write_text(json.dumps({"slides": [{"n": 1, "title": t}]}, ensure_ascii=False), encoding="utf-8")
+            put("처음 글")
+            self.assertFalse(pipeline_state.unseen_story(run))
+            sha = pipeline_state.file_sha(story)
+            pipeline_state.record(run, "render", story_sha=sha)
+            self.assertFalse(pipeline_state.unseen_story(run))
+            put("고친 글")
+            self.assertTrue(pipeline_state.unseen_story(run))
+            with mock.patch.object(server, "_validated_run_dir", lambda _i: run):
+                with self.assertRaises(server.RequestError) as c:
+                    server.write_checkpoint_ack("r", "decision", "confirm")
+            self.assertIn("바뀌기 전 글", str(c.exception)); self.assertFalse((run / "checkpoint_ack").exists())
+            clicked = dt.datetime.now().isoformat(timespec="microseconds")
+            os.utime(story, (time.time() - 60,) * 2)
+            self.assertIsNone(pipeline_state.is_stale(run, "decision", clicked))
+            later = (dt.datetime.now() + dt.timedelta(seconds=5)).isoformat(timespec="microseconds")
+            pipeline_state.record(run, "render", story_sha=pipeline_state.file_sha(story), story_changed_at=later)
+            self.assertEqual("storyline.json", pipeline_state.is_stale(run, "decision", clicked))
+            volume.record_insert_sha(run)
+            self.assertIsNone(pipeline_state.is_stale(run, "decision", clicked))
+
+    def test_scene_reaches_the_image_prompt(self):
+        import image_look
+        import our_info
+        import scene
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            self.assertNotIn("Setting", scene.prompt_lines(run)); self.assertIn("어느 도시인지", scene.prompt_lines(run))
+            our_info.root(run).mkdir()
+            doc = {"questions": [], "scene": {"place": "강원 속초시 중앙시장", "subject": "수산물"}}
+            (our_info.root(run) / our_info.QUESTIONS).write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+            self.assertIn("속초시 중앙시장", scene.prompt_lines(run)); self.assertIn("수산물", scene.look_line(run))
+            p = image_look.write_prompt(run).read_text(encoding="utf-8")
+            self.assertIn("속초시", p)
+            for w in ("타워", "궁궐"):
+                self.assertNotIn(w, p)
+            self.assertTrue(scene.problems({"questions": []}, asked=True)); self.assertEqual([], scene.problems({"scene": None}, asked=True))
+            self.assertIn("scene", our_info.build_prompt(run, "공고").read_text(encoding="utf-8")); self.assertTrue(our_info.asked_scene(run))
+        self.assertIn("claims", imagedeck._PROMPT_WORKING_KEYS)
+
+    def test_look_notices_one_letter(self):
+        import image_look as il
+        want = ["숏폼을 공식 채널에 먼저 게시한다", "고른다"]
+        ok = {"verdict": "ok", "text": ["숏폼을 공식 채널에", "먼저 게시한다", "고른다"]}
+        self.assertEqual("", il._off(ok, want))
+        bad = {"verdict": "ok", "text": ["솟폼을 공식 채널에 먼저 게시한다", "고른다"]}
+        self.assertIn("솟폼", il._off(bad, want))
+        self.assertEqual("", il._off({**bad, "verdict": "fix"}, want))
+
+    def test_plain_deck_gets_its_background_matched(self):
+        from PIL import Image
+        skin = {"colors": {"bg": "FFFFFF"}}
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            self.assertEqual("FFFFFF", imagedeck._plain_base(run, skin, None))
+            self.assertIsNone(imagedeck._plain_base(run, skin, {"kind": "plain"}))
+            sec = imagedeck._design_section(skin, {}, {"cls": "content", "image": "body", "chrome": {"header_h": 184, "footer_h": 64}, "frame_w": 0, "body_margin": {}}, base="FFFFFF")
+            im = Image.new("RGB", (200, 100), (253, 242, 233)); im.paste((184, 50, 79), (60, 30, 140, 70)); im.save(run / "a.png")
+            self.assertIn("맞췄다", imagedeck._match_background(run / "a.png", sec))
+            with Image.open(run / "a.png") as got:
+                self.assertEqual(((255, 255, 255), (184, 50, 79)), (got.getpixel((1, 1)), got.getpixel((100, 50))))
+
+    def test_statement_is_not_the_next_title(self):
+        import volume
+        s = {"title": "도장을 모으며 걷습니다", "message": "한 번 온 손님이 다음 가게로 갑니다", "statement": {"text": "도장을 모으며 걷습니다."}}
+        self.assertEqual(s["message"], volume.statement_text(s))
+        self.assertEqual("", volume.statement_text({**s, "message": s["title"]}))
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            (run / "storyline.json").write_text(json.dumps({"slides": [{"n": "1", **s, "message": s["title"]}]}, ensure_ascii=False), encoding="utf-8")
+            volume.save_statements(run, {"1": True})
+            self.assertFalse(volume.statement_sync_needed(run))
+
+    def test_pptx_rows_by_words(self):
+        r = lambda t: imagedeck._rows_of(t, 64, 1920 * .78)
+        self.assertEqual(1, r("방문객의 하루가 한 가게에서 끝나지 않게 만듭니다"))
+        self.assertEqual(2, r("가게마다 디저트 하나씩, 찾아올 이유를 이야기로 만듭니다"))
 
 
 class TrialSmoke(unittest.TestCase):
