@@ -19,7 +19,7 @@ KEY = "box_look"
 _SHAPE = re.compile(r"모서리|둥근|둥글|테두리|경계선|외곽선|그림자|헤더 ?띠|칸 ?머리|칸 ?제목|알약|결론 (?:영역|칸|띠)|상자|카드|이름표")
 
 
-SKETCH_JS = r"""() => {
+SKETCH_JS = r"""(km) => {
   const root = document.querySelectorAll('section.slide');
   const all = [...document.querySelectorAll('section.slide *')].filter(e => !['STYLE', 'SCRIPT'].includes(e.tagName));
   const seen = c => c && c !== 'transparent' && !/rgba\(.*, 0\)$/.test(c);
@@ -27,6 +27,14 @@ SKETCH_JS = r"""() => {
     return r.width > 40 && r.height > 16 && !e.closest('svg') && (seen(s.backgroundColor) || s.backgroundImage !== 'none'
       || ['Top', 'Left', 'Right', 'Bottom'].some(k => parseFloat(s['border' + k + 'Width']) > 0 && seen(s['border' + k + 'Color']))); };
   const box = new Set(all.filter(isBox));
+  const H = e => { const s = e.closest('section.slide'); return s ? s.getBoundingClientRect().height : innerHeight; };
+  const round = new Map(all.filter(e => box.has(e)).map(e => { const r = e.getBoundingClientRect(), m = Math.min(r.width, r.height), c = getComputedStyle(e);
+    const v = ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].map(k => { const t = c['border' + k + 'Radius'].split(' ')[0]; return t.endsWith('%') ? parseFloat(t) / 100 * m : parseFloat(t) || 0; });
+    return [e, m >= .14 * H(e) && Math.min(...v) >= .42 * m ? c.borderRadius : '']; }).filter(x => x[1]));
+  const flat = t => (t || '').replace(/\s+/g, '');
+  const want = new Set(((km || {}).texts || []).map(flat).filter(Boolean)), line = [];
+  if (Object.keys((km || {}).style || {}).length) root.forEach(s => { const c = all.filter(e => s.contains(e) && !e.closest('svg') && want.has(flat(e.textContent)) && e.getBoundingClientRect().width > 0);
+    const e = c.find(x => box.has(x)) || c[0]; if (e) line.push(e); });
   const st = document.createElement('style');
   st.textContent = 'section.slide *::before,section.slide *::after{background:none!important;border-color:transparent!important;'
     + 'box-shadow:none!important;color:#111!important}';
@@ -39,7 +47,12 @@ SKETCH_JS = r"""() => {
     if (e.tagName === 'IMG') { p('filter', 'grayscale(1)'); return; }
     p('background', 'none'); p('box-shadow', 'none'); p('border-color', 'transparent'); p('border-radius', '0');
     p('color', '#111'); p('-webkit-text-fill-color', '#111'); p('text-shadow', 'none');
+    if (round.has(e)) p('border-radius', round.get(e));
     if (box.has(e)) { p('outline', '1px dashed #9a9a9a'); p('outline-offset', '-1px'); } });
+  line.forEach(e => { e.querySelectorAll('*').forEach(x => { x.style.setProperty('outline', 'none', 'important'); for (const k of ['font-size', 'font-weight', 'line-height']) x.style.setProperty(k, 'inherit', 'important');
+      for (const k of ['color', '-webkit-text-fill-color']) x.style.setProperty(k, km.style.color, 'important'); });
+    Object.entries({...km.style, '-webkit-text-fill-color': km.style.color, outline: 'none'}).forEach(([k, v]) => e.style.setProperty(k, v, 'important')); });
+  return line.length;
 }"""
 
 

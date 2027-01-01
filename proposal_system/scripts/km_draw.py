@@ -50,7 +50,11 @@ def in_image(run: "Path | None", img: "Path | None") -> bool:
     return (info(run, img) or {}).get("state") in ("ok", "unread")
 
 
-def draw_line(msg: str, where: str, shape: str) -> str:
+def draw_line(msg: str, where: str, shape: str, sketch: bool = False) -> str:
+    if sketch:
+        return (f"이 장의 **핵심 문장**을 그림 안에 글자 그대로 **한 번** 그린다: 「{msg}」 — 자리는 {where}. 「배치 가안」에 이 문장만 색까지 칠해 두었으면 "
+                "그것이 완성 모양이다: 바탕색·왼쪽 세로선·글자색·정렬·높이를 그대로 옮기고, 그림자·무늬·그러데이션·테두리·아이콘을 더하지 않는다. "
+                "모든 장이 같은 줄을 쓴다" + (f"(칠해 두지 않았으면 모양은 {shape}, 약 30px 굵은 글)" if shape else "") + ". 빼먹거나 한 글자라도 바꾸면 불합격이다.")
     return (f"이 장의 **핵심 문장**을 그림 안에 글자 그대로 **한 번** 그린다: 「{msg}」 — 자리는 {where}"
             f"{', 모양은 ' + shape if shape else ''}. 본문보다 크고 굵게(약 30px, 길면 두 줄), 다른 칸과 같은 디자인으로 그린다. "
             "빼먹거나 한 글자라도 바꾸면 불합격이다.")
@@ -60,8 +64,11 @@ TITLE_ONLY = ("- the slide title is added above the image by HTML — do not wri
               "drawn inside the image exactly once (제목은 그리지 않는다 · 핵심 문장은 그림 안에 정확히 한 번)")
 
 
+PAINTED = ("색을 칠해 둔 한 줄이 있으면 그것만은 완성 모양이다(핵심 문장) - 바탕색·세로선·글자색·정렬·높이를 그대로 옮긴다. ")
+
+
 def to_overlay(prompt: str, km: dict) -> str:
-    return prompt.replace(km["line"], km["overlay_line"]).replace(TITLE_ONLY, km["overlay_rule"])
+    return prompt.replace(PAINTED, "색을 칠해 둔 한 줄은 엔진이 얹으므로 그리지 않는다. ").replace(km["line"], km["overlay_line"]).replace(TITLE_ONLY, km["overlay_rule"])
 
 
 def _norm(s: str) -> str:

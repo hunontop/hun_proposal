@@ -96,6 +96,49 @@ def inventory(run: Path) -> list[dict]:
     return out
 
 
+def pool(run: Path) -> list[dict]:
+    return [r for r in inventory(run) if r["id"].startswith("layout_pool/")]
+
+
+def declined(run: Path) -> bool:
+    return (Path(run) / DIRNAME / "declined").is_file()
+
+
+def board_errors(run: Path) -> list[str]:
+    try:
+        doc = load(run)
+    except RefBoardError as exc:
+        return [str(exc)]
+    return [f"{BOARD_FILE}에 slides가 없다"] if doc is None else validate(run, doc)[0]
+
+
+def make_step(run: Path, handoff: str, rid: str, py: str) -> "dict | None":
+    run = Path(run)
+    if declined(run):
+        return None
+    made = board_path(run).is_file()
+    pages = pool(run)
+    bad = board_errors(run) if made else []
+    if made and not bad or not made and not pages:
+        return None
+    prompt = run / DIRNAME / PROMPT_NAME
+    if not prompt.is_file():
+        write_prompt(run)
+    why = (f"배정표를 고쳐야 한다: {'; '.join(bad[:4])}" if made else
+           f"사람이 「배치」로 확정한 레퍼런스 {len(pages)}쪽을 어느 슬라이드에 쓸지 후보를 낸다")
+    return {"kind": "llm", "for_stage": "wireframe_apply", "substep": "ref_board_make", "handoff": handoff,
+            "why": f"「에이전트 차례」 06 「레퍼런스 배정표」 — {why}. 고르는 것은 사람이 한다.",
+            "command": f"{prompt} 대로 {board_path(run)} 저장 → {py} refboard --apply --run {rid} → {py} go --run {rid}"}
+
+
+def leftover_block(run: Path) -> str:
+    pages = pool(run)
+    if not pages or chosen_candidates(run):
+        return ""
+    return "\n".join(["## 사람이 확정한 「배치」 레퍼런스", "장마다 내용이 맞는 쪽이 있으면 열어 보고 배치·관계·강조 순서를 따른다(글·색·화풍은 빌리지 않는다). "
+                      "따른 장은 notes에 몇 쪽을 어떻게 따랐는지 적는다.", *[f"- {r['path']}" for r in pages]])
+
+
 def _look_only_block(inv: list[dict]) -> list[str]:
     lo = [r for r in inv if r.get("look_only")]
     if not lo:

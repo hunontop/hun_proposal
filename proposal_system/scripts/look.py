@@ -135,7 +135,7 @@ def _ref_sources(run: Path) -> list[dict]:
             lk = (r.get("cells") or {}).get("look")
             out.append({"group": "ref", "kind": "ref", "hex": hx, "n": i, "label": f"레퍼런스 {i} 추천색", "from": where,
                         "short": f"{r['page']}쪽" if r.get("page") else r["name"],
-                        "_w": 2 if lk == "added" else 1 if lk == "rec" and not look_done else 0})
+                        "_page": r.get("page"), "_w": 2 if lk == "added" else 1 if lk == "rec" and not look_done else 0})
     if not rows:
         for i, c in enumerate(candidates(run), 1):
             fr = c.get("from") or []
@@ -189,18 +189,32 @@ def _company_sources(run: Path) -> list[dict]:
     return out
 
 
+def _body_pages(run: Path) -> set:
+    try:
+        import page_structure
+        return set(page_structure._page_list(page_structure.roles(Path(run)).get("body")))
+    except Exception:
+        return set()
+
+
 def sources(run: Path) -> list[dict]:
     refs = _ref_sources(run)
     out = refs + _client_sources(run) + _company_sources(run)
     if out:
-        best = max(refs, key=lambda o: o.get("_w", 0)) if refs else out[0]
+        body = _body_pages(run)
+        best = max(refs, key=lambda o: (o.get("_w", 0), _on_white(o["hex"]) >= 4.5, o.get("_page") in body)) if refs else out[0]
         best["rec"] = True
         best["why"] = ("「전체 디자인」으로 넣은 레퍼런스라서" if best.get("_w") == 2 else
                        "「전체 디자인」 추천 레퍼런스라서" if best.get("_w") == 1 else
                        "첫 레퍼런스라서" if best["group"] == "ref" else
                        "레퍼런스가 없어 발주처 색으로" if best["group"] == "client" else "레퍼런스·발주처 색이 없어 회사 색으로")
+        if refs and best.get("_page") in body:
+            best["why"] += " · 본문 쪽의 색"
+        if refs and _on_white(best["hex"]) < 4.5:
+            best["why"] += " · 옅은 색이라 흰 글자를 얹으면 읽기 어렵습니다"
     for o in out:
         o.pop("_w", None)
+        o.pop("_page", None)
     return out
 
 

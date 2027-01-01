@@ -79,6 +79,36 @@ _SHAPE = {
 }
 
 
+_PAINT = ("background-color", "border-left", "border-radius", "color", "text-align", "font-weight")
+_PAINT_JS = """(keys) => { const c = getComputedStyle(document.querySelector('.slide__msg'));
+  return Object.fromEntries(keys.map(k => [k, c.getPropertyValue(k)])); }"""
+
+
+def painted(run: "Path | None", browser, css_text: str, w: int, h: int) -> dict:
+    if not applies(run):
+        return {}
+    html = ('<!doctype html><meta charset="utf-8"><style>.slide .slide__msg{' + _SHAPE[form(run)].replace("{i}", "") + "}" + css_text
+            + '</style><section class="slide"><div class="slide__msg">가</div></section>')
+    def read(b) -> dict:
+        page = b.new_page(viewport={"width": w, "height": h})
+        try:
+            page.set_content(html)
+            return page.evaluate(_PAINT_JS, list(_PAINT))
+        finally:
+            page.close()
+    if browser is not None:
+        got = read(browser)
+    else:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            try:
+                got = read(b)
+            finally:
+                b.close()
+    return {**got, "font-size": "30px", "line-height": "1.3", "padding": "12px 24px", "box-shadow": "none", "word-break": "keep-all"}
+
+
 def css(run: "Path | None") -> str:
     if not applies(run):
         return ""

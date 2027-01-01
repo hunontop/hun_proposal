@@ -879,6 +879,8 @@ def _reference_block_set(ref_set: dict) -> str:
             f"뜻이 다른 칸(사람/AI/코드 같은 주체, 단계)은 색 규칙대로 서로 다른 색을 준다. 「삽화:」라고 적힌 자리에는 그 삽화를 그리고 그 말은 "
             f"쓰지 않는다. "
 
+            f"둥근 점선(원·알약 모양의 큰 칸)은 그 칸이 둥글다는 뜻이다 - 상자 모양 설명과 달라도 네모로 바꾸지 말고 둥글게 그린다. "
+            + km_draw.PAINTED +
             f"「배치 가안」의 빈 여백(위아래가 빈 띠, 글이 적어 휑한 칸)과 점선 빈 네모는 정답이 아니다 - 칸의 순서·개수·글은 "
             f"지키되 캔버스를 고르게 채우고, 빈 자리에는 그 칸의 글에 맞는 삽화·아이콘을 넣는다(빈 상자로 그리지 마라): {r}")
 
@@ -3579,6 +3581,8 @@ _PLAN_CSS = """
   .ck-h.on-band .flags { top:auto; bottom:12px; }
   .slide.planned.on-dark .dv-ghost { color:rgba(255,255,255,.1); }
   .slide.cover.planned.on-light .inner { color:var(--ink-deep); }
+  .slide.statement:where(.on-light) .inner { background:transparent !important; }
+  .slide.statement:where(.on-light) .st-inner { color:var(--ink-deep); }
   .slide.cover.planned.on-light .cv-label, .slide.cover.planned.on-light .cv-meta, .slide.cover.planned.on-light .cv-info { color:var(--gray); }
 """
 
@@ -4353,7 +4357,7 @@ def shoot_underlays(run: Path, only_via: "str | None" = None) -> dict:
     if todo_d:
         from playwright.sync_api import sync_playwright
         with sync_playwright() as p:
-            browser = p.chromium.launch()
+            browser, _km_style = p.chromium.launch(), None
             for e, src, out in todo_d:
                 w, h = int(e["expected_px"]["w"]), int(e["expected_px"]["h"])
                 page = browser.new_page(viewport={"width": w, "height": h})
@@ -4365,7 +4369,11 @@ def shoot_underlays(run: Path, only_via: "str | None" = None) -> dict:
                     page.close()
                     continue
                 if out.name.endswith(slide_form.SKETCH):
-                    page.evaluate(box_look.SKETCH_JS)
+                    if _km_style is None:
+                        _km_style = key_message.painted(run, browser, review_deck_css(run), w, h)
+                    msg = str((_storyline_by_n(run).get(str(e["n"])) or {}).get("message") or "")
+                    if page.evaluate(box_look.SKETCH_JS, {"texts": [msg], "style": _km_style}) == 0 and _km_style and msg:
+                        rep["notes"].append(f"「배치 가안」 {e['n']}장: 핵심 문장을 가안에서 찾지 못해 띠를 칠하지 않았다 — 문장을 한 칸에 글자 그대로 둔다")
                 out.parent.mkdir(parents=True, exist_ok=True)
                 page.screenshot(path=str(out), clip={"x": 0, "y": 0, "width": w, "height": h})
                 page.close()
@@ -4384,7 +4392,9 @@ def shoot_underlays(run: Path, only_via: "str | None" = None) -> dict:
                 try:
                     shots = _shoot_review_deck(run / "deck.html", Path(tmp), w, h, body_only=body_only,
                                                extra_css=review_deck_css(run),
-                                               **({"js": box_look.SKETCH_JS} if sketch else {}))
+                                               **({"js": box_look.SKETCH_JS, "js_arg": {
+                                                   "texts": [str(s.get("message") or "") for s in _storyline_by_n(run).values()],
+                                                   "style": key_message.painted(run, None, review_deck_css(run), w, h)}} if sketch else {}))
                 except Exception as exc:
                     rep["notes"].append(f"「배치 가안」(「템플릿 슬라이드」) 찍기 실패({w}x{h}): {exc}")
                     continue
@@ -4586,7 +4596,7 @@ def review_deck_css(run: Path) -> str:
 
 
 def _shoot_review_deck(deck: Path, out: Path, w: int, h: int, body_only: bool = False,
-                       extra_css: str = "", js: str = "") -> list[Path]:
+                       extra_css: str = "", js: str = "", js_arg: Any = None) -> list[Path]:
     from playwright.sync_api import sync_playwright
     paths: list[Path] = []
     with sync_playwright() as p:
@@ -4598,7 +4608,7 @@ def _shoot_review_deck(deck: Path, out: Path, w: int, h: int, body_only: bool = 
         if body_only:
             page.evaluate(_BODY_FIT_JS)
         if js:
-            page.evaluate(js)
+            page.evaluate(js, js_arg)
         loc = page.locator("section.slide")
         for i in range(loc.count()):
             png = out / f"slide-{i + 1:02d}.png"
@@ -4872,6 +4882,34 @@ def _theme_html_shots(run: Path, skin: dict, dims: dict, slides: list, picks: li
     return out
 
 
+_TITLES_JS = """s => { const o = s.getBoundingClientRect(), k = o.width / (s.offsetWidth || o.width);
+  return [...s.querySelectorAll('.st-text,.cv-title,.end-title,.dv-title,.bd-title,.ck-h .title')].map(e => { const r = e.getBoundingClientRect();
+    return {t: e.textContent.trim(), c: getComputedStyle(e).color, b: [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top]}; })
+    .filter(x => x.t && x.b[2] > x.b[0] && x.b[3] > x.b[1]); }"""
+FAINT = 2.5
+
+
+def _faint(png: Path, titles: list[dict]) -> "list[tuple[str, float]]":
+    from PIL import Image
+    out = []
+    lum = lambda c: sum(w * (v / 12.92 if v <= .03928 else ((v + .055) / 1.055) ** 2.4) for w, v in zip((.2126, .7152, .0722), (x / 255 for x in c)))
+    with Image.open(png) as im:
+        im = im.convert("RGB")
+        for t in titles:
+            m = re.match(r"rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)", str(t.get("c") or ""))
+            x0, y0, x1, y1 = (round(v) for v in t["b"])
+            box = (max(0, x0), max(0, y0), min(im.width, x1), min(im.height, y1))
+            if not m or float(m.group(4) or 1) < .5 or box[2] - box[0] < 8 or box[3] - box[1] < 8:
+                continue
+            small, me = im.crop(box), lum(tuple(int(m.group(i)) for i in (1, 2, 3)))
+            small.thumbnail((400, 60))
+            seen = sorted((max(v, me) + .05) / (min(v, me) + .05) for v in (lum(c) for n, c in small.getcolors(1 << 20) for _ in range(n)))
+            r = seen[int(len(seen) * .7)]
+            if r < FAINT:
+                out.append((t["t"], r))
+    return out
+
+
 def render_theme_preview(run: Path, *, image_route: bool) -> dict:
     run = Path(run)
     if typoset.load(run) and not typoset.state(run):
@@ -4977,6 +5015,8 @@ def render_theme_preview(run: Path, *, image_route: bool) -> dict:
                 preview_warnings.append(f"맞춤 {'제목줄' if tag == 'header' else '바닥줄'}이 {s.get('n')}장에서 정해진 자리를 넘친다 "
                                         "- theme/chrome.html·theme.css에서 글 크기·줄 수를 줄인다")
             loc.screenshot(path=str(out_dir / name))
+            preview_warnings += [f"{s.get('n')}장의 「{t[:20]}」 글자색이 바탕과 비슷해 읽기 어렵다(대비 {r:.1f}) - 글자색이나 바탕을 바꾼다"
+                                 for t, r in _faint(out_dir / name, loc.evaluate(_TITLES_JS))]
             items.append({"file": name, "n": s.get("n"), "class": cls,
                           "label": _THEME_CLASS_LABEL.get(cls, cls), "title": s.get("title") or "",
                           **({"background": s["_background"]["id"]} if s.get("_background") else {})})
@@ -5684,7 +5724,8 @@ def compose_pptx(run: Path) -> dict:
             rows_ = _rows_of(text, size, W * .78)
             half = rows_ * size * 1.3 / 2
             wide = _even_width(text, size, W * .78)
-            prim.add_text(sl, px((W - wide) / 2), px(H / 2 - half), px(wide), px(half * 2), text, size=pt(size), color="FFFFFF",
+            prim.add_text(sl, px((W - wide) / 2), px(H / 2 - half), px(wide), px(half * 2), text, size=pt(size), color=c("ink_deep", "0F2438") if bg and bg["kind"] == "plain" else "FFFFFF",
+
                           family=family, bold=True, align="center", anchor="middle")
             for yy in (H / 2 - half - 40, H / 2 + half + 36):
                 prim.add_rect(sl, px(W / 2 - 60), px(yy), px(120), px(4), fill=c("accent", "FFFFFF"))

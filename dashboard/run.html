@@ -1046,9 +1046,24 @@ function pvGo(n,smooth){
 }
 document.getElementById("pvPrev").onclick=()=>pvGo(PV.n-1,true);
 document.getElementById("pvNext").onclick=()=>pvGo(PV.n+1,true);
+function showPicked(d){
+  const B=D.ref_board; if(!B||(D.status||{}).human_gate!=="wireframe_review") return;
+  if(B.css){const s=d.createElement("style"); s.textContent=B.css; d.head.appendChild(s);}
+  pvSlides().forEach((el,i)=>{const id=String(deckMeta(i+1).id||i+1), e=boardEnt(id), c=e&&e.candidates.find(x=>x.key===e.chosen);
+    if(!c||!c.sketch||c.kind==="catalog") return;
+    const r=el.getBoundingClientRect(); if(!r.width) return;
+    if(getComputedStyle(el).position==="static") el.style.position="relative";
+    const box=d.createElement("div"); box.className="pickedSketch"; box.style.cssText=`position:absolute;inset:0;overflow:hidden;background:#fff;z-index:50`;
+    const f=d.createElement("iframe"); f.setAttribute("sandbox",""); f.tabIndex=-1;
+    f.srcdoc=c.sketch.replace("제목 줄(틀)",`<b style="font-size:40px;color:#222">${esc(deckMeta(i+1).title||"")}</b>`);
+    f.style.cssText=`border:0;width:1920px;height:1080px;transform-origin:0 0;transform:scale(${r.width/1920})`;
+    const t=d.createElement("div"); t.textContent=`고른 배치 스케치 · ${c.approach} — 글을 줄여 적은 그림입니다`; t.style.cssText="position:absolute;right:16px;top:12px;font:600 20px sans-serif;background:#16324C;color:#fff;border-radius:8px;padding:4px 12px";
+    box.append(f,t); el.appendChild(box);});
+}
 document.getElementById("skelPreview").addEventListener("load",()=>{
   const d=pvDoc(); if(!d) return;
   const st=pvStage();
+  if(!st) showPicked(d);
   if(st) st.setAttribute("no-rail","");   // 1.69: 아래 슬라이드 줄이 있으니 덱 안의 줄은 숨긴다
   buildThumbs();
   if(st){   // 조립 덱: 정의가 끝나면 보던 슬라이드로, 안에서 넘기면 슬라이드 번호를 따라간다
@@ -1090,7 +1105,7 @@ function warnText(t){   // 엔진이 장 안에 찍은 「검토요망」을 쉬
   return t;}
 function deckWarns(n){const v=VIEW||curKey(); if((v!=="06"&&v!=="12")||(v===curKey()&&nowSec()!=="deckSec")) return []; const s=pvSlides()[n-1], id=String(deckMeta(n).id||n);
   const gaps=v==="12"?(D.final_gaps||[]).filter(x=>x.n===id).map(x=>(x.how==="waived"?"05에서 비운 채 넘긴 자료입니다: ":"아직 확인하지 못한 자료입니다: ")+x.tag):[];   // 
-  return s?[...new Set([...[...s.querySelectorAll(".review")].map(x=>warnText(x.textContent)),...gaps])]:[];}
+  return s?[...new Set([...[...(s.querySelector(".pickedSketch")?[]:s.querySelectorAll(".review"))].map(x=>warnText(x.textContent)),...gaps])]:[];}
 function deckFlag(n){const g=deckGaps(n); if(g.length) return {cls:"gap",label:"빈 곳 "+g.length,lines:g.map(x=>x.tag)}; const w=deckWarns(n); return w.length?{cls:"",label:"살필 것",lines:w}:null;}
 function deckFlagged(){const N=pvSlides().length, out=[]; for(let i=1;i<=N;i++) if(deckFlag(i)) out.push(i); return out;}
 function fitThumbs(){document.querySelectorAll("#pvThumbs iframe,#dkSide .bth iframe,.pvsize iframe").forEach(f=>{const w=f.parentElement.clientWidth;if(w)f.style.transform=`scale(${w/1920})`;});}
@@ -1214,7 +1229,7 @@ function paintFolds(view,cur,vi,ci,ids){
 }
 function paintCompact(view,cur){   // 할 일이 아래 칸 하나로 정해져 있으면 「지금 위치」는 한 줄만 — 진행 버튼·명령은 눌러서 편다
   const s=D.status||{}, el=document.getElementById("statusSec"), b=document.getElementById("statusMore");
-  const on=view===cur&&!(D.go&&D.go.running)&&((DECK_GATES.includes(s.human_gate)&&!s.human_acked)||(cur==="06"&&["ref_table","structure","ref_board"].includes(s.awaiting_human)));
+  const on=view===cur&&!(D.go&&D.go.running)&&((DECK_GATES.includes(s.human_gate)&&!s.human_acked)||(cur==="06"&&["ref_table","structure","ref_board","slide_form"].includes(s.awaiting_human)));
   el.classList.toggle("canfold",on); el.classList.toggle("compact",on&&!STATUS_OPEN); b.textContent=STATUS_OPEN?"접기":"진행 버튼·명령 보기";
 }
 document.getElementById("statusMore").onclick=()=>{STATUS_OPEN=!STATUS_OPEN;const c=curKey();paintCompact(VIEW||c,c);};
@@ -1757,7 +1772,7 @@ function turnOf(){
   if(g.can) return "go";
   return "";
 }
-const AWAIT_NAME={eligibility:"참가 자격 보고 정하기",ref_table:"레퍼런스 표 확정",structure:"「쪽 구조」 고르기",ref_board:"「② 배치」 고르기",theme_plan:"「테마 구성」 정하기",key_message:"「핵심 문장 모양」 고르기",ref_check_07:"「레퍼런스와 다른 것」 정하기",ref_check_11:"「레퍼런스와 다른 것」 정하기",editable_review:"「옮긴 결과 확인」 정하기",trial:"먼저 그린 한 장 보기",auto_trouble:"멈춘 이유 보기"};   // 1.68: 지금 기다리는 칸의 이름
+const AWAIT_NAME={slide_form:"「슬라이드별 제작 방식」 고르기",eligibility:"참가 자격 보고 정하기",ref_table:"레퍼런스 표 확정",structure:"「쪽 구조」 고르기",ref_board:"「② 배치」 고르기",theme_plan:"「테마 구성」 정하기",key_message:"「핵심 문장 모양」 고르기",ref_check_07:"「레퍼런스와 다른 것」 정하기",ref_check_11:"「레퍼런스와 다른 것」 정하기",editable_review:"「옮긴 결과 확인」 정하기",trial:"먼저 그린 한 장 보기",auto_trouble:"멈춘 이유 보기"};   // 1.68: 지금 기다리는 칸의 이름
 function turnShort(){return {pick:`「사람 차례」(${AWAIT_NAME[(D.status||{}).awaiting_human]||"고르기"})`,human:"「사람 차례」(이 화면)",session:"「에이전트 차례」(채팅)",go:"「진행 차례」(아래 버튼)",ship:"PPTX만 남음(선택)",done:"끝"}[turnOf()]||((D.status||{}).label||"");}
 function paintTurn(){
   const t=turnOf(), el=document.getElementById("turn"), g=D.go||{};
@@ -1772,7 +1787,7 @@ function paintTurn(){
      document.getElementById("autoAdv").onclick=()=>switchMode("advanced"); return; }}
   if(t==="pick"&&(D.status||{}).awaiting_human==="ref_table"){ el.className="turn human";   // 1.68: 종전엔 아래 「제작 방식」 표로 가라고 했다
     el.innerHTML='「사람 차례」입니다 — 아래 「레퍼런스와 디자인」의 레퍼런스 표에서 쪽마다 쓰임새를 보고(AI 추천이 체크돼 있음) 확정하세요. <button id="turnJump">레퍼런스 표로 가기</button>'; document.getElementById("turnJump").onclick=()=>jumpTo("lookSec"); return; }
-  {const aw=(D.status||{}).awaiting_human, sec={key_message:"themeSec",ref_check_07:"themeSec",ref_check_11:"slidesSec",editable_review:"pptxSec",trial:"trialSec"}[aw];   // 
+  {const aw=(D.status||{}).awaiting_human, sec={key_message:"themeSec",ref_check_07:"themeSec",ref_check_11:"slidesSec",editable_review:"pptxSec",trial:"trialSec",slide_form:"sfSec"}[aw];   // 
    if(t==="pick"&&sec){ el.className="turn human"; el.innerHTML="「사람 차례」입니다 — "+esc(String(g.why||"").replace(/^「사람 차례」입니다 - /,""))+` <button id="turnJump">그 칸으로 가기</button>`; document.getElementById("turnJump").onclick=()=>jumpTo(sec); return; }}
   if(t==="pick"&&D.theme_plan&&!D.theme_plan.pending&&!D.theme_plan.picked&&!(D.theme_plan.errors||[]).length){ el.className="turn human";   // 1.59
     el.innerHTML='「사람 차례」입니다 — 07 「테마 구성」에서 테마 종류와 장을 보고(AI 추천이 미리 들어가 있음) 저장하세요. <button id="turnJump">「테마 구성」으로 가기</button> 저장한 뒤 채팅에 “go”.'; document.getElementById("turnJump").onclick=()=>{jumpTo("themeSec");}; return; }

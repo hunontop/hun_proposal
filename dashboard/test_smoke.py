@@ -17642,5 +17642,106 @@ class Rehearsal188Smoke(unittest.TestCase):
         self.assertEqual(w, imagedeck._even_width("짧은 말", 64, w))
 
 
+class Rehearsal189Smoke(unittest.TestCase):
+    import argparse, inspect, km_draw
+
+    def _run(self, td):
+        from PIL import Image
+        run = Path(td) / "r"
+        (run / "imagedeck_refs" / "layout_pool").mkdir(parents=True)
+        Image.new("RGB", (40, 20), "white").save(run / "imagedeck_refs" / "layout_pool" / "자료_p27.png")
+        (run / "storyline.json").write_text(json.dumps({"slides": [{"n": 1, "title": "가", "message": "요지", "bullets": ["나"]}]}, ensure_ascii=False), encoding="utf-8")
+        return run
+
+    def test_confirmed_layout_pages_make_the_board_the_default(self):
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            st = ref_board.make_step(run, "direct", "r", "py")
+            self.assertEqual("ref_board_make", st["substep"]); self.assertIn("1쪽", st["why"]); self.assertNotIn("awaiting_human", st)
+            self.assertIn("자료_p27.png", (run / ref_board.DIRNAME / ref_board.PROMPT_NAME).read_text(encoding="utf-8"))
+            self.assertIn("자료_p27.png", ref_board.leftover_block(run))
+            args = self.argparse.Namespace(run="r", none=True, bundle=False, apply=False, pick=None, anyway=False)
+            with mock.patch.object(proposal_pipeline, "_render_run_dir", lambda *_a, **_k: run), mock.patch("sys.stdout", new=io.StringIO()) as out:
+                self.assertEqual(2, proposal_pipeline.refboard_cmd(args))
+                self.assertIn("1쪽", out.getvalue()); self.assertFalse(ref_board.declined(run))
+                args.anyway = True
+                self.assertEqual(0, proposal_pipeline.refboard_cmd(args))
+            self.assertIsNone(ref_board.make_step(run, "direct", "r", "py"))
+            (run / ref_board.DIRNAME / "declined").unlink()
+            (run / ref_board.BOARD_FILE).write_text(json.dumps({"slides": [{"n": 9, "candidates": []}]}), encoding="utf-8")
+            self.assertIn("고쳐야", ref_board.make_step(run, "direct", "r", "py")["why"])
+            (run / ref_board.BOARD_FILE).write_text(json.dumps({"slides": [{"n": 1, "recommended": "a", "candidates": [
+                {"key": "a", "approach": "reference", "ref": "layout_pool/자료_p27.png", "why": "둥근 칸", "layout_html": "<div>나</div>"}]}]}, ensure_ascii=False), encoding="utf-8")
+            self.assertIsNone(ref_board.make_step(run, "direct", "r", "py"))
+            ref_board.pick(run, "rec")
+            self.assertEqual("", ref_board.leftover_block(run))
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td) / "r"; run.mkdir()
+            self.assertIsNone(ref_board.make_step(run, "direct", "r", "py"))
+
+    def test_slide_form_is_a_stop_people_see(self):
+        src = self.inspect.getsource(pipeline_state._next_step)
+        self.assertLess(src.index("ref_board_awaiting(run)"), src.index('"awaiting_human": "slide_form"'))
+        import auto_mode, substeps
+        nxt = {"kind": "llm", "for_stage": "wireframe_apply", "awaiting_human": "slide_form", "why": "", "command": ""}
+        self.assertEqual("ref_board", substeps.find("06", nxt)); self.assertIn("slide_form", auto_mode.WHAT); self.assertIn("slide_form", server.PICK_1_71)
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td); auto_mode.set_mode(run, "auto")
+            self.assertEqual("slide_form", auto_mode.wrap(run, nxt, "r", "py").get("auto_key"))
+
+    def test_key_color_prefers_readable_body_page(self):
+        import look
+        refs = [{"group": "ref", "hex": h, "_page": p, "_w": w} for h, p, w in (("#99ADC5", 1, 2), ("#5D9EBA", 11, 2), ("#266877", 12, 2), ("#111111", 3, 1))]
+        with mock.patch.object(look, "_ref_sources", lambda _r: [dict(x) for x in refs]), mock.patch.object(look, "_body_pages", lambda _r: {11, 12}), \
+                mock.patch.object(look, "_client_sources", lambda _r: []), mock.patch.object(look, "_company_sources", lambda _r: []):
+            got = look.sources(Path("x"))
+        rec = [s for s in got if s.get("rec")]
+        self.assertEqual(["#266877"], [s["hex"] for s in rec]); self.assertIn("본문", rec[0]["why"]); self.assertFalse(any("_page" in s for s in got))
+
+    def test_light_statement_gets_dark_text(self):
+        self.assertIn(".slide.statement:where(.on-light) .st-inner { color:var(--ink-deep); }", imagedeck._PLAN_CSS)
+        import theme_ref
+        self.assertIn(".st-text", theme_ref.CSS_NAMES_BLOCK)
+        from PIL import Image, ImageDraw
+        with tempfile.TemporaryDirectory() as td:
+            im = Image.new("RGB", (400, 100), "#1A535B")
+            ImageDraw.Draw(im).rectangle((200, 0, 400, 100), fill="#F4F6F8"); f = Path(td) / "a.png"; im.save(f)
+            t = lambda c, x: {"t": "글", "c": c, "b": [x, 10, x + 180, 90]}
+            got = imagedeck._faint(f, [t("rgb(255, 255, 255)", 5), t("rgb(255, 255, 255)", 210), t("rgb(20, 40, 60)", 210)])
+            self.assertEqual(1, len(got))
+
+    def test_sketch_keeps_big_round_cells_and_paints_the_key_line(self):
+        import box_look
+        self.assertIn("둥근 점선", self.inspect.getsource(imagedeck._reference_block_set))
+        self.assertIn("완성 모양", self.km_draw.draw_line("요지", "위", "띠", True)); self.assertNotIn("완성 모양", self.km_draw.draw_line("요지", "위", "띠"))
+        self.assertNotIn(self.km_draw.PAINTED, self.km_draw.to_overlay("앞 " + self.km_draw.PAINTED + "뒤", {"line": "없음", "overlay_line": "", "overlay_rule": ""}))
+        if not imagedeck._rasterize().available():
+            self.skipTest("브라우저 없음")
+        from playwright.sync_api import sync_playwright
+        html = ('<section class="slide" style="width:1792px;height:784px"><div id="k" style="border-left:9px solid red;border-radius:30px;box-shadow:0 0 9px red"><b>우리  요지</b></div>'
+                '<div id="c" style="width:300px;height:300px;border:3px solid red;border-radius:50%">원</div>'
+                '<div id="p" style="width:120px;height:40px;background:red;border-radius:20px">이름표</div></section>')
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            try:
+                pg = b.new_page(viewport={"width": 1792, "height": 784}); pg.set_content(html)
+                n = pg.evaluate(box_look.SKETCH_JS, {"texts": ["우리 요지"], "style": {"background-color": "rgb(1, 2, 3)", "color": "rgb(9, 9, 9)", "border-radius": "0px", "box-shadow": "none"}})
+                css = lambda i, k: pg.evaluate("([i, k]) => getComputedStyle(document.getElementById(i))[k]", [i, k])
+                self.assertEqual(1, n); self.assertEqual("rgb(1, 2, 3)", css("k", "backgroundColor")); self.assertEqual("none", css("k", "boxShadow"))
+                self.assertEqual("50%", css("c", "borderTopLeftRadius")); self.assertEqual("0px", css("p", "borderTopLeftRadius"))
+                pg.set_content(html); self.assertEqual(0, pg.evaluate(box_look.SKETCH_JS, {"texts": ["우리 요지"], "style": {}}))
+            finally:
+                b.close()
+
+    def test_layout_check_shows_what_was_picked(self):
+        page = (REPO_ROOT / "dashboard" / "run.html").read_text(encoding="utf-8")
+        for k in ("function showPicked(d)", "if(!st) showPicked(d)", "고른 배치 스케치"):
+            self.assertIn(k, page)
+        with mock.patch.object(server.page_structure, "drop", return_value=True):
+            self.assertIn(".slide__msg", server._sketch_css(Path("x")))
+        with mock.patch.object(server.page_structure, "drop", return_value=False):
+            self.assertEqual("", server._sketch_css(Path("x")))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

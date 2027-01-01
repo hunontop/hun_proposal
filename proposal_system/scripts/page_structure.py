@@ -228,7 +228,7 @@ def image_line(run: "Path | None", slide: dict, sketch: bool = False) -> str:
     km, sp = key_message.place(Path(run)), spot(Path(run))
     shape = km["shape"] if km else (box_look.load(run).get("emphasis") or sp["how"])
     where = "「배치 가안」에서 이 문장이 놓인 자리" if sketch else (km["where"] if km else sp["where"])
-    return km_draw.draw_line(msg, where, shape)
+    return km_draw.draw_line(msg, where, shape, sketch)
 
 
 BODY_MSG_CSS = (".slide .slide__msg{display:block!important;order:-1;margin:0 0 14px!important;font-weight:800;"

@@ -64,7 +64,7 @@ def rows(run: Path) -> list[dict]:
     got = got if isinstance(got, dict) else {}
     out = []
     for s in (st.get("slides") if isinstance(st, dict) else None) or []:
-        if not isinstance(s, dict) or s.get("template_id") in ("cover", "agenda", "closing") or (isinstance(s.get("fields"), dict) and s["fields"].get("statement")):
+        if not isinstance(s, dict) or str(s.get("template_id") or "").startswith(("cover", "agenda", "closing")) or (isinstance(s.get("fields"), dict) and s["fields"].get("statement")):
             continue
         body = [str(b.get("text") if isinstance(b, dict) else b) for b in s.get("bullets") or []] + _flat(s.get("fields") or {})
         if not body or not str(s.get("title") or "").strip():

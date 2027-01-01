@@ -1510,6 +1510,10 @@ def _next_step(
                         "handoff": handoff,
                         "command": f"run 화면 /run/{rid} 의 「쪽 구조」에서 고르기 (실행 명령 아님)",
                     }
+                import ref_board
+                _mk = ref_board.make_step(run, handoff, rid, _py())
+                if _mk is not None:
+                    return _mk
                 if ref_board_awaiting(run):
                     return {
                         "kind": "llm",
@@ -1519,6 +1523,17 @@ def _next_step(
                                "추천대로(또는 슬라이드마다) 고르고 저장한 뒤 go. 에이전트는 그때까지 「슬라이드 배치」를 짜지 않는다.",
                         "handoff": handoff,
                         "command": f"run 화면 /run/{rid} 의 「슬라이드별 제작 방식」 표 「② 배치」에서 고르기 (실행 명령 아님)",
+                    }
+                import slide_form
+                if (checkpoints.get("refs_in") or {}).get("cleared_at") and slide_form.load(run) is None and not ref_board.chosen_candidates(run) and slide_form.view(run):
+                    return {
+                        "kind": "llm",
+                        "for_stage": "wireframe_apply",
+                        "awaiting_human": "slide_form",
+                        "why": "「사람 차례」 06 「슬라이드별 제작 방식」 — 슬라이드마다 무엇으로 만들지 사람이 run 화면에서 보고(AI 추천이 미리 골라져 있음) "
+                               "저장한 뒤 go. 에이전트는 그때까지 「슬라이드 배치」를 짜지 않는다.",
+                        "handoff": handoff,
+                        "command": f"run 화면 /run/{rid} 의 「슬라이드별 제작 방식」에서 고르기 (실행 명령 아님)",
                     }
 
                 if wireframe_prompt_stale(run, stages.get("wireframe_bundle")):

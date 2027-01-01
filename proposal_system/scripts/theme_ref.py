@@ -288,6 +288,7 @@ CSS_NAMES = [
     ("핵심 문장(06에서 부제 줄을 뺐을 때 본문 위 요지 줄)", ".slide .slide__msg"),
     ("바탕", ".slide(장) · .slide.cover · .slide.toc · .slide.divider · .inner(장 바탕) · .content(본문 자리)"),
     ("표지", ".cv-inner · .cv-label · .cv-title · .cv-rule"),
+    ("키 메시지 슬라이드", ".slide.statement .inner(바탕) · .st-inner · .st-text(문장) · .st-rule(위아래 선)"),
     ("목차", ".toc-grid · .toc-item · .toc-item .num · .toc-item .tt"),
     ("상자(「템플릿·맞춤 슬라이드」의 칸)", ".compose(칸 묶음) · .cslot(칸 하나) · .cslot__tab(칸 제목) · .cp-text(칸 글) · "
      ".cp-pillar__col · .cp-pillar__n · .cp-pillar__label · .cp-pillar__line · .compose table th · td"),

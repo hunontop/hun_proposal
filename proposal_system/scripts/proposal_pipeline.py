@@ -1727,7 +1727,7 @@ def deckform_cmd(args: argparse.Namespace) -> int:
 
 
 def _ask_ref_board(run: Path) -> None:
-    if ref_board.board_path(run).is_file() or (run / ref_board.DIRNAME / "declined").is_file():
+    if ref_board.board_path(run).is_file() or ref_board.declined(run) or ref_board.pool(run):
         return
     print("\n[「레퍼런스 배정표」] 「슬라이드 배치」를 정하기 전에 슬라이드마다 만드는 방식(미리 만든 틀 · 준 레퍼런스 · 그때그때 짜기)을 "
           "후보 둘씩 그림으로 추천할 수 있다 - 사용자에게 채팅으로 한 번 물어라: 「장마다 방식을 추천받아 보시겠어요?」")
@@ -1994,10 +1994,16 @@ def refboard_cmd(args: argparse.Namespace) -> int:
     run = _render_run_dir(args.run, must_exist=True)
     try:
         if args.none:
+            _pool = ref_board.pool(run)
+            if _pool and not getattr(args, "anyway", False):
+                print(f"[SURFACE] [「레퍼런스 배정표」] 사람이 「배치」로 확정한 레퍼런스 {len(_pool)}쪽이 있어 배정표를 만든다 - 안 만들면 어느 슬라이드가 어느 쪽을 따를지 사람이 고를 수 없다.\n"
+                      f"  사람이 안 하겠다고 했으면: refboard --none --anyway --run {run.name}")
+                return 2
             d = run / ref_board.DIRNAME
             d.mkdir(exist_ok=True)
             (d / "declined").write_text(dt.datetime.now().isoformat(timespec="seconds") + "\n", encoding="utf-8")
-            print("[「레퍼런스 배정표」] 안 하기로 기록했다 - 다시 묻지 않는다. 「슬라이드 배치」가 종전대로 정한다.")
+            print("[「레퍼런스 배정표」] 안 하기로 기록했다 - 다시 묻지 않는다. 「슬라이드 배치」가 정한다."
+                  + (f" 확정한 「배치」 레퍼런스 {len(_pool)}쪽은 배치 프롬프트에 목록으로 싣는다." if _pool else ""))
             return 0
         if args.bundle:
             import page_structure
@@ -2366,7 +2372,8 @@ def wireframe_cmd(args: argparse.Namespace) -> int:
         prompt = wf_mod.build_prompt(deck, mm, run=run, profile=kc_profile, layout_notes=_layout_notes(run))
         _motion = deck_form.wireframe_block(run)
         _per_slide = slide_form.wireframe_block(run)
-        for _b in (_per_slide, diagram.wireframe_block(deck)):
+        import page_structure
+        for _b in (_per_slide, page_structure.board_block(run).strip(), ref_board.leftover_block(run), diagram.wireframe_block(deck)):
             if _b:
                 _motion = (_motion + "\n\n" + _b) if _motion else _b
         if _motion:
@@ -4524,7 +4531,7 @@ def _go_cmd_locked(run: Path, args: argparse.Namespace) -> int:
         print("  고도화를 건너뛰고 평가로 진행하려면 그냥 `go`를 다시 쳐라(핸드오프는 선택적 정련이다).")
     elif step["kind"] == "llm" and step.get("awaiting_human"):
 
-        _what = {"eligibility": "참가 자격이 없는 공고를 연습으로 계속할지 정하기", "structure": "「쪽 구조」 고르기", "ref_board": "「슬라이드별 제작 방식」 고르기", "ref_table": "레퍼런스 표 확정",
+        _what = {"eligibility": "참가 자격이 없는 공고를 연습으로 계속할지 정하기", "structure": "「쪽 구조」 고르기", "ref_board": "「슬라이드별 제작 방식」 고르기", "slide_form": "「슬라이드별 제작 방식」 고르기", "ref_table": "레퍼런스 표 확정",
                  "theme_plan": "「테마 구성」 정하기", "key_message": "「핵심 문장 모양」 고르기",
                  "ref_check_07": "「레퍼런스와 다른 것」 정하기", "ref_check_11": "「레퍼런스와 다른 것」 정하기",
                  "editable_review": "PPT로 옮긴 결과 확인", "trial": "먼저 그린 한 장 보고 정하기", "auto_trouble": "자동 진행이 멈춘 이유 보고 정하기"}.get(step["awaiting_human"], "웹에서 고르기")

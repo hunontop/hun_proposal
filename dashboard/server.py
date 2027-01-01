@@ -736,6 +736,7 @@ def _theme_view(run: Path) -> "dict | None":
 
 PICK_1_71 = {
     "eligibility": "참가 자격이 없어 이 공고에는 낼 수 없습니다. 연습으로 계속할지 정합니다",
+    "slide_form": "아래 「슬라이드별 제작 방식」 표에서 슬라이드마다 무엇으로 만들지 보고(AI 추천이 미리 골라져 있음) 저장합니다",
     "key_message": "07 「핵심 문장 모양」에서 셋 중 하나를 고르고 저장합니다(AI 추천이 미리 골라져 있음)",
     "ref_check_07": "07 「레퍼런스와 다른 것」에서 항목마다 「고치기 / 이대로 두기」를 고르고 저장합니다",
     "ref_check_11": "11 「레퍼런스와 다른 것」에서 항목마다 「고치기 / 이대로 두기」를 고르고 저장합니다",
@@ -1497,6 +1498,8 @@ def _substeps_view(run: Path, key, nxt: dict) -> "dict | None":
             it["state"], it["label"] = "skip", "검토 의견 — 안 고름"
     if v and key == "04" and not eligibility.unmet(run):
         v["items"] = [it for it in v["items"] if it["key"] != "eligibility" or it["state"] == "now"]
+    if v and key == "06" and not ref_board.board_path(run).is_file() and not ref_board.pool(run):
+        v["items"] = [it for it in v["items"] if it["key"] != "ref_board_make"]
     if v and key in ("07", "11"):
         gone = {"key_message"} if not key_message.applies(run) else set()
         if not ref_check.picks(run, key):
@@ -1532,6 +1535,10 @@ def _preview_view(run: Path) -> dict:
     if f.is_file():
         return {"url": _rel_url(run, f), "mtime": int(f.stat().st_mtime), "kind": "review", "label": "검토 덱"}
     return {"url": None, "mtime": None, "kind": None, "label": ""}
+
+
+def _sketch_css(run: Path) -> str:
+    return page_structure.BODY_MSG_CSS if page_structure.drop(run) else ""
 
 
 def run_summary(run_id: str) -> dict:
@@ -1570,6 +1577,7 @@ def run_summary(run_id: str) -> dict:
         frames = ref_board._frame_labels()
         view = journey_folders.folder_path(run, "06") / ref_board.VIEW_NAME
         board = {"view_url": _rel_url(run, view) or _rel_url(run, run / ref_board.DIRNAME / ref_board.VIEW_NAME),
+                 "css": _sketch_css(run),
                  "slides": [{"n": str(e.get("n")), "title": titles.get(str(e.get("n")), ""),
                              "recommended": e.get("recommended"), "chosen": chosen.get(str(e.get("n"))),
 
