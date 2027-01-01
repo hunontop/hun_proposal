@@ -21,9 +21,13 @@ MAX_UPLOAD = 30 * 1024 * 1024
 UPLOAD_EXT = {".pdf", ".hwp", ".hwpx", ".docx", ".pptx", ".xlsx", ".txt", ".md", ".csv", ".png", ".jpg", ".jpeg"}
 PER_FILE_CHARS = 12000
 TOTAL_CHARS = 60000
+NOTICE_CHARS = 120000
 MAX_QUESTIONS = 15
 PRIORITIES = ("필수", "권장")
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+import talk
 
 
 class OurInfoError(ValueError):
@@ -256,14 +260,38 @@ def notice_files(run: Path) -> list[Path]:
     return out
 
 
+BRIEF_TEXT_HEAD = "## 시작 자료에서 뽑은 글자"
+
+
+def brief_text(run: Path, *, attachments: bool = True) -> str:
+    p = Path(run) / "brief.md"
+    if not p.is_file():
+        return ""
+    text = p.read_text(encoding="utf-8", errors="replace")
+    i = text.find("\n" + BRIEF_TEXT_HEAD)
+    files = notice_files(run) if i >= 0 else []
+    if not files:
+        return text
+    got = [(f, _clean_text(extract_text(f)[0])) for f in files]
+    if not all(t for _, t in got):
+        return text
+    head = text[:i].rstrip() + "\n"
+    if not attachments:
+        return head
+    return head + f"\n{BRIEF_TEXT_HEAD}\n\n" + "\n\n".join(f"### {f.name}\n\n{t}" for f, t in got) + "\n"
+
+
+def _clean_text(text: "str | None") -> str:
+    return re.sub(r"\n{3,}", "\n\n", (text or "").encode("utf-8", "ignore").decode("utf-8").strip())
+
+
 def _extract_all(run: Path, paths: list[Path], tag: str) -> list[dict[str, Any]]:
     ex = root(run) / EXTRACTED
     ex.mkdir(parents=True, exist_ok=True)
     rows = []
     for p in paths:
         text, note = extract_text(p)
-        text = (text or "").encode("utf-8", "ignore").decode("utf-8")
-        text = re.sub(r"\n{3,}", "\n\n", text.strip())
+        text = _clean_text(text)
         saved = None
         if text:
             saved = ex / f"{tag}_{p.stem[:60]}.txt"
@@ -272,14 +300,14 @@ def _extract_all(run: Path, paths: list[Path], tag: str) -> list[dict[str, Any]]
     return rows
 
 
-def _excerpts(rows: list[dict[str, Any]], budget: int) -> tuple[str, int]:
+def _excerpts(rows: list[dict[str, Any]], budget: int, per_file: int = PER_FILE_CHARS) -> tuple[str, int]:
     parts = []
     for r in rows:
         head = f"### {r['path'].name}  (원본: {_rel(r['path'])}"
         head += f" · 뽑은 글자: {_rel(r['saved'])})" if r["saved"] else ")"
         if r["note"]:
             head += f"\n({r['note']})"
-        body = r["text"][:min(PER_FILE_CHARS, max(budget, 0))]
+        body = r["text"][:min(per_file, max(budget, 0))]
         budget -= len(body)
         cut = "\n(…길어서 여기까지 — 나머지는 뽑은 글자 파일에서)" if len(body) < len(r["text"]) else ""
         parts.append(f"{head}\n\n{body}{cut}" if body else head)
@@ -289,7 +317,8 @@ def _excerpts(rows: list[dict[str, Any]], budget: int) -> tuple[str, int]:
 QUESTIONS_SCHEMA = """{
   "form_outline": [ {"title": "공고가 정한 작성 목차의 절 이름(번호 포함, 예: Ⅱ-5 시설·장비 보유 현황 및 확충계획)",
                      "note": "양식이 그 절에 요구하는 것(선택)", "strategy": true} ],
-  "criteria": [ {"name": "평가 항목 이름", "points": 20, "section": "답하는 작성 목차의 절 이름(없으면 빈 글)"} ],
+  "criteria": [ {"name": "평가 항목 이름", "points": 20, "section": "답하는 작성 목차의 절 이름(없으면 빈 글)", "paper": false} ],
+@@TALK@@
   "covered": [ {"what": "자료로 이미 알 수 있는 것(한 줄)", "from": "어느 파일/메모에서"} ],
   "questions": [
     {"id": "q1", "ask": "사람에게 물을 질문(한 문장, 답하기 쉽게)",
@@ -304,9 +333,8 @@ def build_prompt(run: Path, source_text: str) -> Path:
     up = _extract_all(run, list_files(run), "자료")
     cr = _extract_all(run, list_content(run), "내용레퍼런스")
     nf = _extract_all(run, notice_files(run), "공고")
-    budget = TOTAL_CHARS
-    notice_part, budget = _excerpts(nf, budget // 2)
-    own_part, budget = _excerpts(up, budget + TOTAL_CHARS // 2)
+    notice_part, _ = _excerpts(nf, NOTICE_CHARS, NOTICE_CHARS)
+    own_part, _ = _excerpts(up, TOTAL_CHARS)
     memo = load_memo(run).strip()
     locked, copied = [p for p in notice_files(run) if is_locked(p)], notice_copy(run)
     lines = [
@@ -323,7 +351,9 @@ def build_prompt(run: Path, source_text: str) -> Path:
         "- `priority`: 없으면 쓸 수 없는 것 = 필수, 있으면 더 좋아지는 것 = 권장.",
         "- 자료를 지어내지 않는다. 모르면 묻는다.",
         "- `criteria`: 공고의 평가 항목을 배점과 함께 옮기고, 답하는 작성 목차의 절 이름을 `section`에 적는다. 답하는 절이 없으면 빈 글로 둔다 — "
-        "04에서 사람에게 「답하는 슬라이드가 없는 평가 항목」으로 보인다. 평가 항목이 없으면 `[]`.",
+        "04에서 사람에게 「답하는 슬라이드가 없는 평가 항목」으로 보인다. 평가 항목이 없으면 `[]`. "
+        "발표가 아니라 서류·계산으로 점수를 매기는 항목(정량 평가, 입찰가격)은 `\"paper\": true`.",
+        talk.RULE,
         "- `form_outline`: 공고(첨부 포함)가 사업계획서·신청서의 **작성 목차(양식)**를 정해 두었으면 그 절을 순서대로 옮긴다 "
         "(표지·개인정보 동의서 같은 서식 칸은 빼고, 내용을 써야 하는 절만). 덱의 골격이 이 목차를 따른다. "
         "핵심 전략을 펼칠 절 하나에 `\"strategy\": true`. 정해진 목차가 없으면 빈 배열 `[]`.",
@@ -332,7 +362,7 @@ def build_prompt(run: Path, source_text: str) -> Path:
         "",
         "## 형식",
         "```json",
-        QUESTIONS_SCHEMA,
+        QUESTIONS_SCHEMA.replace("@@TALK@@", talk.SCHEMA),
         "```",
         "",
         *([f"## 먼저 할 일 — 잠긴 공고문 옮기기", "",
@@ -405,7 +435,16 @@ def validate(doc: dict[str, Any] | None) -> list[str]:
     cr = doc.get("criteria", [])
     if not isinstance(cr, list) or any(not isinstance(c, dict) or not str(c.get("name") or "").strip() for c in cr):
         errs.append("criteria는 {name, points?, section?} 목록이어야 한다(없으면 [])")
+    if not errs:
+        errs += talk.problems(doc)
     return errs
+
+
+def asked_talk(run: Path) -> bool:
+    try:
+        return talk.MARK in (root(run) / PROMPT).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
 
 
 def form_outline(run: Path) -> list[dict[str, Any]] | None:
@@ -418,7 +457,7 @@ def form_outline(run: Path) -> list[dict[str, Any]] | None:
 
 def uncovered_criteria(run: Path) -> list[dict[str, Any]]:
     doc = load_questions(run)
-    if doc is None or validate(doc) or not form_outline(run):
+    if doc is None or validate(doc) or not form_outline(run) or talk.kind(run) == "talk":
         return []
     return [{"name": str(c["name"]).strip(), "points": c.get("points")} for c in doc.get("criteria") or [] if not str(c.get("section") or "").strip()]
 
@@ -469,6 +508,7 @@ def view(run: Path) -> dict[str, Any]:
         "form_outline": [] if (doc is None or errs) else [
             {"title": str(f.get("title")), "strategy": f.get("strategy") is True}
             for f in doc.get("form_outline") or [] if isinstance(f, dict) and f.get("title")],
+        "talk": None if (doc is None or errs) else talk.view(run),
         "questions": qs,
         "answered": sum(1 for q in qs if q["answer"]),
         "invalid": errs if doc is not None else [],
@@ -498,8 +538,10 @@ def prompt_block(run: Path) -> str | None:
     if memo:
         lines += ["## 메모", memo]
     form = form_outline(run)
+    spoken = talk.prompt_lines(run)
+    lines += spoken
     if form:
-        lines.append("## 공고가 정한 작성 목차(절마다 슬라이드가 하나씩 생긴다)")
+        lines.append("## 공고가 정한 작성 목차(제안서용 — 내용을 찾을 때만 참고)" if spoken else "## 공고가 정한 작성 목차(절마다 슬라이드가 하나씩 생긴다)")
         lines += [f"- {f['title']}" for f in form]
     copied = notice_copy(run)
     if copied:

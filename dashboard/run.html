@@ -476,7 +476,7 @@
       <div class="subcard">
         <div class="subhead"><h3>② AI가 자료에서 이해한 것</h3><span class="muted">틀린 게 있으면 메모에 바로잡아 적어 주세요</span></div>
         <ul id="ourCovered" class="ourList"></ul>
-        <div id="ourFormBox" style="display:none"><div class="subhead" style="margin-top:10px"><h3>공고가 정한 작성 목차</h3><span class="muted">덱의 「슬라이드 구성」이 이 순서를 따릅니다 · ★ = 전략 축을 펼칠 절</span></div>
+        <div id="ourFormBox" style="display:none"><div class="subhead" style="margin-top:10px"><h3>공고가 정한 작성 목차</h3><span class="muted" id="ourFormNote">덱의 「슬라이드 구성」이 이 순서를 따릅니다 · ★ = 전략 축을 펼칠 절</span></div>
           <ol id="ourForm" class="ourList"></ol></div>
       </div>
       <div class="subcard">
@@ -491,6 +491,8 @@
   <section id="skelSec" style="display:none">
     <h2>「슬라이드 구성」 <span class="muted" id="skelNote"></span></h2>
     <div class="subcard"><div class="subhead"><h3>슬라이드 구성</h3><span class="muted">빼기·순서·제목을 고친 뒤 저장</span><span class="sp"></span></div>
+    <div id="skelKind" style="display:none;margin:0 0 10px"><div class="muted" style="margin:0 0 4px">어떤 구성으로 갈까요?</div><div class="row" id="skelKindChips"></div>
+      <div class="muted" id="skelKindWhy" style="margin-top:6px"></div></div>
     <div class="turn human" id="skelGap" style="display:none;margin:0 0 8px"></div>
     <table><thead><tr><th style="width:34px">번호</th><th style="width:110px">구획</th><th>제목</th><th>핵심 한 줄</th><th style="width:118px"></th></tr></thead>
       <tbody id="skel"></tbody></table>
@@ -845,6 +847,7 @@ function paintOur(){
   box.style.display=qs.length||O.covered.length?"block":"none";
   document.getElementById("ourCovered").innerHTML=O.covered.length?O.covered.map(c=>`<li>${esc(c.what)} <span class="muted">(${esc(c.from||"-")})</span></li>`).join(""):'<li class="muted">자료에서 확인한 것이 없습니다</li>';
   const fo=O.form_outline||[]; document.getElementById("ourFormBox").style.display=fo.length?"block":"none";
+  if(O.talk) document.getElementById("ourFormNote").textContent=`제안서용 목차입니다. 덱은 발표 ${O.talk.minutes}분에 맞춘 구성으로 짭니다(다음 화면에서 바꿀 수 있습니다)`;
   document.getElementById("ourForm").innerHTML=fo.map(f=>`<li>${esc(f.title)}${f.strategy?" ★":""}</li>`).join("");
   document.getElementById("ourQNote").textContent=qs.length?`${qs.length}개 중 ${O.answered}개 답함 · 필수부터`:"";
   if(!UNSAVED.has("ourSec")) document.getElementById("ourQs").innerHTML=qs.map(q=>`<div class="ourQ"><div class="ask"><span class="pri ${q.priority==="필수"?"":"rec"}">${esc(q.priority)}</span>${esc(q.ask)}</div>
@@ -1581,7 +1584,7 @@ function paintLookMore(L,src,cur){
   if(SCOPE===null) SCOPE=cur.scope||"all";
   if(POINT===null) POINT=cur.point||(cur.kind?"":(L.point_rec||{}).hex||"");   // 저장하기 전에는 AI 추천 포인트 색이 골라져 있다
   const chip=(on,at,h,t,ti)=>`<span class="chip ${on?"on":""}" ${at} title="${esc(ti||"")}">${h?dot(h):""}${esc(t)}</span>`;
-  document.getElementById("scopeChips").innerHTML=chip(SCOPE==="all",'data-scope="all"',"","전체 — 배경·제목 띠까지","디자인과 밝기는 그대로 두고 색만 옮깁니다")+chip(SCOPE==="accent",'data-scope="accent"',"","강조색만","번호·칸 제목·핵심 문장만 바뀝니다");
+  document.getElementById("scopeChips").innerHTML=chip(SCOPE==="all",'data-scope="all"',"","전체 — 배경·제목 띠까지","디자인과 밝기는 그대로 두고 색만 옮깁니다. 맞춤 테마가 없는 덱은 표지·끝인사·키 메시지 슬라이드 바탕과 이름표·목차 번호가 바뀝니다")+chip(SCOPE==="accent",'data-scope="accent"',"","강조색만","번호·칸 제목·핵심 문장만 바뀝니다");
   const seen=new Set(), pts=src.filter(c=>{const h=(c.hex||"").toUpperCase(); if(!h||seen.has(h)||h===(R.point||"").toUpperCase()) return false; seen.add(h); return true;}).sort((a,b)=>(a.group==="ref")-(b.group==="ref")).slice(0,5);   // 발주처·회사 색 먼저
   const PR=L.point_rec; if(PR&&!pts.some(c=>c.hex.toUpperCase()===PR.hex.toUpperCase())) pts.unshift({hex:PR.hex,label:"추천색",from:PR.why});
   const mine=/^#/.test(POINT)&&!pts.some(c=>c.hex.toUpperCase()===POINT.toUpperCase());
@@ -1620,6 +1623,18 @@ function paintSkel(){
     <td>${ed?`<input data-i="${i}" data-f="message" value="${esc(r.message)}" style="width:100%">`:esc(r.message)}</td>
     <td>${ed?`<button data-up="${i}" title="위로">↑</button><button data-down="${i}" title="아래로">↓</button><button data-del="${i}" title="빼기">빼기</button>`:""}</td></tr>`).join("");
   document.getElementById("skelBtns").style.display=ed?"flex":"none";
+  {const K=D.skeleton.kinds, box=document.getElementById("skelKind"); box.style.display=ed&&K?"block":"none";   // 
+   if(ed&&K){
+    document.getElementById("skelKindChips").innerHTML=K.options.map(o=>`<span class="chip ${K.current===o.key?"on":""}" data-kind="${o.key}" title="${esc(o.why)}">${esc(o.label)} · ${o.slides}장${o.recommended?' <span class="tag">AI 추천</span>':""}</span>`).join("");
+    const cur=K.options.find(o=>o.key===K.current)||K.options[0];
+    document.getElementById("skelKindWhy").textContent=cur.why+(K.current==="talk"?" — "+K.parts.map(p=>`${p.title} ${p.slides}장${p.points?`(${p.points}점)`:""}`).join(" · "):"");
+    document.querySelectorAll("#skelKindChips .chip").forEach(c=>c.onclick=async()=>{
+      if(c.dataset.kind===K.current) return;
+      if(!(await guard("구성 바꾸기","skelSec"))) return;
+      if(D.skeleton.edited&&!(await confirmBox("아래 표에서 고친 내용이 사라지고 구성을 새로 짭니다. 바꿀까요?",{ok:"바꾸기",cancel:"그대로 두기"}))) return;
+      const m=document.getElementById("skelMsg"); m.className="msg"; m.textContent="구성을 다시 짜는 중…";
+      const r=await post("/api/structure-kind",{run_id:RUN,kind:c.dataset.kind});
+      m.className="msg"+(r.error?" err":""); m.textContent=r.error||r.next; if(!r.error) load();});}}
   {const U=D.skeleton.uncovered||[], el=document.getElementById("skelGap"); el.style.display=ed&&U.length?"block":"none";
    el.textContent=U.length?`답하는 슬라이드가 없는 평가 항목: ${U.map(x=>x.name+(x.points?` ${x.points}점`:"")).join(" · ")}. 아래에서 슬라이드를 더하거나 제목을 고쳐 담을 수 있습니다.`:"";}
   document.querySelectorAll("#skel input").forEach(x=>x.oninput=()=>{SK[+x.dataset.i][x.dataset.f]=x.value;});

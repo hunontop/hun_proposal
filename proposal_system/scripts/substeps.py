@@ -14,6 +14,7 @@ STEPS: dict[str, list[tuple[str, str, str, str, list[tuple[str, str]]]]] = {
         ("storyline", "슬라이드마다 글", "agent", "statusSec", [("stage", "storyline_bundle"), ("in", "storyline.json"), ("stage", "render")]),
     ],
     "05": [
+        ("claims_fix", "단정한 문장의 근거 찾기", "agent", "volSec", [("stage", "claims_fix")]),
         ("slide_text", "슬라이드 구조로 바꾸기", "agent", "volSec", [("stage", "slide_text_bundle"), ("stage", "slide_text"), ("stage", "slide_text_check"), ("in", "slide_text")]),
         ("volume", "분량 조정", "agent", "volSec", [("stage", "volume_adjust"), ("in", "분량 조정")]),
         ("review", "검토 의견", "agent", "revSec", [("stage", "review_run"), ("in", "review_result"), ("in", "검토 의견")]),
@@ -50,6 +51,7 @@ STEPS: dict[str, list[tuple[str, str, str, str, list[tuple[str, str]]]]] = {
     "11": [
         ("ref_check_agent", "맞춤 슬라이드 레퍼런스 대조", "agent", "slidesSec", [("in", "ref_check.json")]),
         ("ref_check", "레퍼런스와 다른 것 정하기", "human", "slidesSec", [("await", "ref_check_11")]),
+        ("image_look", "그린 이미지 살펴보기", "agent", "slidesSec", [("stage", "image_look"), ("in", "image_look.json")]),
         ("slides_ack", "슬라이드마다 판정", "human", "slidesSec", [("cp", "imagedeck_ack")]),
     ],
     "12": [

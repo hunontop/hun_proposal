@@ -18,7 +18,7 @@ WHAT = {"research": ("03", "발주처 조사"), "skeleton_review": ("04", "슬�
         "imagedeck_prompt_ack": ("08", "이미지 프롬프트"), "ref_check_11": ("11", "맞춤 슬라이드 — 레퍼런스와 다른 것"),
         "imagedeck_ack": ("11", "이미지 확인"), "design": ("12", "완성 덱 조립")}
 
-BACK = {"refs_in": "refs_in", "ref_table": "refs_in", "structure": "refs_in", "slide_form": "refs_in", "ref_board": "refs_in",
+BACK = {"skeleton_review": "skeleton_review", "refs_in": "refs_in", "ref_table": "refs_in", "structure": "refs_in", "slide_form": "refs_in", "ref_board": "refs_in",
         "theme_plan": "wireframe_review", "key_message": "theme_confirm"}
 
 
@@ -131,9 +131,12 @@ def trouble(run: Path, key: str) -> list[str]:
                 out += [str(r) for r in sig.get("reasons") or []]
         except Exception:
             pass
+        import image_look
+        out += image_look.trouble(run)
+        seen = {r["n"] for r in image_look.rows(run) if r["entry"]}
         for r in _image_rows(run):
             miss = (r["info"] or {}).get("missing") or []
-            if miss:
+            if miss and r["n"] not in seen:
                 out.append(f"{r['n']}장 이미지에서 글 {len(miss)}개를 찾지 못했습니다: " + " / ".join(str(x)[:24] for x in miss[:3]))
     return out
 
@@ -205,12 +208,18 @@ def wrap(run: Path, step: dict, rid: str, py: str) -> dict:
             return {"kind": "llm", "handoff": step.get("handoff") or "direct", "for_stage": "design_contract", "auto_try": "key_message",
                     "why": "「에이전트 차례」 master_design.json에 핵심 문장 줄 추천(`key_message` — form·where·shape·from)이 없다. master_design_prompt.md의 「핵심 문장 줄」대로 적고 go.",
                     "command": f"{run / 'master_design.json'} 에 key_message를 적어 저장 → {py} go --run {rid}"}
+    import pipeline_state
+    ack = pipeline_state.read_ack(run, key)
+    if ack is not None and pipeline_state.is_stale(run, key, ack["at"]) is None:
+        if key == "imagedeck_ack" or trouble(run, key):
+            return step
+    elif key == "imagedeck_ack":
+        import image_look
+        look_ = image_look.step(run, rid, py)
+        if look_:
+            return look_
     bad = trouble(run, key)
     if bad:
-        import pipeline_state
-        ack = pipeline_state.read_ack(run, key)
-        if ack is not None and pipeline_state.is_stale(run, key, ack["at"]) is None:
-            return step
         at = lg["tries"].get(key)
         if not at or not _changed_after(run, key, at):
             fix = (f"wireframe.json이나 그 장의 글을 고쳐(뜻은 그대로) 넘치지 않게 하고 go" if key == "wireframe_review" else
@@ -241,9 +250,15 @@ def _gate(run: Path, key: str) -> "tuple[str, str]":
     if key == "wireframe_review":
         return "글 넘침 없음", "자동 점검"
     if key == "imagedeck_ack":
-        rows = _image_rows(run)
-        no = [r["n"] for r in rows if (r["info"] or {}).get("state") != "ok"]
-        return (f"이미지 {len(rows)}장" + (f" — {', '.join(no)}장은 글자를 자동으로 확인하지 못함" if no else " 글자 확인"), "살필 것" if no else "자동 점검")
+        import image_look
+        n, ask = len(_image_rows(run)), image_look.asks(run)
+        return (f"이미지 {n}장을 에이전트가 한 장씩 봄" + (f" — 사람이 볼 것 {len(ask)}건" if ask else " — 문제 없음"), "살필 것" if ask else "에이전트 확인")
+    if key == "skeleton_review":
+        import talk
+        v = talk.view(run)
+        if v:
+            o = next(x for x in v["options"] if x["key"] == v["current"])
+            return f"{o['label']} {o['slides']}장", "AI 추천" if o["recommended"] else "사람이 고름"
     return {"research": "조사 없이 진행", "skeleton_review": "AI가 짠 구성 그대로", "design_refs": "참고 자료 없이", "imagedeck_prompt_ack": "묶은 그대로",
             "design": "웹 덱까지 만듦(사람 확인 전)"}.get(key, "그대로"), "기본값"
 
@@ -342,15 +357,19 @@ _DECIDE = {"refs_in": _refs_in, "ref_table": _ref_table, "structure": _structure
 def checklist(run: Path) -> list[str]:
     run, out = Path(run), []
     rows = _image_rows(run)
-    no = [r["n"] for r in rows if (r["info"] or {}).get("state") != "ok"]
+    import image_look
+    looked = {r["n"]: r for r in image_look.rows(run) if r["entry"]}
+    no = [r["n"] for r in rows if r["n"] not in looked and (r["info"] or {}).get("state") != "ok"]
     if no:
-        out.append(f"{', '.join(no)}장 이미지의 글자를 자동으로 확인하지 못했습니다 — 크게 열어 봐 주세요")
+        why = sorted({str((r["info"] or {}).get("why") or "글자를 읽어 본 기록이 없다") for r in rows if r["n"] in no})
+        out.append(f"{', '.join(no)}장 이미지의 글자를 확인하지 못했습니다({' · '.join(why)}) — 크게 열어 봐 주세요")
+    out += image_look.asks(run)
     for r in rows:
-        m = (r["info"] or {}).get("missing") or []
+        m = image_look.missing(looked[r["n"]]) if r["n"] in looked else (r["info"] or {}).get("missing") or []
         if m:
             out.append(f"{r['n']}장 이미지에서 찾지 못한 글: " + " / ".join(str(x)[:30] for x in m[:4]))
-    if len(rows) > len(no):
-        out.append("나머지 이미지도 한 번씩 봐 주세요 — 자동 확인은 획 하나 차이 오타를 놓칠 수 있습니다")
+    if rows:
+        out.append("이미지를 한 번씩 봐 주세요 — AI가 봤더라도 획 하나 차이 오타나 사업 지역과 다른 풍경, 남의 상표를 놓칠 수 있습니다")
     try:
         import review_resolve
         gaps = review_resolve.final_gaps(run)

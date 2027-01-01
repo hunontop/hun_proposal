@@ -104,6 +104,8 @@ STAGE_LABEL = {
     "design_contract": "테마 재료 묶기 (색·「슬라이드 프레임」 규칙)",
     "slide_text_bundle": "원고를 슬라이드 구조로 바꿀 준비", "slide_text": "원고를 슬라이드 구조로 바꾸기 (문단은 단계·항목으로, 넘치면 나누기)",
     "slide_text_check": "바꾼 슬라이드를 원고와 견주기",
+    "claims_fix": "단정한 문장의 근거 찾기 (없으면 문장을 바꾸거나 확인 필요로)",
+    "image_look": "그린 이미지 살펴보기 (장소·상표·사실·글자 — 자동 모드)",
     "volume_adjust": "분량 조정 (05에서 고른 덜어내기·나누기를 글에 반영)",
     "statement_insert": "키 메시지 슬라이드 넣기 (06에서 고른 장 앞에 — 엔진이 넣는다)",
     "review_run": "검토 의견 받기 (쓴 맥락을 모르는 새 눈으로)",
@@ -853,12 +855,16 @@ def _length_rhythm_warnings(run: Path) -> list[str]:
             f"내용 측 원인). 스토리 슬라이드는 얇게·근거 슬라이드는 두껍게 하라(min={lr.get('min')}"
             f"/중앙={lr.get('median')}/max={lr.get('max')} 어절)."
         )
-    viol = lr.get("band_violations") or []
+    import gates
+    viol, under = gates.split_band(run, lr.get("band_violations"))
+    if under:
+        out.append(f"글이 적은 슬라이드 {len(under)}장({', '.join(str(v.get('slide_id')) for v in under[:8])}) — 발표자 없이 읽는 문서라 "
+                   "설명이 모자랄 수 있다. 넘칠 위험과는 상관없다.")
     if viol:
         ids = ", ".join(str(v.get("slide_id")) for v in viol[:6])
         more = " 등" if len(viol) > 6 else ""
         out.append(
-            f"분량 밴드 위반 {len(viol)}건(slide {ids}{more}) — 선언 밴드 밖(경고 1급·차단 없음). "
+            f"글이 많은 슬라이드 {len(viol)}건(slide {ids}{more}) — 분량 밴드 상한을 넘었다(경고 1급·차단 없음). "
             "⚠️ 이미지 단계에서 오버플로(카드 밖 텍스트 범람)로 실현된 실측 사례가 있다 — "
             "08_이미지프롬프트확인에서 위반 목록을 확인하라(3장 이상이면 imagedeck_prompt_ack 관문이 "
             "자동 재정지된다). 스토리/근거 role에 맞게 분량을 조정하라."
@@ -1145,7 +1151,7 @@ def _our_info_next(run: Path, stages: dict[str, dict[str, Any]], mode: str | Non
                    f"→ {oi / our_info.QUESTIONS} 저장 후 go.",
             "command": f"{oi / our_info.PROMPT} 를 {who} {oi / our_info.QUESTIONS} 로 저장 → go --run {rid}",
         }
-    errs = our_info.validate(doc)
+    errs = our_info.validate(doc) or our_info.talk.problems(doc, our_info.asked_talk(run))
     if errs:
         return {
             "kind": "llm", "for_stage": "our_questions_bundle", "handoff": "secure" if mode == "secure" else "direct",
@@ -1376,6 +1382,10 @@ def _next_step(
                 "stage": "render",
             }
     if not cleared("decision") and first_pass and not read_any_ack(run, "decision"):
+        import claims
+        _cl = claims.step(run, "secure" if mode == "secure" else "direct", _py())
+        if _cl:
+            return _cl
         import slide_text
         _st = slide_text.next_step(run, "secure" if mode == "secure" else "direct", _py())
         if _st:

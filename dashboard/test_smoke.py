@@ -2771,7 +2771,7 @@ class W16SkeletonSubordinationSmoke(unittest.TestCase):
             (run / "gating_report.json").write_text(
                 json.dumps({"length_rhythm": rhythm}, ensure_ascii=False), encoding="utf-8")
             warns = pipeline_state._length_rhythm_warnings(run)
-        self.assertTrue(any("분량 밴드 위반" in w for w in warns), msg=str(warns))
+        self.assertTrue(any("글이 많은 슬라이드" in w for w in warns), msg=str(warns))
 
     def test_level1_backbone_order_is_fixed(self):
         sc = skeleton.load_scenario("public_proposal")
@@ -8553,8 +8553,8 @@ class BandViolationSignalSmoke(unittest.TestCase):
             }, ensure_ascii=False), encoding="utf-8")
             d = gates.decide(run, "imagedeck_prompt_ack")
         self.assertEqual("stop", d["action"])
-        self.assertIn("분량 밴드 위반", d["reason"])
-        self.assertIn("분량 밴드 위반", d["reason"])
+        self.assertIn("글이 많은 슬라이드", d["reason"])
+        self.assertIn("글이 많은 슬라이드", d["reason"])
 
     def test_two_violations_below_threshold_do_not_escalate(self):
         with tempfile.TemporaryDirectory() as td:
@@ -8585,7 +8585,7 @@ class BandViolationSignalSmoke(unittest.TestCase):
             }, ensure_ascii=False), encoding="utf-8")
             warns = pipeline_state._length_rhythm_warnings(run)
         joined = " ".join(warns)
-        self.assertIn("분량 밴드 위반", joined)
+        self.assertIn("글이 많은 슬라이드", joined)
         self.assertIn("오버플로", joined)
         self.assertIn("08_이미지프롬프트확인", joined)
 
@@ -8594,8 +8594,8 @@ class BandViolationSignalSmoke(unittest.TestCase):
         doc = {"slides": [{"n": 1, "out_name": "01_x.png"}]}
         band_violations = [{"slide_id": 2, "words": 90, "band": [20, 70], "kind": "over"}]
         view = journey_folders.render_design_metrics_view(doc, band_violations=band_violations)
-        self.assertIn("분량 밴드 위반 1장", view)
-        self.assertIn("오버플로 전조", view)
+        self.assertIn("글이 많은 슬라이드 1장", view)
+        self.assertIn("넘칠 수 있음", view)
         self.assertIn("사전 분할", view)
 
 
@@ -13366,12 +13366,14 @@ class OpenNoticesSmoke(unittest.TestCase):
 
     def test_run_search_merges_and_notes(self):
         import open_notices as o
+        near = dt.datetime.now() + dt.timedelta(days=2)
+        item = {**self.ITEM, "apply_end": (near + dt.timedelta(days=10)).strftime("%Y-%m-%d")}
         with tempfile.TemporaryDirectory() as td:
-            nara = [{"bid_no": "R26-000", "id": "R26-000", "bid_name": "나라 공고", "close_dt": "2027-01-01 10:00",
+            nara = [{"bid_no": "R26-000", "id": "R26-000", "bid_name": "나라 공고", "close_dt": near.strftime("%Y-%m-%d 10:00"),
                      "dday": "-", "source": "nara", "source_label": "나라장터"}]
             with mock.patch.object(server, "LAST_SEARCH", Path(td) / "last.json"), \
                     mock.patch.object(server, "_nara_search", return_value=([], None, "나라장터: 인증키가 없어 빠졌습니다")), \
-                    mock.patch.object(o, "search", return_value=([o.to_bid(self.ITEM)], [])):
+                    mock.patch.object(o, "search", return_value=([o.to_bid(item)], [])):
                 r = server.run_search("AI")
                 self.assertEqual(1, r["count"])
                 self.assertEqual({"NIPA": 1}, r["sources"])
@@ -13379,7 +13381,7 @@ class OpenNoticesSmoke(unittest.TestCase):
                 self.assertEqual(r["notes"], server.current_bids()[1]["notes"])
             with mock.patch.object(server, "LAST_SEARCH", Path(td) / "last.json"), \
                     mock.patch.object(server, "_nara_search", return_value=(nara, 30, None)), \
-                    mock.patch.object(o, "search", return_value=([o.to_bid(self.ITEM)], [])):
+                    mock.patch.object(o, "search", return_value=([o.to_bid(item)], [])):
                 r = server.run_search("AI")
             self.assertEqual(["R26-000", "nipa-17037"], [b["bid_no"] for b in r["bids"]])
 
@@ -16527,6 +16529,213 @@ class AutoModeSmoke(unittest.TestCase):
                     mock.patch.object(server.editable_pptx, "status", lambda _r: "ready"):
                 server.start_ship("r")
             self.assertEqual("dashboard", pipeline_state.read_ack(run, "design")["via"])
+
+
+class AutoRehearsal186Smoke(unittest.TestCase):
+
+    def test_whole_scope_reaches_neutral_deck(self):
+        import look
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            self.assertEqual("", look.whole_decls(run))
+            self.assertEqual({"tone": "dark", "a": "#000000", "b": "#1A1A1A"}, look.cover_hex(run, None, "000000", "1A1A1A"))
+            (run / look.FILE).write_text(json.dumps({"key": "#B8324F", "scope": "accent"}), encoding="utf-8")
+            self.assertEqual({}, look.whole_colors(run))
+            (run / look.FILE).write_text(json.dumps({"key": "#B8324F", "scope": "all"}), encoding="utf-8")
+            self.assertEqual(look.family("#B8324F")["--accent-strong"], look.whole_colors(run)["badge"])
+            c, css = look.cover_hex(run, None, "000000", "1A1A1A"), look.cover_style(run)["vars"]
+            self.assertIn(f"--cv-a:{c['a']};--cv-b:{c['b']}", css)
+        src = (REPO_ROOT / "proposal_system" / "scripts" / "imagedeck.py").read_text(encoding="utf-8")
+        self.assertNotIn("rgba(80,140,230", src)
+
+    def test_pptx_keeps_korean_words(self):
+        from pptx import Presentation
+        from render import pptx_primitives as prim
+        s = prim.blank_slide(Presentation())
+        tb = prim.add_text(s, 0, 0, 3, 1, "이야기로 만듭니다", size=20, color="000000")
+        x = tb.text_frame._txBody.xml
+        self.assertIn('latinLnBrk="0"', x); self.assertIn('lang="ko-KR"', x)
+
+    def test_closing_is_not_empty(self):
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            self.assertTrue(imagedeck._closing_full(run, {}))
+            self.assertFalse(imagedeck._closing_full(run, {"_background": {"kind": "dark"}}))
+            h = imagedeck._closing_html({"title": "감사합니다", "message": "함께 걷겠습니다"}, "덱")
+            self.assertIn("end-title", h); self.assertIn("함께 걷겠습니다", h)
+
+    def test_thin_slides_are_not_overflow(self):
+        import gates
+        import volume
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            v = [{"slide_id": i, "words": 30, "band": [80, 220], "kind": "under"} for i in range(5)]
+            (run / "gating_report.json").write_text(json.dumps({"length_rhythm": {"slides": 5, "band_violations": v}}), encoding="utf-8")
+            (run / "brief.md").write_text("제안 발표 평가(PT 발표)를 한다", encoding="utf-8")
+            self.assertFalse(gates._band_violation_signal(run)["bad"])
+            self.assertEqual(([], []), gates.split_band(run, v))
+            volume.save_mode(run, "handout")
+            self.assertEqual((0, 5), tuple(map(len, gates.split_band(run, v))))
+            w = " ".join(pipeline_state._length_rhythm_warnings(run))
+            self.assertIn("글이 적은 슬라이드 5장", w); self.assertNotIn("오버플로", w)
+
+    def test_notice_text_once_and_whole(self):
+        import our_info, review
+        with tempfile.TemporaryDirectory() as td:
+            root, run = Path(td), Path(td) / "run"
+            f = root / "proposal_system" / "공고문.txt"
+            f.parent.mkdir(); run.mkdir()
+            body = "공고문 첫 줄\n" + "가나다라 " * 8000 + "\n정성평가 배점표 30점"
+            f.write_text(body, encoding="utf-8")
+            (run / "brief.md").write_text(f"# 일\n\n만들 것\n- proposal_system/공고문.txt\n\n{our_info.BRIEF_TEXT_HEAD}\n\n### 공고문.txt\n\n" + body[:15000], encoding="utf-8")
+            with mock.patch.object(our_info, "REPO_ROOT", root):
+                full, head = our_info.brief_text(run), our_info.brief_text(run, attachments=False)
+                self.assertIn("정성평가 배점표", full); self.assertEqual(1, full.count("공고문 첫 줄"))
+                self.assertNotIn("공고문 첫 줄", head); self.assertIn("만들 것", head)
+                q = our_info.build_prompt(run, head).read_text(encoding="utf-8")
+                for text in (q, review.build_prompt(run)):
+                    self.assertEqual(1, text.count("공고문 첫 줄")); self.assertIn("정성평가 배점표", text)
+                f.unlink()
+                self.assertIn("공고문 첫 줄", our_info.brief_text(run, attachments=False))
+
+    def test_claims_need_a_real_quote(self):
+        import claims
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            (run / "brief.md").write_text("별빛거리는 로컬 디저트 플랫폼을 내건 초기 상권이다.", encoding="utf-8")
+            def put(slides, **meta):
+                (run / "storyline.json").write_text(json.dumps({"meta": meta, "slides": slides}, ensure_ascii=False), encoding="utf-8")
+            bad = [{"n": 3, "claims": [{"text": "영상 한 편은 방문 한 번으로 끝난다", "quote": "영상 한 편은 방문으로 끝난다"}]}]
+            put(bad)
+            self.assertEqual([], claims.problems(run))
+            (run / "storyline_prompt").mkdir()
+            (run / "storyline_prompt" / "storyline_prompt.md").write_text(claims.RULE, encoding="utf-8")
+            self.assertIn("찾지 못했다", claims.problems(run)[0])
+            self.assertEqual("claims_fix", claims.step(run, "direct", "py")["for_stage"])
+            put([{"n": 3, "claims": [{"text": "초기 상권이다", "quote": "플랫폼을 내건 초기 상권"}]}]); self.assertEqual([], claims.problems(run))
+            put([{"n": 3, "claims": [{"text": "끝난다", "quote": ""}]}]); self.assertIn("flag", claims.problems(run)[0])
+            put([{"n": 3, "flag": [claims.NO_BASIS + " — 끝난다"], "claims": [{"text": "끝난다", "quote": ""}]}]); self.assertEqual([], claims.problems(run))
+            put([{"n": 3}]); self.assertTrue(claims.problems(run))
+            put([{"n": 3}], claims_none="모두 제안 문장"); self.assertEqual([], claims.problems(run))
+
+    def test_auto_mode_looks_at_every_image(self):
+        import auto_mode as am
+        import image_look as il
+        import substeps
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            am.set_mode(run, "auto")
+            d = run / imagedeck.SLIDES_DIR; d.mkdir(parents=True)
+            Image.new("RGB", (8, 8), "red").save(d / "12.png")
+            (run / "drawn").mkdir(); (run / "drawn" / "12.html").write_text("<p>가게 주인의 말</p>", encoding="utf-8")
+            (run / imagedeck.MANIFEST_NAME).write_text(json.dumps({"slides": [{"n": "12", "out_name": "12.png", "underlay": {"src": "drawn/12.html"}},
+                                                                              {"n": "1", "render": "html", "out_name": "1.png"}]}), encoding="utf-8")
+            w = lambda: am.wrap(run, {"kind": "checkpoint", "checkpoint": "imagedeck_ack", "why": "", "command": ""}, "r", "py")
+            s = w(); self.assertEqual(("llm", "image_look"), (s["kind"], s["for_stage"]))
+            self.assertEqual("image_look", substeps.find("11", s))
+            self.assertIn(il.rows(run)[0]["id"], il.write_prompt(run).read_text(encoding="utf-8"))
+            def put(**e):
+                doc = {"id": il.rows(run)[0]["id"], "text": ["가게 주인의 말"], "seen": "가게 앞에 선 주인", "verdict": "ok", **e}
+                (run / il.FILE).write_text(json.dumps({"slides": {"12": doc}}, ensure_ascii=False), encoding="utf-8")
+            put(seen=""); self.assertIn("seen", w()["why"])
+            put(text=["다른 글"]); self.assertIn("찾지 못했습니다", w()["why"])
+            put(verdict="fix", why="남산타워처럼 보이는 탑 — 사업지는 부산")
+            s = w(); self.assertEqual("imagedeck_ack", s["auto_try"]); self.assertIn("남산타워", s["why"])
+            self.assertIn("남산타워", il.redraw_note(run, "12"))
+            am.mark_try(run, "imagedeck_ack")
+            Image.new("RGB", (8, 8), "blue").save(d / "12.png")
+            self.assertEqual("image_look", w()["for_stage"])
+            later = time.time() + 60; os.utime(d / "12.png", (later, later))
+            put(verdict="fix", why="탑이 그대로 남아 있다")
+            self.assertEqual("checkpoint", w()["kind"]); self.assertTrue(w()["trouble"])
+            put(verdict="ask", why="산 위 구조물이 어디인지 모르겠다")
+            self.assertEqual(am.STAGE, w()["stage"])
+            self.assertTrue(any("산 위 구조물" in x for x in am.checklist(run)))
+            (run / il.FILE).unlink()
+            self.assertIn("기록이 없다", am.checklist(run)[0])
+
+
+class TalkStructureSmoke(unittest.TestCase):
+
+    DOC = {"questions": [], "form_outline": [{"title": f"Ⅰ-{i} 절"} for i in range(1, 12)],
+           "criteria": [{"name": "이해도", "points": 15}, {"name": "온라인 홍보", "points": 30}, {"name": "연계", "points": 10},
+                        {"name": "관리", "points": 15}, {"name": "인력", "points": 6, "paper": True}, {"name": "가격", "points": 10, "paper": True}],
+           "talk": {"minutes": 15, "from": "발표 15분", "parts": [
+               {"title": "왜 이 거리인가", "criteria": ["이해도"], "topics": ["가", "나", "다"]},
+               {"title": "어떻게 알리나", "criteria": ["온라인 홍보", "연계"], "topics": list("라마바사아자차"), "strategy": True, "form": ["Ⅰ-8 절"]},
+               {"title": "어떻게 챙기나", "criteria": ["관리"], "topics": ["카", "타", "파"]},
+               {"title": "누가 하나", "criteria": ["인력"], "topics": ["하", "거"]}]}}
+
+    def _run(self, td, doc=None):
+        import our_info
+        run = Path(td)
+        our_info.root(run).mkdir(exist_ok=True)
+        (our_info.root(run) / our_info.QUESTIONS).write_text(json.dumps(doc or self.DOC, ensure_ascii=False), encoding="utf-8")
+        (run / "message_map.json").write_text(json.dumps({"governing_message": "잇는다", "strategy_axes": [
+            {"id": "axis1", "message": "이야기로", "evidence_slots": []}]}, ensure_ascii=False), encoding="utf-8")
+        return run
+
+    def test_slides_follow_time_and_points(self):
+        import skeleton
+        import talk
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            n = [p["slides"] for p in talk.load(run)["parts"]]
+            self.assertEqual(12, sum(n))
+            self.assertEqual((1, max(n)), (n[3], n[1]))
+            self.assertGreaterEqual(n[1], n[0] + n[2])
+            doc = talk.build(run)
+            self.assertEqual(15, len(doc["slides"]))
+            self.assertEqual([str(i) for i in range(1, 16)], [str(s["n"]) for s in doc["slides"]])
+            self.assertEqual(["왜 이 거리인가", "어떻게 알리나", "어떻게 챙기나", "누가 하나"], doc["slides"][1]["fields"]["items"])
+            self.assertIn("axis1=이야기로", next(s["note"] for s in doc["slides"] if s["section"] == "어떻게 알리나"))
+            self.assertIsNotNone(skeleton.structure_block(doc))
+            few = [{"title": "가", "criteria": ["이해도"], "topics": ["하나"]}, {"title": "나", "criteria": ["온라인 홍보"], "topics": ["둘"]}]
+            self.assertEqual([1, 1], [p["slides"] for p in talk.allot(few, self.DOC["criteria"], 60)])
+
+    def test_choice_and_old_runs(self):
+        import our_info
+        import talk
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            self.assertEqual("talk", talk.kind(run)); self.assertEqual([], our_info.uncovered_criteria(run))
+            self.assertIn("발표 구성", our_info.prompt_block(run)); self.assertIn("제안서용", our_info.prompt_block(run))
+            v = talk.view(run); self.assertEqual(["talk", "form"], [o["key"] for o in v["options"]]); self.assertEqual(15, v["options"][0]["slides"])
+            with self.assertRaises(ValueError):
+                talk.save_pick(run, "standard")
+            talk.save_pick(run, "form")
+            self.assertIn("Ⅰ-1 절", talk.build(run)["slides"][2]["title"]); self.assertNotIn("## 발표 구성", our_info.prompt_block(run))
+            import auto_mode
+            self.assertEqual("사람이 고름", auto_mode._gate(run, "skeleton_review")[1])
+            old = {k: v for k, v in self.DOC.items() if k != "talk"}
+            self._run(td, old); self.assertIsNone(talk.kind(run)); self.assertEqual([], our_info.validate(old))
+            self.assertEqual([], talk.problems(old)); self.assertTrue(talk.problems(old, asked=True))
+            self.assertEqual([], talk.problems({**old, "talk": None}, asked=True))
+            self._run(td, {**self.DOC, "talk": {**self.DOC["talk"], "minutes": None}}); self.assertTrue(talk.view(run)["guessed"])
+
+    def test_every_scored_item_is_in(self):
+        import our_info
+        bad = json.loads(json.dumps(self.DOC)); bad["talk"]["parts"][2]["criteria"] = []
+        self.assertIn("관리", our_info.validate(bad)[0])
+        bad["talk"]["parts"][2]["criteria"] = ["없는 항목"]
+        self.assertIn("없는 항목", our_info.validate(bad)[0])
+        with tempfile.TemporaryDirectory() as td:
+            q = our_info.build_prompt(Path(td), "공고").read_text(encoding="utf-8")
+            self.assertTrue(our_info.asked_talk(Path(td))); self.assertNotIn("@@TALK@@", q); self.assertIn('"talk"', q)
+
+    def test_web_switch(self):
+        import talk
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            (run / "skeleton.json").write_text(json.dumps(talk.build(run), ensure_ascii=False), encoding="utf-8")
+            with mock.patch.multiple(server, _validated_run_dir=lambda _i: run, _pipeline=lambda *_a: mock.Mock(returncode=0)):
+                r = server.set_structure_kind("r", "form")
+                self.assertEqual(len(talk.build(run, "form")["slides"]), r["slides"])
+                self.assertEqual("form", server._skeleton_view(run)["kinds"]["current"])
+                (run / "storyline.json").write_text("{}", encoding="utf-8")
+                with self.assertRaises(server.RequestError):
+                    server.set_structure_kind("r", "talk")
 
 
 class TrialSmoke(unittest.TestCase):

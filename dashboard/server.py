@@ -37,6 +37,7 @@ import design_contract
 import ref_board
 import page_structure
 import key_message
+import talk
 import auto_mode
 import trial
 import editable_pptx
@@ -2374,6 +2375,7 @@ def _skeleton_view(run: Path) -> "dict | None":
     return {"scenario": (doc.get("meta") or {}).get("scenario"),
             "editable": not (run / "storyline.json").is_file(),
             "uncovered": our_info.uncovered_criteria(run),
+            "kinds": talk.view(run), "edited": bool((doc.get("meta") or {}).get("edited_on_web")),
             "slides": [{"src": s.get("n"), "section": s.get("section") or "", "title": s.get("title") or "",
                         "message": s.get("message") or "", "template_id": s.get("template_id") or "",
                         "example": bool(s.get("example")), "overlaps": s.get("overlaps") or "", "bullets": len(s.get("bullets") or [])} for s in slides]}
@@ -2410,6 +2412,27 @@ def save_skeleton(run_id, rows) -> dict:
     return {"ok": True, "slides": len(out), "redrawn": redrawn,
             "next": ("저장하고 미리보기를 다시 그렸습니다." if redrawn else
                      "저장했습니다. 미리보기는 다음 go에서 다시 그립니다.")}
+
+
+def set_structure_kind(run_id, kind) -> dict:
+    run = _validated_run_dir(run_id)
+    p = run / "skeleton.json"
+    if not p.is_file():
+        raise RequestError("아직 「슬라이드 구성」이 없습니다")
+    if (run / "storyline.json").is_file():
+        raise RequestError("이미 내용이 만들어졌습니다 - 04로 되돌아간 뒤에 바꿀 수 있습니다")
+    try:
+        talk.save_pick(run, str(kind or ""))
+        doc = talk.build(run)
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    old = json.loads(p.read_text(encoding="utf-8"))
+    doc["meta"]["project"] = (old.get("meta") or {}).get("project") or doc["meta"]["project"]
+    (run / "skeleton.web_bak.json").write_text(json.dumps(old, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    p.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    proc = _pipeline("render", "--run", run.name, "--storyline", str(p), "--skeleton")
+    return {"ok": True, "slides": len(doc["slides"]),
+            "next": f"「{talk.KINDS[talk.kind(run)]}」 {len(doc['slides'])}장으로 바꿨습니다." + ("" if proc.returncode == 0 else " 미리보기는 다음 go에서 다시 그립니다.")}
 
 
 BRIEFS = ROOT / "proposal_system" / "workspace" / "briefs"
@@ -2621,7 +2644,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/feedback", "/api/search", "/api/analyze", "/api/card",
             "/api/open-folder", "/api/ack", "/api/imagedeck-review",
             "/api/deck-form", "/api/ref-board-pick", "/api/style-pick", "/api/start-brief",
-            "/api/start-bid", "/api/skeleton", "/api/go", "/api/slide-verdict", "/api/slide-form",
+            "/api/start-bid", "/api/skeleton", "/api/structure-kind", "/api/go", "/api/slide-verdict", "/api/slide-form",
             "/api/ref-add", "/api/ref-drop", "/api/look", "/api/theme-mode", "/api/theme-check", "/api/key-message", "/api/ref-check", "/api/editable-pick", "/api/editable-review", "/api/ship-pptx", "/api/run-mode", "/api/auto-retry", "/api/auto-change", "/api/trial", "/api/structure-pick", "/api/structure-roles", "/api/theme-plan", "/api/font-recheck", "/api/font-pick", "/api/font-set", "/api/volume-mode", "/api/volume-picks", "/api/restore-draft", "/api/review-choice", "/api/review-picks", "/api/review-again", "/api/review-paste-prompt", "/api/review-paste", "/api/review-setup", "/api/review-test", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
             "/api/ref-page-big", "/api/ref-table-confirm", "/api/ref-file-drop", "/api/review-waive", "/api/review-fill", "/api/ref-table-drop", "/api/ref-table-legacy-drop", "/api/ref-table-crop", "/api/ref-table-page", "/api/ref-upload-path", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/quickdeck-save", "/api/ref-kinds", "/api/statement-picks", "/api/our-save", "/api/run-hide", "/api/rewind", "/api/image-setup",
         ):
@@ -2720,6 +2743,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/rewind": lambda: rewind_run(payload.get("run_id"), payload.get("gate")),
             "/api/run-hide": lambda: hide_run(payload.get("run_id"), bool(payload.get("hide", True))),
             "/api/our-save": lambda: our_save(payload.get("run_id"), payload.get("memo"), payload.get("answers")),
+            "/api/structure-kind": lambda: set_structure_kind(payload.get("run_id"), payload.get("kind")),
             "/api/skeleton": lambda: save_skeleton(payload.get("run_id"), payload.get("slides")),
             "/api/go": lambda: start_go(payload.get("run_id")),
             "/api/slide-verdict": lambda: set_slide_verdict(payload.get("run_id"), payload.get("key"),

@@ -48,6 +48,9 @@ import auto_mode
 import editable_pptx
 import free_edit
 import deck_form
+import image_look
+import talk
+import claims
 import slide_text
 import diagram
 import slide_form
@@ -526,6 +529,9 @@ def prompt_header(stage: int, title: str, sources: list[str]) -> str:
 """
 
 
+BRIEF_MAX = 150_000
+
+
 def bundle_storyline_from_brief(run: Path, args: argparse.Namespace) -> Path:
     brief_path = run / "brief.md"
     if not brief_path.is_file():
@@ -568,7 +574,8 @@ def bundle_storyline_from_brief(run: Path, args: argparse.Namespace) -> Path:
             "\n※ 분량 리듬: 스토리/전략 슬라이드는 얇게(약 20~70어절), 근거 슬라이드는 두껍게 "
             "(약 80~220어절)로 써서 덱 전체 최대/최소 어절 동적 범위가 ≥3배가 되게 하라 "
             "(균질 분포는 AI티의 내용 측 원인). 스켈레톤이 length_band를 배정했으면 그 밴드를 "
-            "목표로 삼아라 — 강제는 아니고 gating_report가 실측·표면화한다."
+            "목표로 삼아라 — 강제는 아니고 gating_report가 실측·표면화한다. "
+            "하한은 발표자 없이 읽는 문서일 때만 본다 — 발표자료는 적을수록 좋으니 하한을 채우려고 글을 늘리지 마라."
         )
     institution_block = _institution_research_block(run)
     company_block = _company_profile_block(run)
@@ -577,7 +584,7 @@ def bundle_storyline_from_brief(run: Path, args: argparse.Namespace) -> Path:
     knowledge_block = knowledge_ledger.handoff_block(run, "storyline", kc_profile)
     prompt = storyline_prompt.render_prompt(
         intro=intro,
-        source_sections=f"[브리프 문서]\n{read_text(brief_path, 60000)}",
+        source_sections=f"[브리프 문서]\n{our_info.brief_text(run)[:BRIEF_MAX]}",
         pack=pack,
         catalog=catalog,
         skeleton_block=skeleton_block,
@@ -591,6 +598,7 @@ def bundle_storyline_from_brief(run: Path, args: argparse.Namespace) -> Path:
     if _vb:
         prompt = prompt + _vb
     prompt = prompt + volume.statement_prompt()
+    prompt = prompt + claims.RULE
     out = run / "storyline_prompt" / "storyline_prompt.md"
     write_text(out, _anonymize_bundle_text(run, prompt))
     return out
@@ -3462,6 +3470,20 @@ def _go_skeleton(run: Path, args: argparse.Namespace) -> bool:
         print(f"[SKELETON] {skel_path} (브리프의 슬라이드 목록 {len(doc['slides'])}장을 그대로 「슬라이드 구성」으로 - 시나리오 안 씀. "
               f"시나리오로 짜려면 go --scenario {skeleton.DEFAULT_SCENARIO})")
         return True
+    if not chosen and talk.kind(run) == "talk":
+        doc = talk.build(run, project=project)
+        skel_path = skeleton.write_skeleton(run, doc)
+        render_run(_ns(
+            run_dir=str(run), stage6=None, stage7=None, stage8=None, storyline=str(skel_path),
+            project=None, pack=args.pack, pattern_sets=None, pptx=False, pptx_mode="native",
+            skins=_go_render_skins(run, args), analysis=None, rfp=None, anonymize_config=None, json=False,
+            skeleton=True, scenario=talk.SCENARIO,
+        ))
+        v = talk.view(run)
+        print(f"[SKELETON] {skel_path} (발표 {v['minutes']:g}분에 맞춘 구성 · 슬라이드 {len(doc['slides'])}장: "
+              + " · ".join(f"{p['title']} {p['slides']}장" for p in v["parts"])
+              + f"). 「{v['options'][1]['label']}」({v['options'][1]['slides']}장)로 바꾸려면 run 화면 04에서 고른다.")
+        return True
     form = our_info.form_outline(run) if not chosen else None
     if form:
         doc = skeleton.build_notice_form_skeleton(form, message_map.load(run), project=project)
@@ -3517,7 +3539,7 @@ def _go_skeleton_refresh(run: Path, args: argparse.Namespace) -> bool:
 def bundle_message_map(run: Path, args: argparse.Namespace) -> Path:
     brief_path = run / "brief.md"
     if brief_path.is_file():
-        source = f"[브리프 문서]\n{read_text(brief_path, 60000)}"
+        source = f"[브리프 문서]\n{our_info.brief_text(run)[:BRIEF_MAX]}"
     else:
         state = pipeline_state.load(run)
         ref = (state.get("input") or {}).get("ref") or run.name
@@ -3549,7 +3571,7 @@ def _go_our_questions_bundle(run: Path, args: argparse.Namespace) -> None:
     parts = []
     brief_path = run / "brief.md"
     if brief_path.is_file():
-        parts.append(f"[브리프 문서]\n{read_text(brief_path, 40000)}")
+        parts.append(f"[브리프 문서]\n{our_info.brief_text(run, attachments=False)[:40000]}")
     cards = sorted((run / "analysis").glob("*_분석카드.md")) if (run / "analysis").is_dir() else []
     if cards:
         parts.append(f"[분석카드]\n{read_text(cards[0], 30000)}")
@@ -4164,6 +4186,8 @@ def _go_auto_decide(run: Path) -> None:
 
 
 def _auto_tail(run: Path, step: dict) -> None:
+    if step.get("for_stage") == "image_look":
+        image_look.write_prompt(run)
     if step.get("auto_try"):
         auto_mode.mark_try(run, step["auto_try"])
     if step["kind"] == "llm" and not step.get("awaiting_human"):

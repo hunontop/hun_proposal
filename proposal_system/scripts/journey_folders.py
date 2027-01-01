@@ -390,7 +390,7 @@ def render_design_metrics_view(doc: dict[str, Any], band_violations: "list[dict]
     band_violations = band_violations or []
     if band_violations:
         ids = ", ".join(str(v.get("slide_id")) for v in band_violations)
-        lines.append(f"## ⚠️ 분량 밴드 위반 {len(band_violations)}장 (이미지 단계 오버플로 전조)")
+        lines.append(f"## ⚠️ 글이 많은 슬라이드 {len(band_violations)}장 (이미지에서 넘칠 수 있음)")
         lines.append(f"- 위반 슬라이드: {ids}.")
         lines.append(
             "- 3장 이상이면 `imagedeck_prompt_ack` 관문이 자동 재정지된다(gates.py — 신호 나쁘면 "
@@ -514,7 +514,7 @@ STAGE_FOLDER: dict[str, str] = {
     "research_bundle": "03", "research_apply": "03",
     "review_resolve": "05",
 
-    "skeleton_refresh": "04", "volume_adjust": "05", "slide_text_bundle": "05", "slide_text": "05", "slide_text_check": "05", "review_run": "05", "review_apply": "05", "statement_insert": "06",
+    "skeleton_refresh": "04", "volume_adjust": "05", "slide_text_bundle": "05", "slide_text": "05", "slide_text_check": "05", "claims_fix": "05", "image_look": "11", "review_run": "05", "review_apply": "05", "statement_insert": "06",
     "wireframe_bundle": "06", "wireframe_apply": "06",
     "design_brief": "07", "design_contract": "07",
     "imagedeck_master_bundle": "07", "imagedeck_master_apply": "07",
@@ -1218,6 +1218,8 @@ def _populate_08(run: Path, folder: Path, report: dict) -> None:
         )
     gating_path = run / "gating_report.json"
     band_violations = (((_load_json(gating_path) or {}).get("length_rhythm") or {}).get("band_violations") or [])
+    import gates
+    band_violations = gates.split_band(run, band_violations)[0]
     if manifest_path.is_file():
         artifacts.append(
             f"- 디자인 지표 뷰(review_badges 채점 → 저점수 슬라이드 보강 권고 · 밴드 위반 전면 표시): "
@@ -1264,7 +1266,7 @@ def _populate_08(run: Path, folder: Path, report: dict) -> None:
     if band_violations:
         ids = ", ".join(str(v.get("slide_id")) for v in band_violations)
         artifacts.append(
-            f"- ⚠️ 분량 밴드 위반 {len(band_violations)}장(slide {ids}) — 3장 이상이면 이 관문이 "
+            f"- ⚠️ 글이 많은 슬라이드 {len(band_violations)}장(slide {ids}) — 3장 이상이면 이 관문이 "
             "자동 재정지된다(gates.py). 하한 내 축소로도 안 되면 다음 `imagedeck --bundle`이 "
             "결정론 사전 분할(A/B)한다. 디자인지표 뷰 상단 참고."
         )

@@ -193,20 +193,31 @@ def _generic_signal(run: Path, skip_void: bool = False) -> dict[str, Any]:
     return {"available": bool(detail), "bad": bool(reasons), "reasons": reasons, "detail": detail}
 
 
+def split_band(run: Path, viol: "list[dict] | None") -> "tuple[list[dict], list[dict]]":
+    viol = [v for v in viol or [] if isinstance(v, dict)]
+    under = [v for v in viol if v.get("kind") == "under"]
+    try:
+        import volume
+        if (volume.load_mode(run) or volume.recommend_mode(run)[0]) != "handout":
+            under = []
+    except Exception:
+        under = []
+    return [v for v in viol if v.get("kind") != "under"], under
+
+
 def _band_violation_signal(run: Path) -> dict[str, Any]:
     gating = _load_json(Path(run) / "gating_report.json")
     lr = (gating or {}).get("length_rhythm") if isinstance(gating, dict) else None
     if not isinstance(lr, dict):
         return {"available": False, "bad": False, "reasons": [], "detail": {}}
-    viol = lr.get("band_violations") or []
+    viol, _under = split_band(run, lr.get("band_violations"))
     detail = {"band_violations": len(viol)}
     reasons: list[str] = []
     if len(viol) >= BAND_VIOLATION_BAD:
         ids = ", ".join(str(v.get("slide_id")) for v in viol[:6])
         more = " 등" if len(viol) > 6 else ""
         reasons.append(
-            f"분량 밴드 위반 {len(viol)}장(임계 {BAND_VIOLATION_BAD}+, slide {ids}{more}) — "
-            "이미지 단계에서 오버플로로 실현된 실측 사례가 있다."
+            f"글이 많은 슬라이드 {len(viol)}장({ids}{more}) — 이미지에서 글이 칸 밖으로 넘칠 수 있다(임계 {BAND_VIOLATION_BAD}장)."
         )
     return {"available": True, "bad": bool(reasons), "reasons": reasons, "detail": detail}
 

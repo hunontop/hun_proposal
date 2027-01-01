@@ -89,6 +89,11 @@ def add_textbox(slide, left, top, width, height, *, anchor: str = "top"):
     return tb
 
 
+def _keep_words(p, run):
+    p._p.get_or_add_pPr().set("latinLnBrk", "0")
+    run._r.get_or_add_rPr().set("lang", "ko-KR")
+
+
 def write_para(tf, text, *, size, color, family="Arial", bold=False, italic=False,
                align: str = "left", first=False, bullet=False):
     from pptx.util import Pt
@@ -100,6 +105,7 @@ def write_para(tf, text, *, size, color, family="Arial", bold=False, italic=Fals
     p.alignment = {"left": PP_ALIGN.LEFT, "center": PP_ALIGN.CENTER,
                    "right": PP_ALIGN.RIGHT}.get(align, PP_ALIGN.LEFT)
     run = p.add_run()
+    _keep_words(p, run)
     run.text = text or ""
     run.font.size = Pt(size)
     run.font.bold = bold
@@ -254,6 +260,7 @@ def fill_cell(cell, text, *, skin: Skin, size=12, color=None, bold=False,
     p.alignment = {"left": PP_ALIGN.LEFT, "center": PP_ALIGN.CENTER,
                    "right": PP_ALIGN.RIGHT}.get(align, PP_ALIGN.LEFT)
     run = p.add_run()
+    _keep_words(p, run)
     run.text = str(text) if text is not None else ""
     run.font.size = Pt(size)
     run.font.bold = bold

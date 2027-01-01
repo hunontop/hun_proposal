@@ -374,6 +374,26 @@ def cover_style(run: Path, skins_dir: "Path | None" = None) -> "dict | None":
     return {"cls": "cv-" + t, "vars": f";--cv-a:{a};--cv-b:{b};--cv-scrim:{scrim}"}
 
 
+def cover_hex(run: Path, skins_dir: "Path | None", ink_deep: str, ink: str) -> dict:
+    st = cover_style(run, skins_dir)
+    key = key_color(run) if st else None
+    a, b = (_darken(key), key) if key else ("#" + ink_deep.lstrip("#"), "#" + ink.lstrip("#"))
+    return {"tone": "light" if st and st["cls"] == "cv-light" else "dark", "a": a, "b": b}
+
+
+def whole_colors(run: "Path | None") -> dict:
+    d = (load(run) or {}) if run is not None else {}
+    f = family(d.get("key") or "") if d.get("scope") == "all" else {}
+    if not f:
+        return {}
+    return {"badge": f["--accent-strong"], "on_badge": f["--on-accent"], "st_a": _darken(f["--accent"], .8), "st_b": _darken(f["--accent"], .55)}
+
+
+def whole_decls(run: "Path | None") -> str:
+    w = whole_colors(run)
+    return f";--badge:{w['badge']};--on-badge:{w['on_badge']};--st-a:{w['st_a']};--st-b:{w['st_b']}" if w else ""
+
+
 def _far(a: str, b: str) -> bool:
     ra, ga, ba = (int(a[i:i + 2], 16) for i in (1, 3, 5))
     rb, gb, bb = (int(b[i:i + 2], 16) for i in (1, 3, 5))

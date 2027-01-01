@@ -17,6 +17,7 @@ import body_refs
 import codex_usage
 import capture_slides
 import box_look
+import image_look
 import km_draw
 import key_message
 import look
@@ -2452,6 +2453,7 @@ def _produce_one(run: Path, s: dict, runner, out_rel: str, slides_dir: Path, rep
     sketch = km_draw.sketch_texts(run / ul["src"]) if ul.get("src") else []
     body_texts = [x for x in sketch if km_draw._norm(x) != km_draw._norm(slide.get("message"))]
     prompt += km_draw.text_list(body_texts)
+    prompt += image_look.redraw_note(run, s["n"])
 
     def draw(text: str, reserve: dict) -> "tuple[int, int] | None":
         nonlocal why
@@ -3224,6 +3226,16 @@ def _closing_text_only(entry: dict, slide: dict) -> bool:
             and not slide.get("bullets") and not slide.get("fields"))
 
 
+def _closing_full(run: Path, slide: dict) -> bool:
+    return not slide.get("_background") and not theme_css(Path(run)).strip()
+
+
+def _closing_html(slide: dict, project: str) -> str:
+    msg = str(slide.get("message") or "")
+    return (f'<div class="end-inner"><div class="end-title">{_esc(slide.get("title") or "감사합니다")}</div><div class="cv-rule"></div>'
+            + (f'<div class="end-msg">{_esc(msg)}</div>' if msg else "") + f'<div class="cv-meta">{_esc(project)}</div></div>')
+
+
 def compose(run: Path, out: "Path | None" = None) -> dict:
     run = Path(run)
     manifest_path = run / MANIFEST_NAME
@@ -3863,7 +3875,16 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
         if _closing_text_only({**s, "render": "html_form", "form_choice": "html"} if body_placeholder is not None and s.get("form_choice") in (None, "html") else s, slide) and not _fe \
                 and (body_placeholder is not None or img.exists()):
             used += body_placeholder is None
-            _km = str(slide.get("message") or "") if page_structure.drop(run) else ""
+            if _closing_full(run, slide):
+                _cv = look.cover_style(run, _REPO_ROOT / "skins")
+                if _cv:
+                    style += _cv["vars"]
+                    cover_tone_used = True
+                sections.append(f'<section class="slide cover closing{" " + _cv["cls"] if _cv else ""}" style="{style}"><div class="inner">'
+                                f'{decor_html}{_closing_html(slide, project)}</div></section>')
+                continue
+            _km = str(slide.get("message") or "")
+            slide = {**slide, "_sub_said": True}
             img_html = '<div class="km-end">' + (f'<div class="slide__msg">{_esc(_km)}</div>' if _km else "") + "</div>"
         elif body_placeholder is not None:
             img_html = body_placeholder(slide)
@@ -3912,7 +3933,7 @@ def _compose_hybrid(run: Path, manifest: dict, skin: dict, *, out: "Path | None"
     family = typo.get("family") or "Pretendard"
     colors = skin.get("colors") or {}
     root_vars = ";".join(f"{cssvar}:{_hexcolor(colors.get(key), d)}" for key, cssvar, d in _VAR_MAP)
-    root_vars += ";" + look.family_decls(_hexcolor(colors.get("accent"), "E8590C")) + look.point_decl(run)
+    root_vars += ";" + look.family_decls(_hexcolor(colors.get("accent"), "E8590C")) + look.point_decl(run) + look.whole_decls(run)
     _so, _sc, _scss = _stage_wrap(W, H, enabled=body_placeholder is None)
     if skin.get(background_plan.PLAN_KEY):
         _scss += _PLAN_CSS
@@ -3972,7 +3993,7 @@ _HYBRID_SHELL = """<!doctype html>
      하단 구분선 2px + 숨통(헤더 184px 기준 부제 아래 ~25px) - 2026-07-20 검토 반영 */
   .ck-h {{ flex:none; position:relative; padding:24px 64px 0; background:var(--bg);
     border-bottom:2px solid var(--line-strong); }}
-  .ck-h .badge {{ display:inline-block; background:var(--ink); color:#fff; font-size:22px;
+  .ck-h .badge {{ display:inline-block; background:var(--badge, var(--ink)); color:var(--on-badge, #fff); font-size:22px;
     font-weight:700; padding:8px 26px; border-radius:6px; letter-spacing:.06em; }}
   .ck-h .title {{ font-size:44px; font-weight:800; color:var(--ink-deep); margin-top:14px;
     line-height:1.15; }}
@@ -4019,21 +4040,28 @@ _HYBRID_SHELL = """<!doctype html>
   .cv-logos {{ position:absolute; right:96px; bottom:88px; display:flex; gap:20px; z-index:2; }}
   .cv-logos img {{ height:52px; width:auto; background:rgba(255,255,255,.92);
     padding:6px 10px; border-radius:6px; }}
+  /* 1.87 끝인사(배경 계획이 없는 덱) — 표지와 같은 바탕, 가운데 인사 */
+  .end-inner {{ position:absolute; inset:0; z-index:2; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; padding:0 180px; }}
+  .end-title {{ font-size:104px; font-weight:800; line-height:1.2; }}
+  .closing .cv-rule {{ background:rgba(255,255,255,.7); }}
+  .closing.cv-light .cv-rule {{ background:var(--accent); }}
+  .end-msg {{ margin-top:38px; font-size:34px; font-weight:600; line-height:1.45; word-break:keep-all; }}
   /* toc */
   .toc-grid {{ flex:1; position:relative; display:grid; grid-template-columns:1fr 1fr;
     gap:34px 56px; padding:56px 110px; align-content:center; min-height:0; }}
   .toc-item {{ display:flex; gap:24px; align-items:center;
     border-bottom:1px solid var(--line); padding-bottom:26px; }}
-  .toc-item .num {{ width:56px; height:56px; border-radius:12px; background:var(--ink);
-    color:#fff; display:flex; align-items:center; justify-content:center;
+  .toc-item .num {{ width:56px; height:56px; border-radius:12px; background:var(--badge, var(--ink));
+    color:var(--on-badge, #fff); display:flex; align-items:center; justify-content:center;
     font-size:26px; font-weight:800; flex:none; }}
   .toc-item .tt {{ font-size:28px; font-weight:700; color:var(--ink-deep); }}
   .toc-item .ts {{ font-size:19px; color:var(--gray); margin-top:6px; }}
   /* divider(간지): 대형 숫자 워터마크 + 좌하단 섹션, 푸터만 */
   .slide.divider .inner {{ display:block; }}
   /* 1.59 키 메시지 슬라이드 — 기본은 짙은 바탕 한 문장(맞춤 테마 .slide.statement가 이긴다) */
-  .slide.statement .inner {{ background: radial-gradient(ellipse 70% 60% at 50% 110%, rgba(80,140,230,.35), rgba(0,0,0,0) 70%),
-    linear-gradient(160deg, var(--ink-deep), var(--ink)) !important; display:flex !important; align-items:center; justify-content:center; }}
+  .slide.statement .inner {{ background: radial-gradient(ellipse 70% 60% at 50% 110%, color-mix(in srgb, var(--accent) 35%, transparent), rgba(0,0,0,0) 70%),
+    linear-gradient(160deg, var(--st-a, var(--ink-deep)), var(--st-b, var(--ink))) !important; display:flex !important; align-items:center; justify-content:center; }}
   .slide.statement .st-inner {{ width:78%; text-align:center; color:#fff; }}
   .slide.statement .st-text {{ font-size:64px; font-weight:800; line-height:1.3; letter-spacing:-0.02em; word-break:keep-all; }}
   .slide.statement .st-rule {{ width:120px; height:4px; margin:36px auto; background:var(--accent); border-radius:999px; }}
@@ -4670,7 +4698,7 @@ def render_deck_preview(run: Path) -> dict:
     family = typo.get("family") or "Pretendard"
     colors = chrome_skin.get("colors") or {}
     root_vars = ";".join(f"{cssvar}:{_hexcolor(colors.get(key), d)}" for key, cssvar, d in _VAR_MAP)
-    root_vars += ";" + look.family_decls(_hexcolor(colors.get("accent"), "E8590C")) + look.point_decl(run)
+    root_vars += ";" + look.family_decls(_hexcolor(colors.get("accent"), "E8590C")) + look.point_decl(run) + look.whole_decls(run)
     frame_color = _hexcolor((colors.get(frame_spec.get("color") or "")) or frame_spec.get("color"),
                             "E8590C")
 
@@ -5344,6 +5372,9 @@ def compose_pptx(run: Path) -> dict:
     import editable_pptx
     ed_ok, edited = editable_pptx.approved(run), []
 
+    whole = look.whole_colors(run)
+    hx = lambda v: str(v).lstrip("#")
+
     def _flags_pptx(sl, fw, y, flags):
 
         fx = W - fw - 64
@@ -5378,6 +5409,14 @@ def compose_pptx(run: Path) -> dict:
 
     drop_sub = page_structure.drop(run)
 
+    def _cover_bg_pptx(sl, c, cv):
+        if cv["tone"] == "light":
+            prim.add_rect(sl, 0, 0, prim.EMU_W_IN, prim.EMU_H_IN, fill=c("bg", "FFFFFF"))
+            prim.add_rect(sl, 0, 0, px(28), prim.EMU_H_IN, fill=hx(cv["b"]))
+        else:
+            prim.add_gradient(sl, 0, 0, prim.EMU_W_IN, prim.EMU_H_IN,
+                              [(0.0, hx(cv["a"])), (0.7, hx(cv["b"])), (1.0, hx(cv["b"]))], angle=45.0)
+
     def _chrome_header_pptx(sl, colors, fw, hh, slide_data, flags):
         c = colors.get
         if drop_sub or slide_data.get("_sub_said"):
@@ -5392,9 +5431,9 @@ def compose_pptx(run: Path) -> dict:
         if sec:
             bw = max(118, 52 + int(len(str(sec)) * 22 * 1.05))
             prim.add_rounded(sl, px(fw + 64), px(fw + 26), px(bw), px(44),
-                             fill=c("section_badge", c("ink", "16324C")))
+                             fill=hx(whole["badge"]) if whole else c("section_badge", c("ink", "16324C")))
             prim.add_text(sl, px(fw + 64), px(fw + 26), px(bw), px(44), str(sec),
-                          size=pt(22), color="FFFFFF", family=family, bold=True,
+                          size=pt(22), color=hx(whole.get("on_badge", "FFFFFF")), family=family, bold=True,
                           align="center", anchor="middle")
 
         right_reserve = 250 if proposer_logo_p else (400 if proposer_name else 64)
@@ -5526,12 +5565,11 @@ def compose_pptx(run: Path) -> dict:
                 scrim = prim.add_rect(sl, 0, 0, prim.EMU_W_IN, prim.EMU_H_IN,
                                       fill=c("ink_deep", "0F2438"))
                 _fill_alpha(scrim, 0.55)
-            elif not plan_pic:
-                prim.add_gradient(sl, 0, 0, prim.EMU_W_IN, prim.EMU_H_IN,
-                                  [(0.0, c("ink_deep", "0F2438")), (1.0, c("ink", "16324C"))],
-                                  angle=135.0)
+            cv = look.cover_hex(run, _REPO_ROOT / "skins", c("ink_deep", "0F2438"), c("ink", "16324C"))
+            if not bg_p and not plan_pic:
+                _cover_bg_pptx(sl, c, cv)
             _decor_pptx(sl, px, W, H, fw, decor_slots)
-            light = bool(plan_pic) and bg["kind"] == "plain"
+            light = bg["kind"] == "plain" if plan_pic else cv["tone"] == "light" and not bg_p
             bid_no = fields.get("bid_no") or meta.get("bid_no") or meta.get("bid") or ""
             _lab, _no = _cover_label(slide_data, meta, run)
             label = _lab + (f" · {_no}" if _no else "")
@@ -5540,7 +5578,7 @@ def compose_pptx(run: Path) -> dict:
             _dn = 38 * len(info) + (16 if info else 0)
             _up = _dn + 100 * (sum(max(1, -(-len(ln) * 76 * .86 // (W - 400))) for ln in _ct.splitlines()) - 1)
             prim.add_text(sl, px(110), px(H - 380 - _up), px(W - 400), px(34), label,
-                          size=pt(22), color=c("accent", "E8590C"), family=family, bold=True)
+                          size=pt(22), color=c("gray_text", "5C6470") if light else hx(look._mix(cv["a"], "#FFFFFF", .8)), family=family, bold=True)
             tb = prim.add_textbox(sl, px(110), px(H - 336 - _up), px(W - 400), px(120 + _up - _dn))
             for i, line in enumerate(str(slide_data.get("title") or project).splitlines()):
                 prim.write_para(tb.text_frame, line, size=pt(76),
@@ -5576,9 +5614,9 @@ def compose_pptx(run: Path) -> dict:
             for i, (no, tt, ts) in enumerate(rows):
                 cx = x0 + (i % 2) * (col_w + col_gap)
                 cy = y0 + (i // 2) * row_h
-                prim.add_rounded(sl, px(cx), px(cy), px(56), px(56), fill=c("ink", "16324C"))
+                prim.add_rounded(sl, px(cx), px(cy), px(56), px(56), fill=hx(whole["badge"]) if whole else c("ink", "16324C"))
                 prim.add_text(sl, px(cx), px(cy), px(56), px(56), no, size=pt(26),
-                              color="FFFFFF", family=family, bold=True,
+                              color=hx(whole.get("on_badge", "FFFFFF")), family=family, bold=True,
                               align="center", anchor="middle")
                 prim.add_text(sl, px(cx + 80), px(cy), px(col_w - 80), px(34), tt,
                               size=pt(28), color=c("ink_deep", "0F2438"),
@@ -5601,7 +5639,8 @@ def compose_pptx(run: Path) -> dict:
         if s.get("render") == "html" and fields.get("statement"):
             html_native += 1
             if not plan_pic:
-                prim.add_rect(sl, 0, 0, prim.EMU_W_IN, prim.EMU_H_IN, fill=c("ink_deep", "0F2438"))
+                _a, _b = (hx(whole["st_a"]), hx(whole["st_b"])) if whole else (c("ink_deep", "0F2438"), c("ink", "16324C"))
+                prim.add_gradient(sl, 0, 0, prim.EMU_W_IN, prim.EMU_H_IN, [(0.0, _a), (1.0, _b)], angle=70.0)
             text = str(fields.get("section_title") or slide_data.get("title") or "")
             size = 64 if len(text) <= 80 else 52
             rows_ = max(1, -(-len(text) * size * .92 // (W * .74)))
@@ -5609,7 +5648,7 @@ def compose_pptx(run: Path) -> dict:
             prim.add_text(sl, px(W * .11), px(H / 2 - half), px(W * .78), px(half * 2), text, size=pt(size), color="FFFFFF",
                           family=family, bold=True, align="center", anchor="middle")
             for yy in (H / 2 - half - 40, H / 2 + half + 36):
-                prim.add_rect(sl, px(W / 2 - 60), px(yy), px(120), px(4), fill="FFFFFF")
+                prim.add_rect(sl, px(W / 2 - 60), px(yy), px(120), px(4), fill=c("accent", "FFFFFF"))
             continue
 
         if s.get("render") == "html":
@@ -5663,11 +5702,26 @@ def compose_pptx(run: Path) -> dict:
 
         bm = s.get("body_margin") or {}
         bx, btop = int(bm.get("x") or 0), int(bm.get("top") or 0)
+        closing = _closing_text_only(s, slide_data) and not _fe
+        if closing and _closing_full(run, slide_data):
+            html_native += 1
+            cv = look.cover_hex(run, _REPO_ROOT / "skins", c("ink_deep", "0F2438"), c("ink", "16324C"))
+            _cover_bg_pptx(sl, c, cv)
+            _decor_pptx(sl, px, W, H, fw, decor_slots)
+            fg = c("ink_deep", "0F2438") if cv["tone"] == "light" else "FFFFFF"
+            for yy, h_, t_, sz, b_ in ((H / 2 - 190, 140, str(slide_data.get("title") or "감사합니다"), 104, True),
+                                       (H / 2 + 30, 110, str(slide_data.get("message") or ""), 34, True), (H / 2 + 150, 34, project, 22, False)):
+                if t_:
+                    prim.add_text(sl, px(180), px(yy), px(W - 360), px(h_), t_, size=pt(sz), color=fg, family=family, bold=b_, align="center", anchor="middle")
+            prim.add_rect(sl, px(W / 2 - 60), px(H / 2 - 20), px(120), px(4), fill=c("accent", "E8590C") if cv["tone"] == "light" else "E6D9DC" if whole else "D9DEE5")
+            continue
+        if closing:
+            slide_data = {**slide_data, "_sub_said": True}
         _chrome_header_pptx(sl, colors, fw, hh, slide_data, s.get("flags") or [])
         ed_key = str(s["n"]) + (str(s.get("variant") or "") if s.get("content_split") else "")
-        if _closing_text_only(s, slide_data) and not _fe:
+        if closing:
             html_native += 1
-            if page_structure.drop(run) and slide_data.get("message"):
+            if slide_data.get("message"):
                 _dk = (slide_data.get("_background") or {}).get("kind") == "dark"
                 prim.add_text(sl, px(fw + bx), px(fw + hh + btop), px(int(epx.get("w") or 0)), px(int(epx.get("h") or 0)), str(slide_data["message"]),
                               size=pt(34), color="FFFFFF" if _dk else c("ink", "16324C"), family=family, bold=True, align="center", anchor="middle")

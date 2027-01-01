@@ -257,7 +257,7 @@ FORMAT = """
 - 최대 5개, 영향이 큰 순서. 같은 종류 문제는 하나로 묶는다.
 - 막연한 감상(「더 임팩트 있게」)은 쓰지 않는다 — 장 번호·인용·바꿀 글이 없으면 항목이 아니다.
 - 정해진 규칙을 되풀이하지 말고, 규칙이 못 보는 것을 본다: 메시지가 평가 기준에 답하나, 장끼리 흐름이 끊기나,
-  근거 없는 주장·숫자, 같은 말 반복, 빠진 핵심(공고가 요구하는데 덱에 없는 것), 심사위원이 바로 물을 질문.
+  근거 없는 주장·숫자(숫자가 없어도 현황·문제·원인·효과를 사실처럼 단정한 문장은 공고나 우리 쪽 자료에 근거가 있는지 하나씩 찾아본다), 같은 말 반복, 빠진 핵심(공고가 요구하는데 덱에 없는 것), 심사위원이 바로 물을 질문.
 """
 
 
@@ -283,8 +283,9 @@ def _notice_attachments(run: Path) -> list[tuple[str, str]]:
 
 def build_prompt(run: Path) -> str:
     run = Path(run)
-    brief = (run / "brief.md").read_text(encoding="utf-8", errors="replace") if (run / "brief.md").is_file() else ""
+    import our_info
     atts = _notice_attachments(run)
+    brief = our_info.brief_text(run, attachments=not atts)
     if not atts:
         atts = [(p.name, p.read_text(encoding="utf-8", errors="replace")) for p in sorted((run / "our_info" / "extracted").glob("공고_*.txt"))]
     ours = ""
