@@ -10,7 +10,7 @@ MODE_FILE = "run_mode.json"
 LOG_FILE = "auto_log.json"
 MODES = {"auto": "자동 모드", "advanced": "고급 모드"}
 STAGE = "auto_decide"
-STOPS = ("our_files", "our_answers", "decision", "theme_confirm", "trial", "editable_review")
+STOPS = ("our_files", "our_answers", "eligibility", "decision", "theme_confirm", "trial", "editable_review")
 WHAT = {"research": ("03", "발주처 조사"), "skeleton_review": ("04", "슬라이드 구성"), "refs_in": ("06", "덱 제작 방식 · 키 메시지 슬라이드"),
         "ref_table": ("06", "레퍼런스 쓰임"), "structure": ("06", "쪽 구조"), "slide_form": ("06", "슬라이드별 제작 방식"),
         "ref_board": ("06", "슬라이드별 배치"), "wireframe_review": ("06", "배치 확인"), "design_refs": ("07", "디자인 레퍼런스"),
@@ -355,7 +355,9 @@ _DECIDE = {"refs_in": _refs_in, "ref_table": _ref_table, "structure": _structure
 
 
 def checklist(run: Path) -> list[str]:
-    run, out = Path(run), []
+    import eligibility, scene
+    run = Path(run)
+    out = eligibility.warnings(run)
     rows = _image_rows(run)
     import image_look
     looked = {r["n"]: r for r in image_look.rows(run) if r["entry"]}
@@ -370,12 +372,13 @@ def checklist(run: Path) -> list[str]:
             out.append(f"{r['n']}장 이미지에서 찾지 못한 글: " + " / ".join(str(x)[:30] for x in m[:4]))
     if rows:
         out.append("이미지를 한 번씩 봐 주세요 — AI가 봤더라도 획 하나 차이 오타나 사업 지역과 다른 풍경, 남의 상표를 놓칠 수 있습니다")
+    out += scene.guesses(run) if rows else []
     try:
         import review_resolve
         gaps = review_resolve.final_gaps(run)
     except Exception:
         gaps = []
-    for g in gaps[:12]:
+    for g in gaps:
         out.append(f"{g['n']}장 비어 있는 자료: {g['tag']}")
     return out
 

@@ -9,6 +9,7 @@ STEPS: dict[str, list[tuple[str, str, str, str, list[tuple[str, str]]]]] = {
         ("our_files", "자료 올리기", "human", "ourSec", [("cp", "our_files")]),
         ("our_questions", "모자란 것 질문 만들기", "agent", "ourSec", [("stage", "our_questions_bundle"), ("in", "questions.json")]),
         ("our_answers", "질문에 답하기", "human", "ourSec", [("cp", "our_answers")]),
+        ("eligibility", "참가 자격이 없을 때 정하기", "human", "ourSec", [("await", "eligibility")]),
         ("message_map", "핵심 주장(메시지맵)", "agent", "statusSec", [("stage", "message_map_bundle"), ("stage", "message_map"), ("in", "message_map.json")]),
         ("skeleton", "「슬라이드 구성」 검토", "human", "skelSec", [("stage", "skeleton"), ("stage", "skeleton_refresh"), ("cp", "skeleton_review")]),
         ("storyline", "슬라이드마다 글", "agent", "statusSec", [("stage", "storyline_bundle"), ("in", "storyline.json"), ("stage", "render")]),
@@ -16,6 +17,7 @@ STEPS: dict[str, list[tuple[str, str, str, str, list[tuple[str, str]]]]] = {
     "05": [
         ("claims_fix", "단정한 문장의 근거 찾기", "agent", "volSec", [("stage", "claims_fix")]),
         ("slide_text", "슬라이드 구조로 바꾸기", "agent", "volSec", [("stage", "slide_text_bundle"), ("stage", "slide_text"), ("stage", "slide_text_check"), ("in", "slide_text")]),
+        ("text_look", "제목과 본문 맞는지 보기", "agent", "volSec", [("stage", "text_look")]),
         ("volume", "분량 조정", "agent", "volSec", [("stage", "volume_adjust"), ("in", "분량 조정")]),
         ("review", "검토 의견", "agent", "revSec", [("stage", "review_run"), ("in", "review_result"), ("in", "검토 의견")]),
         ("decision", "내용 확인", "human", "deckSec", [("cp", "decision"), ("stage", "review_resolve")]),

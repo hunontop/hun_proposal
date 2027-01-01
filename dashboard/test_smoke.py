@@ -17536,5 +17536,111 @@ class FullRun184Smoke(unittest.TestCase):
                 b.close()
 
 
+class Rehearsal188Smoke(unittest.TestCase):
+
+    ELIG = [{"id": "e1", "need": "여행업 등록", "quote": "여행업을 등록한 업체", "met": "ask"},
+            {"id": "e2", "need": "소상공인", "met": "yes", "basis": "회사 카드 2줄"}]
+
+    def _run(self, td, **doc):
+        import our_info
+        run = Path(td) / "r"
+        our_info.root(run).mkdir(parents=True)
+        d = {"questions": [{"id": "q1", "ask": "아이디어는?", "why": "기획력", "priority": "필수"}], "eligibility": self.ELIG, **doc}
+        (our_info.root(run) / our_info.QUESTIONS).write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        return run
+
+    def test_missing_qualification_stops_until_a_person_says_practice(self):
+        import auto_mode, eligibility, our_info
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            go = lambda: pipeline_state._our_info_next(run, {}, "direct", "r", lambda _g: True, lambda _g, w: w)
+            self.assertIsNone(go())
+            self.assertIn("확인하지 못했습니다", eligibility.warnings(run)[0])
+            our_info.save_answers(run, {"q1": "걷는 길"}, {"e1": "no", "zz": "no"})
+            our_info.save_answers(run, {"q1": "이야기 길"})
+            self.assertEqual(["여행업 등록"], [r["need"] for r in eligibility.unmet(run)])
+            st = go()
+            self.assertEqual("eligibility", st["awaiting_human"]); self.assertIn("여행업 등록", st["why"])
+            auto_mode.set_mode(run, "auto")
+            self.assertEqual(st, auto_mode.wrap(run, st, "r", "py"))
+            with mock.patch.object(server, "_validated_run_dir", lambda _i: run), mock.patch.dict(os.environ, {"AUTOPROPOSAL_NO_AUTO_GO": "1"}):
+                self.assertTrue(server.practice_go("r")["ok"])
+            self.assertIsNone(go())
+            self.assertIn("낼 수 없습니다", auto_mode.checklist(run)[0])
+            self.assertIn("여행업 등록: **없음**", our_info.prompt_block(run))
+            our_info.save_answers(run, {}, {"e1": "no", "e2": "no"})
+            self.assertEqual("eligibility", go()["awaiting_human"])
+            our_info.save_answers(run, {}, {"e1": "yes", "e2": "yes"})
+            self.assertIsNone(go()); self.assertEqual([], eligibility.warnings(run))
+
+    def test_questions_must_answer_what_the_prompt_asked(self):
+        import eligibility, our_info, scene
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td, scene={"place": "가상시", "subject": "걷기"})
+            doc = our_info.load_questions(run)
+            self.assertEqual([], our_info.validate(doc) + our_info.asked_problems(run, doc))
+            p = our_info.build_prompt(run, "공고").read_text(encoding="utf-8")
+            self.assertNotIn("@@", p); self.assertIn(eligibility.MARK, p); self.assertIn('"repeat"', p)
+            self.assertTrue(any("repeat" in e for e in our_info.asked_problems(run, doc)))
+            self.assertTrue(any("eligibility" in e for e in our_info.asked_problems(run, {"questions": []})))
+        self.assertTrue(eligibility.problems({"eligibility": [{"id": "e1", "need": "면허", "met": "yes"}]}))
+
+    def test_practice_needs_something_missing(self):
+        import eligibility
+        with tempfile.TemporaryDirectory() as td:
+            with self.assertRaises(ValueError):
+                eligibility.save_pick(self._run(td))
+
+    def test_last_list_shows_every_empty_fact(self):
+        import auto_mode
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td)
+            (run / "storyline.json").write_text(json.dumps({"slides": [{"n": i, "title": "가", "flag": [f"확인 필요: 자료 {i}"]} for i in range(1, 15)]},
+                                                           ensure_ascii=False), encoding="utf-8")
+            self.assertEqual(14, sum("비어 있는 자료" in x for x in auto_mode.checklist(run)))
+
+    def test_same_place_looks_the_same(self):
+        import scene
+        rep = [{"names": ["가상곡전시관", "전시관"], "look": "단층, 낮은 박공지붕, 나무 벽, 앞마당", "from": ""}]
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td, scene={"place": "가상시", "subject": "걷기", "repeat": rep})
+            self.assertIn("박공지붕", scene.prompt_lines(run, "출발: 전시관에서 받는다"))
+            self.assertNotIn("박공지붕", scene.prompt_lines(run, "숙소에서 묵는다"))
+            self.assertIn("AI가 정했습니다", scene.guesses(run)[0])
+        self.assertTrue(scene.problems({"scene": {"place": "", "subject": "", "repeat": [{"names": [], "look": "x"}]}}))
+
+    def test_title_is_checked_against_the_table(self):
+        import text_look
+        gantt = {"time_units": ["2~3월", "4~5월", "6~7월"], "workstreams": [{"label": "상품 운영", "cells": [False, True, True]}]}
+        s = {"n": "12", "title": "봄에 준비하고 여름에 운영합니다", "message": "겹쳐 진행", "bullets": [], "template_id": "roadmap_gantt", "fields": gantt}
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td) / "r"; (run / "storyline_prompt").mkdir(parents=True)
+            put = lambda x: (run / "storyline.json").write_text(json.dumps({"slides": [{"n": "1", "title": "표지", "template_id": "cover", "bullets": ["가"]}, x]}, ensure_ascii=False), encoding="utf-8")
+            look = lambda **e: (run / text_look.FILE).write_text(json.dumps({"slides": {"12": {"body_says": "운영은 4월부터", **e}}}, ensure_ascii=False), encoding="utf-8")
+            put(s)
+            self.assertIsNone(text_look.step(run, "direct", "py"))
+            (run / "storyline_prompt" / "storyline_prompt.md").write_text(text_look.RULE, encoding="utf-8")
+            self.assertEqual("text_look", text_look.step(run, "direct", "py")["for_stage"])
+            p = text_look.write_prompt(run).read_text(encoding="utf-8")
+            self.assertIn("상품 운영: 4~5월, 6~7월", p); self.assertNotIn("표지", p)
+            i = text_look.rows(run)[0]["id"]
+            look(id=i, verdict="fix", why="제목은 여름인데 표는 4월부터")
+            self.assertIn("4월부터", text_look.step(run, "direct", "py")["why"])
+            look(id=i, verdict="ask", why="어느 쪽이 맞는지 모름")
+            self.assertIn("flag", text_look.step(run, "direct", "py")["why"])
+            put({**s, "flag": [text_look.FLAG + " — 운영 시작 달"]})
+            self.assertIsNone(text_look.step(run, "direct", "py"))
+            put({**s, "title": "4월부터 운영합니다"})
+            self.assertIn("글이 바뀌었다", text_look.step(run, "direct", "py")["why"])
+
+    def test_words_stay_whole_and_lines_even(self):
+        css = imagedeck._HYBRID_SHELL
+        self.assertRegex(css, r"\.cv-title \{\{[^}]*word-break:keep-all")
+        t, w = "출발과 도착을 한곳에 모아 전시관을 꼭 들르게 합니다", 1920 * .78
+        even = imagedeck._even_width(t, 64, w)
+        self.assertEqual(imagedeck._rows_of(t, 64, w), imagedeck._rows_of(t, 64, even)); self.assertLess(even, w)
+        self.assertEqual(w, imagedeck._even_width("짧은 말", 64, w))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

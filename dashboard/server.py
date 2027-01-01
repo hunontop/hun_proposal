@@ -50,6 +50,7 @@ import style_review
 import journey_folders
 import journey_check
 import rewind
+import eligibility
 import our_info
 import box_look
 import km_draw
@@ -734,6 +735,7 @@ def _theme_view(run: Path) -> "dict | None":
 
 
 PICK_1_71 = {
+    "eligibility": "참가 자격이 없어 이 공고에는 낼 수 없습니다. 연습으로 계속할지 정합니다",
     "key_message": "07 「핵심 문장 모양」에서 셋 중 하나를 고르고 저장합니다(AI 추천이 미리 골라져 있음)",
     "ref_check_07": "07 「레퍼런스와 다른 것」에서 항목마다 「고치기 / 이대로 두기」를 고르고 저장합니다",
     "ref_check_11": "11 「레퍼런스와 다른 것」에서 항목마다 「고치기 / 이대로 두기」를 고르고 저장합니다",
@@ -1493,6 +1495,8 @@ def _substeps_view(run: Path, key, nxt: dict) -> "dict | None":
     for it in (v or {}).get("items") or []:
         if it["key"] == "review" and it["state"] == "done" and not review.load_choice(run):
             it["state"], it["label"] = "skip", "검토 의견 — 안 고름"
+    if v and key == "04" and not eligibility.unmet(run):
+        v["items"] = [it for it in v["items"] if it["key"] != "eligibility" or it["state"] == "now"]
     if v and key in ("07", "11"):
         gone = {"key_message"} if not key_message.applies(run) else set()
         if not ref_check.picks(run, key):
@@ -1501,7 +1505,7 @@ def _substeps_view(run: Path, key, nxt: dict) -> "dict | None":
             gone.add("ref_check_agent")
         v["items"] = [it for it in v["items"] if it["key"] not in gone or it["state"] == "now"]
     if v and auto_mode.on(run):
-        mine = {"our_files", "our_answers", "decision", "theme_confirm", "trial", "edit_pick", "edit_review"}
+        mine = {"our_files", "our_answers", "eligibility", "decision", "theme_confirm", "trial", "edit_pick", "edit_review"}
         for it in v["items"]:
             if it["who"] == "human" and it["key"] not in mine and not (it["state"] == "now" and (nxt.get("awaiting_human") or nxt.get("kind") == "checkpoint")):
                 it["who"], it["who_label"] = "engine", "자동"
@@ -1597,6 +1601,7 @@ def run_summary(run_id: str) -> dict:
         "slide_form": slide_form.view(run),
         "key_forms": key_message.view(run),
         "ref_check": {k: _ref_check_view(run, k) for k in ref_check.PICK},
+        "eligibility": eligibility.view(run),
         "auto": auto_mode.view(run, nxt, current_key), "trial": _trial_view(run),
         "editable": _editable_view(run) if current_key in ("13", "14") else None,
         "theme_plan": theme_plan.view(run),
@@ -2322,17 +2327,33 @@ def our_drop(run_id, name, kind=None) -> dict:
     return {"ok": ok, "files": v["files"], "content_files": v["content_files"]}
 
 
-def our_save(run_id, memo, answers) -> dict:
+def our_save(run_id, memo, answers, elig=None) -> dict:
     run = _validated_run_dir(run_id)
     if memo is not None:
         our_info.save_memo(run, memo)
     saved = None
     if answers is not None:
         try:
-            saved = our_info.save_answers(run, answers if isinstance(answers, dict) else {})
+            saved = our_info.save_answers(run, answers if isinstance(answers, dict) else {}, elig if isinstance(elig, dict) else None)
         except our_info.OurInfoError as exc:
             raise RequestError(str(exc)) from exc
     return {"ok": True, "answered": len(saved or {}) if saved is not None else None}
+
+
+def practice_go(run_id) -> dict:
+    run = _validated_run_dir(run_id)
+    try:
+        eligibility.save_pick(run)
+    except ValueError as exc:
+        raise RequestError(str(exc)) from exc
+    out = {"ok": True, "next": "연습으로 계속합니다 — 낼 수 없다는 안내는 끝까지 화면에 남습니다"}
+    if not os.environ.get("AUTOPROPOSAL_NO_AUTO_GO"):
+        try:
+            start_go(run.name)
+            out["go"] = "running"
+        except RequestError as exc:
+            out["go_why"] = str(exc)
+    return out
 
 
 def list_runs() -> list:
@@ -2646,7 +2667,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/feedback", "/api/search", "/api/analyze", "/api/card",
             "/api/open-folder", "/api/ack", "/api/imagedeck-review",
             "/api/deck-form", "/api/ref-board-pick", "/api/style-pick", "/api/start-brief",
-            "/api/start-bid", "/api/skeleton", "/api/structure-kind", "/api/go", "/api/slide-verdict", "/api/slide-form",
+            "/api/start-bid", "/api/skeleton", "/api/structure-kind", "/api/practice-go", "/api/go", "/api/slide-verdict", "/api/slide-form",
             "/api/ref-add", "/api/ref-drop", "/api/look", "/api/theme-mode", "/api/theme-check", "/api/key-message", "/api/ref-check", "/api/editable-pick", "/api/editable-review", "/api/ship-pptx", "/api/run-mode", "/api/auto-retry", "/api/auto-change", "/api/trial", "/api/structure-pick", "/api/structure-roles", "/api/theme-plan", "/api/font-recheck", "/api/font-pick", "/api/font-set", "/api/volume-mode", "/api/volume-picks", "/api/restore-draft", "/api/review-choice", "/api/review-picks", "/api/review-again", "/api/review-paste-prompt", "/api/review-paste", "/api/review-setup", "/api/review-test", "/api/ref-upload", "/api/ref-pages", "/api/free-revert",
             "/api/ref-page-big", "/api/ref-table-confirm", "/api/ref-file-drop", "/api/review-waive", "/api/review-fill", "/api/ref-table-drop", "/api/ref-table-legacy-drop", "/api/ref-table-crop", "/api/ref-table-page", "/api/ref-upload-path", "/api/start-notice", "/api/our-upload", "/api/our-drop", "/api/quickdeck-save", "/api/ref-kinds", "/api/statement-picks", "/api/our-save", "/api/run-hide", "/api/rewind", "/api/image-setup",
         ):
@@ -2744,7 +2765,8 @@ class Handler(BaseHTTPRequestHandler):
             "/api/our-drop": lambda: our_drop(payload.get("run_id"), payload.get("name"), payload.get("kind")),
             "/api/rewind": lambda: rewind_run(payload.get("run_id"), payload.get("gate")),
             "/api/run-hide": lambda: hide_run(payload.get("run_id"), bool(payload.get("hide", True))),
-            "/api/our-save": lambda: our_save(payload.get("run_id"), payload.get("memo"), payload.get("answers")),
+            "/api/our-save": lambda: our_save(payload.get("run_id"), payload.get("memo"), payload.get("answers"), payload.get("eligibility")),
+            "/api/practice-go": lambda: practice_go(payload.get("run_id")),
             "/api/structure-kind": lambda: set_structure_kind(payload.get("run_id"), payload.get("kind")),
             "/api/skeleton": lambda: save_skeleton(payload.get("run_id"), payload.get("slides")),
             "/api/go": lambda: start_go(payload.get("run_id")),

@@ -49,6 +49,7 @@ import editable_pptx
 import free_edit
 import deck_form
 import image_look
+import text_look
 import talk
 import claims
 import slide_text
@@ -599,6 +600,7 @@ def bundle_storyline_from_brief(run: Path, args: argparse.Namespace) -> Path:
         prompt = prompt + _vb
     prompt = prompt + volume.statement_prompt()
     prompt = prompt + claims.RULE
+    prompt = prompt + text_look.RULE
     out = run / "storyline_prompt" / "storyline_prompt.md"
     write_text(out, _anonymize_bundle_text(run, prompt))
     return out
@@ -4439,6 +4441,8 @@ def _go_cmd_locked(run: Path, args: argparse.Namespace) -> int:
 
     view = _run_state_view(run)
     step = view["next"]
+    if step.get("for_stage") == "text_look":
+        text_look.write_prompt(run)
 
     if step["kind"] == "checkpoint" and step["checkpoint"] == "decision":
         _go_resolution_skeleton(run)
@@ -4520,7 +4524,7 @@ def _go_cmd_locked(run: Path, args: argparse.Namespace) -> int:
         print("  고도화를 건너뛰고 평가로 진행하려면 그냥 `go`를 다시 쳐라(핸드오프는 선택적 정련이다).")
     elif step["kind"] == "llm" and step.get("awaiting_human"):
 
-        _what = {"structure": "「쪽 구조」 고르기", "ref_board": "「슬라이드별 제작 방식」 고르기", "ref_table": "레퍼런스 표 확정",
+        _what = {"eligibility": "참가 자격이 없는 공고를 연습으로 계속할지 정하기", "structure": "「쪽 구조」 고르기", "ref_board": "「슬라이드별 제작 방식」 고르기", "ref_table": "레퍼런스 표 확정",
                  "theme_plan": "「테마 구성」 정하기", "key_message": "「핵심 문장 모양」 고르기",
                  "ref_check_07": "「레퍼런스와 다른 것」 정하기", "ref_check_11": "「레퍼런스와 다른 것」 정하기",
                  "editable_review": "PPT로 옮긴 결과 확인", "trial": "먼저 그린 한 장 보고 정하기", "auto_trouble": "자동 진행이 멈춘 이유 보고 정하기"}.get(step["awaiting_human"], "웹에서 고르기")

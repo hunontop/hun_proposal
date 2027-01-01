@@ -106,6 +106,7 @@ STAGE_LABEL = {
     "slide_text_check": "바꾼 슬라이드를 원고와 견주기",
     "claims_fix": "단정한 문장의 근거 찾기 (없으면 문장을 바꾸거나 확인 필요로)",
     "image_look": "그린 이미지 살펴보기 (장소·상표·사실·글자 — 자동 모드)",
+    "text_look": "제목이 본문과 맞는지 보기 (시기·수·순서)",
     "volume_adjust": "분량 조정 (05에서 고른 덜어내기·나누기를 글에 반영)",
     "statement_insert": "키 메시지 슬라이드 넣기 (06에서 고른 장 앞에 — 엔진이 넣는다)",
     "review_run": "검토 의견 받기 (쓴 맥락을 모르는 새 눈으로)",
@@ -1163,8 +1164,7 @@ def _our_info_next(run: Path, stages: dict[str, dict[str, Any]], mode: str | Non
                    f"→ {oi / our_info.QUESTIONS} 저장 후 go.",
             "command": f"{oi / our_info.PROMPT} 를 {who} {oi / our_info.QUESTIONS} 로 저장 → go --run {rid}",
         }
-    errs = our_info.validate(doc) or (
-        our_info.talk.problems(doc, our_info.asked_talk(run)) + our_info.scene.problems(doc, our_info.asked_scene(run)))
+    errs = our_info.validate(doc) or our_info.asked_problems(run, doc)
     if errs:
         return {
             "kind": "llm", "for_stage": "our_questions_bundle", "handoff": "secure" if mode == "secure" else "direct",
@@ -1180,7 +1180,7 @@ def _our_info_next(run: Path, stages: dict[str, dict[str, Any]], mode: str | Non
             "command": "run 화면에서 답 저장 → 답 다 했어요 버튼 (실행 명령 아님)",
             "review": [str(oi / our_info.QUESTIONS)],
         }
-    return None
+    return our_info.eligibility.step(run, rid)
 
 
 def _message_map_next(
@@ -1405,6 +1405,10 @@ def _next_step(
         _st = slide_text.next_step(run, "secure" if mode == "secure" else "direct", _py())
         if _st:
             return _st
+        import text_look
+        _tl = text_look.step(run, "secure" if mode == "secure" else "direct", _py())
+        if _tl:
+            return _tl
     import volume
     _vol = volume.adjust_pending(run) if not cleared("decision") else []
     if _vol:

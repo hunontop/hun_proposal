@@ -514,7 +514,7 @@ STAGE_FOLDER: dict[str, str] = {
     "research_bundle": "03", "research_apply": "03",
     "review_resolve": "05",
 
-    "skeleton_refresh": "04", "volume_adjust": "05", "slide_text_bundle": "05", "slide_text": "05", "slide_text_check": "05", "claims_fix": "05", "image_look": "11", "review_run": "05", "review_apply": "05", "statement_insert": "06",
+    "skeleton_refresh": "04", "volume_adjust": "05", "slide_text_bundle": "05", "slide_text": "05", "slide_text_check": "05", "claims_fix": "05", "text_look": "05", "image_look": "11", "review_run": "05", "review_apply": "05", "statement_insert": "06",
     "wireframe_bundle": "06", "wireframe_apply": "06",
     "design_brief": "07", "design_contract": "07",
     "imagedeck_master_bundle": "07", "imagedeck_master_apply": "07",

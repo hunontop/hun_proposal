@@ -1582,7 +1582,7 @@ def _one_prompt(slide: dict, wf_slide: dict | None, wf_mode: str, wf_res: str,
         header_h=ch["header_h"], footer_h=ch["footer_h"],
         wf_mode=wf_mode, wf_res=wf_res,
         art_note_block=art_note_block,
-        illustration_line=_illustration_line(ref_set) + "\n" + scene.prompt_lines(run),
+        illustration_line=_illustration_line(ref_set) + "\n" + scene.prompt_lines(run, json.dumps(slide_public, ensure_ascii=False)),
         storyline_json=json.dumps(slide_public, ensure_ascii=False, indent=2),
         wireframe_json=(json.dumps({k: v for k, v in wf_slide.items() if k not in _WF_WORKING_KEYS},
                                    ensure_ascii=False, indent=2) if wf_slide else "none"),
@@ -4045,7 +4045,7 @@ _HYBRID_SHELL = """<!doctype html>
   .cv-inner {{ position:absolute; left:110px; bottom:96px; z-index:2; }}
   .cv-label {{ font-size:22px; letter-spacing:.28em; font-weight:700; color:rgba(255,255,255,.75); }}
   .cv-label .no {{ color:var(--accent); }}
-  .cv-title {{ font-size:76px; font-weight:800; line-height:1.18; margin-top:26px; }}
+  .cv-title {{ font-size:76px; font-weight:800; line-height:1.18; margin-top:26px; word-break:keep-all; overflow-wrap:break-word; text-wrap:balance; }}
   .cv-rule {{ width:120px; height:4px; background:var(--accent); margin-top:38px; }}
   .cv-info {{ margin-top:34px; font-size:24px; line-height:1.6; color:rgba(255,255,255,.92); }}
   .cv-meta {{ margin-top:44px; font-size:22px; color:rgba(255,255,255,.85); }}
@@ -4055,7 +4055,8 @@ _HYBRID_SHELL = """<!doctype html>
   /* 1.87 끝인사(배경 계획이 없는 덱) — 표지와 같은 바탕, 가운데 인사 */
   .end-inner {{ position:absolute; inset:0; z-index:2; display:flex; flex-direction:column; align-items:center; justify-content:center;
     text-align:center; padding:0 180px; }}
-  .end-title {{ font-size:104px; font-weight:800; line-height:1.2; }}
+  .end-title {{ font-size:104px; font-weight:800; line-height:1.2; word-break:keep-all; }}
+  .slide__msg, .km-over {{ word-break:keep-all; text-wrap:balance; }}  /* 한 낱말만 다음 줄에 남지 않게 */
   .closing .cv-rule {{ background:rgba(255,255,255,.7); }}
   .closing.cv-light .cv-rule {{ background:var(--accent); }}
   .end-msg {{ margin-top:38px; font-size:34px; font-weight:600; line-height:1.45; word-break:keep-all; }}
@@ -4075,7 +4076,7 @@ _HYBRID_SHELL = """<!doctype html>
   .slide.statement .inner {{ background: radial-gradient(ellipse 70% 60% at 50% 110%, color-mix(in srgb, var(--accent) 35%, transparent), rgba(0,0,0,0) 70%),
     linear-gradient(160deg, var(--st-a, var(--ink-deep)), var(--st-b, var(--ink))) !important; display:flex !important; align-items:center; justify-content:center; }}
   .slide.statement .st-inner {{ width:78%; text-align:center; color:#fff; }}
-  .slide.statement .st-text {{ font-size:64px; font-weight:800; line-height:1.3; letter-spacing:-0.02em; word-break:keep-all; }}
+  .slide.statement .st-text {{ font-size:64px; font-weight:800; line-height:1.3; letter-spacing:-0.02em; word-break:keep-all; text-wrap:balance; }}
   .slide.statement .st-rule {{ width:120px; height:4px; margin:36px auto; background:var(--accent); border-radius:999px; }}
   .dv-ghost {{ position:absolute; right:-30px; top:-60px; font-size:560px; font-weight:800;
     color:rgba(22,50,76,.06); line-height:1; }}
@@ -5319,6 +5320,16 @@ def _rows_of(text: str, size: float, width: float) -> int:
     return n
 
 
+def _even_width(text: str, size: float, width: float) -> float:
+    n = _rows_of(text, size, width)
+    if n < 2:
+        return width
+    w = width
+    while w - 20 > width / 3 and _rows_of(text, size, w - 20) == n:
+        w -= 20
+    return min(width, w * 1.05)
+
+
 def compose_pptx(run: Path) -> dict:
     run = Path(run)
     manifest_path = run / MANIFEST_NAME
@@ -5672,7 +5683,8 @@ def compose_pptx(run: Path) -> dict:
             size = 64 if len(text) <= 80 else 52
             rows_ = _rows_of(text, size, W * .78)
             half = rows_ * size * 1.3 / 2
-            prim.add_text(sl, px(W * .11), px(H / 2 - half), px(W * .78), px(half * 2), text, size=pt(size), color="FFFFFF",
+            wide = _even_width(text, size, W * .78)
+            prim.add_text(sl, px((W - wide) / 2), px(H / 2 - half), px(wide), px(half * 2), text, size=pt(size), color="FFFFFF",
                           family=family, bold=True, align="center", anchor="middle")
             for yy in (H / 2 - half - 40, H / 2 + half + 36):
                 prim.add_rect(sl, px(W / 2 - 60), px(yy), px(120), px(4), fill=c("accent", "FFFFFF"))

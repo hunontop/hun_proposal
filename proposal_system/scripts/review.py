@@ -296,6 +296,7 @@ def build_prompt(run: Path) -> str:
     for it in (q.get("questions") or []) if isinstance(q, dict) else []:
         if isinstance(it, dict) and a.get(it.get("id")):
             ours += f"- {it.get('ask')}: {a.get(it.get('id'))}\n"
+    ours += "\n".join(our_info.eligibility.prompt_lines(run)) + "\n"
     for p in sorted((oi / "extracted").glob("자료_*.txt")):
         ours += f"\n### {p.stem[3:]}\n" + p.read_text(encoding="utf-8", errors="replace") + "\n"
     st = _read(run / "storyline.json") or {}

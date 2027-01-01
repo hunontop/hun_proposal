@@ -27,6 +27,7 @@ PRIORITIES = ("필수", "권장")
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
+import eligibility
 import scene
 import talk
 
@@ -319,6 +320,7 @@ QUESTIONS_SCHEMA = """{
   "form_outline": [ {"title": "공고가 정한 작성 목차의 절 이름(번호 포함, 예: Ⅱ-5 시설·장비 보유 현황 및 확충계획)",
                      "note": "양식이 그 절에 요구하는 것(선택)", "strategy": true} ],
   "criteria": [ {"name": "평가 항목 이름", "points": 20, "section": "답하는 작성 목차의 절 이름(없으면 빈 글)", "paper": false} ],
+@@ELIG@@
 @@TALK@@
   "covered": [ {"what": "자료로 이미 알 수 있는 것(한 줄)", "from": "어느 파일/메모에서"} ],
   "questions": [
@@ -354,6 +356,7 @@ def build_prompt(run: Path, source_text: str) -> Path:
         "- `criteria`: 공고의 평가 항목을 배점과 함께 옮기고, 답하는 작성 목차의 절 이름을 `section`에 적는다. 답하는 절이 없으면 빈 글로 둔다 — "
         "04에서 사람에게 「답하는 슬라이드가 없는 평가 항목」으로 보인다. 평가 항목이 없으면 `[]`. "
         "발표가 아니라 서류·계산으로 점수를 매기는 항목(정량 평가, 입찰가격)은 `\"paper\": true`.",
+        eligibility.RULE,
         talk.RULE,
         scene.RULE,
         "- `form_outline`: 공고(첨부 포함)가 사업계획서·신청서의 **작성 목차(양식)**를 정해 두었으면 그 절을 순서대로 옮긴다 "
@@ -364,7 +367,7 @@ def build_prompt(run: Path, source_text: str) -> Path:
         "",
         "## 형식",
         "```json",
-        QUESTIONS_SCHEMA.replace("@@TALK@@", talk.SCHEMA + "\n" + scene.SCHEMA),
+        QUESTIONS_SCHEMA.replace("@@ELIG@@", eligibility.SCHEMA).replace("@@TALK@@", talk.SCHEMA + "\n" + scene.SCHEMA),
         "```",
         "",
         *([f"## 먼저 할 일 — 잠긴 공고문 옮기기", "",
@@ -438,22 +441,28 @@ def validate(doc: dict[str, Any] | None) -> list[str]:
     if not isinstance(cr, list) or any(not isinstance(c, dict) or not str(c.get("name") or "").strip() for c in cr):
         errs.append("criteria는 {name, points?, section?} 목록이어야 한다(없으면 [])")
     if not errs:
-        errs += talk.problems(doc) + scene.problems(doc)
+        errs += eligibility.problems(doc) + talk.problems(doc) + scene.problems(doc)
     return errs
 
 
-def asked_scene(run: Path) -> bool:
+def _asked(run: Path, mark: str) -> bool:
     try:
-        return scene.MARK in (root(run) / PROMPT).read_text(encoding="utf-8", errors="replace")
+        return mark in (root(run) / PROMPT).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return False
+
+
+def asked_problems(run: Path, doc: dict) -> list[str]:
+    return (eligibility.problems(doc, _asked(run, eligibility.MARK)) + talk.problems(doc, asked_talk(run))
+            + scene.problems(doc, asked_scene(run), _asked(run, scene.REPEAT_MARK)))
+
+
+def asked_scene(run: Path) -> bool:
+    return _asked(run, scene.MARK)
 
 
 def asked_talk(run: Path) -> bool:
-    try:
-        return talk.MARK in (root(run) / PROMPT).read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return False
+    return _asked(run, talk.MARK)
 
 
 def form_outline(run: Path) -> list[dict[str, Any]] | None:
@@ -482,15 +491,21 @@ def load_answers(run: Path) -> dict[str, str]:
     return {str(k): str(v) for k, v in (d.get("answers") or {}).items()} if isinstance(d, dict) else {}
 
 
-def save_answers(run: Path, answers: dict[str, Any]) -> dict[str, str]:
+def save_answers(run: Path, answers: dict[str, Any], elig: "dict | None" = None) -> dict[str, str]:
     doc = load_questions(run)
     if validate(doc):
         raise OurInfoError("질문이 아직 없습니다")
     ids = {str(q.get("id")) for q in doc["questions"]}
     clean = {str(k): str(v or "").strip()[:4000] for k, v in (answers or {}).items() if str(k) in ids}
     clean = {k: v for k, v in clean.items() if v}
+    if elig is None:
+        try:
+            elig = json.loads((root(run) / ANSWERS).read_text(encoding="utf-8")).get("eligibility")
+        except (OSError, ValueError, AttributeError):
+            elig = None
+    mine = eligibility.clean_answers(doc, elig)
     (root(run) / ANSWERS).write_text(json.dumps(
-        {"answers": clean, "at": dt.datetime.now().isoformat(timespec="seconds")},
+        {"answers": clean, **({"eligibility": mine} if mine else {}), "at": dt.datetime.now().isoformat(timespec="seconds")},
         ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return clean
 
@@ -518,6 +533,7 @@ def view(run: Path) -> dict[str, Any]:
             {"title": str(f.get("title")), "strategy": f.get("strategy") is True}
             for f in doc.get("form_outline") or [] if isinstance(f, dict) and f.get("title")],
         "talk": None if (doc is None or errs) else talk.view(run),
+        "eligibility": eligibility.view(run),
         "questions": qs,
         "answered": sum(1 for q in qs if q["answer"]),
         "invalid": errs if doc is not None else [],
@@ -546,6 +562,7 @@ def prompt_block(run: Path) -> str | None:
         lines.append(content_block(run).rstrip())
     if memo:
         lines += ["## 메모", memo]
+    lines += eligibility.prompt_lines(run)
     form = form_outline(run)
     spoken = talk.prompt_lines(run)
     lines += spoken
