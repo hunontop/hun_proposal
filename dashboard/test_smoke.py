@@ -17841,5 +17841,75 @@ class Rehearsal190Smoke(unittest.TestCase):
             self.assertEqual({}, deck_to_ppt.read(run, run / "w.html", 3, 960, 540)[0])
 
 
+class Rehearsal191Smoke(unittest.TestCase):
+
+    def _run(self, td, intent="세 홍보물이 한 채널로 모이는 수렴", wf=None):
+        run = Path(td)
+        (run / "storyline.json").write_text(json.dumps({"slides": [{"n": 11, "title": "가", "message": "디저트 길", "bullets": ["현수막", "배너", "포스터"], "form_intent": intent}]},
+                                                       ensure_ascii=False), encoding="utf-8")
+        if wf is not None:
+            (run / "wireframe.json").write_text(json.dumps({"slides": [{"slide_id": "11", "diagram": wf}]}, ensure_ascii=False), encoding="utf-8")
+        return run
+
+    def test_reads_only_relations_that_need_their_own_shape(self):
+        import relation
+        for t, k in (("여럿에서 몇 개로 좁히는 깔때기 흐름", "깔때기"), ("세 홍보물이 한 채널로 모이는 수렴", "수렴"), ("셋이 하나로 모인다", "수렴"), ("되풀이되는 순환", "순환"),
+                     ("가운데에서 퍼지는 확산", "확산"), ("4단계 순차 흐름", ""), ("도장을 모으는 3단계 흐름", ""), ("두 채널의 역할 대비", ""), ("", "")):
+            self.assertEqual(k, relation.of({"form_intent": t}), t)
+
+    def test_layout_must_keep_the_relation_or_say_why(self):
+        import diagram, relation
+        deck = {"slides": [{"slide_id": "11", "title": "가", "key_message": "디저트 길", "body": ["현수막", "배너", "포스터"], "form_intent": "한 채널로 모이는 수렴"}]}
+        it = ["현수막", "배너", "포스터"]
+        chk = lambda *d, rel=True: diagram.check({"slides": [{"slide_id": "11", "diagram": list(d)}]}, deck, rel)
+        self.assertIn("수렴", diagram.wireframe_block(deck)); self.assertIn(relation.MARK, diagram.wireframe_block(deck))
+        self.assertIn("사라졌다", chk({"kind": "구성", "items": it})[0]); self.assertIn("diagram이 없다", chk()[0])
+        self.assertIn("to(모이는 칸)", chk({"kind": "수렴", "items": it})[0])
+        self.assertEqual([], chk({"kind": "수렴", "items": it, "to": "디저트 길"})); self.assertEqual([], chk({"kind": "수렴", "items": it, "to": "삽화: 휴대전화"}))
+        self.assertEqual([], chk({"kind": "없음", "why": "세 가지를 견주는 장이라 모으지 않는다"}))
+        self.assertEqual([], chk({"kind": "구성", "items": it}, rel=False) + chk(rel=False))
+
+    def test_people_are_told_when_it_is_gone(self):
+        import relation
+        with tempfile.TemporaryDirectory() as td:
+            self.assertEqual("unknown", relation.rows(self._run(td))["11"]["state"])
+            run = self._run(td, wf=[{"kind": "없음", "why": "견주는 장"}])
+            r = relation.rows(run)["11"]
+            self.assertEqual("dropped", r["state"]); self.assertIn("견주는 장", relation.dropped_line(r)); self.assertEqual("", relation.look_line(run, "11"))
+            run = self._run(td, wf=[{"kind": "수렴", "items": ["현수막", "배너"], "to": "디저트 길"}])
+            self.assertEqual("kept", relation.rows(run)["11"]["state"]); self.assertIn("수렴", relation.look_line(run, "11A"))
+            (run / "slide_form.json").write_text(json.dumps({"slides": {"11": {"draw": "html"}}}), encoding="utf-8")
+            self.assertIn("템플릿", relation.dropped_line(relation.rows(run)["11"]))
+
+    def test_board_candidates_say_if_they_keep_it(self):
+        import relation
+        with tempfile.TemporaryDirectory() as td:
+            run = self._run(td)
+            c = lambda **k: {"slides": [{"n": 11, "recommended": "a", "candidates": [{"key": "a", "approach": "bespoke", "why": "가", "layout_html": "<div>가</div>", **k}]}]}
+            self.assertEqual([], ref_board.validate(run, c())[0])
+            self.assertIn(relation.BOARD_MARK, ref_board.write_prompt(run).read_text(encoding="utf-8"))
+            self.assertIn("relation_kept", ref_board.validate(run, c())[0][0])
+            self.assertIn("하나도 없다", ref_board.validate(run, c(relation_kept=False))[0][0])
+            self.assertEqual([], ref_board.validate(run, c(relation_kept=True))[0])
+
+    def test_shape_is_measured(self):
+        import relation
+        b = lambda w, h=100, v="": {"x": 0, "y": 0, "w": w, "h": h, "v": v}
+        sh = lambda k, **m: relation.shape_problems([k], m)
+        self.assertIn("data-to", sh("수렴", part=[b(9)] * 3)[0])
+        self.assertIn("data-link", sh("수렴", part=[b(9)] * 3, to=[b(9)])[0]); self.assertEqual([], sh("수렴", part=[b(9)] * 3, to=[b(9)], link=[b(9)]))
+        self.assertIn("좁아지지", sh("깔때기", part=[b(300)] * 3)[0]); self.assertEqual([], sh("깔때기", part=[b(900), b(600), b(300)]))
+        self.assertEqual([], sh("깔때기", part=[b(300, 300), b(300, 200), b(300, 100)]))
+        self.assertIn("돌아가는", sh("순환", part=[b(9)] * 3, link=[b(9)])[0]); self.assertEqual([], sh("순환", part=[b(9)] * 3, link=[b(9, 9, "back")]))
+        self.assertEqual([], sh("흐름")); self.assertTrue(sh("확산", part=[b(9)]))
+
+    def test_image_look_answers_for_the_relation(self):
+        import image_look
+        e = {"verdict": "ok"}
+        self.assertEqual("", image_look._rel(e, "")); self.assertIn("relation", image_look._rel(e, "수렴"))
+        self.assertIn("lost", image_look._rel({**e, "relation": "lost"}, "수렴")); self.assertEqual("", image_look._rel({"verdict": "fix", "relation": "lost"}, "수렴"))
+        self.assertEqual("", image_look._rel({**e, "relation": "kept"}, "수렴"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

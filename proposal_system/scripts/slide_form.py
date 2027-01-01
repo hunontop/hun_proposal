@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import drawing_note
+import relation
 
 FILE = "slide_form.json"
 DRAWS = {
@@ -196,6 +197,8 @@ def view(run: Path) -> "dict | None":
         if n in pinned and rec.get("draw") == "html" and allow.get("drawn"):
 
             rec, why = {"draw": "drawn", "motion": rec.get("motion", False)}, "이 장에 「배치」 레퍼런스를 붙였다 — 엔진 틀 대신 그 배치를 따르도록 「맞춤 슬라이드」"
+        if relation.of(s) and allow.get("drawn") and rec.get("draw") == "image" and rec.get("via") != "drawn":
+            rec, why = {**rec, "via": "drawn"}, f"원고가 적은 관계({relation.of(s)})는 엔진 틀에 없다 — 「배치 가안」(「맞춤 슬라이드」)으로 모양을 먼저 고정한 뒤 그림으로"
         pick = chosen.get(n)
         if pick:
             pick = _fit_via(pick, allow)

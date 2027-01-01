@@ -51,6 +51,7 @@ import journey_folders
 import journey_check
 import rewind
 import eligibility
+import relation
 import our_info
 import box_look
 import km_draw
@@ -1438,6 +1439,7 @@ def _slides_view(run: Path) -> "dict | None":
                      "key_over": page_structure.drop(run) and s.get("render") != "html_form" and not s.get("km_said") and not km_draw.in_image(run, img),
                      "key_img": _km_view(run, s, img),
                      "text_only": imagedeck._closing_text_only(s, slide),
+                     "relation": relation.look_line(run, s.get("n")),
                      "flags": list(s.get("flags") or []), "missing": list(s.get("missing_binds") or []),
                      "image_url": _rel_url(run, img), "verdict": verdict, "note": h.get("note") or "",
                      "redrawn": redrawn, "session": session.get(key) or {},
@@ -1588,7 +1590,7 @@ def run_summary(run_id: str) -> dict:
                                              "approach": ref_board.screen_label(c, frames),
                                              "thumb": _safe_url(run, ref_board.ref_path(run, c) or ""),
                                              "sketch": ref_board.sketch_doc(c) if c.get("layout_html") else "",
-                                             "why": c.get("why") or ""} for c in e.get("candidates") or []]}
+                                             "why": ("⚠ 원고가 적은 관계가 보이지 않는 배치 · " if c.get("relation_kept") is False else "") + (c.get("why") or "")} for c in e.get("candidates") or []]}
                             for e in doc.get("slides") or [] if isinstance(e, dict)]}
     style = None
     story = run / "storyline.json"
@@ -1612,6 +1614,7 @@ def run_summary(run_id: str) -> dict:
         "slide_form": slide_form.view(run),
         "key_forms": key_message.view(run),
         "ref_check": {k: _ref_check_view(run, k) for k in ref_check.PICK},
+        "relations": {n: relation.dropped_line(r) for n, r in relation.rows(run).items() if r["state"] == "dropped"},
         "eligibility": eligibility.view(run),
         "auto": auto_mode.view(run, nxt, current_key), "trial": _trial_view(run),
         "editable": _editable_view(run) if current_key in ("13", "14") else None,

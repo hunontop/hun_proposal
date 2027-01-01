@@ -2100,7 +2100,7 @@ def _apply_skeleton_patch(run: Path, args: argparse.Namespace) -> None:
     except br.BodyRefError as exc:
         raise PipelineInputError(str(exc)) from exc
     deck = json.loads(deck_path.read_text(encoding="utf-8"))
-    errors = wf_mod.validate(merged, deck)["errors"] + (diagram.check(merged, deck) if diagram.asked(run) else [])
+    errors = wf_mod.validate(merged, deck)["errors"] + (diagram.check(merged, deck, diagram.asked_relations(run)) if diagram.asked(run) else [])
     k_errors, _ = knowledge_ledger.validate_knowledge_used(patch, "wireframe")
     if errors or k_errors:
         raise PipelineInputError(f"{br.PATCH_NAME} 검증 실패 - 적용하지 않았다:\n  - " + "\n  - ".join(errors + k_errors))
@@ -2412,9 +2412,13 @@ def wireframe_cmd(args: argparse.Namespace) -> int:
         wf = wf_mod.load(wf_path)
         validation = wf_mod.validate(wf, deck)
         if diagram.asked(run):
-            validation["errors"] += diagram.check(wf, deck)
+            validation["errors"] += diagram.check(wf, deck, diagram.asked_relations(run))
         for w in validation["warnings"]:
             print(f"[SURFACE] {w}", file=sys.stderr)
+        import relation
+        for _n, _r in relation.rows(run).items():
+            if _r["state"] == "dropped":
+                print(f"[SURFACE] {_n}장: {relation.dropped_line(_r)}")
         if validation["errors"]:
             for e in validation["errors"]:
                 print(f"[INVALID] {e}", file=sys.stderr)

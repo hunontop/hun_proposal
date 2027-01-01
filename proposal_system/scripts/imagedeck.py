@@ -4255,6 +4255,12 @@ def art_memo_problems(texts: "list[str]", slide: dict) -> list[str]:
     return [f"점선 칸의 삽화 메모에 「삽화:」가 없다({', '.join(bad[:6])}) — 그대로 두면 이미지에 글자로 찍힌다. `삽화: {bad[0]}`처럼 적는다"] if bad else []
 
 
+def _relation_problems(run: Path, n: Any, page: Any) -> list[str]:
+    import relation
+    kinds = [x["kind"] for x in diagram.for_slide(run, n) if x["kind"] in relation.KINDS]
+    return relation.shape_problems(kinds, page.evaluate(relation.MEASURE_JS)) if kinds else []
+
+
 def _drawn_color_changed(run: Path, n: Any) -> bool:
     try:
         was = (_load_json(run / DRAWN_COLORS) or {}).get(str(n))
@@ -4310,6 +4316,12 @@ def shoot_drawn(run: Path, entries: "list[dict] | None" = None) -> dict:
             w, h = int(e["expected_px"]["w"]), int(e["expected_px"]["h"])
             page = browser.new_page(viewport={"width": w, "height": h})
             _open_drawn(page, src, accent)
+            lost = _relation_problems(run, e["n"], page)
+            if lost:
+                rep["bad"][str(e["n"])] = lost
+                rep["notes"].append(f"「맞춤 슬라이드」 {e['n']}장: " + " · ".join(lost))
+                page.close()
+                continue
             out.parent.mkdir(parents=True, exist_ok=True)
             page.screenshot(path=str(out), clip={"x": 0, "y": 0, "width": w, "height": h})
             page.close()
@@ -4383,6 +4395,7 @@ def shoot_underlays(run: Path, only_via: "str | None" = None) -> dict:
                 page = browser.new_page(viewport={"width": w, "height": h})
                 _open_drawn(page, src, _drawn_accent(run))
                 memo = art_memo_problems(page.evaluate(_ART_MEMO_JS), _storyline_by_n(run).get(str(e["n"])) or {})
+                memo += _relation_problems(run, e["n"], page)
                 if memo:
                     rep["bad"][str(e["n"])] = memo
                     rep["notes"].append(f"「배치 가안」(「맞춤 슬라이드」) {e['n']}장: " + " · ".join(memo))

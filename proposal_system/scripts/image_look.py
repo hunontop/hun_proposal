@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import relation
 import scene
 
 FILE = "image_look.json"
@@ -42,9 +43,17 @@ def rows(run: Path) -> list[dict]:
         key = str(s.get("n")) + (str(s.get("variant") or "") if s.get("content_split") else "")
         e, i = got.get(key), image_id(png)
         want = km_draw.sketch_texts(run / ul["src"]) if ul.get("src") else []
-        bad = "" if not isinstance(e, dict) else "그림이 바뀌었다(id가 다르다)" if str(e.get("id")) != i else _bad(e) or _off(e, want)
+        bad = "" if not isinstance(e, dict) else "그림이 바뀌었다(id가 다르다)" if str(e.get("id")) != i else _bad(e) or _off(e, want) or _rel(e, relation.look_line(run, key))
         out.append({"n": key, "png": png, "id": i, "want": want, "entry": e if isinstance(e, dict) and not bad else None, "bad": bad})
     return out
+
+
+def _rel(e: dict, want: str) -> str:
+    if not want:
+        return ""
+    if e.get("relation") not in ("kept", "lost"):
+        return f"relation(kept|lost)이 없다 — 그림에 {want}이 보이나"
+    return f"relation이 lost인데 ok다 — {want}이 사라졌으면 fix" if e["relation"] == "lost" and e.get("verdict") == "ok" else ""
 
 
 def _off(e: dict, want: list[str]) -> str:
@@ -150,7 +159,7 @@ def write_prompt(run: Path) -> Path:
     ]
     for r in todo:
         s = by.get(r["n"].rstrip("AB")) or {}
-        lines.append(f"- {r['n']}장 · id `{r['id']}` · `{r['png'].as_posix()}` — {s.get('title') or ''}")
+        lines.append(f"- {r['n']}장 · id `{r['id']}` · `{r['png'].as_posix()}` — {s.get('title') or ''}" + (f" · **관계**: {_w} — 보이면 `relation`을 kept, 나란한 카드처럼 사라졌으면 lost와 fix" if (_w := relation.look_line(run, r["n"])) else ""))
     lines += ["", f"## 저장 — `{(run / FILE).as_posix()}`", "이미 적힌 다른 장은 그대로 두고 위 장만 더하거나 바꾼다.",
               "- `text`: 그림에서 **보이는 그대로** 옮긴 글(덩어리마다 한 줄). 엔진이 원고와 견주므로 고치거나 채우지 않는다.",
               "- `seen`: 보이는 장면 한두 문장. `why`: fix·ask면 어디가 무엇과 다른지.",

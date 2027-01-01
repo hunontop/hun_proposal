@@ -1105,7 +1105,8 @@ function warnText(t){   // 엔진이 장 안에 찍은 「검토요망」을 쉬
   return t;}
 function deckWarns(n){const v=VIEW||curKey(); if((v!=="06"&&v!=="12")||(v===curKey()&&nowSec()!=="deckSec")) return []; const s=pvSlides()[n-1], id=String(deckMeta(n).id||n);
   const gaps=v==="12"?(D.final_gaps||[]).filter(x=>x.n===id).map(x=>(x.how==="waived"?"05에서 비운 채 넘긴 자료입니다: ":"아직 확인하지 못한 자료입니다: ")+x.tag):[];   // 
-  return s?[...new Set([...[...(s.querySelector(".pickedSketch")?[]:s.querySelectorAll(".review"))].map(x=>warnText(x.textContent)),...gaps])]:[];}
+  const rel=v==="06"&&(D.relations||{})[id]?[D.relations[id]]:[];   // 
+  return s?[...new Set([...rel,...[...(s.querySelector(".pickedSketch")?[]:s.querySelectorAll(".review"))].map(x=>warnText(x.textContent)),...gaps])]:[];}
 function deckFlag(n){const g=deckGaps(n); if(g.length) return {cls:"gap",label:"빈 곳 "+g.length,lines:g.map(x=>x.tag)}; const w=deckWarns(n); return w.length?{cls:"",label:"살필 것",lines:w}:null;}
 function deckFlagged(){const N=pvSlides().length, out=[]; for(let i=1;i<=N;i++) if(deckFlag(i)) out.push(i); return out;}
 function fitThumbs(){document.querySelectorAll("#pvThumbs iframe,#dkSide .bth iframe,.pvsize iframe").forEach(f=>{const w=f.parentElement.clientWidth;if(w)f.style.transform=`scale(${w/1920})`;});}
@@ -2361,6 +2362,7 @@ function paintSlides(S){
       <textarea placeholder="고칠 곳: 어디가 어떻게 틀렸는지(예: 둘째 상자 '확률을 매긴다'가 '확률로 매긴다'로 나옴)">${esc(NOTE_DRAFT[r.key]!==undefined?NOTE_DRAFT[r.key]:r.note)}</textarea>
       <span class="msg"></span>
       ${(r.style_refs||[]).length?`<div class="muted">이 슬라이드가 따른 「이미지 화풍」: ${r.style_refs.map(u=>`<a href="${esc(u)}" data-view="${esc(r.n)}장이 따른 「이미지 화풍」" title="크게 보기"><img class="sref" src="${esc(u)}" alt=""></a>`).join("")}</div>`:""}
+      ${r.relation?`<div class="warnline"><b>관계가 보이나요?</b> ${esc(r.relation)} — 나란한 카드로 바뀌었으면 「고칠 곳 있음」에 적어 주세요</div>`:""}
       ${r.style_stale?`<div class="warnline">${esc(r.style_stale)}</div>`:""}
       ${r.color_stale?`<div class="warnline">${esc(r.color_stale)}</div>`:""}
       ${r.session&&r.session.verdict?`<div class="sess">에이전트 대조 의견(참고): ${esc(r.session.verdict)}${r.session.note?" — "+esc(r.session.note):""}</div>`:""}

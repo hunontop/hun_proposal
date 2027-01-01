@@ -10,6 +10,8 @@ from pathlib import Path
 from urllib.parse import quote
 from typing import Any
 
+import relation
+
 APPROACHES = {
     "catalog": "미리 만든 틀(엔진 카탈로그 frame×piece — 그림·「맞춤 슬라이드」의 「배치 가안」)",
     "reference": "준 레퍼런스의 구성(PDF 쪽·그림)",
@@ -234,6 +236,7 @@ def build_prompt(run: Path) -> str:
         *([x] if (x := _motion_line(run)) else []),
         "",
         *_slide_form_block(run),
+        *relation.board_block(run),
         "## 쓸 수 있는 레퍼런스 (`reference`의 ref = id)",
         *([f"- `{r['id']}` — {r['kind']} · {r['path']}" + (f" (메모: {r['note']})" if r["note"] else "")
            for r in inv if not r.get("look_only")] or ["- (없다 — reference 방식은 쓰지 않는다)"]),
@@ -319,6 +322,7 @@ def validate(run: Path, doc: Any) -> "tuple[list[str], list[str]]":
                 errors.append(f"장 {n}{k}: layout_html이 너무 길다({len(h)}자 > {MAX_HTML})")
             elif _BAD_HTML.search(h):
                 errors.append(f"장 {n}{k}: layout_html에 스크립트·이벤트·외부 주소·내장 객체가 있다")
+    errors += relation.board_problems(run, doc, Path(run) / DIRNAME / PROMPT_NAME)
     missing = sorted(known - seen, key=lambda x: (len(x), x))
     if missing:
         warnings.append(f"후보가 없는 장: {', '.join(missing)} - 그 장은 종전대로 「슬라이드 배치」가 정한다")
