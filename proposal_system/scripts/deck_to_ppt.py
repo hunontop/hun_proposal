@@ -29,6 +29,19 @@ def blocked() -> str:
     return "" if rz.available() else str(rz.unavailable_reason() or "playwright가 없습니다")
 
 
+def lost(run: Path) -> list[str]:
+    import pipeline_state
+    run = Path(run)
+    if not themed(run) or not (run / "deck.pptx").is_file():
+        return []
+    rec = (pipeline_state.load(run).get("stages") or {}).get("approve") or {}
+    if rec.get("pptx_mode") != "hybrid_imagedeck":
+        return []
+    if "theme_lost" in rec:
+        return [str(x) for x in rec["theme_lost"] or []]
+    return [] if (run / ART_DIR / "_deck.html").is_file() else ["1.93까지의 엔진이 처음 만든 PPTX다"]
+
+
 def _local(url_path: str) -> str:
     return re.sub(r"^/(?=[A-Za-z]:)", "", url_path)
 

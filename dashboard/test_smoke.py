@@ -17999,5 +17999,43 @@ class Rehearsal191Smoke(unittest.TestCase):
         self.assertEqual("", image_look._rel({**e, "relation": "kept"}, "수렴"))
 
 
+class Rehearsal193Smoke(unittest.TestCase):
+
+    def _themed(self, td):
+        h = BackgroundPlanSmoke()
+        run = h._run(td, h._plan()); imagedeck.bundle(run, None, wireframe_mode="off")
+        (run / "theme").mkdir(exist_ok=True); (run / "theme" / "theme.css").write_text(".x{}", encoding="utf-8")
+        return run
+
+    def test_first_pptx_of_a_new_run_reads_the_web_deck(self):
+        import deck_to_ppt
+        seen = []
+        def read(run, html, count, w, h):
+            seen.append(html.is_file()); return {}, ["1번째 슬라이드의 맞춤 테마를 PPTX로 옮기지 못해 기본 모양으로 넣었다(시험)"]
+        with tempfile.TemporaryDirectory() as td:
+            run = self._themed(td)
+            self.assertFalse((run / deck_to_ppt.ART_DIR).exists())
+            with mock.patch.object(deck_to_ppt, "blocked", return_value=""), mock.patch.object(deck_to_ppt, "read", read):
+                rep = imagedeck.compose_pptx(run)
+            self.assertEqual([True], seen)
+            self.assertEqual(1, len(rep["theme_lost"])); self.assertIn(rep["theme_lost"][0], rep["warnings"])
+
+    def test_screen_knows_when_the_theme_was_lost(self):
+        import deck_to_ppt
+        import pipeline_state
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td); (run / "theme").mkdir(); (run / "theme" / "theme.css").write_text(".x{}", encoding="utf-8")
+            rec = lambda **k: pipeline_state.record(run, "approve", **k)
+            rec(pptx_mode="hybrid_imagedeck", theme_lost=["까닭"])
+            self.assertEqual([], deck_to_ppt.lost(run))
+            (run / "deck.pptx").write_bytes(b"x")
+            self.assertEqual(["까닭"], deck_to_ppt.lost(run))
+            rec(pptx_mode="hybrid_imagedeck", theme_lost=[]); self.assertEqual([], deck_to_ppt.lost(run))
+            rec(pptx_mode="image"); self.assertEqual([], deck_to_ppt.lost(run))
+            rec(pptx_mode="hybrid_imagedeck"); self.assertEqual(1, len(deck_to_ppt.lost(run)))
+            art = run / deck_to_ppt.ART_DIR; art.mkdir(parents=True); (art / "_deck.html").write_text("x", encoding="utf-8")
+            self.assertEqual([], deck_to_ppt.lost(run))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

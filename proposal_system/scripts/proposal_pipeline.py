@@ -4638,7 +4638,7 @@ def ship_cmd(args: argparse.Namespace) -> int:
                           artifacts={"approval": str(run / "approval.json"),
                                      "pptx": str(run / "deck.pptx")},
                           surface="static" if not args.ingest else "claude-design",
-                          pptx_mode="hybrid_imagedeck")
+                          pptx_mode="hybrid_imagedeck", theme_lost=rep.get("theme_lost") or [])
         elif args.pptx_mode == "image":
 
 

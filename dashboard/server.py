@@ -864,6 +864,7 @@ def _editable_view(run: Path) -> "dict | None":
         import deck_to_ppt
         no = deck_to_ppt.blocked() if deck_to_ppt.themed(run) else ""
         v["theme_warn"] = f"이 컴퓨터에서는 07에서 정한 맞춤 테마(바탕 무늬·제목 크기·쪽 번호 모양)를 PPTX로 옮길 수 없어 기본 모양으로 나옵니다 — {no}" if no else ""
+        v["theme_lost"] = [] if no else deck_to_ppt.lost(run)
     return v
 
 

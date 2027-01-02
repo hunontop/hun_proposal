@@ -2121,7 +2121,9 @@ function paintEditable(){
   document.getElementById("pptxNote").textContent=picking?"— 고를 차례":st==="done"?"— PPTX까지 만듦":st==="ready"?"— 다 정함":st==="review"?"— 확인할 차례":st==="agent"?(E.started?"— AI에게 맡김":"— 아직 시작 전 · 채팅에 go를 치세요"):"— PPT로 바꿀 차례";
   const cur=r=>EDP[r.key]||r.pick||r.rec, chk=((D.auto||{}).checklist||[]);
   const see=chk.length?`<div class="subcard" style="background:#fffbe8"><b>제출 전에 볼 것</b><ul style="margin:6px 0 0;padding-left:18px">${chk.map(x=>`<li>${esc(x)}</li>`).join("")}</ul><div class="muted" style="margin-top:6px">고칠 곳은 채팅에 말하세요(예: “${esc(D.run)} 9장을 다시 그려줘”).${autoOn()?" PPTX 버튼을 누르면 직접 확인한 것으로 기록합니다.":""}</div></div>`:"";
-  if(E.theme_warn) h+=`<div class="warnline">${esc(E.theme_warn)}</div>`; const TWN=h; h="";   // 
+  if(E.theme_warn) h+=`<div class="warnline">${esc(E.theme_warn)}</div>`;
+  if((E.theme_lost||[]).length&&(st==="done"||(st==="pick"&&!EDOPEN))) h+=`<div class="warnline"><b>지금 PPTX에는 07에서 정한 맞춤 테마가 다 들어가지 않았습니다.</b> 일부나 전체가 기본 모양(제목줄·바탕·쪽 번호)입니다. 다시 만들어 보세요. <button type="button" id="${st==="done"?"edShip":"edPlain"}">PPTX 다시 만들기</button><div class="muted">까닭: ${esc(E.theme_lost.slice(0,3).join(" · "))}${E.theme_lost.length>3?` 외 ${E.theme_lost.length-3}건`:""}</div></div>`;   // 
+  const TWN=h; h="";   // 
   const three=picking&&!EDRE&&!EDOPEN; document.getElementById("pptxTitle").textContent=three?"웹 덱 완성 — PPTX는 선택":"수정 가능한 PPT로 만들기"; if(three) document.getElementById("pptxNote").textContent="";
   if(three){   // 1.75: 웹 덱만 / PPTX / 수정 가능한 PPTX
     h=see+`<div class="pptopt"><div><b>웹 덱만 쓰기</b><div class="muted">이미 완성되어 있습니다. 더 할 일이 없습니다.</div>${link(D.images_url,"웹 덱 열기")}</div>

@@ -5496,18 +5496,22 @@ def compose_pptx(run: Path) -> dict:
 
     import deck_to_ppt
     web: dict = {}
+    theme_lost: list[str] = []
     if deck_to_ppt.themed(run):
         no = deck_to_ppt.blocked()
         if no:
-            warnings.append(f"맞춤 테마(theme.css)를 PPTX로 옮기지 못해 기본 모양으로 넣었다 - {no}")
+            theme_lost.append(f"맞춤 테마(theme.css)를 PPTX로 옮기지 못해 기본 모양으로 넣었다 - {no}")
         else:
             try:
-                flat = compose(run, out=run / deck_to_ppt.ART_DIR / "_web.html")
+                art = run / deck_to_ppt.ART_DIR
+                art.mkdir(parents=True, exist_ok=True)
+                flat = compose(run, out=art / "_web.html")
                 web, _wn = deck_to_ppt.read(run, Path(flat["out"]), total, W, H)
-                warnings += _wn
+                theme_lost += _wn
             except Exception as exc:
                 web = {}
-                warnings.append(f"맞춤 테마(theme.css)를 PPTX로 옮기지 못해 기본 모양으로 넣었다 - {type(exc).__name__}: {str(exc)[:120]}")
+                theme_lost.append(f"맞춤 테마(theme.css)를 PPTX로 옮기지 못해 기본 모양으로 넣었다 - {type(exc).__name__}: {str(exc)[:120]}")
+        warnings += theme_lost
     whole = look.whole_colors(run)
     hx = lambda v: str(v).lstrip("#")
 
@@ -5918,7 +5922,7 @@ def compose_pptx(run: Path) -> dict:
     prs.save(str(out))
     warnings = list(dict.fromkeys(warnings))
     return {"out": str(out), "slides": total, "images_used": used, "missing": missing,
-            "html_native": html_native, "editable_chrome": True, "editable_body": edited, "warnings": warnings,
+            "html_native": html_native, "editable_chrome": True, "editable_body": edited, "warnings": warnings, "theme_lost": theme_lost,
             "notes_moved": moved, "notes_mode": mode,
 
             "deck_overrides_applied": [d["n"] for d in deck_overrides],
