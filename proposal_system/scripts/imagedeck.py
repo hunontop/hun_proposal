@@ -1134,7 +1134,7 @@ _MASTER_PROMPT_TEMPLATE = """# 마스터 디자인 시안 프롬프트 (imagedec
 
 ```json
 {{
-  "look": "무드·색·배경 방향을 문장으로 서술 (예: '따뜻한 아이보리 바탕에 손그림풍 플랫 선화, 강조색 하나만 채도 높게'). **상자 모양(모서리·테두리·칸 머리·결론 띠)은 여기 적지 않는다** — 「상자 디자인」 레퍼런스가 있으면 box_look에 따로 적는다",
+  "look": "무드·색·삽화 방향을 문장으로 서술 (예: '따뜻하고 부드럽게. 손그림풍 플랫 선화, 강조색 하나만 채도 높게'). **슬라이드 바탕의 색·무늬·곡면은 배경 계획에만 적는다**(그림 지시문에 실리면 본문 그림이 바탕을 또 그린다). **상자 모양(모서리·테두리·칸 머리·결론 띠)은 여기 적지 않는다** — 「상자 디자인」 레퍼런스가 있으면 box_look에 따로 적는다",
   "density": "standard | spacious | dense",
   "assets": ["대표 장 시안 이미지 경로(run 상대 또는 절대), ..."],
   "background": "전 장 공유 배경 PNG 경로(선택 — run 상대 또는 절대, 캔버스 전체 크기)",
@@ -1503,6 +1503,8 @@ def _one_prompt(slide: dict, wf_slide: dict | None, wf_mode: str, wf_res: str,
             t = _band_text(slide, ch["header_h"], exp["w"] - 2 * layout["frame_w"],
                            bool(brand.get("proposer_logo")), brand.get("proposer_name") or "")
             measured = {"badge_px": 20, "title_px": t["title_px"]}
+    if art_look and layout["image"] == "body" and (background or _plain_base(run, chrome_skin, background)):
+        art_look = box_look.without_slide_bg(art_look)
     if art_look and any("box" in r["roles"] for r in (ref_set or {}).get("body") or []):
         art_look = (box_look.look_only(art_look) + " 상자의 모양은 아래 「상자 디자인」 레퍼런스가 정한다").strip()
 
@@ -2488,11 +2490,15 @@ def _produce_one(run: Path, s: dict, runner, out_rel: str, slides_dir: Path, rep
     prompt += km_draw.text_list(body_texts)
     prompt += image_look.redraw_note(run, s["n"])
     prompt += image_look.human_note(run, f"{s['n']}{s.get('variant') or ''}", s["out_name"])
+    prev = image_look.prev_image(run, f"{s['n']}{s.get('variant') or ''}", s["out_name"])
+    if prev:
+        prompt += image_look.PREV_LINE
+        notify(f"[앞 그림] 장 {s['n']} 앞 그림을 함께 주고 적은 곳만 고치게 한다")
 
     def draw(text: str, reserve: dict) -> "tuple[int, int] | None":
         nonlocal why
         m = {"slide": s["n"], "out": str(out), "expected_px": exp,
-             "images": [r for r in (s.get("references") or []) if Path(r).is_file()], "reserve": reserve, **(s.get("_meta_extra") or {})}
+             "images": [r for r in [*(s.get("references") or []), *([str(prev)] if prev and image_look.PREV_LINE in text else [])] if Path(r).is_file()], "reserve": reserve, **(s.get("_meta_extra") or {})}
         runner(text, m)
         why = str(m.get("error") or "")
         if m.get("limit_reset_s") is not None and not out.exists():
@@ -2526,7 +2532,7 @@ def _produce_one(run: Path, s: dict, runner, out_rel: str, slides_dir: Path, rep
             if turn == 1:
                 dims = draw(prompt + f"\n- 앞서 그린 그림은 {note}. 핵심 문장을 글자 하나하나 확인하며 그대로 그린다.\n", {})
             else:
-                dims = draw(km_draw.to_overlay(prompt, km), page_structure.overlay_reserve(run, slide))
+                dims = draw(km_draw.to_overlay(prompt.replace(image_look.PREV_LINE, ""), km), page_structure.overlay_reserve(run, slide))
                 if dims == (exp["w"], exp["h"]):
                     lost = km_draw.missing(body_texts, km_draw.read(reader, out))
                     with lock:
@@ -2695,6 +2701,13 @@ def write_session_guide(run: Path) -> Path:
         key = f"{int(s['n']):02d}{s.get('variant') or ''}" if str(s["n"]).isdigit() else f"{s['n']}{s.get('variant') or ''}"
         lines.append(f"| {s['n']}{s.get('variant') or ''} | `{s.get('prompt_file') or '-'}` | {ref_txt} | "
                      f"{exp.get('w')}x{exp.get('h')} | `{SESSION_OUT_DIR}/{key}.png` | {_slide_asset_status(slides_dir, s)} |")
+    redo = [(s, *image_look.redo(run, s)) for s in todo if not (slides_dir / s["out_name"]).exists()]
+    redo = [(s, note, prev) for s, note, prev in redo if note]
+    if redo:
+        lines += ["", "## 다시 그리는 장", "", "프롬프트 뒤에 아래 글을 그대로 붙이고, 앞 그림이 있으면 **맨 마지막에 첨부**한다."]
+        for s, note, prev in redo:
+            lines += ["", f"### {s['n']}{s.get('variant') or ''}장" + (f" — 앞 그림 `{prev.relative_to(run).as_posix()}`" if prev else ""),
+                      (note + (image_look.PREV_LINE if prev else "")).strip().replace("## ", "#### ")]
     skipped = len(manifest.get("slides", [])) - len(todo)
     if skipped:
         lines += ["", f"> 나머지 {skipped}장(표지·목차·HTML 조판·「맞춤 슬라이드」·실제 캡처)은 그리지 않는다 — 엔진이 찍거나 조립한다."]

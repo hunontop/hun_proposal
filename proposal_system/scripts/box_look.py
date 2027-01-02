@@ -89,7 +89,7 @@ def errors(doc: dict, run: Path) -> list[str]:
     errs = [f"{KEY}.{k} 없음 — {label}. 레퍼런스에 없으면 「없음」" for k, label in FIELDS.items() if not str(v.get(k) or "").strip()]
     cut = shape_sentences(str(doc.get("look") or ""))
     if cut:
-        errs.append(f"look에 상자 모양이 들어 있다(「{cut[0][:60]}」) — 상자 모양은 {KEY}에만 적고 look에는 무드·색·배경·삽화만 남겨라")
+        errs.append(f"look에 상자 모양이 들어 있다(「{cut[0][:60]}」) — 상자 모양은 {KEY}에만 적고 look에는 무드·색·삽화만 남겨라")
     return errs
 
 
@@ -103,6 +103,30 @@ def shape_sentences(look: str) -> list[str]:
 
 def look_only(look: str) -> str:
     return " ".join(s for s in _sentences(look) if not _SHAPE.search(s))
+
+
+_THING = re.compile(r"상자|카드|칸|표|띠|판|알약|이름표|아이콘|삽화|선화|일러스트|그림|사진|인물|사람|글자|글씨|문장")
+_OWN_BG = re.compile(r"(?:상자|카드|칸|표|띠|판|머리|알약|이름표)(?:의|은|는)? ?(?:바탕|배경)|(?:바탕|배경)(?:에서|으로)")
+
+
+def without_slide_bg(look: str) -> str:
+    out = []
+    for s in _sentences(look):
+        word = "바탕|배경" if _THING.search(s) else "바탕|배경|곡면|물결"
+        if not re.search(word, s):
+            out.append(s)
+            continue
+        keep = []
+        for c in re.split(r"(?<=,)\s+(?![^()]*\))", re.sub(r"\s+—\s+", ", ", s)):
+            m = None if _OWN_BG.search(c) else re.match(rf".*(?:{word})(?:색)?(?:에는|에|을|를|이|은|는)?(?: 위에| 위)?(?:\([^)]*\))?[\s,]*", c)
+            c = c[m.end():] if m and _THING.search(c[m.end():]) else "" if m else c
+            c = re.sub(r"^그 위에 ", "", c)
+            if c.strip(" .,"):
+                keep.append(c.strip())
+        if keep:
+            t = " ".join(keep).rstrip(",")
+            out.append(t + "." if s[-1] == "." and t[-1] != "." else t)
+    return " ".join(out)
 
 
 def lines(run: "Path | None") -> str:

@@ -131,6 +131,29 @@ def human_note(run: Path, key: str, out_name: str) -> str:
     return f"\n\n## 앞 그림에서 고칠 것(사람이 보고 적음)\n{' '.join(str(e['note']).split())[:600]}\n글과 배치는 그대로 두고 이것만 바로잡는다.\n"
 
 
+PREV_LINE = ("\n- **맨 마지막에 첨부한 그림이 앞 그림이다.** 새로 구상하지 말고 그 그림에서 위에 적은 것만 바꾼다. 사람·옷·사물·거리·색·칸은 앞 그림과 똑같이 둔다. "
+             "앞 그림의 글·배치·바탕색이 이 지시문과 다르면 지시문을 따른다. 「배치 가안」과 레퍼런스의 번호는 그대로다.\n")
+
+
+def prev_image(run: Path, key: str, out_name: str) -> "Path | None":
+    import imagedeck
+    run = Path(run)
+    prev = sorted((run / imagedeck.PREV_DIR).glob(f"{_glob(Path(out_name).stem)}.*"), key=lambda p: p.name, reverse=True)
+    docs = [((d.get("slides") if isinstance(d, dict) else None) or {}).get(str(key)) for d in (_json(run / "imagedeck" / "human_review.json"), _json(run / FILE))]
+    human, agent = (e if isinstance(e, dict) and e.get("verdict") == "fix" else {} for e in docs)
+    for p in prev:
+        if str(human.get("note") or "").strip() and abs(p.stat().st_mtime - float(human.get("image_mtime") or 0)) <= 1:
+            return p
+        if agent and not _bad(agent) and str(agent.get("id")) == image_id(p):
+            return p
+    return None
+
+
+def redo(run: Path, s: dict) -> "tuple[str, Path | None]":
+    key = f"{s['n']}{s.get('variant') or ''}"
+    return redraw_note(run, s["n"]) + human_note(run, key, s["out_name"]), prev_image(run, key, s["out_name"])
+
+
 def _glob(name: str) -> str:
     import glob
     return glob.escape(name)

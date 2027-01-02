@@ -119,7 +119,8 @@ def css(run: "Path | None") -> str:
                 ".km-wrap .km-over{top:auto;bottom:0}")
     if f != DEFAULT or over:
         shape = _SHAPE[f].replace("{i}", "!important" if over else "")
-        size = "" if f == "band" else "font-size:1.5em" + ("!important" if over else "") + ";"
+
+        size = "" if f == "band" else "font-size:calc(var(--type-body,16pt)*1.5)" + ("!important" if over else "") + ";"
         out += ".slide .slide__msg{word-break:keep-all;text-wrap:balance;" + size + shape + "}"
         if over and f != "band":
             out += ".slide .km-over .slide__msg{font-size:32px!important}"

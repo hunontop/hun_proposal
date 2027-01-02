@@ -110,12 +110,33 @@ def skin_options(skins_dir: Path) -> list[dict]:
 _LOGO_WORDS = ("logo", "로고", "ci", "bi", "심벌", "symbol")
 
 
+def _solid(img: Path, least: float = .015, pure: float = .7) -> "str | None":
+    from PIL import Image
+    im = Image.open(img).convert("RGB")
+    im.thumbnail((480, 480), Image.Resampling.NEAREST)
+    total, bins = im.width * im.height, {}
+    for n, px in im.getcolors(total) or []:
+        b = bins.setdefault(tuple(v >> 3 for v in px), [0, 0, px])
+        b[0] += n
+        if n > b[1]:
+            b[1:] = [n, px]
+    for n, top, px in sorted(bins.values(), reverse=True):
+        if n < least * total:
+            break
+        _, l, s = colorsys.rgb_to_hls(*(v / 255 for v in px))
+        hx = "#%02X%02X%02X" % px
+        if top >= pure * n and s >= .25 and l >= .15 and _on_white(hx) >= 4.5:
+            return hx
+    return None
+
+
 def _top_color(img: Path) -> "str | None":
     try:
         cols = _dominant(img)
+        top = cols[0][0] if cols else None
+        return top if top and _on_white(top) >= 4.5 else _solid(img) or top
     except Exception:
         return None
-    return cols[0][0] if cols else None
 
 
 def _ref_sources(run: Path) -> list[dict]:

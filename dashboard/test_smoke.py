@@ -17841,6 +17841,94 @@ class Rehearsal190Smoke(unittest.TestCase):
             self.assertEqual({}, deck_to_ppt.read(run, run / "w.html", 3, 960, 540)[0])
 
 
+class Rehearsal192Smoke(unittest.TestCase):
+
+    def _png(self, path, boxes, size=(960, 540), bg=(225, 234, 243)):
+        from PIL import Image, ImageDraw
+        im = Image.new("RGB", size, bg); d = ImageDraw.Draw(im)
+        for box, color in boxes:
+            d.rectangle(box, fill=color)
+        path.parent.mkdir(parents=True, exist_ok=True); im.save(path)
+        return path
+
+    def test_small_dark_band_is_a_key_color_candidate(self):
+        import look
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as td:
+            pale = ((0, 200, 960, 540), (194, 222, 236))
+            p = self._png(Path(td) / "a.png", [pale, ((90, 50, 930, 95), (51, 54, 95))])
+            self.assertEqual("#33365F", look._top_color(p))
+            self.assertEqual("#C2DEEC", look._top_color(self._png(Path(td) / "b.png", [pale])))
+            self.assertEqual("#C2DEEC", look._top_color(self._png(Path(td) / "c.png", [pale, ((0, 0, 60, 20), (51, 54, 95))])))
+            grad = Image.open(self._png(Path(td) / "d.png", [pale])); px = grad.load()
+            for x in range(960):
+                for y in range(0, 150):
+                    px[x, y] = (20 + x // 12, 30 + y // 2, 90 + (x * y) % 60)
+            grad.save(Path(td) / "d.png")
+            self.assertIsNone(look._solid(Path(td) / "d.png"))
+
+    def test_slide_background_words_stay_out_of_the_picture(self):
+        import box_look
+        f = box_look.without_slide_bg
+        self.assertEqual("짙은 남색 하나를 강조로 쓴다. 가볍고 환하다.", f("밝은 하늘빛 바탕에 넓은 곡면이 은은하게 겹치고, 짙은 남색 하나를 강조로 쓴다. 가볍고 환하다."))
+        self.assertEqual("흰 상자를 놓고, 상자 위에 띠를 얹는다.", f("밝은 바탕 위에 흰 상자를 놓고, 상자 위에 띠를 얹는다."))
+        for same in ("카드 바탕은 옅은 회색이다.", "칸 머리는 남색, 옅은 물결 무늬 질감이 있다.", "옅은 그림자로 바탕에서 떠 있다.", "정부 업무보고풍 — 선은 가늘다."):
+            self.assertEqual(same, f(same))
+        self.assertEqual("", f("밝은 하늘빛 바탕."))
+
+    def test_background_words_are_cut_only_when_the_color_is_given(self):
+        skin = json.loads((REPO_ROOT / "skins" / "_neutral.json").read_text(encoding="utf-8"))
+        slide = {"n": "5", "title": "가", "message": "나", "bullets": ["다"]}
+        def prompt(run):
+            dims = imagedeck.canvas_dims(skin)
+            return imagedeck._one_prompt(slide, None, "off", "none", skin, skin, False, dims, [], "none", "5", None, "가",
+                                         imagedeck.resolve_slide_layout(skin, dims, slide), art_look="밝은 바탕에 넓은 곡면이 겹치고, 남색을 강조로 쓴다.", run=run)[0]
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td); (run / "storyline.json").write_text(json.dumps({"slides": [slide]}), encoding="utf-8")
+            with mock.patch.object(imagedeck, "_plain_base", return_value="FFFFFF"):
+                p = prompt(run)
+                self.assertNotIn("곡면", p); self.assertIn("남색을 강조로", p); self.assertIn("바탕색은 #FFFFFF", p)
+            with mock.patch.object(imagedeck, "_plain_base", return_value=None):
+                self.assertIn("곡면", prompt(run))
+
+    def test_big_key_sentence_is_bigger_than_body(self):
+        import key_message as km
+        from playwright.sync_api import sync_playwright
+        with tempfile.TemporaryDirectory() as td, mock.patch.object(km, "applies", return_value=True), sync_playwright() as p:
+            km.save_pick(Path(td), "big"); b = p.chromium.launch(); page = b.new_page()
+            size = lambda extra: (page.set_content(f'<style>{km.css(Path(td))}{extra}</style><section class="slide"><div class="slide__msg">가</div></section>'),
+                                  page.evaluate("getComputedStyle(document.querySelector('.slide__msg')).fontSize"))[1]
+            with mock.patch.object(km, "ai_form", return_value="big"):
+                self.assertEqual("32px", size("")); self.assertEqual("36px", size(":root{--type-body:24px}"))
+                self.assertEqual("40px", size(".slide .slide__msg{font-size:40px}"))
+            b.close()
+
+    def test_redraw_shows_the_picture_before(self):
+        import image_look, agy_runner
+        with tempfile.TemporaryDirectory() as td:
+            run = Path(td); d = run / imagedeck.SLIDES_DIR; img = self._png(d / "05_가.png", [], (320, 180))
+            ref = self._png(run / "r_sketch.png", [], (40, 40)); (run / "imagedeck_prompts").mkdir(); (run / "imagedeck_prompts" / "05.md").write_text("그린다", encoding="utf-8")
+            (run / "storyline.json").write_text(json.dumps({"slides": [{"n": 5, "title": "가"}]}), encoding="utf-8")
+            (run / imagedeck.MANIFEST_NAME).write_text(json.dumps({"slides": [{"n": "5", "out_name": img.name, "prompt_file": "imagedeck_prompts/05.md", "references": [str(ref)], "expected_px": {"w": 320, "h": 180}}]}), encoding="utf-8")
+            (run / "imagedeck" / "human_review.json").write_text(json.dumps({"slides": {"5": {"verdict": "fix", "note": "도장판을 휴대전화로", "image_mtime": img.stat().st_mtime}}}, ensure_ascii=False), encoding="utf-8")
+            seen = []
+            def runner(text, meta):
+                seen.append((text, [Path(x) for x in meta["images"]])); self._png(Path(meta["out"]), [], (320, 180)); return ""
+            imagedeck.set_aside(run, {"5"})
+            guide = imagedeck.write_session_guide(run).read_text(encoding="utf-8")
+            self.assertIn("도장판을 휴대전화로", guide); self.assertIn("slides_prev/05_가.", guide)
+            imagedeck.produce(run, runner, only={"5"})
+            text, images = seen[0]
+            self.assertIn(image_look.PREV_LINE, text); self.assertEqual(["r_sketch.png", "slides_prev"], [images[0].name, images[1].parent.name])
+            lines = agy_runner.ref_lines(["a.png", "b.png", "c.png", *map(str, images)])
+            self.assertNotIn("보기만", next(x for x in lines.splitlines() if "slides_prev" in x)); self.assertNotIn("보기만", next(x for x in lines.splitlines() if "_sketch" in x))
+            e = {"verdict": "fix", "why": "남산타워가 보인다", "seen": "거리에 사람들이 서 있다", "text": []}
+            (run / "imagedeck" / "human_review.json").unlink()
+            for i, want in ((image_look.image_id(next((run / imagedeck.PREV_DIR).iterdir())), True), ("다른그림", False)):
+                (run / image_look.FILE).write_text(json.dumps({"slides": {"5": {**e, "id": i}}}), encoding="utf-8")
+                self.assertEqual(want, image_look.prev_image(run, "5", img.name) is not None)
+
+
 class Rehearsal191Smoke(unittest.TestCase):
 
     def _run(self, td, intent="세 홍보물이 한 채널로 모이는 수렴", wf=None):

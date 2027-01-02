@@ -54,7 +54,7 @@ def ref_lines(refs: "list[str]") -> str:
         return "  · (없음)"
     if len(refs) <= TOOL_REFS:
         return "\n".join(f"  · {p}" for p in refs)
-    last = [refs[-1]] if refs[-1].endswith("_sketch.png") else []
+    last = [p for p in refs if Path(p).parent.name == "slides_prev" or p.endswith("_sketch.png")][::-1]
     give = set((last + [p for p in refs if p not in last])[:TOOL_REFS])
     return ("\n".join(f"  · {p}" + ("" if p in give else " (보기만 한다)") for p in refs)
             + f"\n  그림 생성 도구에 붙이는 이미지는 {TOOL_REFS}장까지다 — 「보기만 한다」가 없는 {TOOL_REFS}장을 붙이고, 나머지는 열어 보고 말로 옮긴다.")
